@@ -70,6 +70,8 @@ export function PcrLifecycleCard({result,comfy=false}:{result:LifecycleResult;co
   const movement=c.ltp===null?null:c.ltp-reference;
   const levels=[{label:'SL',value:c.stop_reference},{label:'ENTRY',value:c.entry_vwap},{label:'T1',value:c.target_reference}]
     .filter((v):v is {label:string;value:number}=>positive(v.value));
+  const low=Math.min(...levels.map(l=>l.value)),high=Math.max(...levels.map(l=>l.value));
+  const x=(v:number)=>12+296*(v-low)/(high-low||1);
   return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
     <summary>
       <div className="pcr-radar-top"><strong>{c.underlying} <small>{price(c.spot_at_last_observation)}</small></strong>
@@ -79,6 +81,11 @@ export function PcrLifecycleCard({result,comfy=false}:{result:LifecycleResult;co
       <small>{result.setup_state} · {result.sampled_state} · Historical</small>
     </summary>
     {levels.length===3&&<div className="pcr-lifecycle-levels" aria-label="Hypothetical premium references">
+      <svg className="pcr-lifecycle-track" viewBox="0 0 320 24" role="img" aria-label="Relative stop, entry and target premium levels">
+        <line x1="12" y1="12" x2="308" y2="12" stroke="currentColor" strokeOpacity=".3" strokeWidth="2"/>
+        {levels.map(l=>l.label==='ENTRY'?<rect key={l.label} x={x(l.value)-4} y="4" width="8" height="16" fill="currentColor"/>:
+          <circle key={l.label} cx={x(l.value)} cy="12" r="4" fill="currentColor" fillOpacity=".65"/>)}
+      </svg>
       {levels.map(level=><span key={level.label} data-entry={level.label==='ENTRY'}><strong>{level.label}</strong> {price(level.value)}</span>)}
     </div>}
     <p>Scenario exit references only. T2 unavailable. No stop or trailing fill guarantee.</p>
