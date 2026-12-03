@@ -1,11 +1,12 @@
 import {useState} from 'react';
 import type {PcrSourceSnapshot} from './pcrDataContract';
 import type {PcrObservation} from './pcrResearchModel';
+import type {summarizeHistory} from './pcrPositioningHistory';
 import {pcrCoverage} from './pcrDataCoverage';
 
-export function PcrDataCoverage({snapshot,baseline,now}:{snapshot?:PcrSourceSnapshot;baseline?:PcrObservation|null;now?:number}){
+export function PcrDataCoverage({snapshot,baseline,now,timeline}:{snapshot?:PcrSourceSnapshot;baseline?:PcrObservation|null;now?:number;timeline?:ReturnType<typeof summarizeHistory>}){
   const [filter,setFilter]=useState<'all'|'gaps'>('all');
-  const rows=pcrCoverage(snapshot,baseline,now);
+  const rows=pcrCoverage(snapshot,baseline,now,timeline);
   const good=rows.filter(x=>x.status==='Received'||x.status==='Calculated').length;
   return <section aria-label="PCR data coverage" className="pcr-coverage">
     <h3>Data coverage</h3>

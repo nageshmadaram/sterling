@@ -2,6 +2,7 @@ import type {PcrSourceSnapshot,PcrInputLeg} from './pcrDataContract';
 import {analyzeVisibleChain} from './model';
 import {observePcr,volumePcr,comparePcr,closestStrike,type PcrObservation} from './pcrResearchModel';
 import {readBook,quotePair} from './pcrQuoteEconomics';
+import type {summarizeHistory} from './pcrPositioningHistory';
 
 type Origin='API'|'Instrument master'|'Calculated'|'Inferred'|'Unavailable';
 type State='Received'|'Partial'|'Missing'|'Not checked'|'Calculated'|'Not implemented'|'Not exposed'|'Unavailable';
@@ -9,7 +10,7 @@ export type CoverageRow={field:string;origin:Origin;status:State;detail:string};
 const positive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 const count=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
-export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservation|null=null,now=Date.now()):CoverageRow[]{
+export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservation|null=null,now=Date.now(),timeline:ReturnType<typeof summarizeHistory>=null):CoverageRow[]{
   const rows=Array.isArray(s?.rows)?s.rows:[];
   const legs=rows.flatMap(row=>[row?.call,row?.put]);
   const field=(name:string,origin:Origin,valid:(x:PcrInputLeg)=>boolean,detail:string):CoverageRow=>{
@@ -42,7 +43,7 @@ export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservatio
     staticRow('Volume PCR','Calculated',!s?'Not checked':volume!==null?'Calculated':'Missing',volume!==null?volume.toFixed(3)+' · cumulative session volume, returned contracts only.':'Requires complete contract identity, volume and nonzero CE denominator.'),
     staticRow('Fresh OI / reductions','Calculated',comparison?'Calculated':baseline?'Missing':'Not checked',comparison?'CE additions '+comparison.callAdds+' / reductions '+comparison.callReductions+'; PE additions '+comparison.putAdds+' / reductions '+comparison.putReductions+'. Snapshot difference, not classified writing.':'Use a newer same-provider, same-contract comparison in Signals.'),
     staticRow('OI walls / max pain','Calculated',!s?'Not checked':metrics?.maxPainVisible!=null?'Calculated':'Missing',metrics?.maxPainVisible!=null?'Visible max pain '+metrics.maxPainVisible+'; returned strikes only.':'Needs complete observed OI.'),
-    staticRow('PCR velocity / migration','Calculated','Not implemented','Needs multiple ordered snapshots with stable contract coverage.'),
+    staticRow('PCR velocity / concentration shifts','Calculated',timeline?.velocity!=null?'Calculated':!s?'Not checked':'Missing',timeline?.velocity!=null?'Velocity '+timeline.velocity.toFixed(4)+' / min; concentration changes are not identified position migration.':'Needs multiple ordered aligned snapshots with stable contract coverage.'),
     staticRow('Price action / futures correlation','Calculated','Not exposed','Requires synchronized spot/futures observations and historical windows.'),
     staticRow('Combined CE+PE displayed-book valuation','Calculated',!s?'Not checked':pair?'Calculated':'Missing',pair?'One lot: buy '+pair.entry.toFixed(2)+' / sell '+pair.exit.toFixed(2)+' points; excludes fees and fill risk.':'Needs same-strike equal lot sizes, valid depth, quote age ≤30s and leg skew ≤2s. Not a fill guarantee.'),
     staticRow('Positioning stress','Inferred','Not implemented','Research hypothesis only; seller identity and hedges unknown.'),

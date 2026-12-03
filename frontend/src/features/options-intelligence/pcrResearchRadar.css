@@ -11,3 +11,5 @@
 @media(max-width:420px){.pcr-radar-main strong{font-size:15px}.pcr-radar-top time{font-size:10px}}
 
 .pcr-coverage{display:grid;gap:10px;min-width:0}.pcr-coverage-scroll{overflow-x:auto;max-width:100%}.pcr-coverage table{border-collapse:collapse;width:100%;font-size:12px;min-width:620px}.pcr-coverage caption{text-align:start;padding-block:5px;font-size:11px;opacity:.8}.pcr-coverage th,.pcr-coverage td{text-align:start;vertical-align:top;padding:8px 6px;border-bottom:1px solid var(--border-subtle,rgba(128,128,128,.25))}.pcr-coverage th{font-weight:600}.pcr-coverage td[data-coverage-status="Received"],.pcr-coverage td[data-coverage-status="Calculated"]{color:var(--color-positive,#15803d)}.pcr-coverage td[data-coverage-status="Missing"],.pcr-coverage td[data-coverage-status="Partial"]{font-weight:650}
+
+.pcr-coverage svg{width:100%;height:auto;max-height:140px}.pcr-coverage dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

@@ -24,7 +24,7 @@ export type ResearchOptionChain = Omit<KiteOptionChain,'chain'> & {
   oldest_quote_timestamp_ms:number|null;
 };
 
-export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string) {
+export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string,monitor=false) {
   const underlying=(symbol||'').includes(':')?symbol.split(':').slice(1).join(':'):symbol;
   return useQuery<ResearchOptionChain>({
     queryKey:['kite-research-option-chain',accountId,underlying],
@@ -38,6 +38,7 @@ export function useKiteResearchOptionChain(symbol:string,enabled:boolean,account
     retry:false,
     staleTime:30_000,
     refetchOnWindowFocus:false,
-    refetchInterval:false,
+    refetchInterval:monitor?30_000:false,
+    refetchIntervalInBackground:false,
   });
 }

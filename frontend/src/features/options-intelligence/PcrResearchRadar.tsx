@@ -1,9 +1,11 @@
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {closestStrike,comparePcr,observePcr,volumePcr,type PcrObservation} from './pcrResearchModel';
 import {adaptKitePcr} from './kitePcrAdapter';
 import {PcrDataCoverage} from './PcrDataCoverage';
 import {quoteLot,quotePair} from './pcrQuoteEconomics';
+import {appendObservation,emptyHistory,summarizeHistory} from './pcrPositioningHistory';
+import {PcrPositioning} from './PcrPositioning';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -14,10 +16,13 @@ const time=(n:number)=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkat
 
 export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchOptionChain;expiry:string;marketDate:string;now:number}){
   const [mode,setMode]=useState<Mode>('All');
-  const [tab,setTab]=useState<'signals'|'coverage'>('signals');
+  const [tab,setTab]=useState<'signals'|'coverage'|'positioning'>('signals');
   const [baseline,setBaseline]=useState<PcrObservation|null>(null);
   const snapshot=useMemo(()=>adaptKitePcr(chain,expiry),[chain,expiry]);
   const observation=useMemo(()=>observePcr(snapshot),[snapshot]);
+  const [history,setHistory]=useState(emptyHistory);
+  useEffect(()=>{if(observation&&expiry>=marketDate)setHistory(h=>appendObservation(h,observation,now));},[observation,expiry,marketDate,now]);
+  const historyCurrent=Boolean(observation&&expiry>=marketDate&&history.frames[history.frames.length-1]?.sourceTime===observation.sourceTime&&now-observation.sourceTime<=180_000);
   const comparison=baseline&&observation?comparePcr(baseline,observation):null;
   const near=observation?closestStrike(observation):null;
   const volumeRatio=volumePcr(observation);
@@ -35,8 +40,8 @@ export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchO
   ]:[];
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
-    <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button></nav>
-    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now}/>:<>
+    <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button></nav>
+    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
