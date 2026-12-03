@@ -123,7 +123,7 @@ export function PcrLifecycle({request,decision,rows}:{request:Record<string,unkn
   function clear(){setResult(null);setError('');setSavedId('');}
   async function run(publish=false){
     if(lock.current||!valid||!endRow)return;
-    const req={...request,...params,end_ms:endRow.asof_ms,exit_mode:mode,structure_exit:structure};
+    const req:Record<string,unknown>={...request,...params,end_ms:endRow.asof_ms,exit_mode:mode,structure_exit:structure};
     lock.current=true;setBusy(true);clear();
     try{
       const saved=publish?await api.post<{id:string;account_id:string;qualified:false;live:false;reply:LifecycleReply}>('/api/v1/kite/research-workspace/pcr/opportunities/evaluate',req):null;
