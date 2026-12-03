@@ -109,6 +109,7 @@ Usage: sterlingctl <command>
   start            the ordered start; refuses at the first blocking step that is not a pass
   stop [--force]   the five-step stop; refuses to abandon open exposure
   safe on|off      block or allow new trades (off needs --ack)
+  restart-ready    read-only fresh broker and durable halt check for routine backend restart
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
   recovery-import BACKUP REPO SCRATCH PASSWORD_FILE   deduplicate and verify an existing backup
@@ -501,6 +502,27 @@ print(render_digest(build_digest()))
 PY
     ;;
 
+  restart-ready)
+    run_py <<'PY'
+import sys
+from app.services import db
+from app.services.exchanges.kite import accounts
+from app.services.exposure_snapshot import exposure_snapshot
+from app.services.live_runtime import _safe_mode_service
+
+db.begin_maintenance_inspection()
+accounts.bootstrap()
+snapshot = exposure_snapshot(include_broker=True)
+external = snapshot.external
+control = db.get_execution_control(uid="default", account_id="default")
+if (snapshot.total != 0 or external is None or external.readable is not True
+        or not external.accounts or external.automation or external.owned_automation
+        or control.get("initialized") != 1 or control.get("operator_state") != "HALTED"
+        or _safe_mode_service().read().active is not True):
+    sys.exit("Backend restart deferred: fresh broker flatness, no automation, durable HALT and SAFE MODE must be established")
+print("Backend restart safety confirmed; no live-entry authorization granted.")
+PY
+    ;;
   exposure)
     run_py <<'PY'
 import sys
