@@ -1659,7 +1659,6 @@ ${v}
 )window.SterlingStreamHealth?.report(activeStream,true);});
 ){
 ){activateRadio(event.data.active);return;}
-){catalog(
 ){catalogItems=[...likedStations];renderCategoryGrids();}
 ){closeSwPlayer();return;}if(event.key===
 ){const
@@ -1673,10 +1672,8 @@ ${v}
 ){if(mobile.matches)showSheet();else
 ){if(sheet.classList.contains(
 ){langs.set(c.lang,(langs.get(c.lang)||0)+1);}
-){leaveTvExplore();tvShell?.hide();view=
 ){list.remove();input.focus();}});
 ){rememberRadioPlace();appConfig.catalogFilters=filters;radioListView=true;saveAppConfig();loadCategory(cat,true);document.documentElement.dataset.radioView=
-){run(
 ){syncPlayPauseIcons(true);resumeOnNextGesture();return;}
 ){video.addEventListener(
 ){view=
@@ -1850,7 +1847,6 @@ ${v}
 ,limit:12});
 ,list,()=
 ,list:[]};
-,list=false)
 ,logo:
 ,minute:
 ,next);}catch{}
@@ -3165,8 +3161,6 @@ ${v}
 ;button.className=
 ;button.dataset.stationId=station.id;
 ;button.setAttribute(
-;catalogCategory=
-;catalogLanguage=
 ;catalogScope=place.scope;catalogCategory=place.category;catalogLanguage=place.language;
 ;chip.addEventListener(
 ;chip.className=te.className;chip.textContent=
@@ -3184,7 +3178,7 @@ ${v}
 ;for(let
 ;frame.toggleAttribute(
 ;handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
-;heading.textContent=list?
+;heading.textContent=next===
 ;if(more.dataset.glyph!==glyph){more.querySelector(
 ;image.dataset.radioStation=station.id;button.append(image);}button.addEventListener(
 ;input.placeholder=
@@ -3217,10 +3211,8 @@ ${v}
 ;setExpanded(true);sync();document.getElementById(
 ;setExpanded(true);sync();},
 ;setExpanded(true);sync();}}
-;setExpanded(true);}
 ;sheet.setAttribute(
 ;sheetIcon.dataset.state=paused?
-;tvListView=false;catalogScope=
 ;width:9px;height:9px;background:white;border-radius:50%;position:absolute;right:0;top:-2.5px;
 ;}
 ;}).join(
@@ -6511,7 +6503,6 @@ clearRecentsHistory();
 clearSearch()
 clearSearch();
 clearSelectionSearch()
-clearSelectionSearch();renderCatalogControls();renderViewport();sync();
 clearTimeout(applySearchTimer);const
 clearTimeout(hoverIntentTimer);
 clearTimeout(idleCursorTimer),
@@ -6537,7 +6528,6 @@ click
 clickX
 clicked
 clicked.
-clicks
 clipboard
 clipboard-write;
 clock
@@ -8460,7 +8450,6 @@ if(revision
 if(revision!==podcastRevision)return;
 if(revision===playbackRevision&&activeStream===streamObj){
 if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=window.radioDiscovery?.related(activeStream,{limit:60}).map(r=
-if(route===
 if(ruler){const
 if(saved.background===
 if(savedStation){activeStream=savedStation;syncPlayerUI(getStationIdentityThumbnail(savedStation));}
@@ -8500,6 +8489,7 @@ if(ticks){let
 if(token.includes(term)||(term.length
 if(trackKey===lastArtworkTrackKey&&Date.now()-lastArtworkTrackCheck
 if(tvHostActive){playStream(getStartupChannelObject(),0);window.dispatchEvent(new
+if(tvShell)tvShell.show(
 if(tvUserPaused)return;
 if(tvWasPlaying)resumeTvPlayback();
 if(typeof
@@ -8507,7 +8497,6 @@ if(unchanged){updateCatalogLoadMoreUI();return;}
 if(url.protocol===
 if(value
 if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=
-if(value)leaveTvExplore();
 if(value){
 if(video
 if(video.classList.contains(
@@ -8935,9 +8924,6 @@ lead
 leading-tight
 learning
 leave
-leaveTvExplore();
-leaveTvExplore();tvShell?.hide();
-leaveTvExplore(){window.dispatchEvent(new
 leaves
 left
 left)
@@ -10188,7 +10174,6 @@ prefix.concat(other,fallback).slice(0,limit);
 prefix=[],other=[],fallback=[];
 preload
 preload=
-prepare-explore
 presentation,
 preserveGrid=radioGridView===viewKey&&radioGridRows.length
 preserves
@@ -10674,8 +10659,7 @@ rememberPlayerOpen();
 rememberPlayerOpen(){if(!radioPlayerNav)radioPlayerNav=radioNav?.push(()=
 rememberRadioPlace();
 rememberRadioPlace(){
-rememberTvPlace();
-rememberTvPlace();tvListView=list;
+rememberTvPlace();tvListView=false;
 rememberTvPlace(){const
 remote
 remote;
@@ -10932,9 +10916,7 @@ rounded-md
 rounded-r-xl
 rounded-t-2xl
 rounded-xl
-route=event.detail;
 routed
-routing:
 row
 row,
 row.className
@@ -10958,6 +10940,7 @@ rows=[{id:
 rtve
 ruler=document.getElementById(
 run
+run(
 run(button.dataset.tmAction);
 run(name)
 runOmniSearch(query)
@@ -12000,10 +11983,8 @@ sterling-media-sleep
 sterling-programme-guide
 sterling-radio-mobile-recovery
 sterling-tv-dynamic-background
-sterling-tv-explore-close
 sterling-tv-health
 sterling-tv-playback-intent
-sterling-tv-section
 sterling.media.delist-placement
 sterling.radio.ack
 sterling.radio.activate
@@ -12728,8 +12709,6 @@ tvRows=window.SterlingRadioHome.mount({container:holder,artwork:s=
 tvRowsMode(){return
 tvShell.hide();
 tvShell=window.SterlingLibraryShell?.mount({kind:
-tvShell?.hide();
-tvShell?.hide();run(
 tvStartupCleanup
 tvStartupCleanup();
 tvStartupTimer

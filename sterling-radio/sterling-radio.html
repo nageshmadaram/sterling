@@ -5362,6 +5362,33 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
 /* Respect content-state visibility when author CSS sets display:flex. */
 .sd-queue[hidden],.radio-queue-items[hidden] {display:none!important;}
 
+
+/* TV Explore is a viewport, not an item at the end of the home feed.
+   The existing mobile bottom padding reserves the fixed mini-player and nav. */
+body[data-discovery-section=true] #main-scroll {
+  min-height:0;display:flex;flex-direction:column;justify-content:flex-start;
+  align-items:stretch;overflow-y:auto;scroll-behavior:auto!important;
+}
+body[data-discovery-section=true] #main-scroll > :not(.sd-discovery-nav):not(#tv-explore) {
+  display:none!important;
+}
+#main-scroll > .sd-discovery-nav {flex:0 0 auto;align-self:stretch;overflow-x:auto;scrollbar-width:none;}
+#main-scroll > .sd-discovery-nav button {flex:0 0 auto;white-space:nowrap;touch-action:manipulation;}
+body[data-discovery-section=true] #main-scroll > #tv-explore {
+  display:flex!important;flex-direction:column;flex:1 1 0;min-height:0;
+  align-self:center;margin:0 auto;overflow:hidden;
+}
+body[data-discovery-section=true] #tv-explore > .sd-explore-feedback,
+body[data-discovery-section=true] #tv-explore > .sd-map-footer {flex:0 0 auto;}
+body[data-discovery-section=true] #tv-explore > .sd-earth-scene {
+  flex:1 1 0;min-height:0;height:auto!important;
+}
+body.tm-host-header[data-discovery-section=true] #tv-mobile-shell .tm-context {display:none!important;}
+@media(max-height:500px) {
+  body[data-discovery-section=true] #tv-explore   body[data-discovery-section=true] #tv-explore .sd-earth-controls {bottom:4px;gap:2px;}
+  body[data-discovery-section=true] #tv-explore .sd-earth-controls button {width:36px;height:36px;}
+}
+
 </style>
 <style>
 /* iPhone/iPad WebKit media layout recovery.
