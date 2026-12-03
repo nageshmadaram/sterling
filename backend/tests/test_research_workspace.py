@@ -579,3 +579,52 @@ def test_strike_comparison_reads_only_owned_chain_and_curve(api_client,monkeypat
     assert client.post(url,json={**body,"account_id":"b"}).status_code==403
     user.view="simulation"
     assert client.post(url,json=body).status_code==403
+
+
+def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    ids=[]
+    for i in range(3):
+        t=NOW-(2-i)*1000
+        frame=snapshot(t,200+i*10)
+        frame.update(spot=98+i,spot_asof_ms=t)
+        row=frame["expiries"][0]["rows"][0]
+        for j,side in enumerate(("call","put")):
+            row.update({side+"_symbol":side.upper(),side+"_token":j+1,side+"_units":50,
+                        side+"_asof_ms":t,side+"_price":8+i if side=="call" else 8-i,
+                        side+"_oi":100-i*10 if side=="call" else 100+i*10,
+                        side+"_bid":8.0,side+"_ask":8.2,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":8.0,"quantity":50,"orders":1}],
+                                       "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+        ids.append(store.archive("owner","a",frame)["id"])
+    curve=store.curve_snapshot(store.curve_contracts(master(),"NIFTY","NFO",NOW),
+                               quotes(),"NSE:NIFTY 50","NIFTY","NFO",NOW)
+    cid=store.archive("owner","a",curve)["id"]
+    other=deepcopy(curve)
+    other["contracts"][0]["price"]=103
+    foreign=store.archive("other","a",other)["id"]
+    base="/api/v1/kite/research-workspace/pcr"
+    scope={"account_id":"a","underlying":"NIFTY","exchange":"NFO"}
+    idx=client.get(base+"/comparison-index",params=scope).json()
+    assert [r["id"] for r in idx["chain"]]==ids
+    assert [r["id"] for r in idx["curve"]]==[cid]
+    assert idx["chain_truncated"] is False and idx["curve_truncated"] is False
+    body={**scope,"chain_id":ids[2],"prior_chain_ids":ids[:2],"curve_id":cid,
+          "expiry":"2026-11-26","mode":"continuation","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_ms":NOW+60000,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,
+          "iv_shift_pp":0.0,"min_spot_bps":10.0,"min_imbalance":.1}
+    url=base+"/continuation-selection"
+    r=client.post(url,json=body)
+    assert r.status_code==200,r.text
+    assert r.json()["result"]["selected_strike"]==100
+    assert r.json()["result"]["qualified"] is False
+    assert client.post(url,json={**body,"curve_id":foreign}).status_code==422
+    assert client.post(url,json={**body,"prior_chain_ids":ids[:2][::-1]}).status_code==422
+    assert client.post(url,json={**body,"mode":"call"}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(base+"/comparison-index",params=scope).status_code==403
