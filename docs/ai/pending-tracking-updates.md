@@ -1109,3 +1109,35 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile the pending record in the Sterling tracker and attach exact-SHA test receipts before merge."
 }
 ```
+
+
+## VECTOR — 3 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:vector-signal-research-20261203",
+  "status": "pending",
+  "title": "VECTOR source-faithful buyer-side signals",
+  "branch": "feature/vector-signal-research-20261203",
+  "goal": "Provide real-time CE/PE entry and sell-to-close signal cards for equity and index options, preserving all documented setup rules.",
+  "scope": "Isolated research evaluator, data adapter, option selection, signal lifecycle and shared Apex presentation; no order authority.",
+  "blocker": "Local authenticated Sterling To-do runtime and code-review-graph MCP are not exposed to this chat; repository connector only. Live data and discretionary feature definitions remain unverified.",
+  "plan": [
+    "Implement explicit source gates and fail-closed rule contracts.",
+    "Integrate causal market data and validated option selection.",
+    "Reuse Apex presentation without altering Apex logic.",
+    "Validate source fixtures, index adaptation and paper/replay before publication."
+  ],
+  "verification": [
+    "Check source traceability and rule-specific rejection reasons.",
+    "Verify both stock and index data with actual provider observations.",
+    "Verify BUY CE/PE and SELL TO CLOSE lifecycle and account isolation.",
+    "Verify existing Apex behavior remains unchanged."
+  ],
+  "validation": [
+    "Read repository README, AGENTS, Apex signal service, engine and board via GitHub.",
+    "Source specification committed at 2ec09d69e274d61983d36c6c368d20a8fd14a3e3. No host tests, live data or deployment verified."
+  ],
+  "reconciliation": "Create or update matching Arc To-do when runtime accessible, read back saved real ID and reconcile this pending record."
+}
+```
