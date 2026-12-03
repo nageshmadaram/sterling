@@ -21,13 +21,13 @@ export function ApexPaperResearch({scope,scannerPaused}:{scope:string;scannerPau
   const qc=useQueryClient();
   const [open,setOpen]=useState(false);
   const status=useQuery({queryKey:['apex-paper-status',scope],queryFn:({signal})=>api.get<PaperStatus>(base+'/status',{signal}),enabled:open,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>denied(q.state.error)?false:5000});
-  const s=open&&status.isSuccess&&!status.isError&&status.data.account_scope===scope&&status.data.mode==='PAPER'&&status.data.live_execution===false?status.data:undefined;
+  const s=open&&status.isSuccess&&status.isFetchedAfterMount&&!status.isError&&status.data.account_scope===scope&&status.data.mode==='PAPER'&&status.data.live_execution===false?status.data:undefined;
   const report=useQuery({queryKey:['apex-paper-report',scope],queryFn:({signal})=>api.get<PaperReport>(base+'/report',{signal}),enabled:open&&!!s,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>denied(q.state.error)?false:10000});
   const saved=s&&report.isSuccess&&!report.isError&&report.data.account_scope===scope?report.data:undefined;
   const e=saved?.history_state==='RECORDED_RUN'?saved.evidence:undefined;
-  const action=useMutation({mutationFn:(verb:'start'|'stop'|'validation')=>api.post<PaperStatus|Validation>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-paper-status',scope]});void qc.invalidateQueries({queryKey:['apex-paper-report',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
+  const action=useMutation({mutationFn:(verb:'start'|'stop'|'validation')=>api.post<PaperStatus|Validation>(base+'/'+verb+'?account_scope='+encodeURIComponent(scope),{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-paper-status',scope]});void qc.invalidateQueries({queryKey:['apex-paper-report',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const validation=action.isSuccess&&action.variables==='validation'&&action.data.account_scope===scope&&'failures' in action.data?action.data:undefined;
-  const canStart=!!s&&s.configured&&scannerPaused&&s.phase==='IDLE'&&Array.isArray(s.start_blockers)&&s.start_blockers.length===0&&!s.transitioning&&!s.validating&&!action.isPending;
+  const canStart=!!s&&s.configured&&scannerPaused&&!['RUNNING','ACCOUNT_CHANGED'].includes(s.phase)&&Array.isArray(s.start_blockers)&&s.start_blockers.length===0&&!s.transitioning&&!s.validating&&!action.isPending;
   const canStop=!!s&&s.phase==='RUNNING'&&!s.transitioning&&!action.isPending;
   const canValidate=!!s&&s.configured&&s.phase!=='RUNNING'&&!s.transitioning&&!s.validating&&!action.isPending;
   return <details className="apx-disclosure" onToggle={event=>setOpen(event.currentTarget.open)}>
