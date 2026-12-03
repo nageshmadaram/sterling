@@ -348,3 +348,34 @@ def loss_summary(outcomes):
             "observed_losses":sum(v<0 for v in values),"worst_observed":min(values) if values else None,
             "observed_worst_5pct_mean":sum(tail)/len(tail) if tail else None,
             "distribution_complete":False,"all_candidate_net_pnl":None}
+
+
+def pair_partial_fill_scenario(*,requested_units,call_filled,put_filled,call_entry,put_entry,
+                               call_unwind,put_unwind,cost):
+    """Explicit legging stress, not an execution model or automatic recovery.
+
+    A missing unwind price leaves the actual outcome unknown. Zero unwind is
+    an explicitly supplied stress case, never inferred from a missing quote.
+    """
+    from app.engines.pcr.execution_economics import quantity as valid_quantity
+    size=valid_quantity(requested_units)
+    if not all(type(n) is int and 0<=n<=size for n in (call_filled,put_filled)):
+        raise EconomicsError("Invalid hypothetical partial quantities")
+    fees=scalar(cost,zero=True)
+    debit=Fraction(0)
+    credit=Fraction(0)
+    missing=False
+    for filled,entry,unwind in ((call_filled,call_entry,call_unwind),(put_filled,put_entry,put_unwind)):
+        if filled:
+            debit+=scalar(entry)*filled
+            if unwind is None:
+                missing=True
+            else:
+                credit+=scalar(unwind,zero=True)*filled
+    return {"qualified":False,"mode":"dual_partial_fill_stress","requested_units":size,
+            "call_filled":call_filled,"put_filled":put_filled,
+            "unmatched_units":abs(call_filled-put_filled),
+            "matched_units":min(call_filled,put_filled),
+            "debit":float(debit),"full_loss_bound":-float(debit+fees),
+            "hypothetical_unwind_pnl":None if missing else float(credit-debit-fees),
+            "actual_fills_verified":False,"automatic_retry":False}
