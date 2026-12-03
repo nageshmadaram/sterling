@@ -89,13 +89,13 @@ export function mergeAlert(queryClient: QueryClient, alert: AlertItem): boolean 
 
 const shownInBrowser = new Set<string>();
 
-/** OS-level notification while the tab is hidden, or always for CRITICAL. */
+/** OS-level notification while the tab is hidden; foreground critical alerts stay in the centre. */
 export function showBrowserNotification(alert: AlertItem): boolean {
   if (shownInBrowser.has(alert.id) || alert.acknowledged) return false;
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
     const hidden = typeof document !== 'undefined' && document.hidden;
-    if (!hidden && alert.severity !== 'CRITICAL') return false;
+    if (!hidden) return false;
     shownInBrowser.add(alert.id);
     new Notification(`${alert.severity} · ${alert.title}`, {
       body: `${alert.what_happened}\n${blockedText(alert.trading_blocked)}. Do this: ${alert.next_action}`,
@@ -132,9 +132,11 @@ export function useAlertStream(enabled = true) {
       if (!alert) return;
       const added = mergeAlert(queryClient, alert);
       if (!added) return;
-      if (!showBrowserNotification(alert) && alert.severity !== 'INFO') {
+      // Critical alerts remain in the centre and status badge; no foreground toast.
+      // Background OS delivery and server-side alert channels are unchanged.
+      if (!showBrowserNotification(alert) && alert.severity === 'WARNING' && !alert.acknowledged) {
         notifyOrder({
-          kind: alert.severity === 'CRITICAL' ? 'error' : 'info',
+          kind: 'info',
           title: `${alert.severity} · ${alert.title}`,
           message: alert.next_action,
         });
