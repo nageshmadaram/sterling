@@ -36,3 +36,14 @@ GitHub commits confirmed by connector. Test fixtures committed but NOT RUN; clou
 5. Only after evidence passes, enable signal publication; no live broker order authority.
 
 All commits above are on the isolated development branch only. Test files have been authored but no tests, TypeScript check, live feed or deployment have been verified for this follow-on checkpoint. No new order authority or production activation.
+
+
+## Managed worker and pattern evidence checkpoint
+- `candles.py`: causal 30-second and 1-minute sampled-price buckets, explicit gap/reset behavior, first bucket discarded, provider-bar aggregation with strict constituent completeness. Snapshot-derived bars are NOT authoritative OHLC and have unknown volume; they cannot certify VCP or RVOL. Provider-arrival times are retained.
+- `vector_worker.py`: single-use bounded asynchronous research capture worker on existing Kite socket, account and login identity checks, verified continuous-session/auction entry gate, transport epoch and overflow invalidation, stale-frame rejection, idle timeout and cleanup status. Server code must supply a trusted research consumer and verified plan. No automatic startup, public start endpoint, authoritative candle polling, or full signal-management loop is connected. Worker currently invokes consumer on closed sampled underlying bars only; it is not continuous option-exit supervision.
+- `playbook_patterns.py`: separate experimental S08 prompt follow-through flag (15m/30m, >=4% gain, >=2x RVOL20) and S04 earnings fade sequence measurements. Reopened exact source pages. Explicit EMA period, distance, retracement and reaction thresholds are research hypotheses, not source rules. Earnings and resistance provenance remains an upstream requirement.
+- `evidence.py`: stable episode hashing and measurement-to-candidate boundary. Detector measurements do not automatically set reviewed facts. No arbitrary candidate gets published as a live BUY.
+- `structure.py`: closed-bar breakout causality permits prior candle arrival after next bar open, but requires base known before trigger observation. No future base data.
+- `test_vector_candles_evidence.py`: synthetic sample completeness, gap, aggregation and episode identity fixtures. Tests NOT RUN.
+
+Remaining blockers: authoritative daily/weekly and intraday data ingestion; full nested-base, early flag, EP/SIP, burst/swing and stock-nature evidence composition; event/sector feeds; calibrated or approved discretionary thresholds; breadth regime/volume proxy; worker supervision with authoritative consumer and ongoing option-exit monitoring; partial exits, risk/trailing, publication admission, backtesting, runtime/frontend validation and deployment. No main/dev mutation or production runtime activation. The isolated test runner was previously unavailable and no verified host test results are present.
