@@ -22,6 +22,7 @@ VERSION = "pcr-expiry-hypotheses-v1"
 class Plan:
     expiry: str
     entry_cutoff_ms: int
+    exit_start_ms: int
     exit_cutoff_ms: int
     expiry_cutoff_ms: int
     scenario_ms: int
@@ -159,6 +160,9 @@ def pricing(valuations,scenarios,sides,scope,strike,plan,decision,r,book,mode):
     cap=max(Fraction(0),min(min(Fraction(str(x["model_credit"])) for x in chosen)
                      -scalar(r.target_rupees)-scalar(r.round_trip_cost,zero=True),
                      scalar(r.loss_budget)-scalar(r.round_trip_cost,zero=True)))
+    if mode!="dual":
+        tick=scalar(book["ticks"][0])
+        cap=(cap//(tick*book["quantity"]))*tick*book["quantity"]
     return greeks,results,cap
 
 
@@ -172,10 +176,10 @@ def discover(observations,*,mode,rules,plan,valuations,scenarios,calendar_allows
     try:
         if not isinstance(plan,Plan) or not label(plan.calendar_id) or plan.settlement_kind!="cash":
             raise ReplayError("Cash-settlement calendar plan required")
-        times=(plan.entry_cutoff_ms,plan.exit_cutoff_ms,plan.expiry_cutoff_ms,plan.scenario_ms)
+        times=(plan.entry_cutoff_ms,plan.exit_start_ms,plan.exit_cutoff_ms,plan.expiry_cutoff_ms,plan.scenario_ms)
         if (not all(timestamp(x) and day(x)==plan.expiry for x in times)
-                or not plan.entry_cutoff_ms<plan.exit_cutoff_ms<plan.expiry_cutoff_ms
-                or not plan.entry_cutoff_ms<plan.scenario_ms<=plan.exit_cutoff_ms):
+                or not plan.entry_cutoff_ms<plan.exit_start_ms<=plan.exit_cutoff_ms<plan.expiry_cutoff_ms
+                or not plan.exit_start_ms<=plan.scenario_ms<=plan.exit_cutoff_ms):
             raise ReplayError("Invalid expiry cutoffs")
         if not all(isinstance(o,Observation) for o in observations):
             raise ReplayError("Observation availability required")
@@ -183,7 +187,7 @@ def discover(observations,*,mode,rules,plan,valuations,scenarios,calendar_allows
         scope=c["scope"]
         if (scope[1],scope[2]) not in SCOPES or calendar_allows(scope,plan) is not True:
             raise ReplayError("Contract-specific index expiry policy unavailable")
-        if not all(session_allowed(t,scope[2]) for t in (plan.entry_cutoff_ms,plan.exit_cutoff_ms,plan.scenario_ms)):
+        if not all(session_allowed(t,scope[2]) for t in (plan.entry_cutoff_ms,plan.exit_start_ms,plan.exit_cutoff_ms,plan.scenario_ms)):
             raise ReplayError("Expiry entry or exit outside admitted session")
         change(a,b)
         adds,reds=change(b,c)
@@ -211,7 +215,7 @@ def discover(observations,*,mode,rules,plan,valuations,scenarios,calendar_allows
         checks={"gamma":sum(x["forward_gamma"] for x in greeks)>=rules.min_gamma,
                 "theta_cost":max(0,-sum(x["theta_per_day_fixed_forward"] for x in greeks))*book["quantity"]<=rules.max_theta_cost_per_day,
                 "spread":(book["buy"]-book["sell"])/book["quantity"]<=scalar(rules.max_spread_points),
-                "debit_cap":cap>0 and book["buy"]<=cap}
+                "debit_cap":cap>0 and book["buy"]<=cap and (mode=="dual" or book["worst_prices"][0]*book["quantity"]<=cap)}
         walls=[]
         if side!="dual":
             peak=max(row[side]["oi"] for row in b["rows"].values())
@@ -275,7 +279,8 @@ def evaluate(observations,*,mode,rules,plan,valuations,scenarios,calendar_allows
                 return finish("missed_entry","Entry deadline exceeded")
             if elapsed<rules.min_entry_delay_ms or min(q["times"])<=d["decision_available_ms"]:
                 continue
-            if (q["buy"]>cap or (q["buy"]-q["sell"])/q["quantity"]>scalar(rules.max_spread_points)
+            if (q["buy"]>cap or (mode!="dual" and q["worst_prices"][0]*q["quantity"]>cap)
+                    or (q["buy"]-q["sell"])/q["quantity"]>scalar(rules.max_spread_points)
                     or (mode=="hero_zero" and q["worst_prices"][0]>scalar(rules.max_hero_premium))):
                 continue
             entry=q
@@ -288,7 +293,7 @@ def evaluate(observations,*,mode,rules,plan,valuations,scenarios,calendar_allows
         out["last_mark"]=float(pnl)
         reason=("net_target" if pnl>=scalar(rules.target_rupees) else "observed_stop"
                 if pnl<=-scalar(rules.stop_rupees) else "cutoff_observed"
-                if q["available"]==plan.exit_cutoff_ms else None)
+                if q["available"]>=plan.exit_start_ms and min(q["times"])>=plan.exit_start_ms else None)
         if reason:
             out.update(exit_ms=q["available"],exit_credit=float(q["sell"]),net_pnl=float(pnl))
             return finish("completed",reason)
@@ -299,7 +304,7 @@ def hero_settlement_scenario(*,entry_debit,quantity,strike,side,cost,scope,expir
     """Separate hold-to-settlement counterfactual, never repairs censored replay."""
     from app.engines.pcr.execution_economics import quantity as valid_quantity
     if (not isinstance(settlement,Settlement) or scope!=(settlement.provider,settlement.underlying,settlement.exchange)
-            or scope[0]!="kite" or (scope[1],scope[2]) not in SCOPES or settlement.expiry!=expiry
+            or not isinstance(scope,tuple) or len(scope)!=3 or scope[0]!="kite" or (scope[1],scope[2]) not in SCOPES or settlement.expiry!=expiry
             or not timestamp(cutoff_ms) or day(cutoff_ms)!=expiry
             or not timestamp(settlement.published_ms) or settlement.published_ms<cutoff_ms
             or not label(settlement.source_id) or side not in ("call","put")):
