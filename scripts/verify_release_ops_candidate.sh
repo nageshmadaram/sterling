@@ -31,6 +31,11 @@ FILES=(
   scripts/tests/test_release_probe.py
   scripts/tests/test_sterling_release_v2.py
   scripts/tests/test_web_release_reliability.py
+  scripts/tests/test_routine_deployment_recovery.py
+  scripts/tests/test_frozen_restore_deploy_contract.py
+  scripts/recover_frozen_identity_and_deploy.sh
+  scripts/maintenance_reuse.py
+  scripts/deploy_apex_history_20261203.sh
 )
 echo "Candidate: $TARGET"
 echo "=== Isolated immutable source ==="
@@ -39,7 +44,8 @@ cd "$STAGE"
 echo "=== Shell syntax ==="
 for file in scripts/sterlingctl scripts/activate_reviewed_presentation.sh \
             scripts/deploy_backend_compatible_media.sh scripts/deploy_presentation.sh \
-            scripts/promote_prebuilt_ui.sh scripts/web_release_lock.sh; do
+            scripts/promote_prebuilt_ui.sh scripts/web_release_lock.sh \
+            scripts/recover_frozen_identity_and_deploy.sh scripts/deploy_apex_history_20261203.sh; do
   bash -n "$file"
   echo "PASS $file"
 done
@@ -73,7 +79,10 @@ echo "=== Offline regression tests ==="
 export PYTHONPATH="$STAGE" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 "$PYTHON" -m pytest -q scripts/tests/test_operator_progress.py \
   scripts/tests/test_release_probe.py scripts/tests/test_sterling_release_v2.py \
-  scripts/tests/test_web_release_reliability.py
+  scripts/tests/test_web_release_reliability.py \
+  scripts/tests/test_routine_deployment_recovery.py \
+  scripts/tests/test_frozen_restore_deploy_contract.py
+"$PYTHON" scripts/maintenance_reuse.py --self-test
 echo "=== Exact generated-artifact ignore rule ==="
 git init -q
 PIN="scripts/.sterling-web-$(printf '%040d' 0).py"
