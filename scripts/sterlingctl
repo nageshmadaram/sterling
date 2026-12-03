@@ -118,7 +118,7 @@ Usage: sterlingctl <command>
   restore-check    restore the latest backup in isolation and verify it
   maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
-  freeze           write the release manifest for this build
+  freeze [--maintenance|--full-certification]  write exact release identity (routine default: no full restore)
   verify           compare the frozen manifest against what is running
   report [DATE]    daily evidence completeness report (default: today)
   lanes            the ten lanes and the release originators: state, and whether they may originate
@@ -955,7 +955,11 @@ PY
     ;;
 
   freeze)
-    run_py <<'PY'
+    if [[ $# -gt 2 || ( "${2:-}" != "" && "${2:-}" != --maintenance && "${2:-}" != --full-certification ) ]]; then
+      echo 'usage: sterlingctl freeze [--maintenance|--full-certification]' >&2
+      exit 64
+    fi
+    STERLING_FREEZE_MODE="${2:---maintenance}" run_py <<'PY'
 import os
 import sys
 
@@ -993,26 +997,44 @@ if release_tag_points_at(tag, sha) is not True:
 # Freeze is a release-critical one-shot action, not a dashboard poll. Ask the
 # broker NOW and bind that exact observation to the certification report; a
 # 59-second-old cached "flat" account is not enough to freeze a release.
+mode = os.environ["STERLING_FREEZE_MODE"]
 progress.phase("reading current local and broker exposure")
-fresh_exposure = exposure_snapshot(include_broker=True)
-progress.phase("evaluating release certification")
-report = certification_report(
-    sha=sha,
-    tag=tag,
-    exposure_snapshot_value=fresh_exposure,
-)
-# Release certification is waived for this release, so the pre-freeze gates are
-# advisory: the tag and the clean-tree checks above are what freeze insists on
-# (they are what makes the manifest name an exact build). Gates that are not
-# PASS are listed, never blocking.
-from app.core.waivers import WAIVER_NOTE
-
-advisory = pre_freeze_blockers(report)
-if advisory:
-    print(f"waived pre-freeze release gates ({WAIVER_NOTE}):")
-    for gate in advisory:
-        print(f"  {gate.key:<24}{gate.status:<10}{gate.detail}")
-    print()
+if mode == "--maintenance":
+    import json
+    from urllib.request import urlopen
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+    from app.services.live_runtime import _safe_mode_service
+    # Identity freeze only, not restart authorization. No database migrations.
+    with urlopen("http://127.0.0.1:8000/api/v1/health/live", timeout=10) as response:
+        health = json.load(response)
+    if health.get("alive") is not True or health.get("backend_sha") != sha:
+        sys.exit("BLOCKED: running backend does not match freeze source")
+    db.begin_maintenance_inspection()
+    accounts.bootstrap()
+    fresh_exposure = exposure_snapshot(include_broker=True)
+    control = db.get_execution_control(uid="default", account_id="default")
+    external = fresh_exposure.external
+    if (fresh_exposure.total != 0 or external is None
+            or external.readable is not True or not external.accounts
+            or external.automation or external.owned_automation
+            or control.get("initialized") != 1
+            or control.get("operator_state") != "HALTED"
+            or _safe_mode_service().read().active is not True):
+        sys.exit("BLOCKED: routine freeze requires known flat broker inventory, initialized HALT and SAFE_MODE")
+    print("ROUTINE MAINTENANCE IDENTITY ONLY; RELEASE CERTIFICATION NOT_RUN")
+else:
+    # Explicit certification path retains the original full restore gate.
+    fresh_exposure = exposure_snapshot(include_broker=True)
+    progress.phase("evaluating full release certification (explicit request)")
+    report = certification_report(sha=sha, tag=tag, exposure_snapshot_value=fresh_exposure)
+    from app.core.waivers import WAIVER_NOTE
+    advisory = pre_freeze_blockers(report)
+    if advisory:
+        print(f"waived pre-freeze release gates ({WAIVER_NOTE}):")
+        for gate in advisory:
+            print(f"  {gate.key:<24}{gate.status:<10}{gate.detail}")
+        print()
 
 progress.phase("building release and lane identities")
 manifest = build_release_manifest(sha=sha, tag=tag)
@@ -1023,12 +1045,17 @@ print(render_manifest(manifest))
 print()
 print(f"written to {path}")
 print()
-print("Next: take a fresh POST-FREEZE backup, prove it restores, then verify:")
-print("  sterlingctl backup")
-print("  sterlingctl restore-check")
-print("  sterlingctl verify")
-print("  sterlingctl certify     (advisory: waived for this release)")
-print("Push the already-created immutable tag once backup, restore-check and verify pass.")
+if mode == "--maintenance":
+    print("Next: sterlingctl verify")
+    print("No automatic post-freeze capture or full restore. New-release recovery: separate scheduled or explicit workflow.")
+    print("This freeze does not authorize restart or live entry; certification NOT_RUN.")
+else:
+    print("Full certification workflow: establish exact target recovery and full certification separately.")
+    print("  sterlingctl backup")
+    print("  sterlingctl restore-check")
+    print("  sterlingctl verify")
+    print("  sterlingctl certify")
+    print("Push the already-created immutable tag once backup, restore-check and verify pass.")
 PY
     ;;
   verify)
