@@ -509,3 +509,48 @@ def pcr_continuation_batch(body: PcrContinuationBatch,user: UserContext = Depend
                 "Observed complete-case outcomes only; incomplete candidates and rejected contexts remain unknown",
                 "Fixed expiry, fixed ATM, explicit costs, regular-session research; not a portfolio backtest",
                 "Window duration varies with capture cadence; no statistical independence, significance or signal qualification asserted"]}
+
+
+class PcrStrikeComparison(Scope):
+    chain_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    curve_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str = Field(min_length=10,max_length=10)
+    mode: Literal["call","put","dual"]
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+    scenario_ms: int = Field(gt=0,le=4102444800000)
+    max_skew_ms: int = Field(ge=1,le=30000)
+    up_bps: float = Field(gt=0,le=5000,allow_inf_nan=False)
+    down_bps: float = Field(ge=-5000,lt=0,allow_inf_nan=False)
+    iv_shift_pp: float = Field(ge=-100,le=100,allow_inf_nan=False)
+
+
+@router.post("/pcr/strike-comparison")
+def pcr_strike_comparison(body: PcrStrikeComparison,user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.strike_comparison import Rules, compare
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if body.chain_id==body.curve_id:
+        raise HTTPException(422,"Distinct chain and curve archive identities required")
+    chain=safe(lambda:store.find(user.user_id,body.account_id,body.chain_id))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in (chain,curve)):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    rules=Rules(**body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry","mode"}))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=compare(chain,curve,expiry=body.expiry,mode=body.mode,rules=rules,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "chain_id":body.chain_id,"curve_id":body.curve_id,"expiry":body.expiry,
+            "calendar_policy":POLICY_VERSION,"rules":body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry","mode"}),
+            "result":result}
