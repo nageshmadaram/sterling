@@ -11,10 +11,38 @@ gap reads as "<strategy> was refused: <code/reason>" rather than as an assertion
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 
 from tests.e2e_live import scenarios as S
 from tests.e2e_live.machine import ACCOUNT_API_KEY, ACCOUNT_API_SECRET, UID
+
+
+def _initialise_offline_operator_safety(machine):
+    """Model explicit operator commissioning, only inside the fake machine.
+
+    Missing state must remain fail-closed in the application. Never seed it on
+    restart or overwrite an existing state: that would conceal lost state or
+    erase a durable halt.
+    """
+    path = machine.state_root / "data" / "safe_mode.json"
+    assert os.environ.get("STERLING_UNDER_TEST") == "1"
+    assert Path(os.environ["STERLING_SAFE_MODE_FILE"]).resolve() == path.resolve()
+    assert path.resolve().is_relative_to(machine.tmp.resolve())
+    assert not path.exists(), "commissioning is only for a new synthetic machine"
+    safety = machine.m("app.services.safe_mode")
+    service = safety.SafeModeService(path)
+    before = service.read()
+    assert before.active
+    assert safety.SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in before.triggers
+    state = service.initialise(
+        operator_ack=True, note="offline fixture: explicit operator commissioning",
+        expected_revision="missing",
+    )
+    assert state.state == safety.NORMAL and not state.active, state
+    assert service.read().state == safety.NORMAL
 
 
 async def _fresh_live_machine(machine, *, bound: bool = True):
@@ -26,6 +54,7 @@ async def _fresh_live_machine(machine, *, bound: bool = True):
     """
     machine.fresh_process()
     machine.provision_account()
+    _initialise_offline_operator_safety(machine)
     if bound:
         machine.bind_family_account()
     await machine.restart()
@@ -285,7 +314,8 @@ async def test_a_restart_never_sends_a_second_order_for_the_same_signal(machine,
 @pytest.mark.asyncio
 async def test_first_ever_boot_then_login_opens_every_strategy(machine):
     """The real first run: an empty machine boots with NO account, then the operator adds the
-    account and logs in through the UI's routes. Nothing is restarted afterwards."""
+    account and logs in through the UI's routes. Explicit safety commissioning is
+    required before exposure is admitted. Nothing is restarted afterwards."""
     machine.fresh_process()
     await machine.boot()
     await machine.run_live_runtime_once()          # no account yet: nothing to observe or recover
@@ -297,6 +327,13 @@ async def test_first_ever_boot_then_login_opens_every_strategy(machine):
     # pass of each is what the next minute does.
     await machine.run_live_runtime_once()
     status = lr.live_status()
+    assert status["safe_mode"]["state"] == "SAFE_MODE", status["safe_mode"]
+    assert "SAFETY_STATE_UNAVAILABLE" in status["safe_mode"]["triggers"]
+    assert not status["admission"]["may_open_new_exposure"], status["admission"]
+    _initialise_offline_operator_safety(machine)
+    await machine.run_live_runtime_once()
+    status = lr.live_status()
+    assert status["safe_mode"]["state"] == "NORMAL", status["safe_mode"]
     assert status["admission"]["may_open_new_exposure"], status["admission"]
     assert status["recovery"]["overall"] == "CLEAN", status["recovery"]
     assert machine.ticker() is not None, "the order stream must be up once a session exists"
