@@ -4,10 +4,10 @@ Source-time sampled books, not receipt-causal fills. No qualified state, order
 intent, live position, or actual realized P&L is produced by this module.
 """
 from dataclasses import dataclass
-from fractions import Fraction
 
 from app.engines.pcr.continuation_selection import select
 from app.engines.pcr.sampled_replay import day, ReplayError
+from app.engines.pcr.archive_evidence import positive
 from app.engines.pcr.btst_research import Observation, quote
 from app.engines.pcr.execution_economics import scalar, EconomicsError
 
@@ -122,7 +122,7 @@ def lifecycle(frames,curve,later,*,expiry,rules,exit_rules,min_spot_bps,min_imba
         except (ReplayError,EconomicsError) as exc:
             return finish("INVALIDATED","incomplete",str(exc),last["available"])
         last=q
-        card.update(quote_ms=q["stamp"],spot_at_last_observation=q["spot"],ltp=row[side+"_price"],
+        card.update(quote_ms=q["stamp"],spot_at_last_observation=q["spot"],ltp=row.get(side+"_price") if positive(row.get(side+"_price")) else None,
                     bid=row[side+"_bid"],ask=row[side+"_ask"])
         structure=sign*(scalar(q["spot"])-scalar(first["spot"]))<0
         if entry is None:
@@ -139,7 +139,8 @@ def lifecycle(frames,curve,later,*,expiry,rules,exit_rules,min_spot_bps,min_imba
             entry=q
             out.update(sampled_state="sampled_holding",entry_ms=q["available"],entry_debit=float(q["buy_exact"]["amount"]))
             price=q["buy_exact"]["vwap"]
-            card.update(entry_vwap=float(price),stop_reference=float(price+(fee-scalar(exit_rules.stop_rupees))/quantity),
+            stop=price+(fee-scalar(exit_rules.stop_rupees))/quantity
+            card.update(entry_vwap=float(price),stop_reference=float(stop) if stop>0 else None,
                         target_reference=float(price+(fee+scalar(rules.target_rupees))/quantity))
             event("sampled_entry",q["available"],"Later full-depth hypothetical entry")
         mark=q["sell_exact"]["amount"]-entry["buy_exact"]["amount"]-fee
