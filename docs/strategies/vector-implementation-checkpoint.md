@@ -19,3 +19,20 @@ Research branch only. No main/dev merge, runtime enablement, API publication, br
 
 ## Validation status
 GitHub commits confirmed by connector. Test fixtures committed but NOT RUN; cloud box wallet empty on prior attempt, and local production host is not connected. Graph MCP and authenticated operator To-do are unavailable; pending work record exists in docs/ai/pending-tracking-updates.md. Shared Apex UI extraction is unverified by build/test. No live orders, deployment or user-facing runtime signals have been generated.
+
+
+## Follow-on integration checkpoint
+- `journal.py`: immutable research entry records, scope-derived IDs, unique canonical episode constraint, ordered idempotent progress and terminal exits. Reads do not create a missing DB. Runtime journal creation is not wired to production; backup inventory, permissions, retention and migration/recovery validation remain required before enablement.
+- `scanner.py`: composes stock and index research qualification with fresh paired underlying/option references and persistence. Rejects expired/stale/chased entries, requires explicit reduced-risk premium cap and rejects stock holding windows that reach expiry. Exit evaluation reloads the original immutable entry from the scoped journal; missing exit bids remain unknown. No order placement, no inferred fills. External event inputs still require a trusted causal detector adapter.
+- Shared Kite ticker: opt-in VECTOR capture, separate subscription owner, account transition/disconnect handling, bounded memory only, after existing protection handlers. `feed.py` validates captured full packets, exchange clocks, sequence/epoch continuity and quote pairing. A worker that supervises capture, drains frames, builds verified bars and maps complete evidence to candidates is still required. In particular, a disconnected capture must invalidate any cached feed before reuse.
+- `/api/v1/vector/signals/status`: authenticated read-only readiness route; rejects simulation/foreign scope and publishes no actionable signals. No scanner-start or order route. `VectorBoard.tsx` and the existing sidebar register a VECTOR tab with market and holding-mode filters and shared Apex-style cards. Entry expiration is checked against the server clock. This is a fail-closed UI shell: backend publication_ready remains false; no user-facing market signal is active.
+- `test_vector_journal_feed.py`: synthetic journal scope, ordering, idempotency, terminal exit, missing history, quote pairing and gap handling fixtures.
+
+## Remaining mandatory work
+1. Complete causal playbook detection and evidence construction (especially nested bases, flags, fade, historical stock nature, daily/weekly and event/sector context), data coverage and volume proxy policy.
+2. Build a managed, account-bound VECTOR worker; verify ticker disconnect/overflow handling, session/calendar logic, 30s/1m candle provenance, bounded subscription budget and safe restart. Do not start capture automatically before review.
+3. Complete persistent market-regime/episode state, partial exits, trailing, option risk policy, entry/exit event projection and publication admission. Validate index adaptations separately from source stock rules.
+4. Run backend and frontend tests, account isolation, shared ticker/protection regressions, TypeScript/build, replay and shadow/paper verification. Register and verify any new durable state in recovery coverage.
+5. Only after evidence passes, enable signal publication; no live broker order authority.
+
+All commits above are on the isolated development branch only. Test files have been authored but no tests, TypeScript check, live feed or deployment have been verified for this follow-on checkpoint. No new order authority or production activation.
