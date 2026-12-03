@@ -93,8 +93,8 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
         <div><dt>PE net additions</dt><dd>{fmt(comparison.putAdds)}</dd></div>
         <div><dt>CE net reductions</dt><dd>{fmt(comparison.callReductions)}</dd></div>
         <div><dt>PE net reductions</dt><dd>{fmt(comparison.putReductions)}</dd></div>
-        <div><dt>Addition imbalance</dt><dd>{fmt(comparison.addImbalance)}</dd></div>
-        <div><dt>Reduction imbalance</dt><dd>{fmt(comparison.reductionImbalance)}</dd></div>
+        <div><dt>Addition imbalance (PE − CE)</dt><dd>{fmt(comparison.addImbalance)}</dd></div>
+        <div><dt>Reduction imbalance (CE − PE)</dt><dd>{fmt(comparison.reductionImbalance)}</dd></div>
       </dl><p>Snapshot differences on identical contracts, not synchronized flow or identified writing. No directional inference.</p></>:<p role="status">Comparison unavailable: refresh for a newer snapshot with identical contracts and source scope.</p>}
     </div>}
     {mode!=='Dual'&&cards.map(card=><details className="pcr-radar-card" key={card.key}>
