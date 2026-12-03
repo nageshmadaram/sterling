@@ -389,3 +389,52 @@ def pcr_continuation_trial(body: PcrContinuationTrial,user: UserContext = Depend
                 "Fixed ATM at decision, same hypothetical depth execution and explicit additional costs",
                 "Manual sample selection can bias results; no validated strategy or probability",
                 "Regular single-session research only; IV, max pain, BTST and expiry-specific hypotheses remain separate"]}
+
+
+class PcrContinuationBatch(Scope):
+    from_date: str = Field(min_length=10,max_length=10)
+    to_date: str = Field(min_length=10,max_length=10)
+    expiry: str = Field(min_length=10,max_length=10)
+    window_size: int = Field(ge=5,le=20)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-batch")
+def pcr_continuation_batch(body: PcrContinuationBatch,user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.continuation_batch import evaluate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    try:
+        start,end,expiry=(date.fromisoformat(x) for x in (body.from_date,body.to_date,body.expiry))
+        if not 0<=(end-start).days<=30 or end>expiry or end>datetime.now(store.IST).date():
+            raise ValueError()
+        if not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Invalid date range, expiry or entry delay bounds") from None
+    observations=safe(lambda:store.pcr_batch_range(user.user_id,body.account_id,body.underlying,body.exchange,start,end))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    rules=body.model_dump(exclude={"account_id","underlying","exchange","from_date","to_date"})
+    try:
+        result=evaluate(observations,session_allowed=session_allowed,**rules)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "from_date":body.from_date,"to_date":body.to_date,"rules":rules,
+            "snapshot_ids":[x["id"] for x in observations],"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["All saved captures in selected scope and dates, not all market observations",
+                "Fixed non-overlapping capture-count windows; trailing partial windows reported, not evaluated",
+                "Observed complete-case outcomes only; incomplete candidates and rejected contexts remain unknown",
+                "Fixed expiry, fixed ATM, explicit costs, regular-session research; not a portfolio backtest",
+                "Window duration varies with capture cadence; no statistical independence, significance or signal qualification asserted"]}

@@ -338,3 +338,20 @@ def replay_index(owner, account, underlying, exchange):
     return {"account_id":account,"underlying":underlying,"exchange":exchange,
             "rows":[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])],
             "truncated":len(rows)>200,"coverage":"latest_saved_chain_observations_only"}
+
+
+def pcr_batch_range(owner, account, underlying, exchange, start, end):
+    """Read every saved chain capture in the bounded local-date range; no cherry-picking IDs."""
+    symbol(underlying)
+    if exchange not in ("NFO","BFO") or not 0 <= (end-start).days <= 30:
+        raise ResearchError("Invalid bounded PCR batch range")
+    lo=int(datetime.combine(start,datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    hi=int(datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    args=(owner,account,underlying,exchange,lo,hi)
+    where="owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND asof>=? AND asof<?"
+    with connection() as conn:
+        count=conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE "+where,args).fetchone()[0]
+        if count>120:
+            raise ResearchError("Selected range exceeds 120 captures; narrow the date range; no records were silently omitted")
+        rows=conn.execute("SELECT id,payload FROM research_snapshots WHERE "+where+" ORDER BY asof,id",args).fetchall()
+    return [{"id":r["id"],**json.loads(r["payload"])} for r in rows]
