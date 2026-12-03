@@ -143,6 +143,59 @@ def status(owner):
     return result
 
 
+# Keep shared socket, account transitions and health endpoints responsive
+# while processing large drained batches. This is a scheduling bound, not
+# a claim that processing completes within a particular wall-clock limit.
+SCAN_PROCESS_QUANTUM = 64
+
+
+async def _consume_scan_batch(owner, state, frames, health):
+    engine = state["engine"]
+    account, day = state["account"], state["date"]
+    if frames:
+        engine.diagnostics["nonempty_processing_batches"] += 1
+    for offset in range(0, len(frames), SCAN_PROCESS_QUANTUM):
+        if offset:
+            engine.diagnostics["cooperative_processing_yields"] += 1
+            await asyncio.sleep(0)
+            # A yield permits account, session and stream changes. Never
+            # continue using the previous capture's cached epoch or identity.
+            if state["stop"].is_set():
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            now = _now()
+            if now.date() != day or session_phase(now, exchange="NFO") != "continuous":
+                state.update(phase="MARKET_CLOSED",reason=None)
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            current = _account(owner)
+            if (not _usable(current) or str(current.id) != account
+                    or getattr(current,"last_login_at_ms",None) != state.get("login_stamp")):
+                state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            health = ticker.apex_capture_status(owner,account)
+            if not health.get("started"):
+                state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            for key in ("dropped", "invalid"):
+                value = health.get(key)
+                if type(value) is int and value >= 0:
+                    engine.diagnostics["capture_" + key] = value
+            engine.sync_stream(bool(health.get("connected")), health["epoch"])
+        for frame in frames[offset:offset+SCAN_PROCESS_QUANTUM]:
+            now_ms = int(_now().timestamp()*1000)
+            age = now_ms-frame.received_unix_ms
+            if age > 1000:
+                engine.diagnostics["processing_receipt_age_over_1s"] += 1
+            if age > 5000:
+                engine.diagnostics["processing_receipt_age_over_5s"] += 1
+            engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
+                           epoch=health["epoch"])
+    return True
+
+
 async def _scan(owner, state):
     account = state["account"]
     captured = False
@@ -252,9 +305,8 @@ async def _scan(owner, state):
             before_options=engine.diagnostics['option_frame']
             before_valid_books=engine.diagnostics['valid_depth']
             before_valid_stocks=engine.diagnostics['valid_stock_frame']
-            for frame in frames:
-                engine.consume(frame,now_ms=int(_now().timestamp()*1000),
-                               connected=bool(health.get("connected")),epoch=health["epoch"])
+            if not await _consume_scan_batch(owner,state,frames,health):
+                break
             engine.advance_clock(int(_now().timestamp()*1000))
             if engine.frames>before_frames:
                 last_fresh=monotonic()
@@ -271,7 +323,9 @@ async def _scan(owner, state):
             if monotonic()-last_checkpoint>=30:
                 await _persist_run(owner,state)
                 last_checkpoint=monotonic()
-            await asyncio.sleep(.1)
+            # Yield immediately after useful work; avoid an unconditional
+            # 100 ms backlog delay. Idle polling remains bounded.
+            await asyncio.sleep(0 if frames else .1)
         if state["phase"]=="RUNNING":
             state.update(phase="STOPPED",reason=None)
     except asyncio.CancelledError:
