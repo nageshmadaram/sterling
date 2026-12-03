@@ -93,11 +93,19 @@ def compare(chain,curve,*,expiry,mode,rules,session_allowed):
     sides=("call","put") if mode=="dual" else (mode,)
     base_times=aligned["source_times_ms"]
     decision=max(base_times)
+    anchor=min(base_times)
     for row in universe:
         for side in sides:
             stamp=row.get(side+"_asof_ms")
-            if units(stamp) and day(stamp)==day(decision) and abs(stamp-decision)<=rules.max_skew_ms:
+            if (units(stamp) and day(stamp)==day(anchor) and
+                    max(base_times+[stamp])-min(base_times+[stamp])<=rules.max_skew_ms and
+                    session_allowed(stamp,chain["exchange"])):
                 decision=max(decision,stamp)
+    tokens=[row.get(side+"_token") for row in universe for side in sides if units(row.get(side+"_token"))]
+    symbols=[row.get(side+"_symbol") for row in universe for side in sides
+             if isinstance(row.get(side+"_symbol"),str) and row.get(side+"_symbol")]
+    if len(set(tokens))!=len(tokens) or len(set(symbols))!=len(symbols):
+        raise ReplayError("Duplicate contract identity in comparison universe")
     if not decision<rules.scenario_ms<rules.expiry_ms:
         raise ReplayError("Scenario must follow aligned source observations and precede expiry")
     years=(rules.expiry_ms-decision)/YEAR_MS
