@@ -133,15 +133,49 @@ def record(scope, session_date, row):
     return signal_id
 
 
+_PROGRESS_FIELDS = frozenset({
+    "target_reached", "outcome_state", "last_quote_ms", "option_bid",
+    "last_observed_option_ltp", "outcome_at_ms", "exit_reference",
+    "target_first_observed_ms", "min_observed_bid", "max_observed_bid",
+    "coverage_end_reason", "trailing_reference", "entry_latency_reference",
+})
+_TERMINAL_STATES = frozenset({
+    "STOP_OBSERVED", "FINAL_TARGET_OBSERVED", "WINDOW_ENDED", "COVERAGE_INTERRUPTED",
+})
+
+
 def record_progress(scope, session_date, signal_id, progress):
     if not scope or not signal_id:
         raise ValueError("Missing signal progress identity")
+    if not isinstance(progress, dict) or not progress.keys() <= _PROGRESS_FIELDS:
+        raise ValueError("Invalid signal progress fields")
+    state = progress.get("outcome_state")
+    if state not in _TERMINAL_STATES | {"OBSERVING"}:
+        raise ValueError("Invalid signal outcome state")
+    if type(progress.get("last_quote_ms")) is not int or type(progress.get("target_reached")) is not int:
+        raise ValueError("Invalid signal progress clock or target")
+    if progress["last_quote_ms"] < 0 or not 0 <= progress["target_reached"] <= 4:
+        raise ValueError("Invalid signal progress clock or target")
     payload = json.dumps(progress, sort_keys=True, separators=(",", ":"), allow_nan=False)
     with closing(sqlite3.connect(_path(), timeout=2)) as db, db:
+        # Serialize comparison and update; a delayed writer cannot regress evidence.
+        db.execute("BEGIN IMMEDIATE")
         _ensure_schema(db)
-        if not db.execute("SELECT 1 FROM apex_signals WHERE scope=? AND session_date=? AND signal_id=?",
-                          (scope, session_date.isoformat(), signal_id)).fetchone():
+        row = db.execute("""SELECT s.payload, p.payload FROM apex_signals s
+            LEFT JOIN apex_signal_progress p ON p.scope=s.scope AND p.signal_id=s.signal_id
+            WHERE s.scope=? AND s.session_date=? AND s.signal_id=?""",
+            (scope, session_date.isoformat(), signal_id)).fetchone()
+        if row is None:
             raise ValueError("Unknown scoped signal")
+        previous = json.loads(row[0])
+        previous.update(json.loads(row[1] or "{}"))
+        if previous.get("outcome_state") in _TERMINAL_STATES:
+            if row[1] == payload:
+                return
+            raise ValueError("Cannot overwrite terminal signal evidence")
+        if (progress["last_quote_ms"] < previous.get("last_quote_ms", previous["timestamp_ms"])
+                or progress["target_reached"] < previous.get("target_reached", 0)):
+            raise ValueError("Cannot regress signal progress")
         db.execute("""INSERT INTO apex_signal_progress VALUES (?, ?, ?)
             ON CONFLICT(scope, signal_id) DO UPDATE SET payload=excluded.payload""",
             (scope, signal_id, payload))
