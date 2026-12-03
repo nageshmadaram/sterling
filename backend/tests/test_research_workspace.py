@@ -622,6 +622,33 @@ def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatc
     assert r.status_code==200,r.text
     assert r.json()["result"]["selected_strike"]==100
     assert r.json()["result"]["qualified"] is False
+    # Use all owned later captures in the range, not client-selected exit IDs.
+    later_ids=[]
+    for i,bid in enumerate((8.0,10.0),1):
+        later=deepcopy(frame)
+        t=NOW+i*1000
+        later.update(asof_ms=t,spot=101,spot_asof_ms=t)
+        row=later["expiries"][0]["rows"][0]
+        row.update(call_asof_ms=t,put_asof_ms=t,call_price=bid,call_bid=bid,call_ask=round(bid+.2,2),
+                   call_depth={"buy":[{"price":bid,"quantity":50,"orders":1}],
+                               "sell":[{"price":round(bid+.2,2),"quantity":50,"orders":1}]})
+        later_ids.append(store.archive("owner","a",later)["id"])
+        store.archive("other","a",later)
+    lifecycle_body={**body,"end_ms":NOW+2000,"min_entry_delay_ms":1000,
+                    "max_entry_delay_ms":5000,"max_gap_ms":10000,"max_hold_ms":10000,
+                    "stop_rupees":100.0,"trail_activation_rupees":100.0,"trail_distance_rupees":50.0,
+                    "exit_mode":"target","structure_exit":True}
+    lifecycle_url=base+"/continuation-lifecycle"
+    response=client.post(lifecycle_url,json=lifecycle_body)
+    assert response.status_code==200,response.text
+    life=response.json()
+    assert life["later_snapshot_ids"]==later_ids
+    assert life["result"]["sampled_net_pnl"]==80
+    assert life["result"]["decision"]==r.json()["result"]
+    assert life["result"]["actual_net_pnl"] is None
+    assert client.post(lifecycle_url,json={**lifecycle_body,"account_id":"b"}).status_code==403
+    assert client.post(lifecycle_url,json={**lifecycle_body,"end_ms":NOW+86400000}).status_code==422
+    assert client.post(lifecycle_url,json={**lifecycle_body,"later_snapshot_ids":[later_ids[-1]]}).status_code==422
     assert client.post(url,json={**body,"curve_id":foreign}).status_code==422
     assert client.post(url,json={**body,"prior_chain_ids":ids[:2][::-1]}).status_code==422
     assert client.post(url,json={**body,"mode":"call"}).status_code==422
