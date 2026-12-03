@@ -30,6 +30,7 @@ class MeasuredEntry:
     stop:float
     revision:str
     numeric:dict
+    entry_route:str="STANDARD"
 
 
 def opening_measurement(buffer:HistoryBuffer,prior_base:Base,minutes:int,revision:str):
@@ -56,6 +57,7 @@ def opening_measurement(buffer:HistoryBuffer,prior_base:Base,minutes:int,revisio
 def measured_entry(token:int,underlying:str,market_bar_start:datetime,
                    pattern:Flag|Fade|EPEntry,revision:str):
     """Use detector output without inferring unspecified source context."""
+    route="STANDARD"
     if isinstance(pattern,Flag):
         play,trigger,stop=Play.FOLLOW_FLAG,pattern.pivot,pattern.invalidation
         numeric={"flag_minutes":pattern.timeframe_minutes}
@@ -70,7 +72,9 @@ def measured_entry(token:int,underlying:str,market_bar_start:datetime,
             if play is not Play.SIP:
                 return None
             numeric={}
+            route="MIDMARKET_VCP"
         else:
+            route="EP_ORB"
             if pattern.stop_source not in ("KNOWN_DAY_LOW","CONFIRMED_1M_STRUCTURE"):
                 return None
             if play is Play.SWING_EP and pattern.stop_source!="KNOWN_DAY_LOW":
@@ -81,7 +85,7 @@ def measured_entry(token:int,underlying:str,market_bar_start:datetime,
     if not _aware(market_bar_start) or not _aware(pattern.known_at) or market_bar_start>=pattern.known_at:
         return None
     return MeasuredEntry(token,underlying,play,market_bar_start,pattern.known_at,
-                         trigger,stop,revision,numeric)
+                         trigger,stop,revision,numeric,route)
 
 
 def consider(measurement:MeasuredEntry,context:Context,scanner:Scanner,
@@ -103,6 +107,14 @@ def consider(measurement:MeasuredEntry,context:Context,scanner:Scanner,
     sign=-1 if m.play is Play.FADE else 1
     if sign*(m.trigger-m.stop)<=0:
         return reject("STRUCTURAL_STOP_DIRECTION")
+    if m.play is Play.SIP:
+        fact=context.facts.get("midmarket_vcp_entry")
+        mid=bool(fact is not None and fact.value is True)
+        if (m.entry_route not in ("MIDMARKET_VCP","EP_ORB")
+                or mid!=(m.entry_route=="MIDMARKET_VCP")):
+            return reject("SIP_ENTRY_ROUTE_MISMATCH")
+        if m.entry_route=="MIDMARKET_VCP" and context.numeric.get("opening_range_minutes") is not None:
+            return reject("SIP_ENTRY_ROUTE_MISMATCH")
     numeric=dict(context.numeric)
     for k,v in m.numeric.items():
         if k in numeric and numeric[k]!=v:
