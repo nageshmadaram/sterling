@@ -67,6 +67,7 @@ class Cycle:
         self.last_poll=None
         self.last_management=None
         self.counts=Counter()
+        self.pending={}
 
     @staticmethod
     def _due(now,last,seconds):
@@ -101,6 +102,61 @@ class Cycle:
                                    max_age_seconds=self.max_quote_age_seconds)
                     self.counts["management:"+result.kind]+=1
         now=self.clock()
+        if not entry_allowed(now):
+            self.pending.clear()
+            return
+        # Process observations from earlier polls AFTER the outer worker has
+        # drained newer socket frames. The poll receipt is the causal trigger
+        # clock; pre-poll books can never satisfy post-trigger quote admission.
+        for token,(p,trigger_at) in tuple(self.pending.items()):
+            now=self.clock()
+            if not same_account() or not entry_allowed(now):
+                self.pending.clear()
+                return
+            if (now-trigger_at).total_seconds()>s.policy.max_trigger_age_seconds:
+                self.pending.pop(token,None)
+                self.counts["PENDING_TRIGGER_EXPIRED"]+=1
+                continue
+            b=p.buffer
+            spot,books=feed.paired(token,now,
+                max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
+                max_skew=s.policy.max_pair_skew_seconds)
+            if (spot is None or spot.exchange_at<trigger_at or spot.observed_at<trigger_at
+                    or not any(q.exchange_at>=trigger_at and q.observed_at>=trigger_at for q in books)):
+                self.counts["AWAITING_POST_TRIGGER_QUOTES"]+=1
+                continue
+            complete=True
+            for play in p.playbooks:
+                c=await self.context_provider(b,play,now)
+                at=self.clock()
+                if not same_account() or not entry_allowed(at):
+                    self.pending.clear()
+                    return
+                if not isinstance(c,Context):
+                    self.counts["SOURCE_CONTEXT_UNAVAILABLE"]+=1
+                    complete=False
+                    continue
+                spot,books=feed.paired(token,at,
+                    max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
+                    max_skew=s.policy.max_pair_skew_seconds)
+                if spot is None or not books:
+                    self.counts["PAIRED_MARKET_DATA_UNAVAILABLE"]+=1
+                    complete=False
+                    continue
+                r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
+                                           spot,books,p.option_policy,at)
+                self.counts["admitted" if r.new else "not_admitted"]+=1
+                self.counts.update(r.reasons)
+                if r.new:
+                    complete=True
+                    break
+                if "NO_ELIGIBLE_PAIRED_OPTION" in r.reasons:
+                    complete=False
+            if complete:
+                self.pending.pop(token,None)
+            # Bound context evaluation work to one pending token per cycle.
+            break
+        now=self.clock()
         if not entry_allowed(now) or not self._due(now,self.last_poll,self.poll_seconds):
             return
         self.last_poll=now
@@ -111,36 +167,22 @@ class Cycle:
         if bound!=b.binding:
             self.counts["UNBOUND_PROVIDER_PLAN"]+=1
             return
+        # Do not replace an unresolved recent trigger with a later poll.
+        if b.binding.token in self.pending:
+            return
         result=await poll(self.client,b,p.interval_name,clock=self.clock,
                           settle_seconds=self.settle_seconds)
         now=self.clock()
         if not same_account() or not entry_allowed(now):
+            self.pending.clear()
             return
         if not result.accepted or not result.new_bars:
             self.counts[result.reason]+=1
             return
-        # New observations only; do not scan old bars repeatedly or use
-        # initial backfill as a freshly detected breakout.
-        if b.latest_trigger_window(p.base_bars) is None:
+        window=b.latest_trigger_window(p.base_bars)
+        if window is None:
             self.counts["PREVIOUSLY_KNOWN_BASE_UNAVAILABLE"]+=1
             return
-        for play in p.playbooks:
-            c=await self.context_provider(b,play,now)
-            at=self.clock()
-            if not same_account() or not entry_allowed(at):
-                return
-            if not isinstance(c,Context):
-                self.counts["SOURCE_CONTEXT_UNAVAILABLE"]+=1
-                continue
-            spot,books=feed.paired(b.binding.token,at,
-                max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
-                max_skew=s.policy.max_pair_skew_seconds)
-            if spot is None:
-                self.counts["PAIRED_MARKET_DATA_UNAVAILABLE"]+=1
-                continue
-            r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
-                                       spot,books,p.option_policy,at)
-            self.counts["admitted" if r.new else "not_admitted"]+=1
-            self.counts.update(r.reasons)
-            if r.new:
-                break
+        _,trigger=window
+        self.pending[b.binding.token]=(p,trigger.known_at)
+        self.counts["PENDING_POST_TRIGGER_QUOTES"]+=1
