@@ -386,3 +386,19 @@ describe('APEX central settings',()=>{
     client.clear();
   });
 });
+
+it('does not recount an older tracked signal outside the first durable history page',async()=>{
+  const newest=Array.from({length:100},(_,i)=>({...signal,signal_id:'stored-'+i,symbol:'STORED '+i,timestamp_ms:signal.timestamp_ms+1000*(100-i)}));
+  const older={...signal,signal_id:'older',symbol:'OLDER TRACKED'};
+  mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[],tracked_signals:[older],recent_signals:[],generated:101,frames:100,rejected:0,contracts:2,stocks:1}},newest);
+  const original=mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async(path:string)=>{
+    const data=await original(path);
+    return path.includes('/history?')?{...data,total:101}:data;
+  });
+  const client=board();
+  expect(await screen.findByText('101 generated signals')).toBeVisible();
+  expect(screen.queryByRole('article',{name:'OLDER TRACKED'})).toBeNull();
+  expect(screen.getAllByRole('article')).toHaveLength(100);
+  client.clear();
+});
