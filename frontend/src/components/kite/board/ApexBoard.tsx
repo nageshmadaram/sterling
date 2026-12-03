@@ -2,6 +2,7 @@ import React, {useState, useEffect} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
+import {ApexPaperResearch} from './ApexPaperResearch';
 import {useUnsavedDraftGuard} from '../config/unsavedDraftGuard';
 import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
@@ -152,6 +153,7 @@ export function ApexSettingsPanel(){
         <ConfigNote>Signals and observed target/stop references do not establish executable fills or guaranteed profit.</ConfigNote>
       </div>
     </PanelCard>
+    {realScope&&<ApexPaperResearch key={realScope} scope={realScope} scannerPaused={s?.phase==='STOPPED'&&s?.reason==='PAUSED_FOR_SESSION'}/>}
   </section>;
 }
 export function ApexBoard(){
