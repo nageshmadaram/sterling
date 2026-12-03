@@ -135,7 +135,7 @@ class Scanner:
             return reject("INVALID_OR_CONFLICTING_EPISODE")
         return Result(sid,new,())
 
-    def observe(self,signal_id: str,entry: Entry,sequence: int,
+    def observe(self,signal_id: str,sequence: int,
                 observation: Observation,spot: Spot | None,
                 quote: ContractQuote | None,*,max_age_seconds: float) -> Progress:
         """Record a source exit or tracking directive, never an actual fill.
@@ -143,7 +143,7 @@ class Scanner:
         Entry and sequence must come from the journal, not request data.
         Invalid quotes cannot create a fictitious exit price.
         """
-        entry.validate()
+        entry=self.journal.read_entry(self.owner,self.account,signal_id)
         now=observation.as_of
         if not _aware(now) or _clock_ms(now)<entry.timestamp_ms or observation.underlying!=entry.underlying:
             raise ValueError("invalid observation")
