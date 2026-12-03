@@ -33,8 +33,8 @@ def isolated(monkeypatch,tmp_path):
     tap.clear()
 
 
-def push():
-    for i,bid in enumerate([10,10.5,11.5]):
+def push(bids=(10,10.5,11.5)):
+    for i,bid in enumerate(bids):
         t=T+i*1000
         def level(p):
             return {"price":p,"quantity":1200,"orders":1}
@@ -132,3 +132,52 @@ def test_complete_capture_read_refuses_truncation_and_gap():
     archive.persist("u","a","b"*32,frames[2:])
     with pytest.raises(store.ResearchError):
         archive.read_capture("u","a","b"*32)
+
+
+@pytest.mark.asyncio
+async def test_scalp_publication_all_enrolled_replay_dedup_and_atomic_quota(monkeypatch):
+    from app.services import pcr_opportunity_ledger as ledger
+    cid=tap.start("u","a",[123,124,456],[123,124,456],connected=True)["capture_id"]
+    rec._open(G,cid,T+60000)
+    push((10,10.5,11.5,11.5,13.5))
+    _,frames=tap.stage("u","a")
+    archive.persist("u","a",cid,frames)
+    rec._finish("u","a",cid,"stopped","fixture")
+    async def allow(*args):
+        return True
+    async def deny(*args):
+        return False
+    args=dict(authorize_read=allow,authorize_publish=allow,rules_by_token={123:R,124:R},
+              session_allowed=lambda t,e:True)
+    async def publish(**kwargs):
+        return await scanner.evaluate_and_publish("u","a",cid,**{**args,**kwargs})
+    with pytest.raises(store.ResearchError,match="permissions"):
+        await publish(authorize_publish=deny)
+    assert ledger.index("u","a")["rows"]==[]
+    monkeypatch.setattr(ledger,"MAX_ROWS",1)
+    with pytest.raises(store.ResearchError,match="quota"):
+        await publish()
+    assert ledger.index("u","a")["rows"]==[]
+    monkeypatch.setattr(ledger,"MAX_ROWS",256)
+    result=await publish()
+    assert result["enrolled"]==2 and len(result["saved"])==2
+    a,b=result["saved"]
+    assert a["instrument_class"]=="stock" and a["strategy"]=="Scalp"
+    assert a["reply"]["result"]["replay"]["net_points"]==1.8
+    assert a["reply"]["result"]["replay"]["net_pnl"]==2160
+    assert a["reply"]["result"]["actual_net_pnl"] is None
+    assert b["status"]=="wait" and b["reply"]["result"]["replay"] is None
+    assert b["reply"]["result"]["reason"]=="Insufficient aligned option observations"
+    assert await publish()==result
+    idx=ledger.index("u","a")
+    assert len(idx["rows"])==2 and idx["connected_strategies"]==["Intraday","Scalp"]
+    assert not idx["market_wide"] and idx["qualified_count"]==0
+    assert all(row["request"]["capture_digest"]==a["reply"]["request"]["capture_digest"] for row in idx["rows"])
+    assert ledger.index("other","a")["rows"]==[]
+    calls=[0]
+    async def revoked(*args):
+        calls[0]+=1
+        return calls[0]==1
+    with pytest.raises(store.ResearchError,match="changed"):
+        await publish(authorize_publish=revoked)
+    assert ledger.index("u","a")==idx
