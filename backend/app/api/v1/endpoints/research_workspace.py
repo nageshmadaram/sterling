@@ -377,6 +377,40 @@ def pcr_replay_index(account_id: str = Query(min_length=1,max_length=128),
     return safe(lambda:store.replay_index(user.user_id,account_id,underlying,exchange))
 
 
+class PcrBaseline(Scope):
+    snapshot_ids: list[str] = Field(min_length=3,max_length=3)
+    expiry: str = Field(min_length=10,max_length=10)
+
+
+@router.post("/pcr/six-principles")
+def pcr_six_principles(body: PcrBaseline,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.six_principles import evaluate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if len(set(body.snapshot_ids))!=3 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in body.snapshot_ids):
+        raise HTTPException(422,"Three distinct owned observation identities required")
+    try:
+        if date.fromisoformat(body.expiry).isoformat()!=body.expiry:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Exact ISO expiry required") from None
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,body.snapshot_ids))
+    if any(f.get("underlying")!=body.underlying or f.get("exchange")!=body.exchange for f in frames):
+        raise HTTPException(422,"Observation scope does not match requested underlying and venue")
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=evaluate(frames,expiry=body.expiry,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":body.underlying,"exchange":body.exchange,"expiry":body.expiry,
+            "calendar_policy":POLICY_VERSION,"result":result}
+
+
 class PcrContinuationTrial(BaseModel):
     model_config = ConfigDict(extra="forbid",strict=True)
     account_id: str = Field(min_length=1,max_length=128)
