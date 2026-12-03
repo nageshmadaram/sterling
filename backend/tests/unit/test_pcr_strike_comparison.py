@@ -1,0 +1,117 @@
+from copy import deepcopy
+from dataclasses import replace
+from datetime import datetime
+import pytest
+
+from app.engines.pcr.strike_comparison import Rules, compare
+from app.engines.pcr.sampled_replay import ReplayError
+
+T=int(datetime.fromisoformat("2026-11-17T10:00:00+05:30").timestamp()*1000)
+EXP="2026-11-26"
+END=int(datetime.fromisoformat(EXP+"T15:30:00+05:30").timestamp()*1000)
+R=Rules(1,10,50,2000,2,0,END,T+60000,2000,4000,-4000,0)
+
+
+def sample():
+    rows=[]
+    for i,k in enumerate([95,100,105]):
+        row={"strike":k}
+        for j,side in enumerate(("call","put")):
+            bid=8.0
+            row.update({side+"_symbol":f"{k}-{side}",side+"_token":i*2+j+1,
+                        side+"_units":50,side+"_asof_ms":T,side+"_price":8.1,
+                        side+"_bid":bid,side+"_ask":8.2,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                       "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+        rows.append(row)
+    chain={"kind":"chain","provider":"kite","quote_evidence_version":1,
+           "underlying":"NIFTY","exchange":"NFO","asof_ms":T,"spot":99,"spot_asof_ms":T,
+           "expiries":[{"expiry":EXP,"rows":rows}]}
+    curve={"kind":"curve","source":"authenticated_broker_master_and_quotes",
+           "underlying":"NIFTY","exchange":"NFO","asof_ms":T,
+           "spot":{"price":99,"asof_ms":T},
+           "contracts":[{"contract":"FUT","expiry":EXP,"price":100,"asof_ms":T,"oi":100}]}
+    return chain,curve
+
+
+def run(data=None,mode="call",rules=R):
+    return compare(*(sample() if data is None else data),expiry=EXP,mode=mode,
+                   rules=rules,session_allowed=lambda t,e:True)
+
+
+@pytest.mark.parametrize("mode",["call","put","dual"])
+def test_all_strikes_and_explicit_scenario_economics(mode):
+    r=run(mode=mode)
+    assert r["returned_strikes"]==3 and r["candidate_count"]==3,r
+    assert r["qualified"] is False and not r["verified_forward"]
+    assert r["aligned_context"]["basis"]==1
+    assert r["market_context"]["breadth"] is None
+    assert all(row["quantity"]==50 for row in r["rows"])
+    row=r["rows"][1]
+    assert row["entry_debit"]==(820 if mode=="dual" else 410)
+    assert row["full_loss_reference"]==row["entry_debit"]+10
+    assert len(row["legs"])==(2 if mode=="dual" else 1)
+    assert len(row["scenarios"])==(3 if mode=="dual" else 2)
+    assert row["scenario_return_on_debit"]==pytest.approx(row["planning_worst_net_pnl"]/row["full_loss_reference"])
+    assert row["legs"][0]["iv"]["iv_mid"]>0
+    assert not r["atomic_fill_assumed"]
+
+
+def test_rejected_strikes_are_not_omitted_and_budget_is_enforced():
+    chain,curve=sample()
+    chain["expiries"][0]["rows"][0]["call_depth"]=None
+    r=run((chain,curve),rules=replace(R,loss_budget=420))
+    assert r["returned_strikes"]==3
+    assert r["rows"][0]["status"]=="wait" and r["rows"][0]["reason"]
+    assert r["candidate_count"]==2
+    assert r["rows"][1]["entry_debit_cap"]==410
+    assert r["rows"][1]["max_single_leg_price"]==8.2
+    r=run((chain,curve),rules=replace(R,loss_budget=419))
+    assert r["candidate_count"]==0
+
+
+@pytest.mark.parametrize("mutation",[
+    lambda c:c.update(underlying="OTHER"),
+    lambda c:c.update(exchange="BFO"),
+    lambda c:c["contracts"][0].update(expiry="2026-12-31"),
+    lambda c:c["contracts"][0].update(asof_ms=T+2001),
+    lambda c:c.update(spot=None),
+])
+def test_unaligned_curve_is_rejected(mutation):
+    chain,curve=sample()
+    mutation(curve)
+    with pytest.raises(ReplayError):
+        run((chain,curve))
+
+
+def test_deterministic_alignment_and_rank_independent_of_strike_input_order():
+    chain,curve=sample()
+    rows=chain["expiries"][0]["rows"]
+    rows[0]["call_asof_ms"]=T+1500
+    rows[1]["call_asof_ms"]=T+2500
+    a=run((chain,curve))
+    rows.reverse()
+    b=run((chain,curve))
+    assert a==b
+    assert a["decision_source_ms"]==T+1500
+    assert a["rows"][1]["status"]=="wait"
+
+
+def test_duplicate_contract_identity_is_rejected():
+    chain,curve=sample()
+    rows=chain["expiries"][0]["rows"]
+    rows[1]["call_token"]=rows[0]["call_token"]
+    with pytest.raises(ReplayError,match="Duplicate"):
+        run((chain,curve))
+
+
+def test_no_arbitrage_iv_failure_and_unequal_pair_quantity_remain_wait():
+    chain,curve=sample()
+    row=chain["expiries"][0]["rows"][0]
+    row["put_units"]=25
+    row=chain["expiries"][0]["rows"][1]
+    row.update(call_bid=110,call_ask=111,
+               call_depth={"buy":[{"price":110,"quantity":50,"orders":1}],
+                           "sell":[{"price":111,"quantity":50,"orders":1}]})
+    r=run((chain,curve),mode="dual")
+    assert [x["status"] for x in r["rows"]]==["wait","wait","candidate"]
