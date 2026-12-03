@@ -148,7 +148,8 @@ class Scanner:
                     q.token,q.symbol,q.strike,q.expiry.isoformat(),_clock_ms(now),
                     _clock_ms(end),q.ask,q.bid,spot.price,stop,ref.units,
                     self.policy.revision+":"+ref.policy_revision+
-                    (":"+index_profile.revision if asset=="INDEX" else ""))
+                    (":"+index_profile.revision if asset=="INDEX" else ""),
+                    lot_size=q.lot_size,underlying_token=spot.token)
         try:
             sid,new=self.journal.admit(self.owner,self.account,entry)
         except ValueError:
