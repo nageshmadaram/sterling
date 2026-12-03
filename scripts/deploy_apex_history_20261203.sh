@@ -106,13 +106,16 @@ PY
 }
 verify_receipt() {
   "$PY" - "$1" "$2" <<'PY'
-import json,sys
+import json,re,sys
 from pathlib import Path
+from datetime import datetime,timezone
 from app.core.runtime_env import load_sterling_env
 from app.core.state_paths import state_root
 from app.core.recovery_store import configured_recovery
+from app.core.backup_manifest import MAX_BACKUP_AGE
 load_sterling_env()
 snapshot,sha=sys.argv[1:]
+assert re.fullmatch(r"[0-9a-f]{64}",snapshot),"Invalid snapshot identity"
 path=state_root()/"data/manifests/recovery_receipts"/(snapshot+".json")
 assert path.is_file() and not path.is_symlink(),"Verified receipt missing"
 r=json.loads(path.read_text())
@@ -121,7 +124,13 @@ assert config is not None
 assert r["snapshot_id"]==snapshot and r["release_sha"]==sha
 assert r["repository"]==str(config[0].resolve(strict=True))
 assert r["restore_verified"] is True
-print("RECOVERY RECEIPT: exact release verified")
+created=datetime.fromisoformat(r["created_at"])
+verified=datetime.fromisoformat(r["verified_at"])
+now=datetime.now(timezone.utc)
+assert created.tzinfo is not None and verified.tzinfo is not None,"Recovery timestamps missing timezone"
+assert created<=verified<=now,"Invalid recovery receipt chronology"
+assert now-created<=MAX_BACKUP_AGE,"Recovery is no longer current; fresh capture required"
+print("RECOVERY RECEIPT: exact release verified, age seconds:",int((now-created).total_seconds()))
 PY
 }
 echo "=== Verify exact reviewed source ==="
@@ -154,11 +163,23 @@ if [[ "$RUNNING" == "$BASE" ]]; then
   check_history capture
   runlog stage-ui "$PY" scripts/stage_immutable_ui.py "$TARGET"
   runlog verify-existing-release ./scripts/sterlingctl verify
-  # Always obtain fresh rollback and broker-exposure proof before a restart.
-  # Backup has its own recovery locks and is never killed on a guessed deadline.
-  runlog backup-pre ./scripts/sterlingctl backup
-  PRE="$(snapshot_from_log "$E/backup-pre.log")"
-  verify_receipt "$PRE" "$BASE"
+  # Avoid expensive recovery reproof until every active real broker account
+  # can actually be queried. This early observation is NOT restart approval.
+  runlog broker-preflight timeout 120s ./scripts/sterlingctl exposure
+  grep -qx 'TOTAL EXPOSURE: 0' "$E/broker-preflight.log" || fail 'Broker flatness not established'
+  # Reuse the completed capture only after exact receipt and freshness checks.
+  # The mandatory maintenance check below materializes and re-proves recovery
+  # and takes a NEW broker observation immediately before the restart sequence.
+  if [[ -f "$E/backup-pre.log" ]] &&
+     grep -qx 'backup-pre PASS' "$E/checkpoints.txt" 2>/dev/null; then
+    PRE="$(snapshot_from_log "$E/backup-pre.log")"
+    verify_receipt "$PRE" "$BASE"
+    echo 'Completed pre-release capture reused; fresh maintenance authorization still required'
+  else
+    runlog backup-pre ./scripts/sterlingctl backup
+    PRE="$(snapshot_from_log "$E/backup-pre.log")"
+    verify_receipt "$PRE" "$BASE"
+  fi
   CONFIG="$("$PY" - <<'PY'
 from app.core.runtime_env import load_sterling_env
 from app.core.recovery_store import configured_recovery
