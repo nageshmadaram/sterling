@@ -154,3 +154,14 @@ def test_loss_summary_does_not_impute_missing_values():
     assert r["observed_net_pnl"]==-570 and r["observed_losses"]==2
     assert r["observed_worst_5pct_mean"]==-560 and r["censored"]==1
     assert r["all_candidate_net_pnl"] is None and not r["distribution_complete"]
+
+
+def test_pair_partial_fill_stress_preserves_unmatched_exposure():
+    from app.engines.pcr.expiry_research import pair_partial_fill_scenario
+    args=dict(requested_units=50,call_filled=50,put_filled=20,call_entry=11,put_entry=10,
+              call_unwind=8,put_unwind=9,cost=10)
+    r=pair_partial_fill_scenario(**args)
+    assert r["unmatched_units"]==30 and r["matched_units"]==20
+    assert r["hypothetical_unwind_pnl"]==-180 and r["full_loss_bound"]==-760
+    assert r["actual_fills_verified"] is False and r["automatic_retry"] is False
+    assert pair_partial_fill_scenario(**{**args,"put_unwind":None})["hypothetical_unwind_pnl"] is None
