@@ -722,3 +722,28 @@ def test_frozen_study_quota_and_integrity(isolated,monkeypatch):
         conn.execute("UPDATE pcr_frozen_studies SET manifest='{}' WHERE id=?",(registered["id"],))
     with pytest.raises(store.ResearchError,match="integrity"):
         studies.get("owner","a",registered["id"])
+
+
+def test_frozen_study_cannot_run_before_test_range_ends(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000+6*86400,tz)
+    monkeypatch.setattr(studies,"datetime",FixedDateTime)
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    with pytest.raises(store.ResearchError,match="elapsed"):
+        studies.run("owner","a",registered["id"])
+    assert studies.get("owner","a",registered["id"])==registered
+
+
+def test_frozen_study_dataset_bound_refuses_truncation(isolated):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    for i in range(121):
+        store.archive("owner","a",snapshot(NOW+i*1000))
+    with pytest.raises(store.ResearchError,match="120 saved captures"):
+        studies._dataset("owner","a",plan,studies.ranges(plan))
