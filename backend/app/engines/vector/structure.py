@@ -33,6 +33,9 @@ class Series:
     as_of: datetime
     # Expected starts supplied by verified exchange-calendar adapter.
     expected_starts: tuple[datetime, ...]
+    # Daily/weekly exchange sessions may end before the nominal calendar
+    # interval. Explicit verified ends preserve true availability boundaries.
+    expected_ends: tuple[datetime, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -86,16 +89,22 @@ def valid_series(s: Series) -> bool:
             and s.interval.total_seconds() > 0 and len(s.bars) > 0
             and len(s.bars) == len(s.expected_starts)):
         return False
-    previous = None
-    for record, expected in zip(s.bars, s.expected_starts):
+    ends = s.expected_ends
+    if ends is not None and len(ends) != len(s.bars):
+        return False
+    previous_end = None
+    for i, (record, expected) in enumerate(zip(s.bars, s.expected_starts)):
         b = record.bar
         if not (_bar_valid(b) and _aware(expected) and b.start == expected
-                and _aware(record.known_at)
-                and b.start+s.interval <= record.known_at <= s.as_of):
+                and _aware(record.known_at)):
             return False
-        if previous is not None and b.start < previous+s.interval:
+        end = b.start+s.interval if ends is None else ends[i]
+        if not (_aware(end) and b.start < end <= b.start+s.interval
+                and end <= record.known_at <= s.as_of):
             return False
-        previous = b.start
+        if previous_end is not None and b.start < previous_end:
+            return False
+        previous_end = end
     return True
 
 
