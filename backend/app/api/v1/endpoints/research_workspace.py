@@ -338,3 +338,54 @@ def pcr_replay_index(account_id: str = Query(min_length=1,max_length=128),
                      user: UserContext = Depends(get_current_user)):
     owned(user,account_id)
     return safe(lambda:store.replay_index(user.user_id,account_id,underlying,exchange))
+
+
+class PcrContinuationTrial(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    snapshot_ids: list[str] = Field(min_length=5,max_length=120)
+    expiry: str = Field(min_length=10,max_length=10)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-trial")
+def pcr_continuation_trial(body: PcrContinuationTrial,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.continuation import experiment
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if (len(set(body.snapshot_ids))!=len(body.snapshot_ids) or
+        any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in body.snapshot_ids) or
+        not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms):
+        raise HTTPException(422,"Invalid ordered observation sequence or entry-delay bounds")
+    try:
+        if date.fromisoformat(body.expiry).isoformat()!=body.expiry:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Exact ISO expiry required") from None
+    observations=safe(lambda:store.find_many(user.user_id,body.account_id,body.snapshot_ids))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=experiment(observations,session_allowed=session_allowed,
+                          **body.model_dump(exclude={"account_id","snapshot_ids"}))
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
+            "expiry":body.expiry,"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["Three selected source-timed observations; no receipt-time proof",
+                "Price-only vs partial PCR continuation hypothesis; not full six-principle baseline",
+                "Fixed ATM at decision, same hypothetical depth execution and explicit additional costs",
+                "Manual sample selection can bias results; no validated strategy or probability",
+                "Regular single-session research only; IV, max pain, BTST and expiry-specific hypotheses remain separate"]}

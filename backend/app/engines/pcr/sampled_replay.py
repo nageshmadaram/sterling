@@ -86,7 +86,7 @@ def selected_frame(snapshot, expiry, strike, sides, lots, session_allowed):
 
 
 def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
-           stop_rupees, max_gap_ms, min_delay_ms, max_entry_delay_ms, session_allowed):
+           stop_rupees, max_gap_ms, min_delay_ms, max_entry_delay_ms, session_allowed, decision_available_ms=None):
     if (not callable(session_allowed) or not isinstance(snapshots, list) or not 3 <= len(snapshots) <= 120
             or side not in ("call","put","dual") or not positive(strike)
             or type(lots) is not int or not 1 <= lots <= 20
@@ -106,10 +106,13 @@ def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
     if side=="dual" and scope[1].upper() not in ("NIFTY","NIFTY 50","SENSEX"):
         raise ReplayError("Dual research currently limited to NIFTY/SENSEX")
     decision = selected_frame(first,expiry,strike,sides,lots,session_allowed)
-    session = day(decision["stamp"])
+    decision_time = decision["stamp"] if decision_available_ms is None else decision_available_ms
+    if not units(decision_time) or decision_time < decision["stamp"] or day(decision_time) != day(decision["stamp"]):
+        raise ReplayError("Invalid decision evidence timestamp")
+    session = day(decision_time)
     if side=="dual" and session!=expiry:
         raise ReplayError("Dual replay currently restricted to expiry session")
-    out = {"version":VERSION,"status":"incomplete","reason":None,"decision_ms":decision["stamp"],
+    out = {"version":VERSION,"status":"incomplete","reason":None,"decision_ms":decision_time,
            "entry_ms":None,"exit_ms":None,"entry_debit":None,"exit_credit":None,"net_pnl":None,
            "sampled_mfe":None,"sampled_mae":None,"observations":0,
            "cost_rupees":cost_rupees,"target_rupees":target_rupees,"stop_rupees":stop_rupees,
@@ -133,10 +136,9 @@ def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
             return incomplete("Observation gap exceeded limit")
         last=f
         if entry is None:
-            delay=f["stamp"]-decision["stamp"]
-            if delay < min_delay_ms:
+            if min(f["leg_times"])-decision_time < min_delay_ms:
                 continue
-            if delay > max_entry_delay_ms:
+            if f["stamp"]-decision_time > max_entry_delay_ms:
                 return incomplete("No observed entry inside specified delay window")
             entry=f
             out.update(entry_ms=f["stamp"],entry_debit=f["buy"])
