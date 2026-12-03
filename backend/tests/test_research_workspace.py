@@ -538,3 +538,44 @@ def test_six_principles_endpoint_owned_archive_only(api_client,monkeypatch):
     assert client.post(url,json={**body,"account_id":"b"}).status_code==403
     user.view="simulation"
     assert client.post(url,json=body).status_code==403
+
+
+def test_strike_comparison_reads_only_owned_chain_and_curve(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    frame=snapshot()
+    frame.update(spot=100,spot_asof_ms=NOW)
+    row=frame["expiries"][0]["rows"][0]
+    for i,side in enumerate(("call","put")):
+        row.update({side+"_symbol":side.upper(),side+"_token":i+1,side+"_units":50,
+                    side+"_asof_ms":NOW,side+"_price":8.1,side+"_bid":8.0,side+"_ask":8.2,
+                    side+"_tick_size":.05,side+"_depth":{
+                        "buy":[{"price":8.0,"quantity":50,"orders":1}],
+                        "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+    curve=store.curve_snapshot(store.curve_contracts(master(),"NIFTY","NFO",NOW),
+                               quotes(),"NSE:NIFTY 50","NIFTY","NFO",NOW)
+    chain_id=store.archive("owner","a",frame)["id"]
+    curve_id=store.archive("owner","a",curve)["id"]
+    other_curve=deepcopy(curve)
+    other_curve["contracts"][0]["price"]=103
+    foreign_id=store.archive("other","a",other_curve)["id"]
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","chain_id":chain_id,
+          "curve_id":curve_id,"expiry":"2026-11-26","mode":"dual","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_ms":NOW+60000,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0}
+    url="/api/v1/kite/research-workspace/pcr/strike-comparison"
+    response=client.post(url,json=body)
+    assert response.status_code==200,response.text
+    reply=response.json()
+    assert reply["chain_id"]==chain_id and reply["curve_id"]==curve_id
+    assert reply["result"]["returned_strikes"]==1
+    assert reply["result"]["candidate_count"]==1
+    assert reply["result"]["qualified"] is False
+    assert client.post(url,json={**body,"curve_id":foreign_id}).status_code==422
+    assert client.post(url,json={**body,"forward":102}).status_code==422
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
