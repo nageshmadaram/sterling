@@ -15,3 +15,11 @@
 .pcr-coverage svg{width:100%;height:auto;max-height:140px}.pcr-coverage dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 
 .pcr-replay-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:10px;border:0;padding:0;margin:0;min-width:0}.pcr-replay-form label{display:grid;gap:4px;font-size:var(--sdl-fixed-font-12);min-width:0}.pcr-replay-form input,.pcr-replay-form select{font:inherit;color:inherit;background:transparent;border:1px solid var(--border-subtle,rgba(128,128,128,.35));border-radius:var(--sdl-fixed-radius-6);padding:7px;min-width:0;max-width:100%}.pcr-replay-form p,.pcr-replay-form button{grid-column:1/-1}
+
+
+/* Historical research card: reuse radar typography and shared SDL tokens. */
+.pcr-lifecycle-card{padding-block:8px}
+.pcr-lifecycle-card.pcr-lifecycle-comfy{padding-block:16px}
+.pcr-lifecycle-levels{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-block:1px solid var(--border-subtle);padding-block:8px;margin-block:8px}
+.pcr-lifecycle-levels span{display:grid;gap:2px;font-size:var(--sdl-fixed-font-12);font-variant-numeric:tabular-nums}
+.pcr-lifecycle-levels [data-entry=true]{font-weight:700;text-decoration:underline}
