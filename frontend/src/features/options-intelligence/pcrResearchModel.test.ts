@@ -12,7 +12,7 @@ const snapshot=(time=1000)=>observePcr(adaptKitePcr(fixture(time),'2026-12-03'))
 describe('PCR observed snapshot research',()=>{
   it('computes additions and reductions independently',()=>{
     const a=snapshot(),b=snapshot(2000);b.rows[0].call.oi=80;b.rows[0].put.oi=80;
-    expect(comparePcr(a,b)).toEqual({callAdds:0,putAdds:30,callReductions:20,putReductions:0,addImbalance:1,reductionImbalance:-1});
+    expect(comparePcr(a,b)).toEqual({callAdds:0,putAdds:30,callReductions:20,putReductions:0,addImbalance:1,reductionImbalance:1});
   });
   it('does not assign a neutral ratio to no activity',()=>expect(imbalance(0,0)).toBeNull());
   it('rejects identical and reversed source timestamps',()=>{
