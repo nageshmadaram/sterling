@@ -8,6 +8,7 @@ import {quoteLot,quotePair} from './pcrQuoteEconomics';
 import {appendObservation,emptyHistory,summarizeHistory} from './pcrPositioningHistory';
 import {PcrPositioning} from './PcrPositioning';
 import {PcrReplay,type ReplayScope} from './PcrReplay';
+import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -74,6 +75,7 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
     <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button><button type="button" aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>Replay</button></nav>
     {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
+    {archiveScope&&<PcrSavedOpportunities key={archiveScope.account} account={archiveScope.account} strategy={mode}/>}
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
       <div><strong>Positioning observations</strong><p>Oldest option quote: {time(observation.sourceTime)} IST</p></div>
