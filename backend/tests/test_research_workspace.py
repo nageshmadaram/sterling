@@ -646,6 +646,27 @@ def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatc
     assert life["result"]["sampled_net_pnl"]==80
     assert life["result"]["decision"]==r.json()["result"]
     assert life["result"]["actual_net_pnl"] is None
+    publish=base+"/opportunities/evaluate"
+    saved=client.post(publish,json=lifecycle_body)
+    assert saved.status_code==200,saved.text
+    evidence=saved.json()
+    assert evidence["reply"]==life and evidence["qualified"] is False and evidence["live"] is False
+    assert client.post(publish,json=lifecycle_body).json()==evidence
+    idx=client.get(base+"/opportunities",params={"account_id":"a"}).json()
+    assert idx["qualified_count"]==0 and idx["connected_strategies"]==["Intraday"]
+    assert len(idx["rows"])==1 and idx["rows"][0]["id"]==evidence["id"]
+    assert idx["rows"][0]["instrument_class"]=="unknown"
+    assert "decision" not in idx["rows"][0]["result"]
+    assert client.get(base+"/opportunities/"+evidence["id"],params={"account_id":"a"}).json()==evidence
+    assert client.get(base+"/opportunities",params={"account_id":"b"}).status_code==403
+    assert client.post(publish,json={**lifecycle_body,"result":life["result"]}).status_code==422
+    from app.services import pcr_opportunity_ledger as ledger
+    assert ledger.index("other","a")["rows"]==[]
+    with pytest.raises(store.ResearchError):
+        ledger.get("other","a",evidence["id"])
+    monkeypatch.setattr(ledger,"MAX_ROWS",1)
+    assert client.post(publish,json={**lifecycle_body,"max_hold_ms":9000}).status_code==422
+    assert ledger.get("owner","a",evidence["id"])==evidence
     assert client.post(lifecycle_url,json={**lifecycle_body,"account_id":"b"}).status_code==403
     assert client.post(lifecycle_url,json={**lifecycle_body,"end_ms":NOW+86400000}).status_code==422
     assert client.post(lifecycle_url,json={**lifecycle_body,"later_snapshot_ids":[later_ids[-1]]}).status_code==422
