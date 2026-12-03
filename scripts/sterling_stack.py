@@ -869,6 +869,29 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
+    # Exact operator/release utilities and offline checks from the December
+    # routine deployment rollout; not backend imports or gateway contracts.
+    # Unknown scripts, service units and runtime changes remain blocked.
+    'scripts/cleanup_merged_branches.py',
+    'scripts/deploy.sh',
+    'scripts/deploy_apex_history_20261203.sh',
+    'scripts/maintenance_reuse.py',
+    'scripts/operator_progress.py',
+    'scripts/recover_frozen_identity_and_deploy.sh',
+    'scripts/release_checkpoint.py',
+    'scripts/release_probe.py',
+    'scripts/sterling-safe-mode',
+    'scripts/sterling_release.py',
+    'scripts/sterlingctl',
+    'scripts/tests/test_frozen_restore_deploy_contract.py',
+    'scripts/tests/test_operator_progress.py',
+    'scripts/tests/test_release_probe.py',
+    'scripts/tests/test_routine_deployment_recovery.py',
+    'scripts/tests/test_sterling_release_v2.py',
+    'scripts/tests/test_web_release_reliability.py',
+    'scripts/verify_release_ops_candidate.sh',
+    'scripts/web_entrypoint.py',
+    'scripts/web_release_lock.sh',
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
 })
