@@ -579,3 +579,228 @@ def test_history_never_falls_back_to_another_account_when_selection_changes(monk
     assert scanner.recent_history("u")["signals"]==[]
     selected[0]=NS(id="original",connected=True,is_paper=True)
     assert scanner.recent_history("u")["state"]=="ACCOUNT_REQUIRED"
+
+
+def test_reference_discovery_timeout_is_retryable_but_storage_fault_is_not(monkeypatch):
+    import asyncio
+    import sqlite3
+    account=NS(id="a",connected=True,is_paper=False)
+    monkeypatch.setattr(scanner,"_account",lambda owner:account)
+    monkeypatch.setattr(scanner,"_usable",lambda acct:True)
+    async def persist(owner,state):
+        pass
+    async def client(acct):
+        return object()
+    monkeypatch.setattr(scanner,"_persist_run",persist)
+    monkeypatch.setattr(scanner.accounts,"acquire_client",client)
+    async def run(error):
+        async def prepare(*args,**kwargs):
+            raise error
+        monkeypatch.setattr(scanner,"prepare",prepare)
+        state={"account":"a","date":date(2026,11,30),"phase":"STARTING"}
+        await scanner._scan("u",state)
+        return state["reason"]
+    assert asyncio.run(run(asyncio.TimeoutError())) == "DISCOVERY_TIMEOUT"
+    assert "DISCOVERY_TIMEOUT" in scanner._RETRYABLE
+    assert asyncio.run(run(sqlite3.OperationalError("disk I/O error"))) == "SIGNAL_STORAGE_OR_IO_UNAVAILABLE"
+    assert "SIGNAL_STORAGE_OR_IO_UNAVAILABLE" not in scanner._RETRYABLE
+    from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KiteInputError
+    assert asyncio.run(run(KiteNetworkError("network"))) == "MARKET_DATA_OR_DISCOVERY_UNAVAILABLE"
+    assert asyncio.run(run(KiteError("rate limit",status_code=429))) == "MARKET_DATA_OR_DISCOVERY_UNAVAILABLE"
+    assert asyncio.run(run(KiteInputError("bad request",status_code=400))) == "BROKER_MARKET_DATA_REQUEST_REJECTED"
+    assert asyncio.run(run(ValueError("no eligible listed stock options"))) == "NO_ELIGIBLE_STOCK_OPTIONS"
+    assert asyncio.run(run(RuntimeError("unexpected"))) == "SCANNER_INTERNAL_ERROR"
+    assert "SCANNER_INTERNAL_ERROR" not in scanner._RETRYABLE
+
+
+def test_stock_only_feed_cannot_mask_option_feed_stall():
+    assert scanner._feed_stall_reason(89,89,0) is None
+    assert scanner._feed_stall_reason(90,89,0) == "NO_FRESH_OPTION_FRAMES"
+    assert scanner._feed_stall_reason(90,0,0) == "NO_FRESH_MARKET_FRAMES"
+    assert scanner._feed_stall_reason(90,89,89) is None
+    assert scanner._feed_stall_reason(90,89,89,0) == "NO_VALID_OPTION_BOOKS"
+    assert scanner._feed_stall_reason(90,89,89,89) is None
+    assert "NO_VALID_OPTION_BOOKS" in scanner._RETRYABLE
+    assert scanner._feed_stall_reason(90,89,89,89,0) == "NO_VALID_STOCK_QUOTES"
+    assert scanner._feed_stall_reason(90,89,89,89,89) is None
+    assert "NO_VALID_STOCK_QUOTES" in scanner._RETRYABLE
+    assert "NO_FRESH_OPTION_FRAMES" in scanner._RETRYABLE
+    assert "SIGNAL_STORAGE_OR_IO_UNAVAILABLE" not in scanner._RETRYABLE
+
+
+def test_outcome_storage_invariant_failure_is_not_market_rejection():
+    import pytest
+    e = engine()
+    e.on_signal = lambda row: "stored-id"
+    now = feed(e)
+    def broken(signal_id, progress):
+        raise ValueError("Unknown scoped signal")
+    e.on_progress = broken
+    tick={"instrument_token":123,"mode":"full","tradable":True,
+          "exchange_timestamp":(now+1000)//1000,"volume_traded":1400,
+          "depth":{"buy":[{"price":"10.00","quantity":1000}],
+                   "sell":[{"price":"10.05","quantity":1000}]}}
+    with pytest.raises(OSError, match="outcome persistence"):
+        e.consume(Frame(7,now+1000,Snapshot(tick,now+1000,2)),now_ms=now+1000,connected=True,epoch=2)
+    assert not e.active
+    assert e.tracking[123]["outcome_state"] == "STOP_OBSERVED"
+    persisted=[]
+    e.on_progress=lambda signal_id, progress: persisted.append(progress)
+    e.reset(reason="SCANNER_STOPPED")
+    assert not e.tracking
+    assert persisted[0]["outcome_state"] == "STOP_OBSERVED"
+    assert D(persisted[0]["exit_reference"]) == D("10")
+
+
+def test_superseded_login_stamp_cannot_expose_previous_signal_snapshot(monkeypatch):
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    account=NS(id="a",connected=True,is_paper=False,last_login_at_ms=2,token_is_live=True)
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_account",lambda owner:account)
+    monkeypatch.setattr(scanner,"_states",{"u":{"account":"a","login_stamp":1,"date":fixed.date(),"task":NS(done=lambda:False)}})
+    assert scanner.status("u")["reason"] == "ACCOUNT_TRANSITION"
+    assert scanner.status("u")["data"] is None
+    account.token_is_live=False
+    assert not scanner._usable(account)
+    assert scanner.status("u")["reason"] == "BROKER_SESSION_EXPIRED_OR_UNKNOWN"
+
+
+def test_progress_ledger_rejects_regression_and_terminal_overwrite(monkeypatch,tmp_path):
+    import pytest
+    from app.services import apex_signal_history as store
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    day=date(2026,11,30)
+    scope="owner-account"
+    original={"timestamp_ms":1000,"last_quote_ms":1000,"target_reached":0,"outcome_state":"OBSERVING"}
+    signal_id=store.record(scope,day,original)
+    first={"last_quote_ms":2000,"target_reached":1,"outcome_state":"OBSERVING"}
+    store.record_progress(scope,day,signal_id,first)
+    for invalid in ({**first,"last_quote_ms":1999},{**first,"target_reached":0},{**first,"entry":"999"}):
+        with pytest.raises(ValueError):
+            store.record_progress(scope,day,signal_id,invalid)
+    terminal={**first,"last_quote_ms":3000,"outcome_state":"STOP_OBSERVED","exit_reference":"11"}
+    store.record_progress(scope,day,signal_id,terminal)
+    store.record_progress(scope,day,signal_id,terminal)
+    with pytest.raises(ValueError,match="terminal"):
+        store.record_progress(scope,day,signal_id,{**first,"last_quote_ms":4000})
+    with pytest.raises(ValueError,match="Unknown scoped"):
+        store.record_progress("other",day,signal_id,terminal)
+    with pytest.raises(ValueError,match="Unknown scoped"):
+        store.record_progress(scope,date(2026,12,1),signal_id,terminal)
+    rows,total=store.read(scope,day)
+    assert total==1 and rows[0]["outcome_state"]=="STOP_OBSERVED"
+    assert rows[0]["last_quote_ms"]==3000 and rows[0]["target_reached"]==1
+
+
+def test_quiet_quote_progress_is_checkpointed_without_target_change():
+    e=engine()
+    e.on_signal=lambda row:"stored-id"
+    writes=[]
+    e.on_progress=lambda signal_id,progress:writes.append(progress)
+    now=feed(e)
+    candidate=NS(depth=NS(worst_sell=D("11.20"),worst_buy=D("11.25")),contract=e.contracts[123])
+    for delay in (1000,2000,3000):
+        ts=now+delay
+        tick={"last_price":"11.20"}
+        e._observe_outcome(123,candidate,Frame(7+delay//1000,ts,Snapshot(tick,ts,2)),ts)
+    assert [row["last_quote_ms"] for row in writes]==[now+1000,now+3000]
+    assert all(row["outcome_state"]=="OBSERVING" for row in writes)
+    assert all(row["target_reached"]==0 for row in writes)
+    e.reset()
+    assert not e.last_persisted_quote
+
+
+def test_prepare_empty_eligible_universe_does_not_request_quotes():
+    import asyncio
+    import pytest
+    from app.engines.apex.market_data import prepare
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    class Client:
+        async def get_apex_instrument_master(self, exchange):
+            return []
+        async def get_quote(self, keys):
+            raise AssertionError("An empty universe must not request quotes")
+    with pytest.raises(ValueError,match="no eligible listed stock options"):
+        asyncio.run(prepare(Client(),session_date=fixed.date(),min_lot=1000,clock=lambda:fixed))
+
+
+def test_duplicate_sequence_censors_tracking_without_rewinding_high_water():
+    e=engine()
+    e.on_signal=lambda row:"stored-id"
+    writes=[]
+    e.on_progress=lambda signal_id,progress:writes.append(progress)
+    now=feed(e)
+    replay=Frame(5,now+100,Snapshot({"instrument_token":456,"mode":"full"},now+100,2))
+    e.consume(replay,now_ms=now+100,connected=True,epoch=2)
+    assert e.sequence==6
+    assert not e.active and not e.tracking
+    assert e.diagnostics["sequence_replay_or_regression"]==1
+    assert writes[-1]["outcome_state"]=="COVERAGE_INTERRUPTED"
+    assert writes[-1]["coverage_end_reason"]=="STREAM_SEQUENCE_REGRESSION"
+
+
+def test_backward_wall_clock_censors_existing_observation():
+    e=engine()
+    e.on_signal=lambda row:"stored-id"
+    writes=[]
+    e.on_progress=lambda signal_id,progress:writes.append(progress)
+    now=feed(e)
+    e.advance_clock(now)
+    e.advance_clock(now-1)
+    assert not e.active and not e.tracking
+    assert e.diagnostics["wall_clock_regression"]==1
+    assert writes[-1]["coverage_end_reason"]=="WALL_CLOCK_REGRESSION"
+    assert writes[-1]["outcome_state"]=="COVERAGE_INTERRUPTED"
+
+
+def test_unsynchronized_socket_is_not_a_verified_signal_feed(monkeypatch):
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    account=NS(id="a",connected=True,is_paper=False)
+    e=engine()
+    feed(e)
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_account",lambda owner:account)
+    monkeypatch.setattr(scanner,"_states",{"u":{"account":"a","date":fixed.date(),"task":NS(done=lambda:False),
+        "engine":e,"captured":True,"phase":"RUNNING","reason":None}})
+    monkeypatch.setattr(scanner.ticker,"apex_capture_status",lambda *a:{"connected":True,"epoch":3})
+    data=scanner.status("u")
+    assert data["capture"]["transport_connected"] is True
+    assert data["capture"]["connected"] is False
+    assert not data["data"]["signals"]
+    assert not data["data"]["tracked_signals"]
+
+
+def test_invalid_full_stock_packet_invalidates_entry_but_not_option_outcome():
+    e=engine()
+    now=feed(e)
+    tick={"instrument_token":456,"mode":"full","tradable":False,
+          "exchange_timestamp":(now+100)//1000,"last_price":100}
+    e.consume(Frame(7,now+100,Snapshot(tick,now+100,2)),now_ms=now+100,connected=True,epoch=2)
+    assert not e.snapshot(now+100,True)["signals"]
+    assert 456 not in e.spots and 123 not in e.hist
+    assert e.tracking[123]["outcome_state"]=="OBSERVING"
+    assert e.diagnostics["invalid_stock_quote"]==1
+
+
+def test_terminal_time_cannot_precede_last_verified_quote():
+    e=engine()
+    now=feed(e)
+    e.on_signal=lambda row:"stored-id"
+    e.tracking[123]["signal_id"]="stored-id"
+    writes=[]
+    e.on_progress=lambda sid,progress:writes.append(progress)
+    e._finish(123,"COVERAGE_INTERRUPTED",now-1,reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
+    assert writes[-1]["outcome_at_ms"]==now
+    assert writes[-1]["last_quote_ms"]==now
+
+
+def test_stock_receipt_regression_invalidates_only_dependent_entry():
+    e=engine()
+    now=feed(e)
+    tick={"instrument_token":456,"mode":"full","tradable":True,
+          "exchange_timestamp":now//1000,"last_price":100}
+    e.consume(Frame(7,now+100,Snapshot(tick,now-100,2)),now_ms=now+100,connected=True,epoch=2)
+    assert not e.active and 123 in e.tracking
+    assert e.diagnostics["stock_receipt_regression"]==1
