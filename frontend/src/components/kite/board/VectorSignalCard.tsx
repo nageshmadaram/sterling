@@ -6,7 +6,7 @@ export type VectorSignalView = {
   signalId:string; accountScope:string; underlying:string;
   asset:'STOCK'|'INDEX'; contract:string; strike:number; expiry:string;
   side:'CE'|'PE'; horizon:'INTRADAY'|'BURST'|'SWING'|'BTST';
-  setup:string; timestampMs:number; entryAsk:number;
+  setup:string; timestampMs:number; entryDeadlineMs:number; entryAsk:number;
   underlyingAtSignal:number; underlyingStop:number;
   status:'ENTRY'|'TRACKING'|'EXIT'|'UNCONFIRMED';
   quote?:{observedAtMs:number; bid:number; underlying:number};
@@ -34,9 +34,9 @@ export function VectorSignalCard({signal:s,accountScope,serverNowMs,maxQuoteAgeM
   const delta=positive(current)&&positive(s.entryAsk)?current-s.entryAsk:null;
   const move=delta==null?null:{points:(delta>0?'+':'')+delta.toFixed(2),
     tone:delta>0?'up':delta<0?'down':'flat'};
-  const entryOpen=s.status==='ENTRY'&&fresh;
+  const entryOpen=s.status==='ENTRY'&&fresh&&Number.isFinite(s.entryDeadlineMs)&&s.entryDeadlineMs>s.timestampMs&&serverNowMs<s.entryDeadlineMs;
   const status=s.status==='EXIT'?'SELL TO CLOSE':entryOpen?'BUY '+s.side:
-    s.status==='ENTRY'?'Entry unconfirmed':s.status==='TRACKING'?'Tracking':'Unconfirmed';
+    s.status==='ENTRY'?(Number.isFinite(s.entryDeadlineMs)&&serverNowMs>=s.entryDeadlineMs?'Entry expired':'Entry unconfirmed'):s.status==='TRACKING'?'Tracking':'Unconfirmed';
   return <article className="apx-card" aria-label={s.contract} data-entry-window={entryOpen}>
     <div className="apx-card-top">
       <div className="apx-contract apx-contract-title"><strong>{s.underlying} <span>{s.strike}</span> <span className="apx-side" data-side={s.side}>{s.side}</span></strong> <span className="apx-muted">{s.expiry}</span></div>
