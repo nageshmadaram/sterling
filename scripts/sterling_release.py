@@ -250,13 +250,24 @@ def stage(sha: str, ref: str) -> None:
             out.write(p.stdout)
         require(git("hash-object", str(script)) == blob,
                 "Staging helper blob failed identity verification")
+        # Stream the stager's own diagnostics rather than discarding stderr.
+        # Archive/path/space failures can occur before the npm log even exists.
         try:
             with OperationProgress("web-stage", enabled=True).running() as progress:
-                progress.phase("building immutable frontend; inspect isolated-stage-build.log")
-                result = shell(sys.executable, str(script), sha, ref, timeout=1100)
-            print(result, flush=True)
-        except Blocked:
-            raise Blocked("STAGE_FAILED: inspect .runtime/stack/isolated-stage-build.log") from None
+                progress.phase("building immutable frontend")
+                result = subprocess.run(
+                    [sys.executable, str(script), sha, ref],
+                    cwd=ROOT, timeout=1100, check=False,
+                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0",
+                         "GIT_OPTIONAL_LOCKS": "0"},
+                )
+            if result.returncode:
+                raise Blocked(
+                    f"STAGE_FAILED (exit {result.returncode}): see the error above; "
+                    "npm output, if started, is in .runtime/stack/isolated-stage-build.log"
+                )
+        except subprocess.TimeoutExpired:
+            raise Blocked("STAGE_FAILED: frontend staging exceeded its deadline") from None
     finally:
         script.unlink(missing_ok=True)
     require(staged_valid(sha), "Immutable build failed validation")
