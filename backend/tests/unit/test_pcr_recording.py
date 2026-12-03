@@ -62,6 +62,7 @@ async def test_bounded_recording_persists_and_scans_all_enrolled_contracts(monke
     clock=[T]
     calls=[0]
     monkeypatch.setattr(rec,"now_ms",lambda:clock[0])
+    monkeypatch.setattr(rec,"monotonic_ms",lambda:clock[0]-T)
     async def authorize(owner,account):
         assert (owner,account)==("u","a")
         calls[0]+=1
