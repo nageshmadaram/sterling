@@ -113,7 +113,7 @@ describe('nonblocking critical alerts', () => {
     expect(mocks.post).not.toHaveBeenCalled();
     fireEvent.click(bell);
     expect(screen.getAllByText('Not delivered to any phone or chat channel. Retrying every channel.')).toHaveLength(45);
-    expect(screen.getAllByRole('button',{name:'Acknowledge',exact:true})).toHaveLength(45);
+    expect(screen.getAllByRole('button',{name:'Acknowledge'})).toHaveLength(45);
     mocks.get.mockResolvedValue({items:items.map(item=>({...item,acknowledged:true})),unacknowledged:0,critical_unacknowledged:0});
     fireEvent.click(screen.getByRole('button',{name:'Acknowledge all'}));
     await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/auth/notifications/ack',{all:true}));
@@ -196,12 +196,12 @@ it('retains the unread count and offers retry in the centre when acknowledgement
  mocks.post.mockImplementation(()=>new Promise((_,reject)=>{rejectRequest=reject;}));
  mount(<NotificationBell/>);
  fireEvent.click(await screen.findByRole('button',{name:'Notifications, 1 unread, 1 critical'}));
- fireEvent.click(screen.getByRole('button',{name:'Acknowledge',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'Acknowledge'}));
  expect(await screen.findByRole('button',{name:'Acknowledging…'})).toBeDisabled();
  await waitFor(()=>expect(mocks.post).toHaveBeenCalledTimes(1));
  rejectRequest(new Error('Synthetic acknowledgement failure'));
  expect(await screen.findByText('Could not acknowledge. Please try again.')).toBeInTheDocument();
  expect(screen.getByTestId('notification-unread')).toHaveTextContent('1');
- expect(screen.getByRole('button',{name:'Acknowledge',exact:true})).toBeEnabled();
+ expect(screen.getByRole('button',{name:'Acknowledge'})).toBeEnabled();
  expect(screen.queryByTestId('critical-alert-banner')).toBeNull();
 });
