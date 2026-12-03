@@ -653,7 +653,7 @@ def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatc
     assert evidence["reply"]==life and evidence["qualified"] is False and evidence["live"] is False
     assert client.post(publish,json=lifecycle_body).json()==evidence
     idx=client.get(base+"/opportunities",params={"account_id":"a"}).json()
-    assert idx["qualified_count"]==0 and idx["connected_strategies"]==["Intraday"]
+    assert idx["qualified_count"]==0 and idx["connected_strategies"]==["Intraday","Scalp"]
     assert len(idx["rows"])==1 and idx["rows"][0]["id"]==evidence["id"]
     assert idx["rows"][0]["instrument_class"]=="unknown"
     assert "decision" not in idx["rows"][0]["result"]
