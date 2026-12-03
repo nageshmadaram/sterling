@@ -1,0 +1,146 @@
+"""Bounded authoritative research cycle for the existing VECTOR worker.
+
+This connects polling and durable management without treating sampled bars
+as source evidence. All plans, account-bound client and context providers
+must be constructed by trusted server code. Nothing starts this cycle
+automatically, publishes actionable signals, or places broker orders.
+"""
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime,timedelta
+from . import Play,_aware,_positive
+from .provider_history import HistoryBuffer,poll
+from .structure import GeometryPolicy
+from .pipeline import Context,consider_stock_structure
+from .option_reference import Policy as OptionPolicy
+from .position_management import Policy as ManagementPolicy,Evidence
+from .managed import observe
+
+
+@dataclass(frozen=True)
+class StockPlan:
+    buffer:HistoryBuffer
+    interval_name:str
+    base_bars:int
+    geometry:GeometryPolicy
+    playbooks:tuple[Play,...]
+    option_policy:OptionPolicy
+
+
+class Cycle:
+    """Single-worker research cycle: supervise all open references first.
+
+    One provider request per due poll; a separate management cadence limits
+    writes. Context provider is responsible for reviewed mandatory facts,
+    event/sector evidence and point-in-time regime provenance.
+    """
+    def __init__(self,scanner,client,plans:tuple[StockPlan,...],context_provider,
+                 management_provider,management_policy:ManagementPolicy,*,
+                 clock,poll_seconds:float,settle_seconds:float,
+                 management_seconds:float,max_quote_age_seconds:float,
+                 active_limit:int):
+        if (not plans or len(plans)>512 or
+                len({p.buffer.binding.token for p in plans})!=len(plans)
+                or not all(callable(x) for x in (context_provider,management_provider,clock))
+                or not all(_positive(x) for x in (poll_seconds,settle_seconds,
+                    management_seconds,max_quote_age_seconds))
+                or type(active_limit) is not int or not 1<=active_limit<=512):
+            raise ValueError("invalid research cycle configuration")
+        if any(p.buffer.binding.asset!="STOCK"
+               or type(p.base_bars) is not int or p.base_bars<3
+               or not p.playbooks or any(x not in (Play.MID_VCP,Play.BURST,Play.SWING)
+                    for x in p.playbooks) for p in plans):
+            raise ValueError("unsupported structural scan plan")
+        self.scanner=scanner
+        self.client=client
+        self.plans=plans
+        self.context_provider=context_provider
+        self.management_provider=management_provider
+        self.management_policy=management_policy
+        self.clock=clock
+        self.poll_seconds=poll_seconds
+        self.settle_seconds=settle_seconds
+        self.management_seconds=management_seconds
+        self.max_quote_age_seconds=max_quote_age_seconds
+        self.active_limit=active_limit
+        self.next_plan=0
+        self.last_poll=None
+        self.last_management=None
+        self.counts=Counter()
+
+    @staticmethod
+    def _due(now,last,seconds):
+        return last is None or now-last>=timedelta(seconds=seconds)
+
+    async def __call__(self,feed,now:datetime,entry_allowed,same_account):
+        if not _aware(now) or not same_account():
+            return
+        s=self.scanner
+        if self._due(now,self.last_management,self.management_seconds):
+            self.last_management=now
+            # No file means no research references have yet been admitted.
+            # Corrupt or unreadable existing storage propagates as a blocker.
+            if s.journal.path.exists():
+                rows=s.journal.open_entries(s.owner,s.account,limit=self.active_limit)
+                for sid,e in rows:
+                    if not same_account():
+                        return
+                    at=self.clock()
+                    if not _aware(at) or e.underlying_token is None:
+                        raise ValueError("active reference identity or clock unavailable")
+                    spot,books=feed.paired(e.underlying_token,at,
+                        max_age=self.max_quote_age_seconds,max_skew=s.policy.max_pair_skew_seconds)
+                    book=next((q for q in books if q.token==e.token),None)
+                    # Provider supplies reviewed session/structure labels,
+                    # never authoritative prices; managed.observe replaces
+                    # the prices with fresh matching market references.
+                    ev=self.management_provider(sid,e,at)
+                    if not isinstance(ev,Evidence) or ev.at!=at:
+                        raise ValueError("management evidence unavailable")
+                    result=observe(s,sid,ev,spot,book,self.management_policy,
+                                   max_age_seconds=self.max_quote_age_seconds)
+                    self.counts["management:"+result.kind]+=1
+        now=self.clock()
+        if not entry_allowed(now) or not self._due(now,self.last_poll,self.poll_seconds):
+            return
+        self.last_poll=now
+        p=self.plans[self.next_plan]
+        self.next_plan=(self.next_plan+1)%len(self.plans)
+        b=p.buffer
+        bound=feed.underlyings.get(b.binding.token)
+        if bound!=b.binding:
+            self.counts["UNBOUND_PROVIDER_PLAN"]+=1
+            return
+        result=await poll(self.client,b,p.interval_name,clock=self.clock,
+                          settle_seconds=self.settle_seconds)
+        now=self.clock()
+        if not same_account() or not entry_allowed(now):
+            return
+        if not result.accepted or not result.new_bars:
+            self.counts[result.reason]+=1
+            return
+        # New observations only; do not scan old bars repeatedly or use
+        # initial backfill as a freshly detected breakout.
+        if b.latest_trigger_window(p.base_bars) is None:
+            self.counts["PREVIOUSLY_KNOWN_BASE_UNAVAILABLE"]+=1
+            return
+        for play in p.playbooks:
+            c=await self.context_provider(b,play,now)
+            at=self.clock()
+            if not same_account() or not entry_allowed(at):
+                return
+            if not isinstance(c,Context):
+                self.counts["SOURCE_CONTEXT_UNAVAILABLE"]+=1
+                continue
+            spot,books=feed.paired(b.binding.token,at,
+                max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
+                max_skew=s.policy.max_pair_skew_seconds)
+            if spot is None:
+                self.counts["PAIRED_MARKET_DATA_UNAVAILABLE"]+=1
+                continue
+            r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
+                                       spot,books,p.option_policy,at)
+            self.counts["admitted" if r.new else "not_admitted"]+=1
+            self.counts.update(r.reasons)
+            if r.new:
+                break
