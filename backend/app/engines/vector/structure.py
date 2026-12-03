@@ -10,7 +10,14 @@ from math import fsum, isfinite
 from typing import Literal
 
 from . import _aware, _positive
-from .features import Bar, _valid
+from .features import Bar, _nonnegative
+
+
+def _bar_valid(b):
+    return (_aware(b.start) and b.start.microsecond == 0
+            and all(_positive(x) for x in (b.open,b.high,b.low,b.close))
+            and b.low <= min(b.open,b.close) <= max(b.open,b.close) <= b.high
+            and (b.volume is None or _nonnegative(b.volume)))
 
 
 @dataclass(frozen=True)
@@ -82,7 +89,7 @@ def valid_series(s: Series) -> bool:
     previous = None
     for record, expected in zip(s.bars, s.expected_starts):
         b = record.bar
-        if not (_valid(b) and _aware(expected) and b.start == expected
+        if not (_bar_valid(b) and _aware(expected) and b.start == expected
                 and _aware(record.known_at)
                 and b.start+s.interval <= record.known_at <= s.as_of):
             return False
@@ -95,7 +102,7 @@ def valid_series(s: Series) -> bool:
 def _policy_ok(p):
     return (isinstance(p.revision,str) and bool(p.revision.strip())
             and type(p.pivot_radius) is int and 1 <= p.pivot_radius <= 32
-            and type(p.min_touches) is int and p.min_touches >= 2
+            and type(p.min_touches) is int and p.min_touches >= 3
             and all(_positive(v) for v in (
                 p.horizontal_tolerance_pct, p.max_line_residual_pct,
                 p.max_final_depth_ratio, p.max_final_depth_pct,
@@ -206,7 +213,7 @@ def detect_base(s: Series, p: GeometryPolicy, direction="UP") -> Base | None:
 def breakout(pre: Series, trigger: Closed, p: GeometryPolicy, direction="UP") -> Break | None:
     """Require fresh expansion beyond frozen pre-trigger geometry."""
     base=detect_base(pre,p,direction)
-    if base is None or not _aware(trigger.known_at) or not _valid(trigger.bar):
+    if base is None or not _aware(trigger.known_at) or not _bar_valid(trigger.bar):
         return None
     b=trigger.bar
     if (b.start < pre.bars[-1].bar.start+pre.interval
