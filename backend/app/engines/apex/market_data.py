@@ -77,7 +77,9 @@ async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30, m
         if set(stocks)-names:
             raise ValueError("requested stock not in eligible broker master")
         names &= set(stocks)
-    if not 1 <= len(names) <= 400:
+    if not names:
+        raise ValueError("no eligible listed stock options")
+    if len(names) > 400:
         raise ValueError("Apex reference quote universe requires 1–400 stocks")
     keys = ["NSE:"+name for name in sorted(names)]
     quotes = await client.get_quote(keys)
