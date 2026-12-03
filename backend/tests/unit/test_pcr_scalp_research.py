@@ -16,7 +16,7 @@ RULES=Rules(lots=1,round_trip_cost=120,target_points=1,loss_budget=20000,
             max_gap_ms=3000,min_entry_delay_ms=1000,max_entry_delay_ms=2000,
             min_bid_velocity=.5,min_bid_acceleration=.1,stop_points=1,
             max_hold_ms=3000,exit_mode="fixed_target",
-            trail_activation_points=1,trail_distance_points=1)
+            trail_activation_points=1,trail_distance_points=1,structure_exit=True)
 
 
 def levels(price,qty=1200):
@@ -143,3 +143,15 @@ def test_explicit_time_exit_and_terminal_mark_are_different():
     assert result["last_mark_net_points"]==.3 and result["net_pnl"] is None
     result=run(ticks,replace(RULES,max_hold_ms=1000))
     assert result["reason"]=="observed_time_exit" and result["net_points"]==.3
+
+
+def test_structure_failure_prevents_entry_or_exits_later():
+    a=sample()
+    result=run(a[:3]+[replace(a[3],spot=99),a[4]])
+    assert result["status"]=="missed_entry"
+    assert result["entry_ms"] is None
+    frames=a[:4]+[replace(tick(4,12),spot=99)]
+    result=run(frames)
+    assert result["reason"]=="observed_structure_exit"
+    assert result["net_points"]==.3
+    assert run(frames,replace(RULES,structure_exit=False))["status"]=="incomplete"
