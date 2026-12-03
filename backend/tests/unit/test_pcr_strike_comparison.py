@@ -160,3 +160,79 @@ def test_failed_original_gate_cannot_be_rescued_by_economics():
              session_allowed=lambda t,e:True)
     assert r["status"]=="wait" and r["selected_strike"] is None
     assert r["comparison"] is None and r["eligible_ranked_strikes"]==[]
+
+
+def lifecycle_sample(bids=(8,10),*,spot=102):
+    from app.engines.pcr.opportunity_lifecycle import ExitRules
+    frames,curve=continuation_frames()
+    later=[]
+    for i,bid in enumerate(bids,1):
+        f=deepcopy(frames[-1])
+        t=T+i*1000
+        f.update(asof_ms=t,spot_asof_ms=t,spot=spot)
+        for row in f["expiries"][0]["rows"]:
+            row.update(call_asof_ms=t,call_price=bid,call_bid=bid,call_ask=round(bid+.2,2),
+                       call_depth={"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                   "sell":[{"price":round(bid+.2,2),"quantity":50,"orders":1}]})
+        later.append(f)
+    return frames,curve,later,ExitRules(1000,5000,10000,10000,100,100,50,"target",True)
+
+
+def run_lifecycle(data=None,**overrides):
+    from app.engines.pcr.opportunity_lifecycle import lifecycle
+    frames,curve,later,r=lifecycle_sample() if data is None else data
+    args=dict(expiry=EXP,rules=R,exit_rules=r,min_spot_bps=10,min_imbalance=.1,
+              session_allowed=lambda t,e:True)
+    args.update(overrides)
+    return lifecycle(frames,curve,later,**args)
+
+
+def test_lifecycle_entry_and_target_use_later_quotes_not_actual_fills():
+    out=run_lifecycle()
+    assert out["sampled_state"]=="sampled_closed",out
+    assert out["entry_ms"]==T+1000 and out["exit_ms"]==T+2000
+    assert out["sampled_net_pnl"]==80
+    assert out["actual_net_pnl"] is None and not out["live_entry_authorized"]
+    assert out["card"]["entry_reference"]==8.2 and out["card"]["entry_vwap"]==8.2
+    assert out["card"]["target_reference"]==9.4
+
+
+def test_lifecycle_cap_breach_is_terminal_no_chase():
+    out=run_lifecycle(lifecycle_sample((100,8,10)))
+    assert out["setup_state"]=="MISSED" and out["entry_ms"] is None
+    assert out["sampled_net_pnl"] is None
+
+
+def test_lifecycle_gap_and_terminal_mark_never_become_realized_pnl():
+    data=lifecycle_sample((8,8.5))
+    out=run_lifecycle(data)
+    assert out["sampled_state"]=="incomplete"
+    assert out["sampled_net_pnl"] is None and out["last_mark_net_pnl"]==5
+    for row in data[2][-1]["expiries"][0]["rows"]:
+        row["call_depth"]=None
+    out=run_lifecycle(data)
+    assert out["sampled_state"]=="incomplete" and out["sampled_net_pnl"] is None
+
+
+def test_lifecycle_trailing_uses_observed_peak_and_exit_not_guaranteed_stop():
+    data=lifecycle_sample((8,12,10))
+    out=run_lifecycle(data,exit_rules=replace(data[-1],exit_mode="trailing"))
+    assert out["reason"]=="observed_trailing_exit"
+    assert out["mfe_rupees"]==180 and out["sampled_net_pnl"]==80
+    assert out["card"]["trail_reference"]==11
+
+
+def test_lifecycle_structure_failure_prevents_entry_and_closes_later():
+    data=lifecycle_sample(spot=90)
+    assert run_lifecycle(data)["setup_state"]=="INVALIDATED"
+    data=lifecycle_sample((8,8))
+    data[2][-1]["spot"]=90
+    out=run_lifecycle(data)
+    assert out["reason"]=="observed_structure_failure" and out["sampled_net_pnl"]==-20
+
+
+def test_lifecycle_future_observations_never_change_frozen_decision():
+    first=run_lifecycle()
+    other=run_lifecycle(lifecycle_sample((100,8,10)))
+    assert first["decision"]==other["decision"]
+    assert first["card"]["max_entry"]==other["card"]["max_entry"]
