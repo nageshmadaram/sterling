@@ -16,7 +16,8 @@ def test_paper_metrics_preserve_settlement_order_and_unknown_outcomes():
         for token in (1, 2, 3, 4):
             event("PAPER_SIGNAL", token, lot_size=1000)
         # Settlement order differs from emission order.
-        event("PAPER_RESULT", 2, status="CLOSED", gross_points="1", net_inr="900")
+        event("PAPER_RESULT", 2, status="CLOSED", gross_points="1", net_inr="900",
+              observed_bid_excursion={"version":1,"samples":3,"mae_points":"0.2","mfe_points":"1.3"})
         event("PAPER_RESULT", 1, status="CLOSED", gross_points="-0.5", net_inr="-600")
         event("PAPER_RESULT", 3, status="NO_FILL", reason="entry_expired")
         result = Journal._economic_evidence(db, "run", {"settings":{"session_date":"2026-12-03"}})
@@ -30,6 +31,9 @@ def test_paper_metrics_preserve_settlement_order_and_unknown_outcomes():
     assert Decimal(result["closed_win_rate"]) == Decimal("0.5")
     assert Decimal(result["mean_closed_net_inr"]) == 150
     assert result["observed_net_per_signal_inr"] is None
+    assert result["excursion_sample_count"] == 1
+    assert Decimal(result["mean_observed_mae_points"]) == Decimal("0.2")
+    assert Decimal(result["mean_observed_mfe_points"]) == Decimal("1.3")
     assert result["economic_coverage"] == "PARTIAL"
     assert result["live_eligible"] is False
 
