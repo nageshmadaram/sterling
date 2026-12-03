@@ -804,3 +804,52 @@ def test_stock_receipt_regression_invalidates_only_dependent_entry():
     e.consume(Frame(7,now+100,Snapshot(tick,now-100,2)),now_ms=now+100,connected=True,epoch=2)
     assert not e.active and 123 in e.tracking
     assert e.diagnostics["stock_receipt_regression"]==1
+
+
+def test_cooperative_capture_processing_rechecks_epoch_and_records_lag(monkeypatch):
+    import asyncio
+    from collections import Counter
+
+    now = datetime(2026,12,3,10,0,tzinfo=ZoneInfo("Asia/Kolkata"))
+    ms = int(now.timestamp()*1000)
+    seen, synced = [], []
+    e = NS(diagnostics=Counter(),
+           consume=lambda frame,**kw:seen.append((frame.sequence,kw["epoch"])),
+           sync_stream=lambda connected,epoch:synced.append((connected,epoch)))
+    current = NS(id="a",last_login_at_ms=1,connected=True,is_paper=False)
+    monkeypatch.setattr(scanner,"_now",lambda:now)
+    monkeypatch.setattr(scanner,"_account",lambda owner:current)
+    monkeypatch.setattr(scanner,"_usable",lambda acct:True)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**kw:"continuous")
+    monkeypatch.setattr(scanner,"SCAN_PROCESS_QUANTUM",2)
+    monkeypatch.setattr(scanner.ticker,"apex_capture_status",
+                        lambda *a:{"started":True,"connected":True,"epoch":3,"dropped":4096})
+    state = {"engine":e,"account":"a","date":now.date(),"login_stamp":1,"stop":asyncio.Event()}
+    frames = tuple(NS(sequence=i,received_unix_ms=ms-6000) for i in range(5))
+    assert asyncio.run(scanner._consume_scan_batch("u",state,frames,{"connected":True,"epoch":2}))
+    assert seen == [(0,2),(1,2),(2,3),(3,3),(4,3)]
+    assert synced == [(True,3),(True,3)]
+    assert e.diagnostics["cooperative_processing_yields"] == 2
+    assert e.diagnostics["processing_receipt_age_over_5s"] == 5
+    assert e.diagnostics["capture_dropped"] == 4096
+
+
+def test_cooperative_capture_processing_stops_on_account_transition(monkeypatch):
+    import asyncio
+    from collections import Counter
+
+    now = datetime(2026,12,3,10,0,tzinfo=ZoneInfo("Asia/Kolkata"))
+    ms = int(now.timestamp()*1000)
+    seen = []
+    e = NS(diagnostics=Counter(),consume=lambda frame,**kw:seen.append(frame.sequence))
+    monkeypatch.setattr(scanner,"_now",lambda:now)
+    monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="other",last_login_at_ms=1))
+    monkeypatch.setattr(scanner,"_usable",lambda acct:True)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**kw:"continuous")
+    monkeypatch.setattr(scanner,"SCAN_PROCESS_QUANTUM",2)
+    state = {"engine":e,"account":"a","date":now.date(),"login_stamp":1,"stop":asyncio.Event()}
+    frames = tuple(NS(sequence=i,received_unix_ms=ms) for i in range(5))
+    assert not asyncio.run(scanner._consume_scan_batch("u",state,frames,{"connected":True,"epoch":2}))
+    assert seen == [0,1]
+    assert state["reason"] == "ACCOUNT_CHANGED"
+    assert e.diagnostics["abandoned_drained_frames"] == 3
