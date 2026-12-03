@@ -77,6 +77,19 @@ def cost_reference(row, exit_price, day, slippage):
             "extra_slippage_points_per_leg": slippage}
 
 
+def observed_excursions(row):
+    """Observed bid excursion relative to conservative entry, not complete-path risk."""
+    try:
+        entry = Decimal(row["entry"])
+        low = Decimal(row["min_observed_bid"])
+        high = Decimal(row["max_observed_bid"])
+        if not all(v.is_finite() and v > 0 for v in (entry, low, high)) or low > high:
+            return None
+        return max(Decimal(0), entry - low), max(Decimal(0), high - entry)
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+
+
 def summarize(rows, now_ms, cost, day, slippage):
     states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
     gross = Decimal(0)
@@ -88,6 +101,8 @@ def summarize(rows, now_ms, cost, day, slippage):
     paired_count = 0
     paired_fixed = paired_trail = Decimal(0)
     modeled = {}
+    instrument_coverage = {}
+    coverage_ends = Counter()
     for row in rows:
         state = row.get("outcome_state", "UNKNOWN")
         reached = row.get("target_reached")
@@ -151,7 +166,31 @@ def summarize(rows, now_ms, cost, day, slippage):
                 paired_fixed += ref
                 paired_trail += trail_ref
         latency = row.get("entry_latency_reference") or {}
-        latency_groups[(policy, latency.get("state", "NO_EVIDENCE"))] += 1
+        latency_state = latency.get("state", "NO_EVIDENCE")
+        latency_groups[(policy, latency_state)] += 1
+        coverage_reason = row.get("coverage_end_reason") or (
+            "UNSPECIFIED_INTERRUPTION" if state == "COVERAGE_INTERRUPTED" else "NOT_RECORDED")
+        if state == "COVERAGE_INTERRUPTED":
+            coverage_ends[coverage_reason] += 1
+        instrument_key = (str(row.get("symbol") or "UNKNOWN"), str(row.get("expiry") or "UNKNOWN"))
+        ic = instrument_coverage.setdefault(instrument_key, {
+            "total": 0, "classes": Counter(), "coverage_end_reasons": Counter(),
+            "entry_latency": Counter(), "confirmation": Counter(),
+            "observed_excursion_count": 0, "max_adverse": Decimal(0),
+            "max_favorable": Decimal(0)})
+        ic["total"] += 1
+        ic["classes"][category] += 1
+        ic["entry_latency"][latency_state] += 1
+        ic["confirmation"][group] += 1
+        if state == "COVERAGE_INTERRUPTED":
+            ic["coverage_end_reasons"][coverage_reason] += 1
+        excursion = observed_excursions(row)
+        if excursion is not None:
+            adverse, favorable = excursion
+            ic["observed_excursion_count"] += 1
+            ic["max_adverse"] = max(ic["max_adverse"], adverse)
+            ic["max_favorable"] = max(ic["max_favorable"], favorable)
+        cb.setdefault("entry_latency", Counter())[latency_state] += 1
         fixed_cost = cost_reference(row, fixed_exit, day, slippage)
         trail_cost = cost_reference(row, trail.get("exit_reference") if trail_ref is not None else None,
                                     day, slippage)
@@ -188,7 +227,8 @@ def summarize(rows, now_ms, cost, day, slippage):
     result = {
         "total_signals": len(rows), "observed_targets": {str(i): levels[str(i)] for i in range(1, 5)},
         "outcome_states": dict(states), "outcome_classes": dict(classes),
-        "evidence_versions": dict(cohorts), "resolved_reference_count": resolved,
+        "evidence_versions": dict(cohorts), "coverage_interruption_reasons": dict(coverage_ends),
+        "resolved_reference_count": resolved,
         "unresolved_count": len(rows) - resolved,
         "gross_reference_inr_resolved_only": gross if resolved else None,
         "actual_fills_and_realized_pnl": "UNKNOWN"
@@ -197,6 +237,23 @@ def summarize(rows, now_ms, cost, day, slippage):
         result["illustrative_flat_round_trip_cost_inr"] = cost
         result["illustrative_net_reference_inr_resolved_only"] = gross - cost * resolved
     emit("SUMMARY", result)
+    for (symbol, expiry), bucket in sorted(instrument_coverage.items()):
+        classes_for_instrument = bucket["classes"]
+        resolved_for_instrument = classes_for_instrument["T1_OBSERVED"] + classes_for_instrument["STOP_BEFORE_T1"]
+        n = bucket["observed_excursion_count"]
+        emit("INSTRUMENT_COVERAGE", {
+            "symbol": symbol, "expiry": expiry, "signals": bucket["total"],
+            "outcome_classes": dict(classes_for_instrument),
+            "resolved": resolved_for_instrument,
+            "unresolved": bucket["total"] - resolved_for_instrument,
+            "coverage_interruption_reasons": dict(bucket["coverage_end_reasons"]),
+            "entry_latency": dict(bucket["entry_latency"]),
+            "confirmation": dict(bucket["confirmation"]),
+            "observed_excursion_samples": n,
+            "max_observed_adverse_points": bucket["max_adverse"] if n else None,
+            "max_observed_favorable_points": bucket["max_favorable"] if n else None,
+            "warning": "Observed bid extrema only; censored paths can understate excursions."
+        })
     for (policy, state), count in sorted(latency_groups.items()):
         emit("ENTRY_LATENCY_COHORT", {"entry_policy": policy, "state": state, "count": count,
                                      "warning": "Delayed quote price support only; not fillability or measured latency."})
@@ -231,6 +288,7 @@ def summarize(rows, now_ms, cost, day, slippage):
                   "resolved": bucket["resolved"],
                   "unresolved": bucket["total"] - bucket["resolved"],
                   "rapid_stops_within_20_seconds": bucket["rapid_stops_20s"],
+                  "entry_latency": dict(bucket.get("entry_latency", {})),
                   "gross_reference_inr_resolved_only": bucket["gross"] if bucket["resolved"] else None}
         if cost is not None and bucket["resolved"]:
             result["illustrative_net_reference_inr_resolved_only"] = bucket["gross"] - cost * bucket["resolved"]
