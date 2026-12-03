@@ -475,3 +475,34 @@ def test_recording_failed_provider_does_not_save_or_retry(api_client,monkeypatch
     status=client.get(base+"/pcr/recorder-status",params={"account_id":"a"}).json()
     assert not status["active"] and status["receipt_count"]==0 and status["snapshot_count"]==0
     assert read.await_count==1
+
+
+def test_batch_endpoint_reads_every_owned_capture_in_range(api_client,monkeypatch):
+    client,_=api_client
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000,tz)
+    monkeypatch.setattr(endpoint,"datetime",FixedDateTime)
+    ids=[]
+    for i in range(6):
+        ids.append(store.archive("owner","a",snapshot(NOW+i*1000))["id"])
+    store.archive("other","a",snapshot(NOW+9000))
+    store.archive("owner","b",snapshot(NOW+10000))
+    base="/api/v1/kite/research-workspace/pcr/continuation-batch"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+          "from_date":"2026-11-17","to_date":"2026-11-17","expiry":"2026-11-26",
+          "window_size":5,"min_spot_bps":10.0,"min_imbalance":0.2,"lots":1,
+          "cost_rupees":0.0,"target_rupees":100.0,"stop_rupees":100.0,
+          "max_gap_ms":60000,"min_delay_ms":1000,"max_entry_delay_ms":30000}
+    result=client.post(base,json=body)
+    assert result.status_code==200,result.text
+    reply=result.json()
+    assert reply["snapshot_ids"]==ids
+    assert reply["result"]["captures"]==6
+    assert reply["result"]["unused_tail_captures"]==1
+    assert reply["result"]["context_rejected"]==1
+    assert reply["result"]["baseline"]["observed_net_pnl"] is None
+    assert reply["result"]["qualified"] is False
+    assert client.post(base,json={**body,"snapshot_ids":ids}).status_code==422
+    assert client.post(base,json={**body,"account_id":"b"}).status_code==403
