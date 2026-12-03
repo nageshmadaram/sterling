@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import fsum
 from . import _aware, _positive
-from .structure import Series, Closed, Base, valid_series
+from .structure import Series, Closed, Base, valid_series, _bar_valid
 
 
 @dataclass(frozen=True)
@@ -66,9 +66,13 @@ def orb_trigger(r: OpeningRange, prior_base: Base, previous: Closed,
             or not _aware(current.known_at) or not _aware(previous.known_at)
             or not _aware(current.bar.start) or not _aware(previous.bar.start)
             or not prior_base.confirmed_at<=previous.known_at<current.known_at
-            or r.known_at>current.bar.start
-            or previous.bar.start>=current.bar.start
-            or previous.known_at>current.bar.start
+            or not _bar_valid(previous.bar) or not _bar_valid(current.bar)
+            or r.known_at>=current.known_at
+            or previous.bar.start+timedelta(minutes=1)!=current.bar.start
+            or previous.bar.start+timedelta(minutes=1)>previous.known_at
+            or current.bar.start+timedelta(minutes=1)>current.known_at
+            or not _aware(r.session_start) or type(r.minutes) is not int or r.minutes not in (1,3)
+            or current.bar.start<r.session_start+timedelta(minutes=r.minutes)
             or not all(_positive(x) for x in (r.high,r.low,prior_base.floor,
                         previous.bar.close,current.bar.close))
             or r.low>r.high):
