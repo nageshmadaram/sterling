@@ -39,10 +39,11 @@ class Worker:
     """Single coroutine; all detector/database work outside shared tick reader."""
     def __init__(self,plan:Plan,consumer,*,clock=lambda:datetime.now(IST),
                  ticker=ticker_manager,account_store=accounts,
-                 phase=session_phase,entry_gate=entry_block_reason):
+                 phase=session_phase,entry_gate=entry_block_reason,cycle=None):
         if (not all(isinstance(x,str) and x.strip() for x in
                     (plan.owner,plan.account,plan.revision))
-                or not callable(consumer) or not _aware(plan.session.start)
+                or not callable(consumer) or (cycle is not None and not callable(cycle))
+                or not _aware(plan.session.start)
                 or not _aware(plan.session.end) or plan.session.start>=plan.session.end
                 or not all(_positive(x) for x in (plan.max_quote_age_seconds,
                     plan.max_frame_idle_seconds,plan.poll_seconds))
@@ -51,6 +52,7 @@ class Worker:
             raise ValueError("invalid research worker plan")
         self.plan=plan
         self.consumer=consumer
+        self.cycle=cycle
         self.clock=clock
         self.ticker=ticker
         self.accounts=account_store
@@ -85,10 +87,16 @@ class Worker:
         a=self._account()
         return a is not None and getattr(a,"last_login_at_ms",None)==self._login_stamp
 
-    def _eligible_time(self,now):
+    def _session_open(self,now):
         return (_aware(now) and self.plan.session.start<=now<self.plan.session.end
-                and self.phase(now,exchange="NFO")=="continuous"
+                and self.phase(now,exchange="NFO")=="continuous")
+
+    def _eligible_time(self,now):
+        return (self._session_open(now)
                 and not self.entry_gate(now,exchange="NFO",cash_signal=True))
+
+    def entry_allowed(self,now):
+        return self._same_account() and self._eligible_time(now)
 
     def invalidate(self):
         self.feed.invalidate()
@@ -109,7 +117,7 @@ class Worker:
         started=False
         try:
             a=self._account()
-            if a is None or not self._eligible_time(self.clock()):
+            if a is None or not self._session_open(self.clock()):
                 self.state="BLOCKED"
                 self.reason="ACCOUNT_OR_SESSION_UNAVAILABLE"
                 return
@@ -126,7 +134,7 @@ class Worker:
                 if not self._same_account():
                     self.reason="ACCOUNT_OR_LOGIN_CHANGED"
                     break
-                if not self._eligible_time(now):
+                if not self._session_open(now):
                     self.reason="RESEARCH_SESSION_ENDED"
                     break
                 status=self.ticker.vector_capture_status(p.owner,p.account)
@@ -167,7 +175,7 @@ class Worker:
                     if spot is None:
                         self.counts["option_frames"]+=1
                         continue
-                    if (not _aware(frame_now) or not self._eligible_time(frame_now)
+                    if (not _aware(frame_now) or not self._session_open(frame_now)
                             or not spot.exchange_at<=spot.observed_at<=frame_now
                             or (frame_now-spot.exchange_at).total_seconds()>p.max_quote_age_seconds):
                         self.counts["stale_underlying_frames"]+=1
@@ -178,11 +186,19 @@ class Worker:
                     self.counts["underlying_frames"]+=1
                     closed=tuple(b for seconds in (30,60)
                                  if (b:=self.bars[(token,seconds)].accept(spot)) is not None)
-                    if closed:
+                    if closed and self.entry_allowed(frame_now):
                         # The consumer is explicitly research-only; sampled
                         # bars cannot certify any source-gate facts.
                         await self.consumer(spot,closed,self.feed,frame_now)
                         self.counts["sampled_bars"]+=len(closed)
+                # The optional authoritative research cycle is independent of
+                # sampled bar closure. It may monitor existing references
+                # after the entry cutoff. It receives a callable gate and
+                # must recheck scope/session after every awaited provider call.
+                if self.cycle is not None and self._same_account() and not stop.is_set():
+                    cycle_now=self.clock()
+                    if self._session_open(cycle_now):
+                        await self.cycle(self.feed,cycle_now,self.entry_allowed,self._same_account)
                 if loop.time()-last_valid>=p.max_frame_idle_seconds:
                     self.reason="FRESH_UNDERLYING_FEED_TIMEOUT"
                     break
