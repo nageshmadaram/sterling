@@ -35,9 +35,11 @@ def digest(raw):
 
 def implementation():
     # Freeze the implemented comparator and session policy, not just labels.
-    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours)
+    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store)
+    hashes={m.__name__:sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}
+    hashes[__name__]=sha256(Path(__file__).read_bytes()).hexdigest()
     return {"version":VERSION,"calendar_policy":market_hours.POLICY_VERSION,
-            "module_sha256":{m.__name__:sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}}
+            "module_sha256":hashes}
 
 
 def _schema(conn):
@@ -153,7 +155,6 @@ def run(owner,account,identity):
         moment=datetime.fromtimestamp(stamp/1000,store.IST)
         return moment.hour*60+moment.minute<930 and market_hours.is_market_open(moment,exchange=exchange,include_special=False)
     folds={}
-    excluded=[]
     assigned=set()
     for name,(start,end) in spans.items():
         selected=[(i,f,r) for i,f,r in data if start<=datetime.fromtimestamp(f["asof_ms"]/1000,store.IST).date()<=end]
