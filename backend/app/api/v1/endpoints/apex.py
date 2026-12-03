@@ -70,27 +70,31 @@ async def report(response: Response, user: UserContext = Depends(get_current_use
 
 
 @_paper_routes.post("/validation")
-async def validation(response: Response, user: UserContext = Depends(get_current_user)):
+async def validation(response: Response, user: UserContext = Depends(get_current_user),
+                account_scope: str | None = Query(None, min_length=1, max_length=128)):
     response.headers.update(_PRIVATE)
     _require_access(user)
     try:
-        return await worker.validation(owner(user))
+        return await worker.validation(owner(user), expected_scope=account_scope) if account_scope is not None else await worker.validation(owner(user))
     except _STORAGE_FAILURES as exc:
         raise HTTPException(503, detail="Apex research validation is temporarily unavailable", headers=_PRIVATE) from exc
 
 
 @_paper_routes.post("/start")
-async def start(response: Response, user: UserContext = Depends(get_current_user)):
+async def start(response: Response, user: UserContext = Depends(get_current_user),
+                account_scope: str | None = Query(None, min_length=1, max_length=128)):
     response.headers.update(_PRIVATE)
     _require_access(user)
     try:
-        return await worker.start(owner(user))
+        return await worker.start(owner(user), expected_scope=account_scope) if account_scope is not None else await worker.start(owner(user))
     except sqlite3.Error as exc:
         raise HTTPException(503, detail="Apex journal is temporarily unavailable", headers=_PRIVATE) from exc
     except (ValueError, KeyError, TypeError, OSError, ArithmeticError, AttributeError) as e:
         # Only fixed, reviewed messages are public. Never expose raw config
         # values, broker responses, paths or exception internals.
         reasons = {
+            "Apex paper account changed":"The selected paper account changed. Refresh before retrying.",
+            "Pause the quote-only scanner before paper start":"Pause the quote-only scanner for the session before starting paper execution.",
             "Apex validation is still running":"Research validation is still running.",
             "Apex already running":"A paper worker is already running.",
             "Apex live discovery requires continuous market session":"Wait for the continuous market session.",
@@ -106,11 +110,12 @@ async def start(response: Response, user: UserContext = Depends(get_current_user
 
 
 @_paper_routes.post("/stop")
-async def stop(response: Response, user: UserContext = Depends(get_current_user)):
+async def stop(response: Response, user: UserContext = Depends(get_current_user),
+                account_scope: str | None = Query(None, min_length=1, max_length=128)):
     response.headers.update(_PRIVATE)
     _require_access(user)
     try:
-        return await worker.stop(owner(user))
+        return await worker.stop(owner(user), expected_scope=account_scope) if account_scope is not None else await worker.stop(owner(user))
     except _STORAGE_FAILURES as exc:
         raise HTTPException(503, detail="Apex finalization status is temporarily unavailable; refresh before retrying", headers=_PRIVATE) from exc
 

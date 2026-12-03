@@ -117,7 +117,20 @@ class Runtime:
         label = first_passage(ex.plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in path.quotes],
                               entry_ms=ex.signal_ms, horizon_ms=ex.policy.horizon_ms,
                               max_gap_ms=ex.policy.max_gap_ms, epoch=ex.epoch)
+        # Bid excursions over observed post-entry quotes only. These are not
+        # exchange-wide extrema or actual fills; missing coverage stays unknown.
+        observed = [q.sell_vwap for q in path.quotes
+                    if ex.entry_ms is not None and ex.terminal_ms is not None
+                    and ex.entry_ms <= q.time_ms <= ex.terminal_ms
+                    and q.epoch == ex.epoch and q.sell_vwap.is_finite()
+                    and q.sell_vwap > 0]
+        excursion = None
+        if result.status.value == "CLOSED" and result.entry is not None and observed:
+            excursion = {"version": 1, "samples": len(observed),
+                         "mae_points": str(max(Decimal(0), result.entry-min(observed))),
+                         "mfe_points": str(max(Decimal(0), max(observed)-result.entry))}
         return {"kind":"PAPER_RESULT","token":token,"signal_sequence":path.sequence,
+                "observed_bid_excursion":excursion,
                 "status":result.status.value,"reason":result.reason,
                 "target_observation":{"version":1,"outcome":label.outcome.value,
                     "elapsed_ms":label.elapsed_ms,
