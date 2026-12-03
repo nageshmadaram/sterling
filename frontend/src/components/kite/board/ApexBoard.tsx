@@ -2,6 +2,7 @@ import React, {useState, useEffect} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
+import {SignalPriceBoard} from './SignalPriceBoard';
 import {ApexPaperResearch} from './ApexPaperResearch';
 import {useUnsavedDraftGuard} from '../config/unsavedDraftGuard';
 import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
@@ -259,13 +260,7 @@ export function ApexBoard(){
           <time className="apx-signal-time" aria-label="Signal generated at" dateTime={Number.isFinite(row.timestamp_ms)?new Date(row.timestamp_ms).toISOString():undefined}>{Number.isFinite(row.timestamp_ms)?(isRecent&&row.session_date?dayLabel(row.session_date)+' · ':'')+stamp(row.timestamp_ms)+' IST':'—'}</time>
         </div>
       </div>
-      <div className="apx-price-board" aria-label={isToday?"Entry and current prices":"Entry and historical prices"}>
-        <dl className="apx-option-hero">
-          <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
-          <div className="apx-hero-primary"><dt>{isToday?'Option LTP':row.last_observed_option_ltp!=null?'Last recorded LTP':'Signal LTP'}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
-          <div className="apx-stock-ltp"><dt>{isToday?'Stock LTP':'Stock at signal'}</dt><dd>{priceValue(displayedSpot)}</dd></div>
-        </dl>
-      </div>
+      <SignalPriceBoard label={isToday?"Entry and current prices":"Entry and historical prices"} entry={row.entry} optionLabel={isToday?'Option LTP':row.last_observed_option_ltp!=null?'Last recorded LTP':'Signal LTP'} option={displayedOption} underlyingLabel={isToday?'Stock LTP':'Stock at signal'} underlying={displayedSpot} move={entryMove}/>
       <details className="apx-signal-details">
         <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[liveOption==null?'Option LTP unavailable':'',pairedSpot==null?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
         <div className="apx-expanded-content">
