@@ -137,6 +137,7 @@ export function ApexSettingsPanel(){
             ['Entry window','15 seconds'],
             ['Initial stop distance','1 point'],
             ['Target distances','1 / 2 / 3 / 4 points'],
+            ['Trailing reference','1 point after T1; capped at T4'],
             ['Outcome observation horizon','15 minutes']
           ].map(([label,value])=><React.Fragment key={label}><dt>{label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{value}</dd></React.Fragment>)}
         </dl>
@@ -173,6 +174,7 @@ export function ApexBoard(){
   // Never join rows from a different account when the selection changes.
   // A legacy server without the catalog can still serve the original date API.
   const historyScope=accessDenied?null:catalog?(s&&catalog.account_scope!==s.account_scope?null:catalog.account_scope):s?.account_scope??null;
+  useEffect(()=>setSelection(prev=>prev.offset===0?prev:{...prev,offset:0}),[historyScope]);
   const availableSessions=historyScope&&catalog&&catalog.account_scope===historyScope?catalog.sessions:[];
   const today=s?.session_date||catalog?.session_date||'';
   const historyDate=selection.date||today;
@@ -204,8 +206,12 @@ export function ApexBoard(){
   const recordedKeys=new Set(recordedRows.map(identity));
   // The server persists an emission before returning it as active. Show it
   // immediately on today's first page, without duplicating the history row.
-  const recentRows=isToday&&historyOffset===0?Array.from(liveById.values()).filter(row=>!recordedKeys.has(identity(row))):[];
-  const rows=[...recordedRows,...recentRows].sort((a,b)=>(isRecent?(b.session_date??'').localeCompare(a.session_date??''):0)||b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
+  const newestFirst=(a:Signal,b:Signal)=>(isRecent?(b.session_date??'').localeCompare(a.session_date??''):0)||b.timestamp_ms-a.timestamp_ms||(a.signal_id&&b.signal_id?(a.signal_id<b.signal_id?1:a.signal_id>b.signal_id?-1:0):b.sequence-a.sequence);
+  const lastRecorded=saved?.signals[saved.signals.length-1];
+  // The active/tracked feed can contain an older emission outside this page.
+  // The durable API sorts by timestamp and signal ID, so use that same boundary.
+  const recentRows=isToday&&historyOffset===0?Array.from(liveById.values()).filter(row=>!recordedKeys.has(identity(row))&&(!saved||saved.signals.length<pageSize||!lastRecorded||newestFirst(row,lastRecorded)<0)):[];
+  const rows=[...recordedRows,...recentRows].sort(newestFirst).slice(0,pageSize);
   const query=search.trim().toLocaleLowerCase('en-IN');
   const matches=(row:Signal)=>(sideFilter==='ALL'||row.side===sideFilter)&&(!entryOnly||!isToday||entryIds.has(identity(row)))&&(!query||[row.symbol,row.underlying,row.strike??'',row.expiry??''].some(value=>String(value).toLocaleLowerCase('en-IN').includes(query)));
   const filteredRows=rows.filter(matches);
@@ -274,7 +280,7 @@ export function ApexBoard(){
   const statusLabel=status.isError?'Service unavailable':!s?'Checking connection':active?'Scanner active':s.market_phase==='closed'?'Market closed':s.phase?.replaceAll('_',' ')??'Unknown';
   const statusTone=active?'good':status.isError||reconnect||s?.phase==='BLOCKED'||s?.phase==='UNAVAILABLE'||s?.phase==='RUNNING'?'warn':'neutral';
   const refresh=()=>{action.reset();void status.refetch();void catalogQuery.refetch();if(historyScope&&historyDate)void history.refetch();if(historyScope&&today&&(!isToday||historyOffset!==0))void currentHistory.refetch();};
-  const count=saved?saved.total+recentRows.length:undefined;
+  const count=saved?Math.max(saved.total+recentRows.length,isToday&&historyOffset===0?rows.length:0):undefined;
   const displayedCount=saved?filteredRows.length:filteredRecent.length;
   return <section aria-label="Sterling Apex real-time signals" className="apex-board" data-density={compact?'compact':'comfortable'}>
     <header className="apx-header">
