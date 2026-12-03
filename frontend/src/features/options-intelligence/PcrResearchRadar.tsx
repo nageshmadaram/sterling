@@ -7,6 +7,7 @@ import {PcrDataCoverage} from './PcrDataCoverage';
 import {quoteLot,quotePair} from './pcrQuoteEconomics';
 import {appendObservation,emptyHistory,summarizeHistory} from './pcrPositioningHistory';
 import {PcrPositioning} from './PcrPositioning';
+import {PcrReplay,type ReplayScope} from './PcrReplay';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -15,12 +16,13 @@ const fmt=(n:number|null)=>n===null?'Unavailable':n.toLocaleString('en-IN',{maxi
 const money=(n:number|null)=>n===null?'Unavailable':'₹'+n.toFixed(2);
 const time=(n:number)=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'medium'});
 
-export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchOptionChain;expiry:string;marketDate:string;now:number}){
+export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{chain?:ResearchOptionChain;expiry:string;marketDate:string;now:number;archiveScope?:ReplayScope}){
   const [mode,setMode]=useState<Mode>('All');
-  const [tab,setTab]=useState<'signals'|'coverage'|'positioning'>('signals');
+  const [tab,setTab]=useState<'signals'|'coverage'|'positioning'|'replay'>('signals');
   const [baseline,setBaseline]=useState<PcrObservation|null>(null);
   const snapshot=useMemo(()=>adaptKitePcr(chain,expiry),[chain,expiry]);
   const observation=useMemo(()=>observePcr(snapshot),[snapshot]);
+  const replayScope=archiveScope&&snapshot&&snapshot.account===archiveScope.account&&snapshot.venue===archiveScope.venue?{...archiveScope,underlying:snapshot.underlying.toUpperCase()}:archiveScope;
   const [history,setHistory]=useState(emptyHistory);
   const [captureStatus,setCaptureStatus]=useState('');
   const [captureBusy,setCaptureBusy]=useState(false);
@@ -56,8 +58,8 @@ export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchO
   ]:[];
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
-    <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button></nav>
-    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:<>
+    <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button><button type="button" aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>Replay</button></nav>
+    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">

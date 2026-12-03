@@ -352,3 +352,12 @@ def test_replay_archive_sequence_is_ordered_and_owner_bound(isolated):
     assert [s["asof_ms"] for s in got]==[NOW+2000,NOW+1000,NOW]
     for owner,account,keys in (("other","a",ids),("owner","b",ids),("owner","a",[ids[0]]*3),("owner","a",ids[:2]+["0"*64])):
         with pytest.raises(store.ResearchError):store.find_many(owner,account,keys)
+
+
+def test_pcr_replay_index_does_not_return_other_accounts_or_payloads(isolated):
+    own=store.archive("owner","a",snapshot())
+    store.archive("other","a",snapshot(NOW+1000))
+    result=store.replay_index("owner","a","NIFTY","NFO")
+    assert result["rows"]==[{"id":own["id"],"asof_ms":NOW}]
+    assert store.replay_index("owner","b","NIFTY","NFO")["rows"]==[]
+    assert store.replay_index("owner","a","NIFTY","BFO")["rows"]==[]

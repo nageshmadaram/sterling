@@ -326,3 +326,15 @@ def find_many(owner, account, identities):
         raise ResearchError("One or more observations unavailable to this research account")
     by_id={r["id"]:json.loads(r["payload"]) for r in rows}
     return [by_id[i] for i in identities]
+
+
+def replay_index(owner, account, underlying, exchange):
+    symbol(underlying)
+    if exchange not in ("NFO","BFO"):
+        raise ResearchError("Invalid research venue")
+    with connection() as conn:
+        rows=conn.execute("SELECT id,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' ORDER BY asof DESC,id DESC LIMIT 201",
+                          (owner,account,underlying,exchange)).fetchall()
+    return {"account_id":account,"underlying":underlying,"exchange":exchange,
+            "rows":[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])],
+            "truncated":len(rows)>200,"coverage":"latest_saved_chain_observations_only"}

@@ -329,3 +329,12 @@ def pcr_sampled_replay(body: PcrSampledReplay, user: UserContext = Depends(get_c
                            "Source timestamps do not establish local capture availability or uninterrupted feed",
                            "Regular-session calendar guard and conservative 15:30 IST research cutoff; not contract expiry verification",
                            "Single-session research only; not a validated signal or performance estimate"]}
+
+
+@router.get("/pcr/replay-index")
+def pcr_replay_index(account_id: str = Query(min_length=1,max_length=128),
+                     underlying: str = Query(min_length=1,max_length=50),
+                     exchange: Literal["NFO","BFO"] = Query(...),
+                     user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.replay_index(user.user_id,account_id,underlying,exchange))
