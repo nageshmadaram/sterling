@@ -69,3 +69,30 @@ receipt and scope refusal, prior proof and missing proof. Run them before
 host operation. Host evidence, real repository metadata checks, actual
 restart, public build verification and independent recovery remain distinct
 acceptance results. No tests or deployment are claimed passed by this document.
+
+## Integrated operator commands
+
+- `scripts/sterlingctl freeze` (or `freeze --maintenance`): routine halted
+  identity-only freeze. Exact running backend identity, clean source/tag,
+  fresh known-flat broker inventory, initialized HALT and SAFE MODE are
+  mandatory. No certification report, capture or full restore. It does not
+  authorize a restart or live entries.
+- `scripts/sterlingctl freeze --full-certification`: explicitly selected
+  original full certification diagnostics; the go-live runbook continues to
+  require actual target recovery and certification.
+- `scripts/recover_frozen_identity_and_deploy.sh` is retired: the one-off
+  November script is retained in immutable Git history, but the current
+  entrypoint refuses before touching the host. It cannot accidentally start
+  its legacy multi-backup workflow.
+- `scripts/sterling_release.py` and compatible presentation publishers share
+  nonblocking release locks, exact identity checks, and bounded progress
+  reporting. They do not restart the broker backend or trigger recovery.
+- Integrated offline acceptance: `scripts/verify_release_ops_candidate.sh
+  FULL_SHA`. This includes mocked routine/full freeze dispatch and safety
+  refusals, the retired entrypoint, prior-proof self-tests, and the earlier
+  presentation-operation regressions. It uses an isolated source archive,
+  never production credentials, databases, services, or backup operations.
+
+This is source-level consolidation. Existing deployed operators use their
+currently installed versions until deliberately updated. No claim of universal
+legacy caller migration or successful host validation is made before evidence.
