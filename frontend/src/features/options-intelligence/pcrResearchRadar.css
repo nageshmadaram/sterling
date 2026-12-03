@@ -23,3 +23,5 @@
 .pcr-lifecycle-levels{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-block:1px solid var(--border-subtle);padding-block:8px;margin-block:8px}
 .pcr-lifecycle-levels span{display:grid;gap:2px;font-size:var(--sdl-fixed-font-12);font-variant-numeric:tabular-nums}
 .pcr-lifecycle-levels [data-entry=true]{font-weight:700;text-decoration:underline}
+
+.pcr-lifecycle-track{display:block;flex:0 0 100%;width:100%;height:24px;max-height:24px}
