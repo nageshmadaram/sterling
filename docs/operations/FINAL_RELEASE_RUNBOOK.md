@@ -112,7 +112,7 @@ set tag, and a tag that points at the runtime SHA. Any other gate that is not
 passing is listed as advisory, never blocking. Read that list before you go on.
 
 ```bash
-scripts/sterlingctl freeze
+scripts/sterlingctl freeze --full-certification
 ```
 
 The pre-freeze backup deliberately cannot contain a release manifest that did not
