@@ -569,6 +569,22 @@ async def flush_pcr_capture(user_id: str, account_id: str) -> dict:
         t.flushing=False
 
 
+async def stop_pcr_capture(user_id: str, account_id: str) -> dict:
+    """Stop accepting frames, then durably flush before removing the tap."""
+    if _sim_identity.is_sim_uid(user_id) or not _accounts.get(user_id,account_id):
+        raise ValueError("owned real account required")
+    _pcr_stream.binding(user_id,account_id)
+    _pcr_stream.invalidate(user_id)
+    saved=0
+    while True:
+        result=await flush_pcr_capture(user_id,account_id)
+        saved+=0 if result.get("deduplicated") else result["saved"]
+        if not result["saved"]:
+            break
+    _pcr_stream.close(user_id,account_id)
+    return {"started":False,"newly_saved_frames":saved}
+
+
 async def start_apex_capture(user_id: str, account_id: str,
                                   tokens: List[int], capacity: int = 4096, *,
                                   forward_partial_ticks: bool = False) -> dict:
@@ -661,6 +677,7 @@ async def unsubscribe(user_id: str, tokens: List[int], *, force: bool = False) -
     if not ticker:
         return {"ok": True, "message": "No active ticker"}
     if drop:
+        _pcr_stream.subscription_removed(user_id,drop)
         await ticker.unsubscribe(drop)
     out = {"ok": True, **ticker.status()}
     if kept:
