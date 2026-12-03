@@ -6,7 +6,6 @@ options strictly before expiry. Never simulate an overnight stop fill.
 """
 from dataclasses import dataclass
 from datetime import date
-from fractions import Fraction
 from math import exp, isfinite
 from app.engines.pcr.continuation import context, discover as continuation
 from app.engines.pcr.sampled_replay import day, selected_frame, ReplayError
@@ -285,6 +284,9 @@ def evaluate(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
         out.update(status=status,reason=reason)
         return out
     last=quote(observations[2],expiry,d["strike"],d["side"],rules,session_allowed)
+    planned=next(x['model_exit_price'] for x in d['scenarios'] if x['name']==rules.planning_scenario)
+    cap=entry_cap(exit_scenario=planned,target_points=rules.target_points,
+                  round_trip_cost=rules.round_trip_cost,size=d['quantity'],tick_size=d['tick_size'],loss_budget=rules.loss_budget)
     entry=None
     for o in observations[3:]:
         try:
@@ -301,7 +303,7 @@ def evaluate(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
                 return finish("missed_entry","No observed admissible closing entry")
             if q["stamp"]<=d["decision_available_ms"]:
                 continue
-            if (q["buy_exact"]["worst_price"]>Fraction(str(d["entry_cap"]))
+            if (q["buy_exact"]["worst_price"]>cap
                     or q["buy_exact"]["vwap"]-q["sell_exact"]["vwap"]>scalar(rules.max_spread_points)):
                 continue
             entry=q
