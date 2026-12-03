@@ -69,6 +69,12 @@ def invalidate(owner):
         t.capture.transition(False)
 
 
+def subscription_removed(owner,tokens):
+    t=_taps.get(owner)
+    if t is not None and t.capture.tokens.intersection(tokens):
+        invalidate(owner)
+
+
 def push(owner,account,ticks,*,received_ms,unix_ms):
     t=_taps.get(owner)
     if t is None or t.account!=account or t.invalidated:
