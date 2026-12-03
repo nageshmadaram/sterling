@@ -113,3 +113,11 @@ def test_invalid_rules_and_identity_rejected():
     frames[-1]["expiries"][0]["rows"][0]["call_token"]=99
     with pytest.raises(ReplayError):
         decide(frames)
+
+
+def test_replay_arguments_cannot_override_decision():
+    frames=sample()+[frame(3,103,70,130,10),frame(4,104,60,140,13)]
+    with pytest.raises(ReplayError,match="decision scope"):
+        experiment(frames,mode="continuation",expiry=EXP,rules=RULES,
+                   market_context=MARKET,session_allowed=lambda t,e:True,
+                   replay_rules={**REPLAY,"decision_available_ms":T-1})
