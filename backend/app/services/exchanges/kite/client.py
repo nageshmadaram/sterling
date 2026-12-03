@@ -33,7 +33,7 @@ from app.schemas.account import (
     AccountFill, AccountOrder, AccountPosition, AssetBalance, PortfolioSnapshot,
 )
 from app.schemas.instruments import InstrumentMeta
-from app.schemas.market import Candle, OptionSummary
+from app.schemas.market import Candle, OptionSummary, ResearchOptionSummary
 from app.services.exchanges.trading_base import TradingExchangeAdapter
 
 from . import constants as K
@@ -155,6 +155,65 @@ def _research_quote_source_ms(value, now_ms: int) -> Optional[int]:
         return None
     # No quote may be presented as live if source is missing, old or future.
     return source_ms if -30_000 <= now_ms - source_ms <= 5*60_000 else None
+
+
+def _research_book(raw):
+    """Strict five-level observed depth; malformed/empty/crossed books unavailable.
+    Zero padded levels are omitted, never treated as liquidity.
+    """
+    if not isinstance(raw, dict):
+        return None
+    result = {}
+    for side in ("buy", "sell"):
+        levels = raw.get(side)
+        if not isinstance(levels, list) or not 1 <= len(levels) <= 5:
+            return None
+        clean = []
+        for level in levels:
+            if not isinstance(level, dict):
+                return None
+            p, q, n = level.get("price"), level.get("quantity"), level.get("orders")
+            if type(p) not in (int, float) or not isfinite(p) or p < 0:
+                return None
+            if type(q) is not int or not 0 <= q <= 2**53-1:
+                return None
+            if type(n) is not int or not 0 <= n <= 2**53-1:
+                return None
+            if p == q == n == 0:
+                continue
+            if p <= 0 or q <= 0 or n <= 0:
+                return None
+            if clean and (p >= clean[-1]["price"] if side == "buy" else p <= clean[-1]["price"]):
+                return None
+            clean.append({"price": p, "quantity": q, "orders": n})
+        if not clean:
+            return None
+        result[side] = clean
+    return result if result["buy"][0]["price"] <= result["sell"][0]["price"] else None
+
+
+def _research_ohlc(raw):
+    """Kite quote OHLC: session open/high/low and previous close.
+    Missing fields remain unknown. No candle reconstruction.
+    """
+    if not isinstance(raw, dict):
+        return None
+    values = {k: raw.get(k) for k in ("open", "high", "low", "close")}
+    if not all(type(v) in (int, float) and isfinite(v) and v > 0 for v in values.values()):
+        return None
+    if not values["low"] <= values["open"] <= values["high"]:
+        return None
+    return values
+
+
+def _research_contract_metadata(row, quote):
+    lot, tick = row.get("lot_size"), row.get("tick_size")
+    return {
+        "lot_size": lot if type(lot) is int and 0 < lot <= 2**53-1 else None,
+        "tick_size": tick if type(tick) in (int, float) and isfinite(tick) and tick > 0 else None,
+        "depth": _research_book(quote.get("depth")),
+        "ohlc": _research_ohlc(quote.get("ohlc")),
+    }
 
 
 def _aggregate_4h(candles_1h: List[Candle]) -> List[Candle]:
@@ -1299,6 +1358,30 @@ class KiteClient(TradingExchangeAdapter):
         except Exception:
             return 0.0
 
+    async def get_research_spot_quote(self, instrument: InstrumentMeta):
+        """Read-only full quote for timestamped spot research, no fallback."""
+        symbol = instrument.zerodha_index_symbol
+        if not symbol or not symbol.startswith(("NSE:", "BSE:")):
+            return None
+        try:
+            quotes = await self.get_quote([symbol])
+            q = quotes.get(symbol)
+            if not isinstance(q, dict):
+                return None
+            token = q.get("instrument_token")
+            if type(token) is not int or token <= 0:
+                return None
+            if instrument.zerodha_token is not None and token != instrument.zerodha_token:
+                return None
+            price = q.get("last_price")
+            stamp = _research_quote_source_ms(q.get("timestamp"), int(time.time()*1000))
+            if type(price) not in (int, float) or not isfinite(price) or price <= 0 or stamp is None:
+                return None
+            return {"symbol": symbol, "price": price, "timestamp_ms": stamp,
+                    "ohlc": _research_ohlc(q.get("ohlc"))}
+        except Exception:
+            return None
+
     async def get_spot_price(self, instrument: InstrumentMeta) -> float:
         return await self.get_index_price(instrument)
 
@@ -1740,7 +1823,9 @@ class KiteClient(TradingExchangeAdapter):
                 moneyness = (spot - strike) / spot
                 delta = (max(0.01, min(0.99, 0.5 + moneyness * 2)) if opt_type == "call"
                          else max(-0.99, min(-0.01, -0.5 + moneyness * 2)))
-                options.append(OptionSummary(
+                summary_type = ResearchOptionSummary if allow_bfo else OptionSummary
+                research_fields = _research_contract_metadata(row, q) if allow_bfo else {}
+                options.append(summary_type(
                     instrument_name=row["tradingsymbol"], underlying=instrument.underlying,
                     strike=strike, expiry_date=row["expiry"], dte=row["_dte"],
                     option_type=opt_type, bid=bid, ask=ask, mark_price=ltp, mid_price=mid,
@@ -1748,6 +1833,7 @@ class KiteClient(TradingExchangeAdapter):
                     open_interest=float(q.get("oi") or 0.0),
                     volume_24h=(-1.0 if allow_bfo and (isinstance(q.get("volume"), bool) or not isinstance(q.get("volume"), (int, float)) or not isfinite(q["volume"]) or q["volume"] < 0 or int(q["volume"]) != q["volume"]) else float(q.get("volume") or 0.0)),
                     last_updated_ms=source_timestamp_ms,
+                    **research_fields,
                 ))
             except (ValueError, TypeError, KeyError):
                 continue

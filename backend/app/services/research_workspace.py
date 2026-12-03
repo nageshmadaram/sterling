@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from app.services import db
+from app.engines.pcr.archive_evidence import quote_evidence, quote_time, quote_ohlc
 
 IST = timezone(timedelta(hours=5, minutes=30))
 SYMBOL = re.compile(r"[A-Z0-9 .&_/-]{1,50}")
@@ -120,13 +121,18 @@ def chain_snapshot(raw, underlying, account, now):
                 item[side + "_price"] = number(price, positive=True) if isinstance(price, (int, float)) and not isinstance(price, bool) and math.isfinite(price) and price > 0 else None
                 item[side + "_volume"] = number(volume, integer=True) if isinstance(volume, (int, float)) and not isinstance(volume, bool) and math.isfinite(volume) and volume >= 0 and int(volume) == volume else None
                 item[side + "_asof_ms"] = source_ms(leg["quote_timestamp_ms"], now) if leg.get("quote_timestamp_ms") is not None else None
+                for field, value in quote_evidence(leg, now, verified).items():
+                    item[side + "_" + field] = value
             normalized.append(item)
         normalized.sort(key=lambda row: row["strike"])
         call_oi = number(sum(row["call_oi"] for row in normalized), integer=True)
         put_oi = number(sum(row["put_oi"] for row in normalized), integer=True)
         expiries.append({"expiry": expiry, "rows": normalized, "call_oi": call_oi, "put_oi": put_oi,
                          "pcr": put_oi / call_oi if call_oi else None})
+    spot_time = quote_time(raw.get("spot_quote_timestamp_ms"), now) if raw.get("spot_price_origin") == "full_quote" else None
     return {"kind": "chain", "underlying": symbol(underlying), "exchange": raw["option_exchange"],
+            "provider": "kite", "quote_evidence_version": 1, "spot_asof_ms": spot_time,
+            "spot_ohlc": quote_ohlc(raw.get("spot_ohlc")) if spot_time is not None else None,
             "source": "authenticated_broker_research_chain", "asof_ms": asof, "spot": spot,
             "coverage": "returned_strikes_only", "oi_unit": "provider_unspecified", "expiries": expiries}
 
@@ -306,3 +312,46 @@ def screen(owner,account):
         s=json.loads(row['payload'])
         result.append({'id':row['id'],'underlying':s['underlying'],'exchange':s['exchange'],'asof_ms':s['asof_ms'],'spot':s['spot'],'expiries':[{'expiry':e['expiry'],'call_oi':e['call_oi'],'put_oi':e['put_oi'],'pcr':e['pcr']} for e in s['expiries']]})
     return {'account_id':account,'coverage':'latest_saved_chain_per_underlying_and_venue_only','limit':200,'truncated':len(records)>200,'rows':result}
+
+
+def find_many(owner, account, identities):
+    """Bounded same-account read; preserve requested order, never sort away errors."""
+    if not 3 <= len(identities) <= 120 or len(set(identities)) != len(identities):
+        raise ResearchError("Invalid bounded snapshot sequence")
+    placeholders = ",".join("?" for _ in identities)
+    with connection() as conn:
+        rows = conn.execute("SELECT id,payload FROM research_snapshots WHERE owner=? AND account=? AND id IN ("+placeholders+")",
+                            [owner,account,*identities]).fetchall()
+    if len(rows)!=len(identities):
+        raise ResearchError("One or more observations unavailable to this research account")
+    by_id={r["id"]:json.loads(r["payload"]) for r in rows}
+    return [by_id[i] for i in identities]
+
+
+def replay_index(owner, account, underlying, exchange):
+    symbol(underlying)
+    if exchange not in ("NFO","BFO"):
+        raise ResearchError("Invalid research venue")
+    with connection() as conn:
+        rows=conn.execute("SELECT id,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' ORDER BY asof DESC,id DESC LIMIT 201",
+                          (owner,account,underlying,exchange)).fetchall()
+    return {"account_id":account,"underlying":underlying,"exchange":exchange,
+            "rows":[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])],
+            "truncated":len(rows)>200,"coverage":"latest_saved_chain_observations_only"}
+
+
+def pcr_batch_range(owner, account, underlying, exchange, start, end):
+    """Read every saved chain capture in the bounded local-date range; no cherry-picking IDs."""
+    symbol(underlying)
+    if exchange not in ("NFO","BFO") or not 0 <= (end-start).days <= 30:
+        raise ResearchError("Invalid bounded PCR batch range")
+    lo=int(datetime.combine(start,datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    hi=int(datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    args=(owner,account,underlying,exchange,lo,hi)
+    where="owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND asof>=? AND asof<?"
+    with connection() as conn:
+        count=conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE "+where,args).fetchone()[0]
+        if count>120:
+            raise ResearchError("Selected range exceeds 120 captures; narrow the date range; no records were silently omitted")
+        rows=conn.execute("SELECT id,payload FROM research_snapshots WHERE "+where+" ORDER BY asof,id",args).fetchall()
+    return [{"id":r["id"],**json.loads(r["payload"])} for r in rows]

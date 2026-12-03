@@ -141,9 +141,22 @@ async def option_history(body: OptionHistory, user: UserContext = Depends(get_cu
     except ValueError:
         raise HTTPException(422, "Choose at most31 calendar days ending no later than today or contract expiry") from None
     async def read_option(client):
-        # Archived token is bound to the recorded contract; do not query after its expiry,
-        # when an exchange can reuse the number for another instrument.
-        raw = await client.get_historical(row[body.side + "_token"], body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
+        from app.engines.pcr.archive_evidence import archived_contract_matches
+        # Archived tokens are not permanent identities. Refuse expired contracts
+        # and revalidate the exact listed instrument before a historical read.
+        if date.fromisoformat(body.expiry) < datetime.fromtimestamp(time.time(), store.IST).date():
+            raise HTTPException(422, "Expired Kite contract history cannot be verified; use existing saved candles")
+        name, token = row[body.side + "_symbol"], row[body.side + "_token"]
+        key = observation["exchange"] + ":" + name
+        try:
+            current = await client.get_research_contract_metadata([key])
+        except ValueError:
+            raise HTTPException(422, "Current option master identity is ambiguous") from None
+        if not isinstance(current, dict) or not archived_contract_matches(
+            current.get(key), symbol=name, exchange=observation["exchange"],
+            expiry=body.expiry, strike=body.strike, side=body.side, token=token):
+            raise HTTPException(422, "Archived option token no longer matches the current broker master")
+        raw = await client.get_historical(token, body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
         result = safe(lambda: store.historical_snapshot(raw,row[body.side+"_symbol"],observation["underlying"],observation["exchange"],body.interval,start,end,int(time.time()*1000)))
         result.update(option_type=body.side,expiry=body.expiry,strike=body.strike,metadata_source_snapshot=body.snapshot_id)
         return result
@@ -227,3 +240,201 @@ def observation(identity: str,account_id: str = Query(min_length=1,max_length=12
     owned(user,account_id)
     record=safe(lambda:store.find(user.user_id,account_id,identity))
     return {'account_id':account_id,'snapshot':{'id':identity,**record}}
+
+
+class PcrPricingScenario(BaseModel):
+    """Explicit assumptions on an owned archived quote observation."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    snapshot_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str = Field(min_length=10, max_length=10)
+    expiry_ms: int = Field(gt=0, le=4_102_444_800_000)
+    discount: float = Field(gt=0, le=2, allow_inf_nan=False)
+    strikes: list[float] = Field(min_length=2, max_length=12)
+
+
+@router.post("/pcr/pricing-scenario")
+def pcr_pricing_scenario(body: PcrPricingScenario, user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.research_parity import parity_scenario
+    import math
+    owned(user, body.account_id)
+    observation = safe(lambda: store.find(user.user_id, body.account_id, body.snapshot_id))
+    if observation.get("kind") != "chain" or observation.get("provider") != "kite" or observation.get("quote_evidence_version") != 1:
+        raise HTTPException(422, "A versioned Kite quote evidence capture is required")
+    if datetime.fromtimestamp(body.expiry_ms/1000, store.IST).date().isoformat() != body.expiry:
+        raise HTTPException(422, "Assumed expiry instant does not match the selected contract date")
+    expiry = next((e for e in observation.get("expiries", []) if e["expiry"] == body.expiry), None)
+    if expiry is None or len(set(body.strikes)) != len(body.strikes) or any(not math.isfinite(k) or k <= 0 for k in body.strikes):
+        raise HTTPException(422, "Select distinct recorded strikes for the requested expiry")
+    rows = [row for row in expiry["rows"] if row["strike"] in body.strikes]
+    if len(rows) != len(body.strikes):
+        raise HTTPException(422, "Requested strikes are absent from the archived observation")
+    result = parity_scenario(rows, discount=body.discount, expiry_ms=body.expiry_ms)
+    if result is None:
+        raise HTTPException(422, "No consistent synchronized forward interval for these quotes and assumptions")
+    return {"account_id": body.account_id, "snapshot_id": body.snapshot_id,
+            "underlying": observation["underlying"], "exchange": observation["exchange"],
+            "expiry": body.expiry, "result": result,
+            "limitations": ["Explicit assumed discount and expiry instant, not exchange-verified inputs",
+                            "Conditional model IV in decimal units; forward Greeks, not spot Greeks",
+                            "Archived quote observation, not live executable prices or a signal"]}
+
+
+class PcrSampledReplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    snapshot_ids: list[str] = Field(min_length=3, max_length=120)
+    expiry: str = Field(min_length=10, max_length=10)
+    strike: float = Field(gt=0, allow_inf_nan=False)
+    side: Literal["call","put","dual"]
+    lots: int = Field(ge=1, le=20)
+    cost_rupees: float = Field(ge=0, le=1e12, allow_inf_nan=False)
+    target_rupees: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0, le=180000)
+    min_delay_ms: int = Field(gt=0, le=180000)
+    max_entry_delay_ms: int = Field(gt=0, le=180000)
+
+
+@router.post("/pcr/sampled-replay")
+def pcr_sampled_replay(body: PcrSampledReplay, user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.sampled_replay import replay, ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user, body.account_id)
+    if len(set(body.snapshot_ids)) != len(body.snapshot_ids) or any(
+        not re.fullmatch(r"[a-f0-9]{64}", identity) for identity in body.snapshot_ids
+    ):
+        raise HTTPException(422, "Distinct owned snapshot identities required")
+    # Use one bounded archive read transaction; never accept client market prices.
+    observations = safe(lambda: store.find_many(user.user_id, body.account_id, body.snapshot_ids))
+    try:
+        def session_allowed(stamp, exchange):
+            # Deliberately use a conservative 15:30 IST research bound even
+            # if the general session policy allows later trading. This is
+            # not a statement of contract-specific exchange expiry rules.
+            moment = datetime.fromtimestamp(stamp/1000, store.IST)
+            return moment.hour*60+moment.minute < 930 and is_market_open(
+                moment, exchange=exchange, include_special=False)
+        result = replay(observations, session_allowed=session_allowed,
+                        **body.model_dump(exclude={"account_id","snapshot_ids"}))
+    except ReplayError as error:
+        raise HTTPException(422, str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
+            "expiry":body.expiry,"strike":body.strike,"result":result,"calendar_policy":POLICY_VERSION,
+            "limitations":["Selected sample sequence only; no interpolation or intrainterval barrier ordering",
+                           "Hypothetical displayed-depth fills, not actual execution; no atomic paired fill assumption",
+                           "Explicit assumed round-trip additional charges/slippage, excluding already modeled spread",
+                           "Source timestamps do not establish local capture availability or uninterrupted feed",
+                           "Regular-session calendar guard and conservative 15:30 IST research cutoff; not contract expiry verification",
+                           "Single-session research only; not a validated signal or performance estimate"]}
+
+
+@router.get("/pcr/replay-index")
+def pcr_replay_index(account_id: str = Query(min_length=1,max_length=128),
+                     underlying: str = Query(min_length=1,max_length=50),
+                     exchange: Literal["NFO","BFO"] = Query(...),
+                     user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.replay_index(user.user_id,account_id,underlying,exchange))
+
+
+class PcrContinuationTrial(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    snapshot_ids: list[str] = Field(min_length=5,max_length=120)
+    expiry: str = Field(min_length=10,max_length=10)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-trial")
+def pcr_continuation_trial(body: PcrContinuationTrial,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.continuation import experiment
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if (len(set(body.snapshot_ids))!=len(body.snapshot_ids) or
+        any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in body.snapshot_ids) or
+        not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms):
+        raise HTTPException(422,"Invalid ordered observation sequence or entry-delay bounds")
+    try:
+        if date.fromisoformat(body.expiry).isoformat()!=body.expiry:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Exact ISO expiry required") from None
+    observations=safe(lambda:store.find_many(user.user_id,body.account_id,body.snapshot_ids))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=experiment(observations,session_allowed=session_allowed,
+                          **body.model_dump(exclude={"account_id","snapshot_ids"}))
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
+            "expiry":body.expiry,"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["Three selected source-timed observations; no receipt-time proof",
+                "Price-only vs partial PCR continuation hypothesis; not full six-principle baseline",
+                "Fixed ATM at decision, same hypothetical depth execution and explicit additional costs",
+                "Manual sample selection can bias results; no validated strategy or probability",
+                "Regular single-session research only; IV, max pain, BTST and expiry-specific hypotheses remain separate"]}
+
+
+class PcrContinuationBatch(Scope):
+    from_date: str = Field(min_length=10,max_length=10)
+    to_date: str = Field(min_length=10,max_length=10)
+    expiry: str = Field(min_length=10,max_length=10)
+    window_size: int = Field(ge=5,le=20)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-batch")
+def pcr_continuation_batch(body: PcrContinuationBatch,user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.continuation_batch import evaluate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    try:
+        start,end,expiry=(date.fromisoformat(x) for x in (body.from_date,body.to_date,body.expiry))
+        if not 0<=(end-start).days<=30 or end>expiry or end>datetime.now(store.IST).date():
+            raise ValueError()
+        if not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Invalid date range, expiry or entry delay bounds") from None
+    observations=safe(lambda:store.pcr_batch_range(user.user_id,body.account_id,body.underlying,body.exchange,start,end))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    rules=body.model_dump(exclude={"account_id","underlying","exchange","from_date","to_date"})
+    try:
+        result=evaluate(observations,session_allowed=session_allowed,**rules)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "from_date":body.from_date,"to_date":body.to_date,"rules":rules,
+            "snapshot_ids":[x["id"] for x in observations],"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["All saved captures in selected scope and dates, not all market observations",
+                "Fixed non-overlapping capture-count windows; trailing partial windows reported, not evaluated",
+                "Observed complete-case outcomes only; incomplete candidates and rejected contexts remain unknown",
+                "Fixed expiry, fixed ATM, explicit costs, regular-session research; not a portfolio backtest",
+                "Window duration varies with capture cadence; no statistical independence, significance or signal qualification asserted"]}
