@@ -166,7 +166,7 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     origin = approved_origin(s)
     backend = backend_identity()
     require(s.get("backend_runtime_sha") == backend,
-            "Status and live backend identities disagree")
+            f"Fresh status/live backend identities disagree: status={s.get('backend_runtime_sha') or 'UNKNOWN'} live={backend}")
     listeners = s.get("backend_listener_pids")
     require(isinstance(listeners, list) and len(listeners) == 1 and
             type(listeners[0]) is int and listeners[0] > 1,
