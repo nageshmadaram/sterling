@@ -506,3 +506,35 @@ def test_batch_endpoint_reads_every_owned_capture_in_range(api_client,monkeypatc
     assert reply["result"]["qualified"] is False
     assert client.post(base,json={**body,"snapshot_ids":ids}).status_code==422
     assert client.post(base,json={**body,"account_id":"b"}).status_code==403
+
+
+def test_six_principles_endpoint_owned_archive_only(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    ids=[]
+    for i in range(3):
+        t=NOW+i*60000
+        frame=snapshot(t,200+i*10)
+        frame.update(spot=100+i,spot_asof_ms=t)
+        row=frame["expiries"][0]["rows"][0]
+        for side,token,oi,price in (("call",1,100-i*10,10+i),("put",2,200+i*10,10-i)):
+            row.update({side+"_symbol":side.upper(),side+"_token":token,
+                        side+"_units":50,side+"_asof_ms":t,
+                        side+"_oi":oi,side+"_price":price})
+        ids.append(store.archive("owner","a",frame)["id"])
+    url="/api/v1/kite/research-workspace/pcr/six-principles"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+          "snapshot_ids":ids,"expiry":"2026-11-26"}
+    result=client.post(url,json=body)
+    assert result.status_code==200,result.text
+    reply=result.json()
+    assert reply["snapshot_ids"]==ids
+    assert reply["result"]["fresh_oi"]["reduction_imbalance"]==1
+    assert reply["result"]["qualified"] is False
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    assert client.post(url,json={**body,"snapshot_ids":ids[::-1]}).status_code==422
+    assert client.post(url,json={**body,"prices":[100,101]}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
