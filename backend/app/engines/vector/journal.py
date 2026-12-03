@@ -172,6 +172,18 @@ class Journal:
             db.commit()
             return True
 
+    def read_entry(self,owner: str,account: str,sid: str) -> Entry:
+        scope=scope_key(owner,account)
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",
+                                     uri=True,timeout=3)) as db:
+            row=db.execute("SELECT payload FROM vector_entries WHERE scope=? AND signal_id=?",
+                           (scope,sid)).fetchone()
+        if not row:
+            raise ValueError("signal unavailable")
+        entry=Entry(**json.loads(row[0]))
+        entry.validate()
+        return entry
+
     def recent(self,owner: str,account: str,*,limit: int=100) -> list[dict]:
         """Read only. Missing journal is distinguishable from recorded emptiness."""
         scope=scope_key(owner,account)
