@@ -2,6 +2,7 @@ import {useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import type {ReplayScope} from './PcrReplay';
 import {explicitNumber,type ReplayIndexRow} from './pcrReplaySelection';
+import {PcrLifecycle} from './PcrLifecycle';
 
 const base='/api/v1/kite/research-workspace/pcr';
 const fields=[
@@ -142,6 +143,9 @@ export function PcrStrikeComparison({scope}:{scope:ReplayScope}){
         <div className="pcr-coverage-scroll"><table><caption>Scenario economics, not realized P&amp;L</caption><thead><tr><th>Strike</th><th>Decision</th><th>Debit</th><th>Debit cap</th><th>Worst planning P&amp;L</th><th>Reason</th></tr></thead>
         <tbody>{comparison.rows.map(r=>{const g=gated?.rows.find(x=>x.strike===r.strike);return <tr key={r.strike}><th scope="row">{r.strike}</th><td>{g?.status??r.status}</td><td>{money(r.entry_debit)}</td><td>{money(r.entry_debit_cap)}</td><td>{money(r.planning_worst_net_pnl)}</td><td>{g?g.reason??'—':r.reason??'—'}</td></tr>;})}</tbody></table></div>
         <p>Conditional ranking: {(gated?.eligible_ranked_strikes??comparison.scenario_ranked_strikes).join(', ')||'None'}.</p></>}
+      {gated?.status==='candidate'&&index&&<PcrLifecycle request={{...reply.rules,account_id:reply.account_id,
+        underlying:reply.underlying,exchange:reply.exchange,chain_id:reply.chain_id,curve_id:reply.curve_id,
+        prior_chain_ids:reply.prior_chain_ids,expiry:reply.expiry,mode:'continuation'}} decision={gated} rows={index.chain}/>}
       <details><summary>Recorded inputs and archive identities</summary><pre>{JSON.stringify({rules:reply.rules,chain:reply.chain_id,prior:reply.prior_chain_ids,curve:reply.curve_id},null,2)}</pre></details>
     </div>}
   </section>;
