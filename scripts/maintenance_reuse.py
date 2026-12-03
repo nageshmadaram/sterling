@@ -49,7 +49,7 @@ def verify_scope(base, target, paths):
 def private_json(path):
     # Never follow a symlink or accept a shared/multi-linked evidence file.
     path = Path(path)
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "r", encoding="utf-8") as f:
         info = os.fstat(f.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
@@ -93,7 +93,7 @@ def prior_restore(evidence_dir, receipt, base, now, max_age):
     for path in sorted(Path(evidence_dir).glob("maintenance-authorization.log*"),
                        key=lambda p: p.name, reverse=True):
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "r", encoding="utf-8") as file:
                 info = os.fstat(file.fileno())
                 require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
@@ -109,6 +109,8 @@ def prior_restore(evidence_dir, receipt, base, now, max_age):
             verdict = json.JSONDecoder().raw_decode(log[marker:])[0]
             require(verdict.get("restore_passed") is True
                     and verdict.get("restore_failures") == []
+                    and "restore_proof_mode" not in verdict
+                    and "fresh_restore_performed" not in verdict
                     and verdict.get("running_sha") == base
                     and verdict.get("backup_sha") == base
                     and PurePosixPath(verdict.get("backup", "")).name == receipt["backup_id"]
@@ -301,6 +303,12 @@ if __name__ == "__main__":
     os.environ.setdefault("STERLING_DB_PATH",str(dbdir/"sterling_paper.db"))
     os.environ.setdefault("STERLING_OBSERVATIONS_DB_PATH",str(dbdir/"snapback_observations.db"))
     os.environ.setdefault("STERLING_EVIDENCE_DB",os.environ["STERLING_OBSERVATIONS_DB_PATH"])
+    os.environ.setdefault("STERLING_BACKUP_ROOT",str(state/"data/backups/snapback" if declared else root/"backups/snapback"))
+    os.environ.setdefault("STERLING_SHADOW_DIR",str(state/"data/shadow"))
+    os.environ.setdefault("STERLING_POST_MARKET_STATE_PATH",str(state/"data/snapback/post_market_ops_state.json"))
+    os.environ.setdefault("STERLING_FORWARD_REPORT_ROOT",str(state/"data/artifacts/snapback_forward"))
+    os.environ.setdefault("STERLING_SNAPBACK_BACKUP_ROOT",os.environ["STERLING_BACKUP_ROOT"])
+    os.environ.setdefault("STERLING_BACKUP_DIR",os.environ["STERLING_BACKUP_ROOT"])
     os.environ.setdefault("STERLING_SAFE_MODE_FILE",str(state/"data/safe_mode.json"))
     os.environ.setdefault("STERLING_INTENT_DB",str(state/"data/intents.db"))
     os.environ.setdefault("STERLING_NEW_TRADES_HALT_PATH",str(state/"data/snapback/new_trades_halt.json"))
