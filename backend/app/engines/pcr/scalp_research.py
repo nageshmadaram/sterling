@@ -219,8 +219,8 @@ def evaluate(ticks,*,rules,session_allowed):
         return out
     for tick in ticks[3:]:
         try:
-            continuity(last,tick,rules)
             book=observation(tick,rules,session_allowed)
+            continuity(last,tick,rules)
         except EconomicsError as exc:
             return finish("incomplete",str(exc))
         last=tick
