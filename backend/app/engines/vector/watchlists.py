@@ -5,7 +5,7 @@ methodology not contained in the supplied PDFs. Explicitly supplied lists
 remain separate from computed prior-day gain and live relative volume.
 """
 from dataclasses import dataclass
-from datetime import datetime,timedelta,time
+from datetime import date,datetime,timedelta,time
 from math import fsum
 from zoneinfo import ZoneInfo
 from . import _aware,_positive
@@ -30,6 +30,7 @@ class Watchlist:
 class StockMetrics:
     underlying:str
     known_at:datetime
+    market_bar_end:datetime
     prior_day_gain_pct:float
     current_gain_pct:float
     rvol20:float|None
@@ -38,7 +39,8 @@ class StockMetrics:
     research_only:bool=True
 
 
-def metrics(symbol:str,daily:Series,day:Series,now:datetime)->StockMetrics|None:
+def metrics(symbol:str,daily:Series,day:Series,now:datetime,*,
+            previous_session:date,calendar_verified:bool)->StockMetrics|None:
     """Derive only from complete provider observations on verified session grids.
 
     Current gain and volume are as of latest closed observed candle, not
@@ -48,10 +50,12 @@ def metrics(symbol:str,daily:Series,day:Series,now:datetime)->StockMetrics|None:
             or not valid_series(daily) or not valid_series(day)
             or daily.interval!=timedelta(days=1) or day.interval!=timedelta(minutes=1)
             or daily.expected_ends is None or day.expected_ends is not None
+            or calendar_verified is not True or type(previous_session) is not date
             or len(daily.bars)<2 or daily.as_of>now or day.as_of>now):
         return None
     session=now.astimezone(IST).date()
-    if any(x.bar.start.astimezone(IST).date()>=session for x in daily.bars):
+    if (daily.bars[-1].bar.start.astimezone(IST).date()!=previous_session
+            or any(x.bar.start.astimezone(IST).date()>=session for x in daily.bars)):
         return None
     if any(x.bar.start.astimezone(IST).date()!=session or x.bar.volume is None
            for x in day.bars):
@@ -63,6 +67,7 @@ def metrics(symbol:str,daily:Series,day:Series,now:datetime)->StockMetrics|None:
     before,prior=daily.bars[-2:]
     vol=fsum(x.bar.volume for x in day.bars)
     return StockMetrics(symbol,max(daily.as_of,day.as_of),
+        day.bars[-1].bar.start+day.interval,
         100*(prior.bar.close/before.bar.close-1),
         100*(day.bars[-1].bar.close/prior.bar.close-1),
         daily_rvol(vol,daily,session,20),daily_rvol(vol,daily,session,30),vol)
@@ -80,7 +85,8 @@ def scan_membership(m:StockMetrics,w:Watchlist,now:datetime,*,
     """Independent opportunity lanes, not an entry recommendation."""
     if (not watchlist_valid(w,now) or not _aware(m.known_at)
             or m.known_at>now or not _positive(max_age_seconds)
-            or (now-m.known_at).total_seconds()>max_age_seconds):
+            or not _aware(m.market_bar_end) or m.market_bar_end>m.known_at
+            or (now-m.market_bar_end).total_seconds()>max_age_seconds):
         return ()
     lanes=[]
     if m.underlying in w.ready:
