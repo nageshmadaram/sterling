@@ -4,7 +4,7 @@ import {explicitNumber} from './pcrReplaySelection';
 import type {ReplayScope} from './PcrReplay';
 
 const endpoint='/api/v1/kite/research-workspace/pcr/continuation-batch';
-const fields=[
+export const batchFields=[
   {key:'window_size',label:'Captures per window',min:5,max:20,integer:true},
   {key:'min_spot_bps',label:'Minimum spot move (bps)',min:.000001,max:1000},
   {key:'min_imbalance',label:'Minimum OI imbalance (0–1)',min:0,max:1},
@@ -16,15 +16,15 @@ const fields=[
   {key:'min_delay_ms',label:'Minimum entry delay (ms)',min:1,max:180000,integer:true},
   {key:'max_entry_delay_ms',label:'Maximum entry delay (ms)',min:1,max:180000,integer:true},
 ] as const;
-type NumberKey=typeof fields[number]['key'];
+type NumberKey=typeof batchFields[number]['key'];
 type Rules=Record<NumberKey,number>&{expiry:string};
-type Request=Rules&{account_id:string;underlying:string;exchange:'NFO'|'BFO';from_date:string;to_date:string};
+export type BatchRequest=Rules&{account_id:string;underlying:string;exchange:'NFO'|'BFO';from_date:string;to_date:string};
 type Arm={candidates:number;completed:number;incomplete:number;wins:number;losses:number;breakeven:number;observed_net_pnl:number|null;observed_mean_pnl:number|null;observed_win_rate:number|null;observed_profit_factor:number|null;all_candidate_net_pnl:number|null};
 type Window={session:string;first_ms:number;last_ms:number;baseline:boolean|null;challenger:boolean|null;status:'completed'|'incomplete'|'no_candidate'|'context_rejected';reason:string|null;net_pnl:number|null;side:'call'|'put'|null;strike:number|null};
 type Session={date:string;captures:number;windows:number;unused_tail_captures:number};
-type Reply={account_id:string;underlying:string;exchange:string;from_date:string;to_date:string;rules:Rules;snapshot_ids:string[];calendar_policy:string;limitations:string[];result:{version:string;qualified:false;captures:number;unused_tail_captures:number;context_rejected:number;no_candidate:number;baseline:Arm;challenger:Arm;windows:Window[];sessions:Session[];matched_observed_delta:number|null;matched_completed_windows:number;complete_comparison:boolean}};
+export type BatchReply={account_id:string;underlying:string;exchange:string;from_date:string;to_date:string;rules:Rules;snapshot_ids:string[];calendar_policy:string;limitations:string[];result:{version:string;qualified:false;captures:number;unused_tail_captures:number;context_rejected:number;no_candidate:number;baseline:Arm;challenger:Arm;windows:Window[];sessions:Session[];matched_observed_delta:number|null;matched_completed_windows:number;complete_comparison:boolean}};
 
-const dateMs=(s:string)=>{
+export const dateMs=(s:string)=>{
   if(!/^\d{4}-\d\d-\d\d$/.test(s))return null;
   const ms=Date.parse(s+'T00:00:00Z');
   return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===s?ms:null;
@@ -42,11 +42,11 @@ function armValid(a:Arm|undefined):a is Arm{
     a.completed+a.incomplete===a.candidates&&a.wins+a.losses+a.breakeven===a.completed&&
     [a.observed_net_pnl,a.observed_mean_pnl,a.observed_win_rate,a.observed_profit_factor,a.all_candidate_net_pnl].every(nullableNumber));
 }
-export function validBatchReply(x:Reply,req:Request):boolean{
+export function validBatchReply(x:BatchReply,req:BatchRequest):boolean{
   const r=x?.result;
   return Boolean(x&&x.account_id===req.account_id&&x.underlying===req.underlying&&x.exchange===req.exchange&&
     x.from_date===req.from_date&&x.to_date===req.to_date&&x.rules&&x.rules.expiry===req.expiry&&
-    fields.every(f=>x.rules[f.key]===req[f.key])&&typeof x.calendar_policy==='string'&&
+    batchFields.every(f=>x.rules[f.key]===req[f.key])&&typeof x.calendar_policy==='string'&&
     Array.isArray(x.limitations)&&x.limitations.every(v=>typeof v==='string')&&
     r&&r.version==='pcr-continuation-batch-v1'&&r.qualified===false&&count(r.captures)&&
     Array.isArray(x.snapshot_ids)&&x.snapshot_ids.length===r.captures&&new Set(x.snapshot_ids).size===r.captures&&
@@ -69,21 +69,21 @@ export function validBatchReply(x:Reply,req:Request):boolean{
 export function PcrBatch({scope}:{scope:ReplayScope}){
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[expiry,setExpiry]=useState('');
   const [values,setValues]=useState<Partial<Record<NumberKey,string>>>({});
-  const [result,setResult]=useState<Reply|null>(null),[error,setError]=useState('');
+  const [result,setResult]=useState<BatchReply|null>(null),[error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
   const start=dateMs(from),end=dateMs(to),expiration=dateMs(expiry);
-  const params=Object.fromEntries(fields.map(f=>[f.key,explicitNumber(values[f.key]??'',f.min,f.max,'integer' in f&&f.integer)]));
+  const params=Object.fromEntries(batchFields.map(f=>[f.key,explicitNumber(values[f.key]??'',f.min,f.max,'integer' in f&&f.integer)]));
   const dateValid=start!==null&&end!==null&&expiration!==null&&end>=start&&end-start<=30*86400000&&end<=expiration;
-  const valid=dateValid&&fields.every(f=>params[f.key]!==null)&&
+  const valid=dateValid&&batchFields.every(f=>params[f.key]!==null)&&
     Number(params.min_delay_ms)<=Number(params.max_entry_delay_ms)&&Number(params.max_entry_delay_ms)<=Number(params.max_gap_ms);
   function clear(){setResult(null);setError('');}
   async function run(){
     if(lock.current||!valid)return;
-    const request:Request={account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,from_date:from,to_date:to,expiry,...params as Record<NumberKey,number>};
+    const request:BatchRequest={account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,from_date:from,to_date:to,expiry,...params as Record<NumberKey,number>};
     lock.current=true;setBusy(true);clear();
     try{
-      const x=await api.post<Reply>(endpoint,request);
+      const x=await api.post<BatchReply>(endpoint,request);
       if(!validBatchReply(x,request))throw new Error('Batch result scope, rules or coverage could not be verified');
       setResult(x);
     }catch(e){setError(e instanceof Error?e.message:'Batch unavailable');}
@@ -96,7 +96,7 @@ export function PcrBatch({scope}:{scope:ReplayScope}){
       <label>From date<input required type="date" value={from} onChange={e=>{setFrom(e.target.value);clear();}}/></label>
       <label>To date<input required type="date" value={to} onChange={e=>{setTo(e.target.value);clear();}}/></label>
       <label>Batch expiry<input required type="date" value={expiry} onChange={e=>{setExpiry(e.target.value);clear();}}/></label>
-      {fields.map(f=><label key={f.key}>{f.label}<input required type="number" min={f.min} max={f.max} step={'integer' in f?'1':'any'} value={values[f.key]??''} onChange={e=>{setValues(p=>({...p,[f.key]:e.target.value}));clear();}}/></label>)}
+      {batchFields.map(f=><label key={f.key}>{f.label}<input required type="number" min={f.min} max={f.max} step={'integer' in f?'1':'any'} value={values[f.key]??''} onChange={e=>{setValues(p=>({...p,[f.key]:e.target.value}));clear();}}/></label>)}
       <p>Enter every assumption explicitly. Zero additional cost is an assumption, not verified zero fees. Date range and thresholds are not optimized or independently validated.</p>
       <button type="submit" disabled={!valid||busy}>{busy?'Evaluating…':'Run chronological batch'}</button>
     </fieldset></form>
