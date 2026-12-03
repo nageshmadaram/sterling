@@ -69,7 +69,7 @@ export function comparePcr(before:PcrObservation,after:PcrObservation){
   }
   if(![callAdds,putAdds,callReductions,putReductions,callAdds+putAdds,callReductions+putReductions].every(Number.isSafeInteger))return null;
   return {callAdds,putAdds,callReductions,putReductions,addImbalance:imbalance(putAdds,callAdds),
-    reductionImbalance:imbalance(putReductions,callReductions)};
+    reductionImbalance:imbalance(callReductions,putReductions)};
 }
 
 /** Descriptive volume PCR across the same observed contract universe.
