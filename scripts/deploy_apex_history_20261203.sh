@@ -163,38 +163,17 @@ if [[ "$RUNNING" == "$BASE" ]]; then
   check_history capture
   runlog stage-ui "$PY" scripts/stage_immutable_ui.py "$TARGET"
   runlog verify-existing-release ./scripts/sterlingctl verify
-  # Avoid expensive recovery reproof until every active real broker account
-  # can actually be queried. This early observation is NOT restart approval.
-  runlog broker-preflight timeout 120s ./scripts/sterlingctl exposure
-  grep -qx 'TOTAL EXPOSURE: 0' "$E/broker-preflight.log" || fail 'Broker flatness not established'
-  # Reuse the completed capture only after exact receipt and freshness checks.
-  # The mandatory maintenance check below materializes and re-proves recovery
-  # and takes a NEW broker observation immediately before the restart sequence.
-  if [[ -f "$E/backup-pre.log" ]] &&
-     grep -qx 'backup-pre PASS' "$E/checkpoints.txt" 2>/dev/null; then
-    PRE="$(snapshot_from_log "$E/backup-pre.log")"
-    verify_receipt "$PRE" "$BASE"
-    echo 'Completed pre-release capture reused; fresh maintenance authorization still required'
-  else
-    runlog backup-pre ./scripts/sterlingctl backup
-    PRE="$(snapshot_from_log "$E/backup-pre.log")"
-    verify_receipt "$PRE" "$BASE"
-  fi
-  CONFIG="$("$PY" - <<'PY'
-from app.core.runtime_env import load_sterling_env
-from app.core.recovery_store import configured_recovery
-load_sterling_env()
-c=configured_recovery()
-assert c is not None
-for p in c: print(p)
-PY
-)"
-  mapfile -t RECOVERY <<< "$CONFIG"
-  [[ "${#RECOVERY[@]}" == 3 ]] || fail 'Invalid recovery configuration'
+  # Routine maintenance: reuse verified exact-release rollback evidence.
+  # Missing/stale evidence blocks; there is no automatic capture or restore.
+  PRE="$(snapshot_from_log "$E/backup-pre.log")"
+  verify_receipt "$PRE" "$BASE"
+  [[ -n "${STERLING_REUSE_POLICY:-}" && -f "$STERLING_REUSE_POLICY" && ! -L "$STERLING_REUSE_POLICY" ]] || fail 'Pinned routine maintenance policy missing'
+  runlog maintenance-policy-tests "$PY" "$STERLING_REUSE_POLICY" --self-test
   BEFORE_PID="$(pid)"
   [[ "$BEFORE_PID" =~ ^[1-9][0-9]*$ ]] || fail 'Backend PID unavailable'
-  runlog maintenance-authorization ./scripts/sterlingctl recovery-maintenance-check "$PRE" "${RECOVERY[@]}"
-  "$PY" - "$E/maintenance-authorization.log" "$BASE" <<'PY'
+  runlog maintenance-reuse-authorization timeout -k 5s 180s \
+    "$PY" "$STERLING_REUSE_POLICY" "$ROOT" "$BASE" "$TARGET" "$PRE" "$E"
+  "$PY" - "$E/maintenance-reuse-authorization.log" "$BASE" <<'PY'
 import json,sys
 from pathlib import Path
 log=Path(sys.argv[1]).read_text()
@@ -206,7 +185,9 @@ expected={"maintenance_restart_allowed":True,"restore_passed":True,
           "local_positions":0,"unresolved_intents":0,"broker_positions":0,
           "safe_mode_active":True,"operator_state":"HALTED",
           "authorizes_new_entries":False,"dev_simulation_only_exception":False,
-          "blockers":[],"restore_failures":[]}
+          "blockers":[],"restore_failures":[],
+          "restore_proof_mode":"REUSED_PREVIOUS_FULL_PROOF",
+          "fresh_restore_performed":False,"release_certification":"NOT_RUN"}
 for key,value in expected.items():
     assert d.get(key)==value,(key,d.get(key),value)
 print("MAINTENANCE AUTHORIZATION: PASS")
@@ -244,7 +225,7 @@ PY
 else
   echo 'Reviewed backend already running; no repeat restart or pre-release capture'
   [[ -f "$E/rollback/release.json" && -d "$E/rollback/strategies" ]] || fail 'Original rollback evidence missing'
-  [[ -f "$E/maintenance-authorization.log" ]] || fail 'Maintenance authorization evidence missing'
+  [[ -f "$E/maintenance-reuse-authorization.log" || -f "$E/maintenance-authorization.log" ]] || fail 'Maintenance authorization evidence missing'
 fi
 export STERLING_RELEASE_TAG="$TAG"
 [[ "$(git rev-parse "refs/tags/$TAG^{}")" == "$TARGET" ]] || fail 'Exact local release tag missing'
@@ -273,22 +254,20 @@ PY
 fi
 if [[ ! -e "$FROZEN" ]]; then
   [[ ! -e "$LANES" && -f "$E/rollback/release-original.json" && -d "$E/rollback/strategies-original" ]] || fail 'Partial freeze or archive; preserve and inspect'
-  runlog freeze-release ./scripts/sterlingctl freeze
+  runlog freeze-maintenance timeout -k 5s 180s "$PY" "$STERLING_REUSE_POLICY" --freeze "$ROOT" "$TARGET" "$TAG"
 fi
 runlog verify-release ./scripts/sterlingctl verify
-echo '=== Post-release recovery ==='
+echo '=== Recovery policy: no automatic post-release capture ==='
+PRE="$(snapshot_from_log "$E/backup-pre.log")"
 if [[ -s "$E/post-snapshot.txt" ]]; then
   POST="$(cat "$E/post-snapshot.txt")"
-  [[ "$POST" =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid recorded post-release snapshot'
   verify_receipt "$POST" "$TARGET"
-  echo 'Verified existing exact-release recovery receipt; no repeat capture'
+  echo "TARGET_RECOVERY=VERIFIED_EXISTING"
 else
-  runlog backup-post ./scripts/sterlingctl backup
-  POST="$(snapshot_from_log "$E/backup-post.log")"
-  verify_receipt "$POST" "$TARGET"
-  printf '%s\n' "$POST" > "$E/post-snapshot.txt"
+  echo "TARGET_RECOVERY=PENDING_SEPARATE_RECOVERY_WORKFLOW"
+  printf '%s\n' 'No new-release recovery proof created; live entry remains blocked.' > "$E/recovery-deferred.txt"
 fi
-runlog verify-after-backup ./scripts/sterlingctl verify
+runlog verify-before-publication ./scripts/sterlingctl verify
 timeout 90s git push origin "refs/tags/$TAG"
 echo '=== Publish and verify, without restarting web supervisor ==='
 "$PY" - <<'PY'
@@ -344,7 +323,9 @@ printf 'production PASS\n' > "$E/summary.txt"
 echo '=========================================='
 echo 'APEX HISTORY DEPLOYMENT VERIFIED'
 echo "RELEASE=$TARGET"
-echo "RECOVERY=$POST"
+echo "ROLLBACK_RECOVERY=$PRE"
+echo "TARGET_RECOVERY=${POST:-PENDING_SEPARATE_RECOVERY_WORKFLOW}"
+echo "RELEASE_CERTIFICATION=NOT_RUN"
 echo "EVIDENCE=$E"
 echo 'LIVE TRADING REMAINS BLOCKED'
 echo '=========================================='
