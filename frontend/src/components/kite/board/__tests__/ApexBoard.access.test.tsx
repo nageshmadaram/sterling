@@ -376,6 +376,52 @@ describe('APEX central settings',()=>{
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
+  it.each(['READY','UNAVAILABLE','STOPPED'])('allows durable pause from %s before paper start',async(phase)=>{
+    mockData({...fixture,phase});
+    mocks.post.mockResolvedValue({...fixture,phase:'STOPPED',reason:'PAUSED_FOR_SESSION'});
+    const client=panel();
+    const pause=await screen.findByRole('button',{name:'Pause scanner for session'});
+    await waitFor(()=>expect(pause).toBeEnabled());
+    expect(mocks.post).not.toHaveBeenCalled();
+    fireEvent.click(pause);
+    await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/stop',{}));
+    client.clear();
+  });
+  it('allows explicit scoped paper start only after scanner pause and matching paper status',async()=>{
+    mockData({...fixture,phase:'STOPPED',reason:'PAUSED_FOR_SESSION'});
+    const original=mocks.get.getMockImplementation()!;
+    const paper={account_scope:'fixture',mode:'PAPER',live_execution:false,phase:'IDLE',configured:true,start_blockers:[],provisioning:{config:'PRESENT',db:'NOT_CREATED',validation:'NOT_CONFIGURED'}};
+    mocks.get.mockImplementation(async(path:string)=>{
+      if(path==='/api/v1/apex/status')return paper;
+      if(path==='/api/v1/apex/report')return {account_scope:'fixture',history_state:'JOURNAL_UNAVAILABLE'};
+      return original(path);
+    });
+    mocks.post.mockResolvedValue({...paper,phase:'RUNNING'});
+    const client=panel();
+    const summary=await screen.findByText('Paper trading & research');
+    fireEvent.click(summary);
+    const start=await screen.findByRole('button',{name:'Start paper experiment'});
+    await waitFor(()=>expect(start).toBeEnabled());
+    expect(await screen.findByText('JOURNAL UNAVAILABLE')).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    fireEvent.click(start);
+    await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/start?account_scope=fixture',{}));
+    client.clear();
+  });
+  it('does not enable paper start for a different account scope',async()=>{
+    mockData({...fixture,phase:'STOPPED',reason:'PAUSED_FOR_SESSION'});
+    const original=mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async(path:string)=>{
+      if(path==='/api/v1/apex/status')return {account_scope:'other',mode:'PAPER',live_execution:false,phase:'IDLE',configured:true,start_blockers:[]};
+      return original(path);
+    });
+    const client=panel();
+    fireEvent.click(await screen.findByText('Paper trading & research'));
+    await screen.findByText('Paper configuration or account scope unavailable.');
+    expect(screen.getByRole('button',{name:'Start paper experiment'})).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
   it('does not show lot preferences for a simulated account',async()=>{
     mockData({...fixture,phase:'BLOCKED',account_scope:null,reason:'REAL_MARKET_DATA_REQUIRED',connection_reason:'REAL_MARKET_DATA_REQUIRED'});
     const client=panel();
