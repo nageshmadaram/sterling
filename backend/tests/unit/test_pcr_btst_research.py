@@ -1,6 +1,5 @@
 from dataclasses import replace
 from datetime import datetime
-from copy import deepcopy
 import pytest
 
 from app.engines.pcr.btst_research import (
@@ -17,7 +16,7 @@ PLAN=SessionPlan("2026-11-17","2026-11-18",T-600000,T+300000,
                  OPEN,OPEN+300000,stamp(EXP+"T15:30:00"),"fixture-calendar")
 DAILY=DailyContext("kite","NIFTY","NFO",T+2000,T+2050,97,103,95,99,.7,.75,
                    "clear",PLAN.exit_cutoff_ms,"daily-fixture")
-VALUE=Valuation(110,20,.05,T+2000,T+2050,"pricing-fixture")
+VALUE=Valuation("kite","NIFTY","NFO",EXP,100,"call",110,20,0,T+2000,T+2050,"pricing-fixture")
 SCENARIOS=[Scenario("plan",1000,0),Scenario("adverse",-1000,-5),Scenario("flat",0,0)]
 RULES=Rules(1,10,1,2000,2,10,.1,.8,.6,30000,1000,30000,3,False,"plan")
 
@@ -85,6 +84,8 @@ def test_missing_or_failed_daily_context_waits(daily):
 
 @pytest.mark.parametrize("overrides",[
     {"valuation":None},
+    {"valuation":replace(VALUE,strike=105)},
+    {"valuation":replace(VALUE,side="put")},
     {"valuation":replace(VALUE,available_ms=T+2101)},
     {"scenarios":[]},
     {"scenarios":[Scenario("adverse",-1000,0)]},
