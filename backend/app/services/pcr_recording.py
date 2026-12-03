@@ -115,8 +115,10 @@ def session(owner,account,cid):
                     exchange_sequence_verified=False,qualified=False)
 
 
-def recover_expired(owner,account):
+def recover_expired(owner,account,*,exclusive_writer_verified=False):
     """Explicit recovery only after deadline plus grace; never claims completeness."""
+    if exclusive_writer_verified is not True:
+        raise store.ResearchError("Exclusive writer recovery evidence required")
     if owner in tap._taps:
         raise store.ResearchError("In-process capture must be reconciled first")
     with store.connection() as conn:
@@ -137,7 +139,7 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
     if (not callable(authorize) or type(duration_ms) is not int or not 1<=duration_ms<=300000
             or type(flush_interval_ms) is not int or not 100<=flush_interval_ms<=5000):
         raise store.ResearchError("Explicit bounded recording policy required")
-    grant=await authorize(owner,account)
+    grant=await asyncio.wait_for(authorize(owner,account),timeout=5)
     deadline=now_ms()+duration_ms
     tokens=validate_grant(grant,owner,account,deadline)
     started=await ticker.start_pcr_capture(owner,account,tokens,capacity=capacity,duration_ms=duration_ms)
@@ -148,18 +150,19 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
         opened=True
         while True:
             await asyncio.sleep(flush_interval_ms/1000)
-            current=await authorize(owner,account)
+            current=await asyncio.wait_for(authorize(owner,account),timeout=5)
             validate_grant(current,owner,account,now_ms())
             if current!=grant:
                 raise store.ResearchError("Recording authorization or metadata changed")
             state=ticker.pcr_capture_status(owner,account)
-            if state["dropped"] or state["invalid"] or state["epoch"]!=started["epoch"] and not state["invalidated"]:
+            if (state["dropped"] or state["invalid"] or
+                    state["epoch"]!=started["epoch"] and not state["invalidated"]):
                 raise store.ResearchError("Stream continuity or full-mode evidence failed")
             await ticker.flush_pcr_capture(owner,account)
             if now_ms()>=deadline or state["invalidated"]:
                 break
         # Recheck before final flush, including account and retention permission.
-        current=await authorize(owner,account)
+        current=await asyncio.wait_for(authorize(owner,account),timeout=5)
         validate_grant(current,owner,account,now_ms())
         if current!=grant:
             raise store.ResearchError("Recording authorization changed")
