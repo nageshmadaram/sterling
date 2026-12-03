@@ -26,16 +26,29 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
   const [history,setHistory]=useState(emptyHistory);
   const [captureStatus,setCaptureStatus]=useState('');
   const [captureBusy,setCaptureBusy]=useState(false);
+  const [recorderStatus,setRecorderStatus]=useState<{snapshot_count:number;receipt_count:number;account_payload_bytes:number;account_payload_limit:number;archive_capacity_available:boolean;next_allowed_ms:number|null}|null>(null);
   const captureLock=useRef(false);
-  async function saveObservation(){
-    if(!snapshot||!observation||captureLock.current)return;
-    captureLock.current=true;setCaptureBusy(true);setCaptureStatus('');
+  async function loadRecorderStatus(){
+    if(!archiveScope||captureLock.current)return;
+    captureLock.current=true;setCaptureBusy(true);setCaptureStatus('');setRecorderStatus(null);
     try{
-      const result=await api.post<{account_id:string;snapshot:{id:string}}>('/api/v1/kite/research-workspace/capture',{
-        account_id:snapshot.account,underlying:snapshot.underlying.toUpperCase(),exchange:snapshot.venue,kind:'chain'
+      const x=await api.get<{account_id:string;automatic_recording:boolean;provider_capacity_verified:boolean;snapshot_count:number;receipt_count:number;account_payload_bytes:number;account_payload_limit:number;archive_capacity_available:boolean;next_allowed_ms:number|null}>('/api/v1/kite/research-workspace/pcr/recorder-status?'+new URLSearchParams({account_id:archiveScope.account}));
+      if(x.account_id!==archiveScope.account||x.automatic_recording!==false||x.provider_capacity_verified!==false||![x.snapshot_count,x.receipt_count,x.account_payload_bytes,x.account_payload_limit].every(n=>Number.isSafeInteger(n)&&n>=0)||typeof x.archive_capacity_available!=='boolean'||!(x.next_allowed_ms===null||Number.isSafeInteger(x.next_allowed_ms)))throw new Error('Recorder status not verified');
+      setRecorderStatus(x);
+    }catch(e){setCaptureStatus(e instanceof Error?e.message:'Recorder status unavailable');}
+    finally{captureLock.current=false;setCaptureBusy(false);}
+  }
+  async function saveObservation(){
+    if(!snapshot||!observation||!archiveScope||snapshot.account!==archiveScope.account||snapshot.venue!==archiveScope.venue||captureLock.current)return;
+    captureLock.current=true;setCaptureBusy(true);setCaptureStatus('');setRecorderStatus(null);
+    try{
+      const result=await api.post<{account_id:string;snapshot:{id:string;deduplicated:boolean;capture_receipt:{payload_available_ms:number;wire_receipt_known:false}|null}}>('/api/v1/kite/research-workspace/capture',{
+        account_id:snapshot.account,underlying:snapshot.underlying.toUpperCase(),exchange:snapshot.venue,kind:'chain',recording:true
       });
       if(result.account_id!==snapshot.account||!result.snapshot||! /^[a-f0-9]{64}$/.test(result.snapshot.id))throw new Error('Archive receipt not verified');
-      setCaptureStatus('Server-fetched observation saved: '+result.snapshot.id.slice(0,12));
+      const r=result.snapshot.capture_receipt;
+      if(typeof result.snapshot.deduplicated!=='boolean'||!(r===null||(r&&Number.isSafeInteger(r.payload_available_ms)&&r.payload_available_ms>0&&r.wire_receipt_known===false)))throw new Error('Recorder receipt not verified');
+      setCaptureStatus((result.snapshot.deduplicated?'Existing identical observation retained: ':'Server-fetched observation saved: ')+result.snapshot.id.slice(0,12)+(r?' · Payload available '+time(r.payload_available_ms)+' IST':' · Original receipt unavailable'));
     }catch(e){setCaptureStatus(e instanceof Error?e.message:'Observation was not confirmed saved');}
     finally{captureLock.current=false;setCaptureBusy(false);}
   }
@@ -68,9 +81,11 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
       {baseline&&<button type="button" onClick={()=>setBaseline(null)}>Clear</button>}
     </div>
     <p>Session volume PCR: {fmt(volumeRatio)} · returned contracts only</p>
-    <button type="button" disabled={captureBusy||!snapshot||!observation} onClick={()=>void saveObservation()}>{captureBusy?'Capturing…':'Save broker observation to research archive'}</button>
+    <button type="button" disabled={captureBusy||!snapshot||!observation||!archiveScope} onClick={()=>void saveObservation()}>{captureBusy?'Capturing…':'Save broker observation to research archive'}</button>
     {captureStatus&&<p role="status">{captureStatus}</p>}
-    <p>Save requests a new server-side broker capture, not the currently displayed browser snapshot. Existing archive quotas apply.</p>
+    <button type="button" disabled={captureBusy||!archiveScope} onClick={()=>void loadRecorderStatus()}>Check recorder capacity</button>
+    {recorderStatus&&<dl><div><dt>Saved observations</dt><dd>{recorderStatus.snapshot_count}</dd></div><div><dt>Receipts recorded</dt><dd>{recorderStatus.receipt_count}</dd></div><div><dt>Account payload usage</dt><dd>{(recorderStatus.account_payload_bytes/1048576).toFixed(2)} / {(recorderStatus.account_payload_limit/1048576).toFixed(2)} MiB</dd></div><div><dt>Archive capacity</dt><dd>{recorderStatus.archive_capacity_available?'Available':'Full — existing data preserved'}</dd></div><div><dt>Recorder next admission</dt><dd>{recorderStatus.next_allowed_ms?time(recorderStatus.next_allowed_ms)+' IST':'No prior lease'}</dd></div></dl>}
+    <p>Save requests one bounded server-side REST capture, not the browser snapshot. A durable account cooldown applies; no background recording or provider capacity claim. Receipt is when the server reader returned the payload, not the exchange OI event or network arrival time. Existing data is retained at quota.</p>
     {baseline&&<div className="pcr-radar-comparison">
       <p>Baseline oldest quote: {time(baseline.sourceTime)} IST</p>
       {comparison?<><dl>
