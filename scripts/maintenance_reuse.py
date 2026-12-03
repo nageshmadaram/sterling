@@ -287,16 +287,10 @@ def self_test():
     return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
 
 
-if __name__ == "__main__":
-    import sys
-    if sys.argv[1:] == ["--self-test"]:
-        raise SystemExit(0 if self_test() else 1)
-    if len(sys.argv) != 6:
-        raise SystemExit("usage: maintenance_reuse.py ROOT BASE TARGET SNAPSHOT EVIDENCE")
+def configure_runtime(root):
     from app.core.runtime_env import load_sterling_env
     load_sterling_env()
-    # Same legacy path defaults as sterlingctl, before importing DB services.
-    root=Path(sys.argv[1]).resolve(strict=True)
+    root=Path(root).resolve(strict=True)
     declared=bool(os.environ.get("STERLING_STATE_ROOT"))
     state=Path(os.environ.setdefault("STERLING_STATE_ROOT",str(root)))
     dbdir=state/"data" if declared else root/"backend"
@@ -313,7 +307,54 @@ if __name__ == "__main__":
     os.environ.setdefault("STERLING_INTENT_DB",str(state/"data/intents.db"))
     os.environ.setdefault("STERLING_NEW_TRADES_HALT_PATH",str(state/"data/snapback/new_trades_halt.json"))
     os.chdir(root/"backend")
+    return root
+
+
+def freeze_maintenance(root, target, tag):
+    """Write only the normal release identity, not a certification verdict."""
+    require(target == TARGET, "No reviewed maintenance freeze profile")
+    require(tag == "sterling-maintenance-20261203-7e9a61c1defd", "Unexpected maintenance tag")
+    configure_runtime(root)
+    from app.core.release_manifest import (
+        runtime_sha, working_tree_clean, release_tag_points_at,
+        build_release_manifest, write_manifest, render_manifest,
+    )
+    require(runtime_sha() == target and working_tree_clean() is True
+            and release_tag_points_at(tag, target) is True, "Release identity or clean-tree gate failed")
+    with urlopen("http://127.0.0.1:8000/api/v1/health/live", timeout=10) as response:
+        live = json.load(response)
+    require(live.get("alive") is True and live.get("backend_sha") == target, "Running target identity not proven")
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+    from app.services.exposure_snapshot import exposure_snapshot
+    from app.services.live_runtime import _safe_mode_service
+    db.begin_maintenance_inspection()
+    accounts.bootstrap()
+    exposure=exposure_snapshot(include_broker=True)
+    control=db.get_execution_control(uid="default",account_id="default")
+    require(exposure.total == 0 and exposure.external is not None
+            and exposure.external.readable is True and bool(exposure.external.accounts)
+            and not exposure.external.automation and not exposure.external.owned_automation
+            and control.get("initialized") == 1 and control.get("operator_state") == "HALTED"
+            and _safe_mode_service().read().active is True, "Fresh maintenance freeze safety check failed")
+    manifest=build_release_manifest(sha=target,tag=tag)
+    path=write_manifest(manifest=manifest)
+    print(render_manifest(manifest))
+    print("MAINTENANCE IDENTITY WRITTEN:",path)
+    print("RELEASE CERTIFICATION NOT_RUN; no new-release backup or restore performed")
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["--self-test"]:
+        raise SystemExit(0 if self_test() else 1)
     try:
+        if len(sys.argv) == 5 and sys.argv[1] == "--freeze":
+            freeze_maintenance(*sys.argv[2:])
+            raise SystemExit(0)
+        if len(sys.argv) != 6:
+            raise SystemExit("usage: maintenance_reuse.py ROOT BASE TARGET SNAPSHOT EVIDENCE")
+        configure_runtime(sys.argv[1])
         result=authorize(*sys.argv[1:])
     except Exception as exc:
         print("ROUTINE MAINTENANCE BLOCKED:",type(exc).__name__,str(exc),file=sys.stderr)
