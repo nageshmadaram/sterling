@@ -149,7 +149,8 @@ def lifecycle(frames,curve,later,*,expiry,rules,exit_rules,min_spot_bps,min_imba
         out.update(last_mark_net_pnl=float(mark),mfe_rupees=float(peak),mae_rupees=float(trough))
         armed=exit_rules.exit_mode=="trailing" and peak>=scalar(exit_rules.trail_activation_rupees)
         if armed:
-            card["trail_reference"]=float(entry["buy_exact"]["vwap"]+(fee+peak-scalar(exit_rules.trail_distance_rupees))/quantity)
+            trail=entry["buy_exact"]["vwap"]+(fee+peak-scalar(exit_rules.trail_distance_rupees))/quantity
+            card["trail_reference"]=float(trail) if trail>0 else None
         if q is entry:
             continue
         reason=("observed_stop" if mark<=-scalar(exit_rules.stop_rupees) else
