@@ -212,6 +212,27 @@ class Journal:
         p.validate()
         return p
 
+    def open_entries(self,owner: str,account: str,*,limit: int=100):
+        """Never silently omit active references beyond the supervision budget."""
+        scope=scope_key(owner,account)
+        if type(limit) is not int or not 1<=limit<=512:
+            raise ValueError("invalid supervision budget")
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",
+                                     uri=True,timeout=3)) as db:
+            rows=db.execute("""SELECT e.signal_id,e.payload FROM vector_entries e
+                WHERE e.scope=? AND NOT EXISTS(
+                    SELECT 1 FROM vector_events v WHERE v.scope=e.scope
+                    AND v.signal_id=e.signal_id AND v.kind='EXIT')
+                ORDER BY e.timestamp_ms,e.signal_id LIMIT ?""",(scope,limit+1)).fetchall()
+        if len(rows)>limit:
+            raise ValueError("active reference supervision budget exceeded")
+        result=[]
+        for sid,payload in rows:
+            e=Entry(**json.loads(payload))
+            e.validate()
+            result.append((sid,e))
+        return tuple(result)
+
     def recent(self,owner: str,account: str,*,limit: int=100) -> list[dict]:
         """Read only. Missing journal is distinguishable from recorded emptiness."""
         scope=scope_key(owner,account)
