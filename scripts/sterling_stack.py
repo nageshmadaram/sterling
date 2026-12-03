@@ -690,6 +690,13 @@ def live_presentation_status(state, running):
         reported['backend_listener_pids']=pids
         if pids and reported.get('backend_error') in _TRANSIENT_BACKEND_ERRORS:
             reported.pop('backend_error')
+    # A publisher can spend minutes building while its saved backend SHA
+    # remains stale. Report the cached observation separately and obtain the
+    # current identity from the verified loopback listener on every status read.
+    reported['backend_cached_sha']=state.get('backend_runtime_sha','')
+    live_sha=backend_runtime_sha() if reported.get('backend_process_verified') is True and backend_ready else ''
+    reported['backend_runtime_sha']=live_sha
+    reported['backend_ui_skew']=backend_ui_skew(local_rev,live_sha)
     return reported
 
 
