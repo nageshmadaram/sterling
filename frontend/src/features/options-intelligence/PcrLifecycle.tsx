@@ -15,12 +15,12 @@ type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'c
  signal_ms:number;quote_ms:number;spot_at_signal:number;spot_at_last_observation:number;ltp:number|null;bid:number;ask:number;
  entry_reference:number;max_entry:number;entry_vwap:number|null;exit_vwap:number|null;cost_rupees:number;
  stop_reference:number|null;target_reference:number|null;trail_reference:number|null};
-type Result={version:string;qualified:false;live_entry_authorized:false;receipt_causality_verified:false;performance_verified:false;
+export type LifecycleResult={version:string;qualified:false;live_entry_authorized:false;receipt_causality_verified:false;performance_verified:false;
  decision:unknown;setup_state:'INVALIDATED'|'MISSED'|'RESEARCH_CANDIDATE';sampled_state:'not_entered'|'incomplete'|'sampled_closed';
  reason:string;events:{state:string;source_ms:number;reason:string}[];card:Card|null;actual_net_pnl:null;
  sampled_net_pnl:number|null;last_mark_net_pnl:number|null;mfe_rupees:number|null;mae_rupees:number|null;
  entry_ms:number|null;exit_ms:number|null;entry_debit:number|null;exit_credit:number|null};
-type Reply={account_id:string;underlying:string;exchange:string;request:Record<string,unknown>;later_snapshot_ids:string[];result:Result};
+export type LifecycleReply={account_id:string;underlying:string;exchange:string;request:Record<string,unknown>;later_snapshot_ids:string[];result:LifecycleResult};
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const positive=(n:unknown):n is number=>finite(n)&&n>0;
 const nullable=(n:unknown)=>n===null||finite(n);
@@ -35,7 +35,7 @@ function canonical(v:unknown):string{
   if(v!==null&&typeof v==='object')return '{'+Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>JSON.stringify(k)+':'+canonical(x)).join(',')+'}';
   return JSON.stringify(v)??'undefined';
 }
-export function validLifecycle(x:Reply,req:Record<string,unknown>,decision:unknown,expectedIds:string[]){
+export function validLifecycle(x:LifecycleReply,req:Record<string,unknown>,decision:unknown,expectedIds:string[]){
   try{
     const r=x.result,c=r.card;
     if(x.account_id!==req.account_id||x.underlying!==req.underlying||x.exchange!==req.exchange||
@@ -63,7 +63,7 @@ export function validLifecycle(x:Reply,req:Record<string,unknown>,decision:unkno
   }catch{return false;}
 }
 
-export function PcrLifecycleCard({result,comfy=false}:{result:Result;comfy?:boolean}){
+export function PcrLifecycleCard({result,comfy=false}:{result:LifecycleResult;comfy?:boolean}){
   const c=result.card;
   if(!c)return <p role="status">WAIT · {result.reason}</p>;
   const reference=c.entry_vwap??c.entry_reference;
@@ -102,7 +102,8 @@ export function PcrLifecycleCard({result,comfy=false}:{result:Result;comfy?:bool
 
 export function PcrLifecycle({request,decision,rows}:{request:Record<string,unknown>;decision:unknown;rows:ReplayIndexRow[]}){
   const [values,setValues]=useState<Record<string,string>>({}),[end,setEnd]=useState(''),[mode,setMode]=useState<'target'|'trailing'>('target');
-  const [structure,setStructure]=useState(true),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[comfy,setComfy]=useState(false);
+  const [structure,setStructure]=useState(true),[result,setResult]=useState<LifecycleResult|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[comfy,setComfy]=useState(false);
+  const [savedId,setSavedId]=useState('');
   const lock=useRef(false);
   const start=rows.findIndex(r=>r.id===request.chain_id);
   const options=start<0?[]:rows.slice(start+1).filter(r=>r.asof_ms>rows[start].asof_ms&&date(r.asof_ms)===date(rows[start].asof_ms));
@@ -112,15 +113,18 @@ export function PcrLifecycle({request,decision,rows}:{request:Record<string,unkn
   const included=endRow?options.filter(r=>r.asof_ms<=endRow.asof_ms):[];
   const valid=!!endRow&&included.length<=117&&fields.every(([k])=>params[k]!==null)&&
     min!==null&&max!==null&&gap!==null&&min<=max&&max<=gap&&activation!==null&&finite(request.target_rupees)&&activation>=request.target_rupees;
-  function clear(){setResult(null);setError('');}
-  async function run(){
+  function clear(){setResult(null);setError('');setSavedId('');}
+  async function run(publish=false){
     if(lock.current||!valid||!endRow)return;
     const req={...request,...params,end_ms:endRow.asof_ms,exit_mode:mode,structure_exit:structure};
     lock.current=true;setBusy(true);clear();
     try{
-      const x=await api.post<Reply>('/api/v1/kite/research-workspace/pcr/continuation-lifecycle',req);
+      const saved=publish?await api.post<{id:string;account_id:string;qualified:false;live:false;reply:LifecycleReply}>('/api/v1/kite/research-workspace/pcr/opportunities/evaluate',req):null;
+      if(saved&&(!id(saved.id)||saved.account_id!==req.account_id||saved.qualified!==false||saved.live!==false))throw new Error('Saved opportunity identity not verified');
+      const x=saved?saved.reply:await api.post<LifecycleReply>('/api/v1/kite/research-workspace/pcr/continuation-lifecycle',req);
       if(!validLifecycle(x,req,decision,included.map(r=>r.id)))throw new Error('Lifecycle result or archive range changed; reload comparison');
       setResult(x.result);
+      if(saved)setSavedId(saved.id);
     }catch(e){setError(e instanceof Error?e.message:'Lifecycle unavailable');}
     finally{lock.current=false;setBusy(false);}
   }
@@ -133,8 +137,10 @@ export function PcrLifecycle({request,decision,rows}:{request:Record<string,unkn
       <label>Exit policy<select value={mode} onChange={e=>{setMode(e.target.value==='target'?'target':'trailing');clear();}}><option value="target">Fixed net target</option><option value="trailing">Observed profit trailing</option></select></label>
       <label><input type="checkbox" checked={structure} onChange={e=>{setStructure(e.target.checked);clear();}}/>Exit on underlying structure failure</label>
       <button disabled={!valid||busy} type="submit">Evaluate opportunity lifecycle</button>
+      <button disabled={!valid||busy} type="button" onClick={()=>void run(true)}>Evaluate and save historical opportunity</button>
     </fieldset></form>
     {error&&<p role="alert">{error}</p>}
+    {savedId&&<p role="status">Saved historical opportunity {savedId.slice(0,12)}. Available in Signals.</p>}
     {result&&<><button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button><PcrLifecycleCard result={result} comfy={comfy}/></>}
   </section>;
 }
