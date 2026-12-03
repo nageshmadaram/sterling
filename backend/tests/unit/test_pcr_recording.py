@@ -170,7 +170,7 @@ async def test_scalp_publication_all_enrolled_replay_dedup_and_atomic_quota(monk
     assert b["reply"]["result"]["reason"]=="Insufficient aligned option observations"
     assert await publish()==result
     idx=ledger.index("u","a")
-    assert len(idx["rows"])==2 and idx["connected_strategies"]==["Intraday","Scalp"]
+    assert len(idx["rows"])==2 and idx["connected_strategies"]==["Intraday","Scalp","BTST","Expiry","Dual"]
     assert not idx["market_wide"] and idx["qualified_count"]==0
     assert all(row["request"]["capture_digest"]==a["reply"]["request"]["capture_digest"] for row in idx["rows"])
     assert ledger.index("other","a")["rows"]==[]
