@@ -656,3 +656,48 @@ def pcr_get_study(study_id:str,account_id:str=Query(min_length=1,max_length=128)
     from app.services import pcr_frozen_study
     owned(user,account_id)
     return safe(lambda:pcr_frozen_study.get(user.user_id,account_id,study_id))
+
+
+class PcrLifecycle(PcrContinuationSelection):
+    end_ms: int = Field(gt=0,le=4102444800000)
+    min_entry_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    max_hold_ms: int = Field(gt=0,le=600000)
+    stop_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_activation_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    exit_mode: Literal["target","trailing"]
+    structure_exit: bool
+
+
+@router.post("/pcr/continuation-lifecycle")
+def pcr_continuation_lifecycle(body:PcrLifecycle,user:UserContext=Depends(get_current_user)):
+    import re
+    from dataclasses import fields
+    from app.engines.pcr.opportunity_lifecycle import ExitRules,lifecycle
+    from app.engines.pcr.strike_comparison import Rules
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
+    owned(user,body.account_id)
+    ids=[*body.prior_chain_ids,body.chain_id]
+    if len(set(ids+[body.curve_id]))!=4 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in ids):
+        raise HTTPException(422,"Distinct decision chain and curve identities required")
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,ids))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in [*frames,curve]):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    later=safe(lambda:store.lifecycle_slice(user.user_id,body.account_id,body.underlying,body.exchange,body.chain_id,body.end_ms))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=lifecycle(frames,curve,[x["frame"] for x in later],expiry=body.expiry,
+                         rules=Rules(**{f.name:getattr(body,f.name) for f in fields(Rules)}),
+                         exit_rules=ExitRules(**{f.name:getattr(body,f.name) for f in fields(ExitRules)}),
+                         min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "request":body.model_dump(),"later_snapshot_ids":[x["id"] for x in later],
+            "calendar_policy":POLICY_VERSION,"result":result}
