@@ -73,7 +73,8 @@ def index(owner,account):
             item=_decode(row)
             reply=item.pop("reply")
             result={k:v for k,v in reply["result"].items() if k!="decision"}
-            output.append({**item,"result":result})
+            output.append({**item,"result":result,"request":reply["request"],
+                           "later_snapshot_ids":reply["later_snapshot_ids"]})
         return {"account_id":account,"rows":output,"truncated":len(rows)>50,
                 "coverage":"saved_historical_results_only","qualified_count":0,
                 "connected_strategies":["Intraday"],"market_wide":False}
