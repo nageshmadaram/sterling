@@ -34,6 +34,7 @@ class ScanPolicy:
     max_pair_skew_seconds: float
     entry_window_seconds: float
     max_chase_pct: float
+    reduced_risk_max_premium_cost: float | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,8 @@ class Scanner:
                 and all(_positive(x) for x in (policy.max_trigger_age_seconds,
                     policy.max_pair_skew_seconds,policy.entry_window_seconds,policy.max_chase_pct))):
             raise ValueError("invalid scanner research policy")
+        if policy.reduced_risk_max_premium_cost is not None and not _positive(policy.reduced_risk_max_premium_cost):
+            raise ValueError("invalid reduced-risk premium cap")
         self.journal=journal
         self.owner=owner
         self.account=account
@@ -86,7 +89,7 @@ class Scanner:
                 and trigger_at<=c.as_of<=now
                 and (now-trigger_at).total_seconds()<=self.policy.max_trigger_age_seconds):
             return reject("STALE_OR_INVALID_TRIGGER")
-        if not _fresh_spot(spot,c.underlying,now,option_policy.max_age_seconds):
+        if not _fresh_spot(spot,c.underlying,now,option_policy.max_age_seconds) or spot.observed_at<trigger_at:
             return reject("STALE_OR_INVALID_UNDERLYING")
         if isinstance(c,IndexCandidate):
             if index_profile is None:
@@ -108,13 +111,18 @@ class Scanner:
             return reject("INVALID_CANDIDATE")
         if not d.eligible:
             return reject(*d.reasons)
+        if d.reduced_risk and (self.policy.reduced_risk_max_premium_cost is None
+                or not _positive(option_policy.max_premium_cost)
+                or option_policy.max_premium_cost>self.policy.reduced_risk_max_premium_cost):
+            return reject("REDUCED_RISK_BUDGET_REQUIRED")
         sign=1 if d.option_side=="CE" else -1
         if not (_positive(level) and _positive(stop)
                 and sign*(spot.price-level)>0 and sign*(spot.price-stop)>0):
             return reject("TRIGGER_NO_LONGER_VALID")
         if 100*sign*(spot.price-level)/level>self.policy.max_chase_pct:
             return reject("CHASE_LIMIT")
-        paired=tuple(q for q in quotes if _aware(q.exchange_at)
+        paired=tuple(q for q in quotes if _aware(q.exchange_at) and _aware(q.observed_at)
+                     and q.observed_at>=trigger_at
                      and abs((q.exchange_at-spot.exchange_at).total_seconds())
                      <=self.policy.max_pair_skew_seconds)
         ref=_choose_qualified(c.underlying,now,d,spot.price,paired,option_policy)
@@ -123,6 +131,8 @@ class Scanner:
         q=ref.quote
         if q.expiry < now.astimezone(IST).date():
             return reject("EXPIRED_CONTRACT")
+        if asset=="STOCK" and option_policy.last_holding_date>=q.expiry:
+            return reject("STOCK_EXPIRY_SETTLEMENT_RISK")
         end=now+timedelta(seconds=self.policy.entry_window_seconds)
         entry=Entry(episode,c.underlying,asset,setup,d.horizon,d.option_side,
                     q.token,q.symbol,q.strike,q.expiry.isoformat(),_clock_ms(now),
