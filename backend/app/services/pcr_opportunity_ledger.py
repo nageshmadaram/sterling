@@ -43,23 +43,58 @@ def publish_continuation(owner,account,reply):
              "underlying":reply["underlying"],"exchange":reply["exchange"],"expiry":req["expiry"],
              "status":"candidate" if r["decision"]["status"]=="candidate" else "wait",
              "qualified":False,"live":False,"reply":reply}
+    with store.connection() as conn:
+        _schema(conn)
+        return _persist(conn,owner,account,payload)
+
+
+def _persist(conn,owner,account,payload):
     raw=json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False)
     size=len(raw.encode("utf-8"))
     identity=hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    _schema(conn)
+    args=(owner,account,identity)
+    existing=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone()
+    if existing:
+        return _decode(existing)
+    n,used=conn.execute("""SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0)
+        FROM pcr_opportunity_results WHERE owner=? AND account=?""",(owner,account)).fetchone()
+    total=conn.execute("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM pcr_opportunity_results").fetchone()[0]
+    if n>=MAX_ROWS or size>MAX_RECORD or used+size>MAX_ACCOUNT or total+size>MAX_TOTAL:
+        raise store.ResearchError("Opportunity archive quota reached; prior results retained")
+    conn.execute("INSERT INTO pcr_opportunity_results VALUES (?,?,?,?,?)",
+                 (owner,account,identity,time.time_ns()//1000000,raw))
+    return _decode(conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone())
+
+
+def publish_scalp_batch(owner,account,results):
+    """Internal only. Atomic publication of all enrolled results, including WAIT."""
+    if not isinstance(results,list) or not 1<=len(results)<=32:
+        raise store.ResearchError("Bounded enrolled scalp results required")
+    payloads=[]
+    tokens=set()
+    capture_id=None
+    for reply in results:
+        req,r=reply["request"],reply["result"]
+        c=req["contract"]
+        if (reply["account_id"]!=account or req["account_id"]!=account or c["account"]!=account
+                or c["provider"]!="kite" or c["venue"]!="NFO" or c["instrument_kind"]!="stock_option"
+                or c["token"] in tokens or c["underlying"]!=reply["underlying"]
+                or reply["exchange"]!="NFO" or req["expiry"]!=c["expiry"]
+                or r["version"]!="pcr-scalp-archive-outcome-v1" or r["qualified"] is not False
+                or r["live_entry_authorized"] is not False or r["actual_net_pnl"] is not None
+                or r["status"] not in ("candidate","wait")):
+            raise store.ResearchError("Invalid scoped scalp result")
+        if capture_id is not None and req["capture_id"]!=capture_id:
+            raise store.ResearchError("Mixed scalp capture batch")
+        capture_id=req["capture_id"]
+        tokens.add(c["token"])
+        payloads.append({"strategy":"Scalp","subtype":"stock_stream","instrument_class":"stock",
+                         "underlying":c["underlying"],"exchange":"NFO","expiry":c["expiry"],
+                         "status":r["status"],"qualified":False,"live":False,"reply":reply})
     with store.connection() as conn:
         _schema(conn)
-        args=(owner,account,identity)
-        existing=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone()
-        if existing:
-            return _decode(existing)
-        n,used=conn.execute("""SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0)
-            FROM pcr_opportunity_results WHERE owner=? AND account=?""",(owner,account)).fetchone()
-        total=conn.execute("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM pcr_opportunity_results").fetchone()[0]
-        if n>=MAX_ROWS or size>MAX_RECORD or used+size>MAX_ACCOUNT or total+size>MAX_TOTAL:
-            raise store.ResearchError("Opportunity archive quota reached; prior results retained")
-        conn.execute("INSERT INTO pcr_opportunity_results VALUES (?,?,?,?,?)",
-                     (owner,account,identity,time.time_ns()//1000000,raw))
-        return _decode(conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone())
+        return [_persist(conn,owner,account,p) for p in payloads]
 
 
 def index(owner,account):
@@ -77,7 +112,7 @@ def index(owner,account):
                            "later_snapshot_ids":reply["later_snapshot_ids"]})
         return {"account_id":account,"rows":output,"truncated":len(rows)>50,
                 "coverage":"saved_historical_results_only","qualified_count":0,
-                "connected_strategies":["Intraday"],"market_wide":False}
+                "connected_strategies":["Intraday","Scalp"],"market_wide":False}
 
 
 def get(owner,account,identity):
