@@ -602,3 +602,57 @@ def pcr_comparison_index(account_id: str = Query(min_length=1,max_length=128),
                          user: UserContext = Depends(get_current_user)):
     owned(user,account_id)
     return safe(lambda:store.comparison_index(user.user_id,account_id,underlying,exchange))
+
+
+class PcrFrozenStudy(Scope):
+    train_from: str = Field(min_length=10,max_length=10)
+    train_to: str = Field(min_length=10,max_length=10)
+    validation_from: str = Field(min_length=10,max_length=10)
+    validation_to: str = Field(min_length=10,max_length=10)
+    test_from: str = Field(min_length=10,max_length=10)
+    test_to: str = Field(min_length=10,max_length=10)
+    embargo_days: int = Field(ge=1,le=7)
+    expiry: str = Field(min_length=10,max_length=10)
+    window_size: int = Field(ge=5,le=20)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+class PcrStudyIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    study_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/pcr/studies")
+def pcr_register_study(body:PcrFrozenStudy,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    owned(user,body.account_id)
+    return safe(lambda:pcr_frozen_study.register(user.user_id,body.account_id,
+                                               body.model_dump(exclude={"account_id"})))
+
+
+@router.post("/pcr/studies/run")
+def pcr_run_study(body:PcrStudyIdentity,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    from app.engines.pcr.sampled_replay import ReplayError
+    owned(user,body.account_id)
+    try:
+        return safe(lambda:pcr_frozen_study.run(user.user_id,body.account_id,body.study_id))
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+
+
+@router.get("/pcr/studies/{study_id}")
+def pcr_get_study(study_id:str,account_id:str=Query(min_length=1,max_length=128),
+                  user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    owned(user,account_id)
+    return safe(lambda:pcr_frozen_study.get(user.user_id,account_id,study_id))
