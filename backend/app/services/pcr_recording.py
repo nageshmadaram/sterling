@@ -137,8 +137,8 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
     if (not callable(authorize) or type(duration_ms) is not int or not 1<=duration_ms<=300000
             or type(flush_interval_ms) is not int or not 100<=flush_interval_ms<=5000):
         raise store.ResearchError("Explicit bounded recording policy required")
-    deadline=now_ms()+duration_ms
     grant=await authorize(owner,account)
+    deadline=now_ms()+duration_ms
     tokens=validate_grant(grant,owner,account,deadline)
     started=await ticker.start_pcr_capture(owner,account,tokens,capacity=capacity,duration_ms=duration_ms)
     cid=started["capture_id"]
@@ -164,11 +164,15 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
         if current!=grant:
             raise store.ResearchError("Recording authorization changed")
         final=ticker.pcr_capture_status(owner,account)
+        if final["dropped"] or final["invalid"]:
+            raise store.ResearchError("Stream discontinuity during persistence")
+        # Freeze ingress before final drain. A deadline or invalidation is
+        # never evidence that all expected exchange packets arrived.
+        tap.invalidate(owner)
         await ticker.stop_pcr_capture(owner,account)
-        # An explicit invalidation (including expiry) may hide the final
-        # disconnect transition. Never claim exchange packet completeness.
-        await asyncio.to_thread(_finish,owner,account,cid,"stopped",
-                                "bounded capture ended; completeness unverified")
+        interrupted=now_ms()<deadline or final["epoch"]>started["epoch"]+1
+        await asyncio.to_thread(_finish,owner,account,cid,"interrupted" if interrupted else "stopped",
+                                "bounded ingress ended; completeness unverified")
         return await asyncio.to_thread(session,owner,account,cid)
     except BaseException:
         tap.invalidate(owner)
