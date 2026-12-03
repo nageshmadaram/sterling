@@ -116,10 +116,14 @@ async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authori
                 "actual_net_pnl":None,"status":"wait","reason":blocker,"decision":None,
                 "replay":None,"signal":None,"exchange_sequence_verified":False,"performance_verified":False}
         rule_data=None
-        if blocker is None:
+        try:
+            validate_rules(r)
+            rule_data=asdict(r)
+        except EconomicsError as exc:
+            if blocker is None:
+                result["reason"]=str(exc)
+        if blocker is None and rule_data is not None:
             try:
-                validate_rules(r)
-                rule_data=asdict(r)
                 ticks=scalp_ticks(rows,contract=c,stock_tokens=dict(manifest["stock_tokens"]),
                                   capture_id=capture_id,max_lag_ms=r.max_source_lag_ms)
                 if len(ticks)<3:
@@ -137,6 +141,8 @@ async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authori
                         result.update(replay=replay,reason=replay["reason"])
             except EconomicsError as exc:
                 result["reason"]=str(exc)
+                if result["status"]=="candidate" and result["signal"] is None:
+                    raise store.ResearchError("Candidate signal evidence could not be constructed") from exc
         request={"account_id":account,"underlying":c.underlying,"exchange":c.venue,"expiry":c.expiry,
                  "mode":"stock_stream","contract":asdict(c),"capture_id":capture_id,
                  "capture_digest":data_hash,"rules":rule_data,"recording_state":session["state"],
