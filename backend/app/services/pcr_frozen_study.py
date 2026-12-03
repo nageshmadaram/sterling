@@ -80,7 +80,9 @@ def _read(conn,owner,account,identity):
         FROM pcr_frozen_studies WHERE owner=? AND account=? AND id=?""",(owner,account,identity)).fetchone()
     if row is None:
         raise store.ResearchError("Frozen study unavailable to this account")
-    if digest(row[0])!=identity or (row[2] is not None and digest(row[2])!=row[3]):
+    if (digest(row[0])!=identity or (row[2] is None)!=(row[3] is None)
+            or (row[2] is None)!=(row[4] is None)
+            or (row[2] is not None and (digest(row[2])!=row[3] or row[4]<row[1]))):
         raise store.ResearchError("Frozen study integrity mismatch")
     return {"id":identity,"account_id":account,"manifest":json.loads(row[0]),"created_ms":row[1],
             "state":"completed" if row[2] is not None else "registered",
