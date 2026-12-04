@@ -84,4 +84,5 @@ def consider_index_structure(buffer:HistoryBuffer,scanner:Scanner,
         int(trigger.bar.start.timestamp()),direction],
         separators=(",",":")).encode()).hexdigest()
     return scanner.consider(c,spot,quotes,option_policy,episode=episode,
-                            trigger_at=pattern.known_at,now=now,index_profile=profile)
+                            trigger_at=pattern.known_at,now=now,index_profile=profile,
+                            source_revision=context.revision+":"+geometry.revision)
