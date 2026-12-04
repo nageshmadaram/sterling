@@ -47,7 +47,8 @@ const reasons:Record<string,string>={
   closed:'Market closed.',calendar_unknown:'Exchange calendar unavailable.',
 };
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
-const priceValue=(v:string|number|null|undefined)=>v==null?'—':v;
+const validPrice=(v:string|number|null|undefined):v is string|number=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>0;
+const priceValue=(v:string|number|null|undefined)=>validPrice(v)?v:'—';
 const expiryMonth=(expiry:string|undefined,sessionDate:string)=>{
   if(!expiry)return '—';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(expiry))return expiry;
@@ -238,17 +239,24 @@ export function ApexBoard(){
     const entryOpen=fresh&&entryIds.has(identity(row));
     const live=fresh?liveById.get(identity(row)):undefined;
     const original=recordedById.get(identity(row))??(isToday?trackedById.get(identity(row)):undefined);
-    const initialOption=original?original.option_ltp:row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined;
+    const initialOption=original?.option_ltp??(row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined);
     const pairedSpot=live&&live.spot_paired_quote_ms!=null&&live.spot_paired_quote_ms===live.last_quote_ms?live.spot_ltp:undefined;
     const liveOption=live?.last_observed_option_ltp;
     const stockMove=priceMove(row.spot_at_signal,pairedSpot);
     const optionMove=priceMove(initialOption,liveOption);
-    const displayedOption=isToday?liveOption:row.last_observed_option_ltp??initialOption;
-    const displayedSpot=isToday?pairedSpot:row.spot_at_signal;
+    // Preserve recorded evidence when live tracking ends; do not label it live.
+    const recordedOption=recordedById.get(identity(row))?.last_observed_option_ltp;
+    const lastOption=validPrice(recordedOption)?recordedOption:!isToday&&validPrice(row.last_observed_option_ltp)?row.last_observed_option_ltp:undefined;
+    const hasLiveOption=isToday&&validPrice(liveOption);
+    const hasLiveSpot=isToday&&validPrice(pairedSpot);
+    const displayedOption=hasLiveOption?liveOption:validPrice(lastOption)?lastOption:initialOption;
+    const displayedSpot=hasLiveSpot?pairedSpot:row.spot_at_signal;
+    const optionLabel=hasLiveOption?'Option LTP':validPrice(lastOption)?'Last recorded LTP':'Signal LTP';
+    const stockLabel=hasLiveSpot?'Stock LTP':'Stock at signal';
     const entryMove=priceMove(row.entry,displayedOption);
     const validQuoteTime=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms);
     const targets=row.targets?.length?row.targets:[row.target];
-    const quoteState=!live?'unavailable':liveOption==null||pairedSpot==null||!validQuoteTime?'partial':'observed';
+    const quoteState=!live?'unavailable':!hasLiveOption||!hasLiveSpot||!validQuoteTime?'partial':'observed';
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" aria-label={row.symbol} data-entry-window={entryOpen}>
       <div className="apx-card-top">
@@ -262,12 +270,12 @@ export function ApexBoard(){
       <div className="apx-price-board" aria-label={isToday?"Entry and current prices":"Entry and historical prices"}>
         <dl className="apx-option-hero">
           <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
-          <div className="apx-hero-primary"><dt>{isToday?'Option LTP':row.last_observed_option_ltp!=null?'Last recorded LTP':'Signal LTP'}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
-          <div className="apx-stock-ltp"><dt>{isToday?'Stock LTP':'Stock at signal'}</dt><dd>{priceValue(displayedSpot)}</dd></div>
+          <div className="apx-hero-primary"><dt>{optionLabel}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
+          <div className="apx-stock-ltp"><dt>{stockLabel}</dt><dd>{priceValue(displayedSpot)}</dd></div>
         </dl>
       </div>
       <details className="apx-signal-details">
-        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[liveOption==null?'Option LTP unavailable':'',pairedSpot==null?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
+        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[!hasLiveOption?'Option LTP unavailable':'',!hasLiveSpot?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
         <div className="apx-expanded-content">
           {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}</p>}
       <div className="apx-target-line">
