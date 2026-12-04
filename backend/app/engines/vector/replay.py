@@ -6,7 +6,7 @@ reviewed causal adapter. The simulator models reference decisions, not fills.
 No broker, runtime configuration, network or production state is accessed.
 """
 from dataclasses import dataclass,replace
-from datetime import datetime
+from datetime import datetime,date
 from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -153,7 +153,8 @@ def replay(frames:tuple[Frame,...],scan_policy:ScanPolicy,
                                  bid=book.bid if paired else None,
                                  bid_quantity=book.bid_quantity if paired else None,
                                  fresh_paired_book=bool(paired))
-                update=advance(t.state,evidence,management_policy)
+                update=advance(t.state,evidence,management_policy,last_holding_date=
+                               date.fromisoformat(e.last_holding_date) if e.last_holding_date else None)
                 t.state=update.state
                 if update.action in ("SELL_PARTIAL","SELL_TO_CLOSE"):
                     legs.append(Leg(t.state.signal_id,update.action,update.lots,
