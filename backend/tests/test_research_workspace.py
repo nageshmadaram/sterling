@@ -880,3 +880,25 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
     assert client.post(base+"/foreground-scan",json=req).status_code==422
     user.view="simulation"
     assert client.post(base+"/foreground-scan",json=body).status_code==403
+
+
+def test_operational_readiness_reports_only_matching_local_stream(api_client,monkeypatch):
+    from app.services.exchanges.kite import ticker_manager
+    client,user=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    status={"account_id":"a","active":True,"connected":True,"subscribed":[1,2,2],"last_tick_ms":NOW-500}
+    monkeypatch.setattr(ticker_manager,"status",lambda owner:dict(status))
+    url="/api/v1/kite/research-workspace/pcr/operational-readiness"
+    response=client.get(url,params={"account_id":"a"})
+    assert response.status_code==200,response.text
+    x=response.json()
+    assert x["connected_real_account"] and x["shared_ticker_connected"]
+    assert x["shared_subscribed_tokens"]==2 and x["last_tick_age_ms"]==500
+    assert not any(x[k] for k in ("provider_entitlement_verified","provider_capacity_verified","retention_authorized","automatic_recording","qualified","live_entry_authorized"))
+    status["account_id"]="foreign"
+    x=client.get(url,params={"account_id":"a"}).json()
+    assert not x["shared_ticker_connected"] and x["shared_subscribed_tokens"] is None and x["last_tick_age_ms"] is None
+    assert client.get(url,params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(url,params={"account_id":"a"}).status_code==403
