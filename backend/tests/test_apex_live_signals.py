@@ -916,3 +916,42 @@ def test_timed_persistence_preserves_ack_and_failure(monkeypatch):
     assert d["persistence_progress_total_us"] == 5000
     assert d["persistence_progress_bucket_5000"] == 1
     assert d["persistence_progress_errors"] == 1
+
+
+def test_display_quotes_survive_completed_signal_but_not_stale_stream():
+    e=engine()
+    now=feed(e)
+    e._finish(123,"STOP_OBSERVED",now,exit_reference=D("10.25"))
+    d=e.snapshot(now,True)
+    assert not d["signals"] and not d["tracked_signals"]
+    assert d["display_options"]["123"]["bid"]=="11.20"
+    assert d["display_options"]["123"]["ltp"] is None
+    assert D(d["display_stocks"]["TEST"]["ltp"])==D("100.1")
+    assert not e.snapshot(now,False)["display_options"]
+    assert not e.snapshot(now+5001,True)["display_options"]
+    assert not e.snapshot(now+5001,True)["display_stocks"]
+    e.sync_stream(True,3)
+    assert not e.snapshot(now,True)["display_options"]
+    assert not e.snapshot(now,True)["display_stocks"]
+
+
+def test_invalid_option_book_removes_display_without_removing_valid_stock():
+    e=engine()
+    now=feed(e)
+    t=now+100
+    tick={"instrument_token":123,"mode":"full","tradable":True,
+          "exchange_timestamp":t//1000,"volume_traded":1500,
+          "depth":{"buy":[],"sell":[]}}
+    e.consume(Frame(7,t,Snapshot(tick,t,2)),now_ms=t,connected=True,epoch=2)
+    d=e.snapshot(t,True)
+    assert not d["display_options"]
+    assert "TEST" in d["display_stocks"]
+    assert not d["signals"]
+
+
+def test_display_quotes_require_fresh_exchange_timestamp_at_snapshot():
+    e=engine()
+    now=feed(e)
+    # Receipt remains <= five seconds old; exchange timestamp is older.
+    d=e.snapshot(now+5000,True)
+    assert not d["display_options"]
