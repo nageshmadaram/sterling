@@ -12,6 +12,8 @@ from . import Play,_aware,_positive
 from .provider_history import HistoryBuffer,poll
 from .structure import GeometryPolicy
 from .pipeline import Context,consider_stock_structure
+from .entry_context import LocationPolicy,location_facts,merge_facts
+from .structure import Series,breakout
 from .index_pipeline import IndexContext,consider_index_structure
 from .index_research import IndexProfile
 from .option_reference import Policy as OptionPolicy
@@ -28,6 +30,19 @@ class StockPlan:
     playbooks:tuple[Play,...]
     option_policy:OptionPolicy
     option_policies:dict[Play,OptionPolicy]|None=None
+    location_policy:LocationPolicy|None=None
+
+
+@dataclass(frozen=True)
+class StockEvidence:
+    """Trusted provider result with raw location inputs, not location flags."""
+    context:Context
+    higher:Series
+    weekly:Series|None
+    previous_close:float
+    avwap_anchor:datetime
+    coverage_verified:bool
+    no_overhead_supply_verified:bool
 
 
 @dataclass(frozen=True)
@@ -256,6 +271,32 @@ class Cycle:
                         or getattr(feed,"discontinuities",None)!=generation):
                     self.pending.clear()
                     return
+                if isinstance(p,StockPlan) and p.location_policy is not None:
+                    if not isinstance(c,StockEvidence):
+                        self.counts["LOCATION_INPUTS_UNAVAILABLE"]+=1
+                        complete=False
+                        continue
+                    window=b.latest_trigger_window(p.base_bars)
+                    day=b.series()
+                    pattern=breakout(*window,p.geometry,"UP") if window else None
+                    if day is None or pattern is None:
+                        self.counts["LOCATION_STRUCTURE_UNAVAILABLE"]+=1
+                        continue
+                    if (c.context.underlying!=b.binding.symbol or
+                            not _aware(c.context.as_of) or c.context.as_of>at):
+                        self.counts["LOCATION_CONTEXT_MISMATCH"]+=1
+                        continue
+                    derived=location_facts(play,day=day,higher=c.higher,weekly=c.weekly,
+                        pattern=pattern,previous_close=c.previous_close,
+                        avwap_anchor=c.avwap_anchor,now=c.context.as_of,policy=p.location_policy,
+                        coverage_verified=c.coverage_verified,
+                        no_overhead_supply_verified=c.no_overhead_supply_verified)
+                    facts=merge_facts(c.context.facts,derived,c.context.as_of) if derived is not None else None
+                    if facts is None:
+                        self.counts["LOCATION_EVIDENCE_UNAVAILABLE_OR_CONFLICTING"]+=1
+                        complete=False
+                        continue
+                    c=replace(c.context,facts=facts)
                 if not isinstance(c,IndexContext if isinstance(p,IndexPlan) else Context):
                     self.counts["SOURCE_CONTEXT_UNAVAILABLE"]+=1
                     complete=False
