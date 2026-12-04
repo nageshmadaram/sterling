@@ -93,6 +93,7 @@ class Cycle:
         self.last_management=None
         self.counts=Counter()
         self.pending={}
+        self.feed_generation=None
 
     @staticmethod
     def _due(now,last,seconds):
@@ -102,12 +103,19 @@ class Cycle:
         if not _aware(now) or not same_account():
             return
         s=self.scanner
+        generation=getattr(feed,"discontinuities",None)
+        if self.feed_generation is not None and generation!=self.feed_generation:
+            self.counts["PENDING_INVALIDATED_BY_FEED_GAP"]+=len(self.pending)
+            self.pending.clear()
+        self.feed_generation=generation
         if self._due(now,self.last_management,self.management_seconds):
             self.last_management=now
             # No file means no research references have yet been admitted.
             # Corrupt or unreadable existing storage propagates as a blocker.
             if s.journal.path.exists():
                 rows=s.journal.open_entries(s.owner,s.account,limit=self.active_limit)
+                if len(rows)>=self.active_limit:
+                    self.counts["ACTIVE_REFERENCE_CAP_REACHED"]+=1
                 for sid,e in rows:
                     if not same_account():
                         return
@@ -130,6 +138,12 @@ class Cycle:
         if not entry_allowed(now):
             self.pending.clear()
             return
+        # Admission budget is distinct from the database read limit. Never
+        # admit a new reference when it cannot be supervised in this worker.
+        if s.journal.path.exists() and len(s.journal.open_entries(
+                s.owner,s.account,limit=self.active_limit))>=self.active_limit:
+            self.pending.clear()
+            return
         # Process observations from earlier polls AFTER the outer worker has
         # drained newer socket frames. The poll receipt is the causal trigger
         # clock; pre-poll books can never satisfy post-trigger quote admission.
@@ -138,7 +152,7 @@ class Cycle:
             if not same_account() or not entry_allowed(now):
                 self.pending.clear()
                 return
-            if (now-trigger_at).total_seconds()>s.policy.max_trigger_age_seconds:
+            if now<trigger_at or (now-trigger_at).total_seconds()>s.policy.max_trigger_age_seconds:
                 self.pending.pop(token,None)
                 self.counts["PENDING_TRIGGER_EXPIRED"]+=1
                 continue
