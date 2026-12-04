@@ -22,7 +22,7 @@ B=Underlying("FIXTURE",1,"FIXTURE","STOCK")
 def test_cycle_waits_for_post_trigger_socket_frame(tmp_path,monkeypatch):
     clock=[T]
     trigger=SimpleNamespace(known_at=T)
-    buf=SimpleNamespace(binding=B,latest_trigger_window=lambda n:(object(),trigger))
+    buf=SimpleNamespace(binding=B,blocked=False,latest_trigger_window=lambda n:(object(),trigger))
     plan=StockPlan(buf,"minute",7,object(),(Play.BURST,),
                    OptionPolicy("fixture",5,5,1000,5,date(2026,12,4),1))
     scanner=Scanner(Journal(tmp_path/"research.sqlite3"),"owner","account",
@@ -65,7 +65,7 @@ def test_cycle_waits_for_post_trigger_socket_frame(tmp_path,monkeypatch):
 def test_cycle_does_not_admit_after_account_change_during_poll(tmp_path,monkeypatch):
     connected=[True]
     trigger=SimpleNamespace(known_at=T)
-    buf=SimpleNamespace(binding=B,latest_trigger_window=lambda n:(object(),trigger))
+    buf=SimpleNamespace(binding=B,blocked=False,latest_trigger_window=lambda n:(object(),trigger))
     plan=StockPlan(buf,"minute",7,object(),(Play.BURST,),
                    OptionPolicy("fixture",5,5,1000,5,date(2026,12,4),1))
     scanner=Scanner(Journal(tmp_path/"research.sqlite3"),"owner","account",
