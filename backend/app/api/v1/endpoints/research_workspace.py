@@ -4,7 +4,7 @@ from typing import Literal
 import asyncio
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.auth import UserContext, get_current_user
 from app.services.exchanges.kite import accounts
@@ -1162,7 +1162,7 @@ class PcrAutomaticStop(PcrAutomaticStart):
 
 
 @router.post("/pcr/automatic-scan")
-async def pcr_automatic_start(body:PcrAutomaticStart,user:UserContext=Depends(get_current_user)):
+async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
     from pydantic import ValidationError
     from app.services import pcr_automatic_scan as scan
     owned(user,body.account_id)
@@ -1173,6 +1173,8 @@ async def pcr_automatic_start(body:PcrAutomaticStart,user:UserContext=Depends(ge
             raise HTTPException(409,"Connected active real research account required")
     await check()
     grant=safe(lambda:scan.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
     try:
         plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
         if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
@@ -1203,3 +1205,67 @@ async def pcr_automatic_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_
         return await scan.stop(user.user_id,body.account_id,body.job_id)
     except store.ResearchError as exc:
         raise HTTPException(422,str(exc)) from None
+
+
+def _background_research_check(request,user,account_id):
+    """Capture only verified session metadata, never retain the access token."""
+    from app.core import auth,tokens
+    from app.services.auth import user_store
+    try:
+        claims=tokens.decode(auth._bearer(request),expected_typ="access")
+        version,expires=claims["ver"],claims["exp"]
+        if claims["sub"]!=user.user_id or type(version) is not int or type(expires) is not int:
+            raise ValueError()
+    except (tokens.TokenError,ValueError,TypeError,KeyError):
+        raise HTTPException(403,"Verified real session required for unattended research") from None
+    owner,role=user.user_id,user.role
+    async def check():
+        owned(user,account_id)
+        active=accounts.get_active(owner)
+        persisted=await run_in_threadpool(lambda:user_store.get_by_id(owner))
+        current=await run_in_threadpool(lambda:user_store.session_is_current(owner,version,require_mfa=True))
+        if (active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False
+                or persisted is None or persisted.role!=role or not current or time.time()>=expires):
+            raise HTTPException(403,"Research session, role or active account no longer valid")
+    return check
+
+
+@router.post("/pcr/durable-recording")
+async def pcr_durable_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    from app.services.kite_engine.market_hours import is_market_open
+    owned(user,body.account_id)
+    grant=safe(lambda:durable.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    if not all(allowed(durable.now_ms(),p["exchange"]) for p in grant["scopes"]):
+        raise HTTPException(422,"Regular recording session unavailable")
+    async def read(scope):
+        return await _read_capture(Capture(account_id=body.account_id,kind="chain",recording=True,**scope),user)
+    try:
+        return await durable.start(user.user_id,body.account_id,grant,read,check,allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+@router.get("/pcr/durable-recording")
+async def pcr_durable_status(account_id:str=Query(min_length=1,max_length=128),
+                             user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    owned(user,account_id)
+    return {"account_id":account_id,"job":await run_in_threadpool(
+        lambda:safe(lambda:durable.status(user.user_id,account_id)))}
+
+
+@router.post("/pcr/durable-recording-stop")
+async def pcr_durable_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    owned(user,body.account_id)
+    return await run_in_threadpool(lambda:safe(lambda:durable.stop(user.user_id,body.account_id,body.job_id)))
