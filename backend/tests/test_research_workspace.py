@@ -902,3 +902,29 @@ def test_operational_readiness_reports_only_matching_local_stream(api_client,mon
     assert client.get(url,params={"account_id":"b"}).status_code==403
     user.view="simulation"
     assert client.get(url,params={"account_id":"a"}).status_code==403
+
+
+def test_foreground_context_and_expiry_admission_fail_closed_before_broker_read(api_client,monkeypatch):
+    from app.services import pcr_foreground_monitor as monitor
+    from app.services.kite_engine import market_hours
+    client,_=api_client
+    monkeypatch.setattr(monitor,"_sessions",{})
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    async def unexpected(*a,**k):
+        raise AssertionError("Invalid settings must never read the broker")
+    monkeypatch.setattr(endpoint,"_read_capture",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/foreground-scan"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
+          "min_spot_bps":10.0,"min_imbalance":.1}
+    for mode in ("context_continuation","breakout","reversal","directional","dual","hero_zero"):
+        r=client.post(url,json={**body,"mode":mode})
+        assert r.status_code==422,r.text
+    assert monitor._sessions=={}
+    assert client.post(url,json={**body,"mode":"breakout","exchange":"BFO",
+        "context_min_relative_volume":1.5,"context_min_directional_breadth":.6,
+        "context_min_wall_reduction":.1,"context_breakout_buffer_bps":0.0}).status_code==422
+    assert monitor._sessions=={}
