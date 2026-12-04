@@ -49,6 +49,10 @@ class Campaign:
     protection_qty: int = 0
     protected_stop: D = D(0)
     exit_claim: str = ""
+    exit_cancel_claim: str = ""
+    exit_reason: str = ""
+    exit_attempts: int = 0
+    exit_started_ms: int = 0
     exit_order_id: str = ""
     sold: int = 0
     sell_value: D = D(0)
@@ -82,7 +86,7 @@ class Campaign:
         if self.exchange!="NFO" or self.product!="MIS":
             raise ValueError("stock-option intraday campaign required")
         for name in ("quantity","revision","bought","sold","protection_qty",
-                     "exit_base_qty","exit_requested_qty","protection_requested_qty","entry_deadline_ms",
+                     "exit_base_qty","exit_requested_qty","protection_requested_qty","exit_attempts","exit_started_ms","entry_deadline_ms",
                      "exit_deadline_ms","last_quote_ms"):
             x=getattr(self,name)
             if type(x) is not int or x<0:
@@ -112,7 +116,8 @@ class Campaign:
             raise ValueError("invalid campaign state")
         if self.state in {"CLOSED","NO_FILL"} and (
                 self.remaining or not self.entry_settled or self.protection_id
-                or self.protection_claim or self.release_claim or self.exit_claim):
+                or self.protection_claim or self.release_claim or self.exit_claim
+                or self.entry_cancel_claim or self.exit_cancel_claim):
             raise ValueError("terminal campaign still owns unresolved effects")
 
 
@@ -246,7 +251,7 @@ def protection_cancelled_before_active(c, *, claim):
                    protection_requested_stop=D(0),state="MANAGING" if c.entry_settled else "RECOVERY_REQUIRED")
 
 
-def protection_fired_before_active(c, *, claim, order_id, quantity):
+def protection_fired_before_active(c, *, claim, order_id, quantity, now_ms=0):
     """An SL may execute before its first active-state observation."""
     if (not c.protection_claim or claim!=c.protection_claim or not order_id
             or c.protection_id or c.exit_claim or type(quantity) is not int
@@ -255,6 +260,8 @@ def protection_fired_before_active(c, *, claim, order_id, quantity):
     return _change(c,protection_claim="",protection_requested_qty=0,
                    protection_requested_stop=D(0),protection_order_claim=claim,
                    exit_claim="trigger:"+order_id,exit_order_id=order_id,state="EXIT_WORKING",
+                   exit_cancel_claim="",exit_reason=c.exit_reason or "PROTECTION_TRIGGERED",
+                   exit_attempts=c.exit_attempts+1,exit_started_ms=now_ms,
                    exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=quantity)
 
 
@@ -274,7 +281,7 @@ def release_protection_fact(c, *, claim, protection_id):
                    protection_order_claim="",release_claim="")
 
 
-def triggered_exit_fact(c, *, protection_id, child_order_id, quantity):
+def triggered_exit_fact(c, *, protection_id, child_order_id, quantity, now_ms=0):
     """Transfer an independently verified fired broker stop to exit ownership.
 
     Caller verifies the trigger and child identity before invoking this
@@ -288,6 +295,8 @@ def triggered_exit_fact(c, *, protection_id, child_order_id, quantity):
     return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),
                    release_claim="",exit_claim="trigger:"+str(protection_id),
                    exit_order_id=child_order_id,state="EXIT_WORKING",
+                   exit_cancel_claim="",exit_reason=c.exit_reason or "PROTECTION_TRIGGERED",
+                   exit_attempts=c.exit_attempts+1,exit_started_ms=now_ms,
                    exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=quantity)
 
 
@@ -295,12 +304,29 @@ def session_exit_due(c, *, now_ms):
     return (type(now_ms) is int and now_ms>=c.exit_deadline_ms
             and c.entry_settled and c.remaining>0)
 
-def claim_exit(c, *, claim):
+def request_exit(c, *, reason):
+    """Persist exit intent before cancelling an existing protective order."""
+    allowed={"SESSION_EXIT","STOP_CROSSED","PROFIT_FLOOR_CROSSED",
+             "STRUCTURE_INVALIDATED","HORIZON_EXIT","PROTECTION_TRIGGERED"}
+    if reason not in allowed or c.remaining<=0 or c.state in {"CLOSED","NO_FILL"}:
+        raise ValueError("invalid exit intent")
+    return c if c.exit_reason else _change(c,exit_reason=reason)
+
+
+def claim_exit(c, *, claim, now_ms=0):
     if (c.state not in {"MANAGING","RECOVERY_REQUIRED"} or not claim or not c.entry_settled
             or c.remaining<=0 or c.protection_id or c.protection_claim or c.release_claim or c.exit_claim):
         raise ValueError("exit requires settled owned residual and released protection")
     return _change(c,state="EXIT_CLAIMED",exit_claim=claim,exit_order_id="",
+                   exit_cancel_claim="",exit_attempts=c.exit_attempts+1,exit_started_ms=now_ms,
                    exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=c.remaining)
+
+
+def claim_exit_cancel(c, *, claim):
+    if (not claim or not c.exit_claim or not c.exit_order_id or c.exit_cancel_claim
+            or c.state not in {"EXIT_WORKING","RECOVERY_REQUIRED"}):
+        raise ValueError("working owned exit required for cancellation")
+    return _change(c,exit_cancel_claim=claim)
 
 
 def acknowledge_exit(c, *, claim, order_id):
@@ -323,8 +349,10 @@ def exit_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
     sold=c.exit_base_qty+cumulative_qty
     fields=dict(sold=sold,sell_value=c.exit_base_value+value)
     if settled:
-        fields.update(exit_claim="",state=("CLOSED" if sold==c.bought else "MANAGING")
+        fields.update(exit_claim="",exit_cancel_claim="",state=("CLOSED" if sold==c.bought else "MANAGING")
                       if c.entry_settled else "RECOVERY_REQUIRED",error="")
+    if all(getattr(c,k)==v for k,v in fields.items()):
+        return c
     return _change(c,**fields)
 
 
