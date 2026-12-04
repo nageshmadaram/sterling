@@ -21,6 +21,7 @@ from app.engines.vector.scanner import Scanner
 from app.engines.vector.universe import discover_universe
 from app.engines.vector.research_cycle import Cycle,_option_policy
 from app.engines.vector.publication import Approval,signals as project_signals
+from app.engines.vector.automatic_management import Provider as ManagementProvider
 from app.services.vector_worker import Plan,Worker
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -89,7 +90,8 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
                 management_provider,exit_buffer_seconds,quote_age_seconds,
                 idle_seconds,worker_poll_seconds,history_poll_seconds,
                 settle_seconds,management_seconds,active_limit,
-                publication_approval:Approval|None=None,clock=lambda:datetime.now(IST)):
+                publication_approval:Approval|None=None,management_evidence_policy=None,
+                clock=lambda:datetime.now(IST)):
     """Provision a single bounded in-process research worker.
 
     The factories must bind the verified universe and supplied read-only
@@ -127,6 +129,9 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
             raise ValueError("research plan does not match discovered universe")
         scanner=Scanner(ledger,owner,account,scan_policy)
         provider=context_factory(reads,universe,session)
+        if management_provider is None:
+            management_provider=ManagementProvider({p.buffer.binding.token:p.buffer for p in plans},
+                                                   management_evidence_policy)
         cycle=Cycle(scanner,reads,plans,provider,management_provider,management_policy,
             clock=clock,poll_seconds=history_poll_seconds,settle_seconds=settle_seconds,
             management_seconds=management_seconds,max_quote_age_seconds=quote_age_seconds,
