@@ -168,15 +168,32 @@ class Cycle:
                 uncovered=set(self._coverage(feed,rows))
                 self.counts["UNCOVERED_ACTIVE_REFERENCES"]=len(uncovered)
                 for sid,e in rows:
-                    # Never evaluate a stop or a price using a different
-                    # contract. Keep other references under supervision.
-                    if sid in uncovered:
-                        continue
                     if not same_account():
                         return
                     at=self.clock()
-                    if not _aware(at) or e.underlying_token is None:
-                        raise ValueError("active reference identity or clock unavailable")
+                    if not _aware(at):
+                        raise ValueError("active reference clock unavailable")
+                    # Recover an expired research reference without requiring
+                    # a now-delisted option to appear in the instrument master.
+                    # No later price or actual execution is asserted.
+                    if (self.session_timing is not None and e.last_holding_date is not None
+                            and e.underlying_token is not None and e.lot_size is not None):
+                        from zoneinfo import ZoneInfo
+                        if at.astimezone(ZoneInfo("Asia/Kolkata")).date()>date.fromisoformat(e.last_holding_date):
+                            from .lifecycle import Expansion
+                            policy,trading_day,special=self.session_timing
+                            timing=policy.timing(e.timestamp_ms,at,
+                                                 trading_day=trading_day,special=special)
+                            ev=Evidence(at,None,None,False,None,None,None,Expansion.UNKNOWN,
+                                        timing.entry_session_ending,timing.intraday_exit_deadline,
+                                        timing.sessions_held,None,False,False)
+                            result=observe(s,sid,ev,None,None,self.management_policy,
+                                           max_age_seconds=self.max_quote_age_seconds)
+                            self.counts["management:"+result.kind]+=1
+                            continue
+                    # Never evaluate a stop or price from a different contract.
+                    if sid in uncovered:
+                        continue
                     spot,books=feed.paired(e.underlying_token,at,
                         max_age=self.max_quote_age_seconds,max_skew=s.policy.max_pair_skew_seconds)
                     book=next((q for q in books if q.token==e.token),None)
