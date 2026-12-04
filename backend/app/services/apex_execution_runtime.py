@@ -130,7 +130,7 @@ async def cancel_protection(c,client):
 async def submit_exit(c,client,*,limit_price):
     """A new owned exit only after terminal entry and proven stop release."""
     _owned(c,client)
-    claimed=_change(c,lambda prior:flow.claim_exit(prior,claim=uuid4().hex))
+    claimed=_change(c,lambda prior:flow.claim_exit(prior,claim=uuid4().hex,now_ms=_now()))
     try:
         request=transport.exit_request(claimed,limit_price=limit_price)
     except (ValueError,TypeError,ArithmeticError):
@@ -140,6 +140,20 @@ async def submit_exit(c,client,*,limit_price):
         return updated
     return _change(updated,lambda prior:flow.acknowledge_exit(
         prior,claim=updated.exit_claim,order_id=str(result.order_id)))
+
+
+async def cancel_exit(c,client):
+    """Cancel the exact working owned exit once; never assume it has stopped."""
+    _owned(c,client)
+    claimed=_change(c,lambda prior:flow.claim_exit_cancel(prior,claim=uuid4().hex))
+    try:
+        result=await execution_service.cancel_order(claimed.uid,claimed.account_id,
+            claimed.exit_order_id,broker_client=client)
+    except Exception:
+        return _quarantine(claimed,"exit cancellation outcome uncertain")
+    if not result.success:
+        return _quarantine(claimed,"exit cancellation requires reconciliation")
+    return claimed
 
 
 def canonical_entry_refusal(request,*,now_ms=None):
