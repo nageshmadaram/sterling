@@ -441,6 +441,8 @@ async def _application_lifespan(app: FastAPI):
 
     apex_scanner_task.cancel()
     await asyncio.gather(apex_scanner_task, return_exceptions=True)
+    from app.services import vector_runtime
+    await vector_runtime.stop_all()
 
     web_push_task.cancel()
     notification_task.cancel()
