@@ -6,7 +6,7 @@ must be constructed by trusted server code. Nothing starts this cycle
 automatically, publishes actionable signals, or places broker orders.
 """
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
 from datetime import datetime,timedelta,date
 from . import Play,_aware,_positive
 from .provider_history import HistoryBuffer,poll
@@ -94,6 +94,14 @@ class Cycle:
         self.counts=Counter()
         self.pending={}
         self.feed_generation=None
+        self.session_timing=None
+
+    def bind_session_timing(self,policy,*,trading_day,close_time,special):
+        """Bind once before starting the real research worker."""
+        if self.session_timing is not None:
+            raise ValueError("session timing already bound")
+        policy.verify(trading_day=trading_day,close_time=close_time,special=special)
+        self.session_timing=(policy,trading_day,special)
 
     @staticmethod
     def _due(now,last,seconds):
@@ -155,6 +163,13 @@ class Cycle:
                     ev=self.management_provider(sid,e,at)
                     if not isinstance(ev,Evidence) or ev.at!=at:
                         raise ValueError("management evidence unavailable")
+                    if self.session_timing is not None:
+                        policy,trading_day,special=self.session_timing
+                        timing=policy.timing(e.timestamp_ms,at,
+                                             trading_day=trading_day,special=special)
+                        ev=replace(ev,sessions_held=timing.sessions_held,
+                                   entry_session_ending=timing.entry_session_ending,
+                                   intraday_exit_deadline=timing.intraday_exit_deadline)
                     result=observe(s,sid,ev,spot,book,self.management_policy,
                                    max_age_seconds=self.max_quote_age_seconds)
                     self.counts["management:"+result.kind]+=1
