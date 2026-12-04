@@ -295,6 +295,7 @@ def provably_clean() -> CleanCheck:
             intraday_positions,
             snapback_live_positions,
             price_rules_store,
+            apex_execution_store,
         )
         from app.services.exposure_snapshot import _known_local_uids
         from app.services.kite_engine import order_journal, positions
@@ -324,7 +325,7 @@ def provably_clean() -> CleanCheck:
             for registry in (
                 positions, intraday_positions, adaptive_edge_positions, gamma_move_positions,
                 snapback_live_positions,
-                price_rules_store,
+                price_rules_store, apex_execution_store,
             ):
                 for position in registry.open_positions(uid):
                     symbol = str(getattr(position, "symbol", "") or "position")
