@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
-BASE="6fb1e4b8948e679b5d4917d22e5f8639d8e14c61"
+BASE="b0e3e55bca8f6c5e5a21d0b9aef0eb1c316f4f51"
 BRANCH="integration/pcr-intelligence-20261203"
 MOUNT="/run/media/$USER/3331-6535/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
@@ -23,7 +23,7 @@ test ! -e "$WORK/frontend/.env.local"
 FREE="$(df -PB1 "$DEV" | awk 'NR==2 {print $4}')"
 (( FREE > 8*1024*1024*1024 ))
 test "$(git -C "$WORK" rev-parse "origin/$BRANCH")" = "$TARGET"
-case "$(git -C "$WORK" rev-parse HEAD)" in "$BASE"|"4024d9c7cd84282dbd265e224b9a7042ef1ce634"|"$TARGET") ;; *) echo "BLOCKED: Unexpected revision"; exit 2;; esac
+case "$(git -C "$WORK" rev-parse HEAD)" in "$BASE"|"$TARGET") ;; *) echo "BLOCKED: Unexpected revision"; exit 2;; esac
 git -C "$WORK" merge-base --is-ancestor "$BASE" "$TARGET"
 git -C "$WORK" switch --detach "$TARGET"
 EVIDENCE="$(mktemp -d "$DEV/evidence/pcr-foreground-XXXXXXXX")"
