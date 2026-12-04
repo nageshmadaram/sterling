@@ -12,7 +12,7 @@ from app.services import apex_execution_transport as transport
 from app.services.apex_execution_runtime import _owned
 from app.services.canonical_fill_reconciliation import _validated_snapshot
 from app.services.kite_engine import order_journal, fill_ledger
-from app.services.kite_engine.execution_lifecycle import exchange_ms
+from app.services.simulation.quotes import _parse_ts
 
 _PENDING_REASON="broker_order_unresolved_after_bounded_reconciliation"
 
@@ -67,9 +67,10 @@ async def _observe(c,client,intent,*,protective=False):
         # terminal stop. The journal is authoritative when history regresses.
         raise RuntimeError("broker status differs from durable canonical state")
     if current.filled_quantity:
-        stamp=exchange_ms(row)
-        if type(stamp) is not int or stamp<=0:
-            raise RuntimeError("broker fill exchange time unavailable")
+        parsed=_parse_ts(row.get("exchange_timestamp") or row.get("exchange_update_timestamp"))
+        if parsed is None or not 0<parsed*1000<=time.time()*1000+5000:
+            raise RuntimeError("broker fill exchange time unavailable or invalid")
+        stamp=int(parsed*1000)
         applied=fill_ledger.record(account_id=c.account_id,uid=c.uid,symbol=c.symbol,
             exchange=c.exchange,side=current.side,order_id=current.order_id,
             cumulative_quantity=current.filled_quantity,cumulative_value=current.filled_value,
