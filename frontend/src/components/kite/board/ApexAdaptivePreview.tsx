@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 
@@ -14,7 +14,7 @@ export type AdaptiveSnapshot={policy:string;execution:string;active:AdaptiveSign
 type History={account_scope:string|null;session_date:string;state:string;signals:AdaptiveSignal[];total:number;policy:string;execution:string};
 type Props={scope:string;day:string;enabled:boolean;reason?:string|null;currentSession:boolean;
   snapshot?:AdaptiveSnapshot;options?:Record<string,AdaptiveQuote>;stocks?:Record<string,AdaptiveQuote>};
-const finite=(v:string|null|undefined):v is string=>v!=null&&v.trim()!==''&&Number.isFinite(Number(v));
+const finite=(v:string|null|undefined):v is string=>typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v));
 const price=(v:string|null|undefined)=>finite(v)&&Number(v)>0?v:undefined;
 const stamp=(ms:number)=>Number.isFinite(ms)?new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false}):'Unknown';
 const stateLabels:Record<string,string>={STOP_OBSERVED:'Stop observed',TRAIL_OBSERVED:'Protective exit observed',
@@ -25,12 +25,14 @@ const PAGE=100;
 export function ApexAdaptivePreview({scope,day,enabled,reason,currentSession,snapshot,options,stocks}:Props){
   const [open,setOpen]=useState(enabled);
   const [offset,setOffset]=useState(0);
+  useEffect(()=>{if(enabled)setOpen(true);},[enabled]);
   const history=useQuery({queryKey:['apex-adaptive-preview',scope,day,offset],
     queryFn:({signal})=>api.get<History>('/api/v1/apex/signals/adaptive-history?session_date='+encodeURIComponent(day)+'&limit='+PAGE+'&offset='+offset,{signal}),
     enabled:open&&!!scope&&!!day,retry:false,gcTime:0,refetchOnMount:'always',
     refetchInterval:currentSession&&open&&enabled?5000:false});
   const saved=history.isSuccess&&!history.isError&&history.data.account_scope===scope&&history.data.session_date===day&&history.data.state==='RECORDED'&&history.data.policy==='APEX_C5_PREVIEW_V1'?history.data:undefined;
-  const live=new Map((currentSession?snapshot?.active??[]:[]).map(row=>[row.signal_id,row]));
+  const accessDenied=[401,403].includes((history.error as {status?:number}|null)?.status??0);
+  const live=new Map((currentSession&&!accessDenied?snapshot?.active??[]:[]).map(row=>[row.signal_id,row]));
   const rows=new Map((saved?.signals??[]).map(row=>[row.signal_id,live.get(row.signal_id)??row]));
   if(offset===0&&currentSession)for(const [id,row] of live)rows.set(id,row);
   const visible=[...rows.values()].sort((a,b)=>b.timestamp_ms-a.timestamp_ms||a.signal_id.localeCompare(b.signal_id)).slice(0,PAGE);
