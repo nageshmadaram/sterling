@@ -33,6 +33,7 @@ class Campaign:
     state: str = "PREPARED"
     entry_claim: str = ""
     entry_order_id: str = ""
+    entry_cancel_claim: str = ""
     bought: int = 0
     buy_value: D = D(0)
     entry_settled: bool = False
@@ -150,6 +151,13 @@ def acknowledge_entry(c, *, claim, order_id):
     return _change(c,state="ENTRY_WORKING",entry_order_id=order_id,error="")
 
 
+def claim_entry_cancel(c, *, claim):
+    if (not claim or not c.entry_order_id or c.entry_settled
+            or c.entry_cancel_claim or c.state in {"CLOSED","NO_FILL"}):
+        raise ValueError("working owned entry required for cancellation")
+    return _change(c,entry_cancel_claim=claim)
+
+
 def uncertain(c, reason):
     if c.state in {"CLOSED","NO_FILL"} or not reason:
         raise ValueError("cannot quarantine terminal campaign")
@@ -174,7 +182,8 @@ def entry_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
         if (settled and cumulative_qty==c.sold and not c.protection_id
                 and not c.protection_claim and not c.release_claim and not c.exit_claim):
             state="CLOSED" if cumulative_qty else "NO_FILL"
-    return _change(c,bought=cumulative_qty,buy_value=value,entry_settled=settled,state=state)
+    return _change(c,bought=cumulative_qty,buy_value=value,entry_settled=settled,state=state,
+                   entry_cancel_claim="" if settled else c.entry_cancel_claim)
 
 
 def claim_protection(c, *, claim):
@@ -220,6 +229,26 @@ def observe_quote(c, *, bid, now_ms, max_age_ms, quote_ms):
         # Cannot place a stop at/above the observed bid; require an owned exit.
         return _change(c,peak=peak,last_quote_ms=quote_ms), "PROFIT_FLOOR_CROSSED"
     return _change(c,peak=peak,last_quote_ms=quote_ms,stop=stop), None
+
+
+def protection_cancelled_before_active(c, *, claim):
+    """Broker-proven terminal zero-fill SL; not a missing acknowledgement."""
+    if not c.protection_claim or claim!=c.protection_claim or c.protection_id:
+        raise ValueError("protection claim conflict")
+    return _change(c,protection_claim="",protection_requested_qty=0,
+                   protection_requested_stop=D(0),state="MANAGING" if c.entry_settled else "RECOVERY_REQUIRED")
+
+
+def protection_fired_before_active(c, *, claim, order_id, quantity):
+    """An SL may execute before its first active-state observation."""
+    if (not c.protection_claim or claim!=c.protection_claim or not order_id
+            or c.protection_id or c.exit_claim or type(quantity) is not int
+            or quantity!=c.protection_requested_qty or not 0<quantity<=c.remaining):
+        raise ValueError("unconfirmed protective order identity conflict")
+    return _change(c,protection_claim="",protection_requested_qty=0,
+                   protection_requested_stop=D(0),protection_order_claim=claim,
+                   exit_claim="trigger:"+order_id,exit_order_id=order_id,state="EXIT_WORKING",
+                   exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=quantity)
 
 
 def claim_protection_release(c, *, claim):
