@@ -732,3 +732,108 @@ def pcr_opportunity_detail(identity:str,account_id:str=Query(min_length=1,max_le
     from app.services import pcr_opportunity_ledger
     owned(user,account_id)
     return safe(lambda:pcr_opportunity_ledger.get(user.user_id,account_id,identity))
+
+
+class PcrForegroundScan(Scope):
+    monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
+    expiry: str = Field(min_length=10,max_length=10)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+    scenario_seconds: int = Field(ge=1,le=600)
+    max_skew_ms: int = Field(ge=1,le=30000)
+    up_bps: float = Field(gt=0,le=5000,allow_inf_nan=False)
+    down_bps: float = Field(ge=-5000,lt=0,allow_inf_nan=False)
+    iv_shift_pp: float = Field(ge=-100,le=100,allow_inf_nan=False)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+
+
+@router.post("/pcr/foreground-scan")
+async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(get_current_user)):
+    from dataclasses import fields
+    from app.services import pcr_foreground_monitor as monitor
+    from app.engines.pcr.strike_comparison import Rules,validate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
+    owned(user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    def rules_at(stamp):
+        return Rules(**{f.name:stamp+body.scenario_seconds*1000 if f.name=="scenario_ms" else
+                        getattr(body,f.name) for f in fields(Rules)})
+    now=int(time.time()*1000)
+    try:
+        rules=rules_at(now)
+        validate(rules,body.expiry)
+        if not allowed(now,body.exchange):
+            raise ReplayError("Regular verified market session unavailable")
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    key=tuple(sorted(body.model_dump(exclude={"monitor_id"}).items()))
+    identity,s=safe(lambda:monitor.begin(user.user_id,body.account_id,key,body.monitor_id))
+    lease=None
+    completed=False
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(25):
+            frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
+                                                      exchange=body.exchange,kind="chain"),user)
+            now=int(time.time()*1000)
+            monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
+            frames=(s.frames+[frame])[-3:]
+            curve=None
+            if len(frames)==3:
+                curve,_=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
+                                                     exchange=body.exchange,kind="curve"),user)
+            now=int(time.time()*1000)
+            # Reject a slow acquisition even if earlier timestamps were fresh.
+            monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
+            result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
+                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed))
+            owned(user,body.account_id)
+            # Do not publish an already stale candidate after CPU evaluation.
+            if int(time.time()*1000)-now>5000:
+                result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
+            remaining=safe(lambda:monitor.finish(identity,s,frame))
+            completed=True
+            return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+                    "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
+                    "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,
+                    "qualified":False,"live_entry_authorized":False,"market_wide":False,
+                    "provider_capacity_verified":False,"retention":"transient_memory_only",
+                    "performance_verified":False}
+    except TimeoutError:
+        raise HTTPException(503,"Foreground acquisition timed out; monitor stopped") from None
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    finally:
+        if not completed:
+            monitor.close(user.user_id,body.account_id,identity)
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
+
+
+class PcrForegroundStop(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    monitor_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/pcr/foreground-stop")
+def pcr_foreground_stop(body:PcrForegroundStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_foreground_monitor as monitor
+    owned(user,body.account_id)
+    monitor.close(user.user_id,body.account_id,body.monitor_id)
+    return {"account_id":body.account_id,"monitor_id":body.monitor_id,"stopped":True}
