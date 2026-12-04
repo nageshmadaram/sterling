@@ -56,11 +56,11 @@ export function validForeground(x:Response,scope:ReplayScope,expiry:string,previ
     now-c.quote_ms<=30000&&c.bid<=c.ask&&c.entry_reference<=c.max_entry&&c.full_loss_reference>=c.debit;
  }catch{return false;}
 }
-export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:string}){
+export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{scope:ReplayScope;expiry:string;initialMode?:Mode}){
  const [values,setValues]=useState<Record<string,string>>({}),[cutoff,setCutoff]=useState(''),[active,setActive]=useState(false),
  [busy,setBusy]=useState(false),[reply,setReply]=useState<Response|null>(null),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const [method,setMethod]=useState<'futures'|'parity'>('futures');
- const [mode,setMode]=useState<Mode>('continuation');
+ const [mode,setMode]=useState<Mode>(initialMode);
  const activeFields=contextual(mode)?[...fields,...contextFields]:expiryMode(mode)?[...fields,...expiryFields]:fields;
  const [entryCutoff,setEntryCutoff]=useState(''),[exitStart,setExitStart]=useState(''),[exitCutoff,setExitCutoff]=useState('');
  const entryMs=istInstant(entryCutoff),exitStartMs=istInstant(exitStart),exitCutoffMs=istInstant(exitCutoff);
