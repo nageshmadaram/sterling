@@ -168,3 +168,105 @@ async def test_contextual_btst_publication_preserves_overnight_exit(monkeypatch,
     assert r["outcome"]["net_pnl"]==-160,r
     assert r["outcome"]["overnight_stop_guaranteed"] is False
     assert saved["strategy"]=="BTST" and not saved["live"]
+
+
+def reviewed_grant(now=T+2100):
+    return {"owner":"u","account":"a","underlying":"NIFTY","exchange":"NFO",
+            "extended_allowed":True,"transient_allowed":True,"reviewed_ms":now-1000,
+            "valid_until_ms":T+300000,"event_status":"clear","event_coverage_through_ms":PLAN.exit_cutoff_ms,
+            "event_evidence_id":"review-fixture","membership_evidence_id":"basket-fixture",
+            "market_members":{"NSE:A":11,"NSE:B":12,"NSE:C":13,"NSE:D":14},
+            "sector_members":["NSE:A","NSE:B"]}
+
+
+def test_current_btst_grant_cannot_infer_event_clearance(monkeypatch):
+    import json
+    from app.services import pcr_foreground_btst as btst
+    from app.engines.pcr.sampled_replay import ReplayError
+    now=T+2100
+    g=reviewed_grant(now)
+    monkeypatch.delenv(btst.ENV,raising=False)
+    with pytest.raises(ReplayError,match="not configured"):
+        btst.grant("u","a","NIFTY","NFO",PLAN,now)
+    monkeypatch.setenv(btst.ENV,json.dumps([g]))
+    assert btst.grant("u","a","NIFTY","NFO",PLAN,now)==g
+    for bad in ({**g,"event_status":"scheduled"},{**g,"reviewed_ms":now-1800001},
+                {**g,"event_coverage_through_ms":PLAN.exit_cutoff_ms-1},
+                {**g,"extended_allowed":False},{**g,"account":"b"},
+                {**g,"sector_members":["NSE:A","NSE:UNKNOWN"]}):
+        monkeypatch.setenv(btst.ENV,json.dumps([bad]))
+        with pytest.raises(ReplayError):btst.grant("u","a","NIFTY","NFO",PLAN,now)
+
+
+@pytest.mark.asyncio
+async def test_current_btst_breadth_and_reference_future_observed_not_imputed(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import pcr_foreground_btst as btst
+    from app.engines.pcr.sampled_replay import ReplayError
+    now=T+2100
+    monkeypatch.setattr(btst,"now_ms",lambda:now)
+    future="NIFTY26NOVFUT"
+    key="NFO:"+future
+    g=reviewed_grant(now)
+    async def master(exchange):
+        assert exchange=="NFO"
+        return {"exchange":exchange,"source":"authenticated_broker_instrument_master",
+                "listing_scope":"all_rows_in_returned_broker_master","count":1,"master_rows":1,
+                "instruments":[{"name":"NIFTY","exchange":"NFO","segment":"NFO-FUT","instrument_type":"FUT",
+                                "tradingsymbol":future,"expiry":EXP}]}
+    async def metadata(keys):
+        assert keys==[key]
+        return {key:{"expiry":EXP,"tradingsymbol":future,"instrument_type":"FUT","segment":"NFO-FUT","instrument_token":99}}
+    def quote(token,p):
+        return {"instrument_token":token,"timestamp":"2026-11-17T15:20:02+05:30",
+                "last_price":p,"ohlc":{"close":100},"average_price":100,"volume":500}
+    quotes={k:quote(v,99 if k=="NSE:D" else 102) for k,v in g["market_members"].items()}
+    quotes[key]=quote(99,104)
+    async def read(keys):
+        assert keys==sorted(quotes.keys()) or set(keys)==set(g["market_members"])|{key}
+        return quotes
+    client=SimpleNamespace(get_research_futures_universe=master,get_research_contract_metadata=metadata,get_quote=read)
+    x=await btst.acquire(client,"NIFTY","NFO",PLAN,g)
+    assert x["future"]==key and x["future_price"]==104 and x["vwap"]==100
+    assert x["market_breadth"]==.75 and x["sector_breadth"]==1
+    assert x["market_count"]==4 and x["sector_count"]==2 and len(x["source_id"])==64
+    quotes[key]["average_price"]=0
+    with pytest.raises(ReplayError,match="VWAP"):await btst.acquire(client,"NIFTY","NFO",PLAN,g)
+    quotes[key]["average_price"]=100
+    del quotes["NSE:D"]
+    with pytest.raises(ReplayError,match="Missing"):await btst.acquire(client,"NIFTY","NFO",PLAN,g)
+
+
+def test_current_btst_candidate_requires_daily_evidence_and_overnight_scenarios(monkeypatch):
+    from app.services import pcr_foreground_btst as btst
+    from app.engines.pcr.recorder import Receipt
+    from app.engines.pcr.strike_comparison import Rules as ComparisonRules
+    monkeypatch.setattr(btst,"next_session",lambda d,e:"2026-11-18")
+    obs=sample()[:3]
+    frames=[o.frame for o in obs]
+    frames[-1]["spot_ohlc"]={"open":97,"high":103,"low":95,"close":98}
+    receipts=[Receipt(o.available_ms-200,o.available_ms-100,o.available_ms) for o in obs]
+    curve={"kind":"curve","source":"authenticated_broker_master_and_quotes","underlying":"NIFTY","exchange":"NFO",
+           "asof_ms":T+2000,"spot":{"price":102,"asof_ms":T+2000},
+           "contracts":[{"contract":"FUT","expiry":EXP,"price":102,"asof_ms":T+2000}]}
+    rules=ComparisonRules(1,10,50,2000,2,0,PLAN.expiry_cutoff_ms,PLAN.exit_start_ms,2000,4000,-4000,0)
+    evidence={"asof_ms":T+2000,"oldest_ms":T+2000,"available_ms":T+2050,"future":"NFO:FUT",
+              "future_price":104,"vwap":103,"market_breadth":.75,"sector_breadth":.7,"market_count":4,"sector_count":2,
+              "event_status":"clear","event_coverage_through_ms":PLAN.exit_cutoff_ms,
+              "event_evidence_id":"review","membership_evidence_id":"basket","source_id":"a"*64}
+    args=dict(expiry=EXP,rules=rules,btst_rules=RULES,plan=PLAN,now=T+2100,
+              session_allowed=lambda t,e:True,forward_method="futures")
+    result=btst.evaluate(frames,receipts,curve,evidence=evidence,**args)
+    assert result["status"]=="candidate",result
+    assert result["decision"]["vwap_origin"]=="futures_quote"
+    c=result["card"]
+    assert c["entry_reference"]==11 and c["entry_reference"]<=c["max_entry"]
+    assert c["btst_evidence"]["overnight_outcome"] is None
+    assert not c["btst_evidence"]["overnight_stop_guaranteed"]
+    assert c["btst_evidence"]["next_session"]=="2026-11-18"
+    # Spot below the futures VWAP is not a reason to compare unlike prices.
+    assert frames[-1]["spot"]<evidence["vwap"]<evidence["future_price"]
+    for bad in (None,{**evidence,"event_status":"unknown"},{**evidence,"future_price":102},
+                {**evidence,"oldest_ms":T-31000}):
+        result=btst.evaluate(frames,receipts,curve,evidence=bad,**args)
+        assert result["status"]=="wait" and result["card"] is None
