@@ -795,3 +795,74 @@ def test_frozen_study_dataset_bound_refuses_truncation(isolated):
         store.archive("owner","a",snapshot(NOW+i*1000))
     with pytest.raises(store.ResearchError,match="120 saved captures"):
         studies._dataset("owner","a",plan,studies.ranges(plan))
+
+
+def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch):
+    from app.services import pcr_foreground_monitor as monitor
+    from app.services.kite_engine import market_hours
+    from app.engines.pcr.recorder import Receipt
+    client,user=api_client
+    clock=[NOW]
+    calls=[]
+    monkeypatch.setattr(monitor,"_sessions",{})
+    monkeypatch.setattr(monitor.time,"monotonic_ns",lambda:clock[0]*1000000)
+    monkeypatch.setattr(endpoint.time,"time",lambda:clock[0]/1000)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a"))
+    async def read(body,user):
+        assert body.account_id=="a" and body.underlying=="NIFTY"
+        t=clock[0]-100
+        calls.append(body.kind)
+        if body.kind=="curve":
+            return {"kind":"curve","source":"authenticated_broker_master_and_quotes","underlying":"NIFTY",
+                    "exchange":"NFO","asof_ms":t,"spot":{"price":102,"asof_ms":t},
+                    "contracts":[{"contract":"FUT","expiry":"2026-11-26","price":100,"asof_ms":t}]},None
+        i=calls.count("chain")-1
+        frame={"kind":"chain","provider":"kite","quote_evidence_version":1,"underlying":"NIFTY","exchange":"NFO",
+               "asof_ms":t,"spot":98+i*2,"spot_asof_ms":t,"expiries":[{"expiry":"2026-11-26","rows":[{"strike":100}]}]}
+        row=frame["expiries"][0]["rows"][0]
+        for j,side in enumerate(("call","put")):
+            row.update({side+"_symbol":side.upper(),side+"_token":j+1,side+"_units":50,
+                        side+"_asof_ms":t,side+"_price":8+i if side=="call" else 8-i,
+                        side+"_oi":100-i*10 if side=="call" else 100+i*10,
+                        side+"_bid":8.0,side+"_ask":8.2,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":8.0,"quantity":50,"orders":1}],
+                                       "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+        return frame,Receipt(clock[0]-200,clock[0]-100,clock[0])
+    monkeypatch.setattr(endpoint,"_read_capture",read)
+    base="/api/v1/kite/research-workspace/pcr"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
+          "min_spot_bps":10.0,"min_imbalance":.1}
+    first=client.post(base+"/foreground-scan",json=body)
+    assert first.status_code==200,first.text
+    first=first.json()
+    assert first["observations"]==1 and first["result"]["status"]=="wait"
+    identity=first["monitor_id"]
+    req={**body,"monitor_id":identity}
+    assert client.post(base+"/foreground-scan",json=req).status_code==422
+    assert calls==["chain"]
+    clock[0]+=35000
+    assert client.post(base+"/foreground-scan",json={**req,"loss_budget":1000.0}).status_code==422
+    second=client.post(base+"/foreground-scan",json=req)
+    assert second.status_code==200,second.text
+    assert second.json()["observations"]==2
+    clock[0]+=35000
+    third=client.post(base+"/foreground-scan",json=req)
+    assert third.status_code==200,third.text
+    x=third.json()
+    assert x["result"]["status"]=="candidate",x
+    assert x["result"]["card"]["strike"]==100 and x["result"]["card"]["side"]=="call"
+    assert x["result"]["card"]["max_entry"]>=8.2
+    assert x["qualified"] is False and x["live_entry_authorized"] is False
+    assert x["retention"]=="transient_memory_only"
+    assert calls==["chain","chain","chain","curve"]
+    assert store.read("owner","a","NIFTY")["snapshot_count"]==0
+    assert not store.recording_status("owner","a")["active"]
+    assert client.post(base+"/foreground-stop",json={"account_id":"a","monitor_id":identity}).status_code==200
+    clock[0]+=35000
+    assert client.post(base+"/foreground-scan",json=req).status_code==422
+    user.view="simulation"
+    assert client.post(base+"/foreground-scan",json=body).status_code==403
