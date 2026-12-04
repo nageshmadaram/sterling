@@ -37,7 +37,7 @@ const reasons:Record<string,string>={
   MARKET_DATA_OR_DISCOVERY_UNAVAILABLE:'Market data or instrument discovery is unavailable. Check your broker session and retry.',
   DISCOVERY_TIMEOUT:'Market-data discovery timed out. Automatic quote-only recovery is bounded.',
   NO_FRESH_REFERENCE_QUOTES:'No fresh underlying reference quotes. Check the market-data connection.',
-  NO_ELIGIBLE_STOCK_OPTIONS:'No eligible listed stock options were discovered.'
+  NO_ELIGIBLE_STOCK_OPTIONS:'No eligible listed stock options were discovered.',
   NO_FRESH_OPTION_FRAMES:'No fresh full option quotes for 90 seconds.',
   NO_VALID_OPTION_BOOKS:'No valid fresh full-lot option depth for 90 seconds.',
   NO_VALID_STOCK_QUOTES:'No valid fresh underlying quotes for 90 seconds.',
