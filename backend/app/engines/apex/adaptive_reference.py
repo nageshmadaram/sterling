@@ -133,6 +133,8 @@ class AdaptiveReplayEngine(SignalEngine):
         entry = D(row["entry"])
         self.shadow_active[token] = {
             **result, "signal_id":sid, "entry":entry, "side":c.option_type,
+            "token":token, "symbol":c.symbol, "underlying":c.underlying,
+            "expiry":c.expiry.isoformat(),
             "lot_size":c.lot_size, "tick":c.tick, "timestamp_ms":stamp,
             "days_to_expiry":(c.expiry-self.session_date).days,
             "last_quote_ms":stamp, "peak_bid":D(row["option_bid"]),
