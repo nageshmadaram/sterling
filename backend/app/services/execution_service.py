@@ -551,6 +551,16 @@ class CanonicalExecutionService:
         )
 
         is_exposure_increasing = effective_effect == ExposureEffect.INCREASE_EXPOSURE
+        is_apex_reduction = (str(request.strategy_id).strip().lower() == "apex"
+                             and declared_effect in (ExposureEffect.REDUCE_EXPOSURE, ExposureEffect.CLOSE_POSITION))
+        if is_apex_reduction:
+            if is_exposure_increasing:
+                return ExecutionResult(success=False, status="REJECTED_APEX", error="APEX reduction cannot become new exposure")
+            from app.core.async_work import run_blocking
+            from app.services.apex_execution_runtime import canonical_reduction_refusal
+            refusal = await run_blocking(canonical_reduction_refusal, request)
+            if refusal:
+                return ExecutionResult(success=False, status="REJECTED_APEX", error=refusal)
         if is_exposure_increasing:
             from app.services.auth.account_policy import entry_refusal as feature_refusal
             refusal = feature_refusal(request.uid)
@@ -1073,6 +1083,11 @@ class CanonicalExecutionService:
             )
 
             def before_send() -> None:
+                if is_apex_reduction:
+                    from app.services.apex_execution_runtime import canonical_reduction_refusal
+                    refusal = canonical_reduction_refusal(request)
+                    if refusal:
+                        raise PermissionError(refusal)
                 if not is_exposure_increasing:
                     return
                 from app.services.auth.account_policy import entry_refusal as feature_refusal
@@ -1135,7 +1150,7 @@ class CanonicalExecutionService:
                 bound=reduce_bound,
                 before_send=before_send,
             ):
-                if is_exposure_increasing:
+                if is_exposure_increasing or is_apex_reduction:
                     await run_blocking(before_send)
                 if inspect.iscoroutinefunction(place_fn):
                     res = await place_fn(**kwargs)
