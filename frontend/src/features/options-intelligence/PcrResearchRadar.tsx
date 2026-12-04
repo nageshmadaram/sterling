@@ -10,6 +10,7 @@ import {PcrPositioning} from './PcrPositioning';
 import {PcrReplay,type ReplayScope} from './PcrReplay';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrForegroundScan} from './PcrForegroundScan';
+import {PcrAutomaticScan} from './PcrAutomaticScan';
 import {PcrTransientScalp} from './PcrTransientScalp';
 import {PcrOperationalReadiness} from './PcrOperationalReadiness';
 import './pcrResearchRadar.css';
@@ -81,6 +82,7 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
     {eligible&&replayScope&&['All','Intraday','Expiry','Dual','BTST'].includes(mode)&&<PcrForegroundScan key={JSON.stringify([replayScope,expiry,mode])} scope={replayScope} expiry={expiry} initialMode={mode==='Expiry'?'directional':mode==='Dual'?'dual':mode==='BTST'?'btst':'continuation'}/>}
     {eligible&&replayScope&&replayScope.venue==='NFO'&&mode==='Scalp'&&snapshot&&<PcrTransientScalp key={JSON.stringify([replayScope,expiry])} scope={replayScope} expiry={expiry}
       symbols={[...new Set(snapshot.rows.flatMap(r=>[r?.call?.symbol,r?.put?.symbol]).filter((v):v is string=>typeof v==='string'&&/^[A-Z0-9&._-]{1,100}$/.test(v)))]}/>}
+    {eligible&&replayScope&&mode==='All'&&<PcrAutomaticScan key={replayScope.account} account={replayScope.account}/>}
     {archiveScope&&<PcrSavedOpportunities key={archiveScope.account} account={archiveScope.account} strategy={mode}/>}
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
