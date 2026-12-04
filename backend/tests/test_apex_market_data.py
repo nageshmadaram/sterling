@@ -67,7 +67,7 @@ def test_unknown_explicit_stock_filter_fails_closed():
 
 def test_expiry_horizon_excludes_ineligible_stocks_before_quote_request():
     c = Client()
-    with pytest.raises(ValueError, match="requires 1–400 stocks"):
+    with pytest.raises(ValueError, match="^no eligible listed stock options$"):
         run(c, max_dte=7)
     assert c.calls == ["NSE","NFO"]
 
