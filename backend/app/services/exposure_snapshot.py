@@ -200,8 +200,9 @@ def _known_local_uids() -> tuple[str, ...]:
     uids = set(positions.known_uids())
     uids.update(order_journal.known_uids())
     uids.update(snapback_live_positions.known_uids())
-    from app.services import price_rules_store
+    from app.services import price_rules_store, apex_execution_store
     uids.update(price_rules_store.known_uids())
+    uids.update(apex_execution_store.known_uids())
 
     configs = db.get_all_configs_strict()
     prefixes = (
@@ -260,6 +261,7 @@ def exposure_snapshot(*, include_broker: bool = True) -> ExposureSnapshot:
             intraday_positions,
             snapback_live_positions,
             price_rules_store,
+            apex_execution_store,
         )
         from app.services.kite_engine import order_journal, positions
 
@@ -280,6 +282,7 @@ def exposure_snapshot(*, include_broker: bool = True) -> ExposureSnapshot:
                 gamma_move_positions.open_positions(uid),
                 snapback_live_positions.open_positions(uid),
                 price_rules_store.open_positions(uid),
+                apex_execution_store.open_positions(uid),
             )
         except Exception as exc:  # noqa: BLE001
             return ExposureSnapshot(None, None, uids=uids,
