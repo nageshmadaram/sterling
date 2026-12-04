@@ -8,7 +8,8 @@ import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimit
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {session_date?:string;signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
-type ScanData = {signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
+type DisplayQuote = {quote_ms:number;exchange_ms:number;ltp:string|null;bid?:string;ask?:string};
+type ScanData = {display_options?:Record<string,DisplayQuote>;display_stocks?:Record<string,DisplayQuote>;signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
 type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
 type SignalHistory = {range?:'PREVIOUS_FIVE';session_dates?:string[];calendar_state?:string;coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
@@ -241,22 +242,30 @@ export function ApexBoard(){
     const original=recordedById.get(identity(row))??(isToday?trackedById.get(identity(row)):undefined);
     const initialOption=original?.option_ltp??(row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined);
     const pairedSpot=live&&live.spot_paired_quote_ms!=null&&live.spot_paired_quote_ms===live.last_quote_ms?live.spot_ltp:undefined;
-    const liveOption=live?.last_observed_option_ltp;
-    const stockMove=priceMove(row.spot_at_signal,pairedSpot);
+    const displayOption=isToday&&active?d?.display_options?.[String(row.token)]:undefined;
+    const displayStock=isToday&&active?d?.display_stocks?.[row.underlying]:undefined;
+    const liveOption=displayOption?displayOption.ltp:live?.last_observed_option_ltp;
+    const currentStock=displayStock?displayStock.ltp:pairedSpot;
+    const currentBid=displayOption?.bid??live?.option_bid;
+    const stockMove=priceMove(row.spot_at_signal,currentStock);
     const optionMove=priceMove(initialOption,liveOption);
     // Preserve recorded evidence when live tracking ends; do not label it live.
     const recordedOption=recordedById.get(identity(row))?.last_observed_option_ltp;
     const lastOption=validPrice(recordedOption)?recordedOption:!isToday&&validPrice(row.last_observed_option_ltp)?row.last_observed_option_ltp:undefined;
     const hasLiveOption=isToday&&validPrice(liveOption);
-    const hasLiveSpot=isToday&&validPrice(pairedSpot);
-    const displayedOption=hasLiveOption?liveOption:validPrice(lastOption)?lastOption:initialOption;
-    const displayedSpot=hasLiveSpot?pairedSpot:row.spot_at_signal;
-    const optionLabel=hasLiveOption?'Option LTP':validPrice(lastOption)?'Last recorded LTP':'Signal LTP';
+    const hasLiveSpot=isToday&&validPrice(currentStock);
+    const hasLiveBid=isToday&&!hasLiveOption&&validPrice(currentBid);
+    const lastBid=recordedById.get(identity(row))?.option_bid;
+    const hasRecordedBid=!hasLiveOption&&!hasLiveBid&&!validPrice(lastOption)&&!validPrice(initialOption)&&validPrice(lastBid);
+    const displayedOption=hasLiveOption?liveOption:hasLiveBid?currentBid:validPrice(lastOption)?lastOption:hasRecordedBid?lastBid:initialOption;
+    const displayedSpot=hasLiveSpot?currentStock:row.spot_at_signal;
+    const optionLabel=hasLiveOption?'Option LTP':hasLiveBid?'Option bid':validPrice(lastOption)?'Last recorded LTP':hasRecordedBid?'Last recorded bid':'Signal LTP';
     const stockLabel=hasLiveSpot?'Stock LTP':'Stock at signal';
     const entryMove=priceMove(row.entry,displayedOption);
-    const validQuoteTime=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms);
+    const quoteTime=displayOption?.quote_ms??live?.last_quote_ms;
+    const validQuoteTime=quoteTime!=null&&Number.isFinite(quoteTime);
     const targets=row.targets?.length?row.targets:[row.target];
-    const quoteState=!live?'unavailable':!hasLiveOption||!hasLiveSpot||!validQuoteTime?'partial':'observed';
+    const quoteState=!live&&!displayOption&&!displayStock?'unavailable':(!hasLiveOption&&!hasLiveBid)||!hasLiveSpot||!validQuoteTime?'partial':'observed';
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" aria-label={row.symbol} data-entry-window={entryOpen}>
       <div className="apx-card-top">
@@ -275,9 +284,11 @@ export function ApexBoard(){
         </dl>
       </div>
       <details className="apx-signal-details">
-        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[!hasLiveOption?'Option LTP unavailable':'',!hasLiveSpot?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
+        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{quoteState==='unavailable'?(isToday?'Live quote unavailable':'Recorded history'):[!hasLiveOption&&!hasLiveBid?'Option quote unavailable':'',!hasLiveSpot?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
         <div className="apx-expanded-content">
           {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}</p>}
+          {displayOption&&validQuoteTime&&<p className="apx-quote-note">Option quote observed: {stamp(quoteTime!)} IST · Display only; does not reopen an entry.</p>}
+          {displayStock&&<p className="apx-quote-note">Stock quote observed: {stamp(displayStock.quote_ms)} IST</p>}
       <div className="apx-target-line">
         <div className="apx-level-legend"><div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
           <div className="apx-target apx-stop-level"><span className="apx-target-label" aria-label="Stop loss">SL</span><strong>{value(row.stop)}</strong></div>
