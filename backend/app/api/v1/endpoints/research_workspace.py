@@ -1012,3 +1012,88 @@ def pcr_operational_readiness(account_id:str=Query(min_length=1,max_length=128),
             "blockers":["Provider entitlement and retention permission not independently verified",
                         "Shared subscription capacity and exchange timestamp provenance not independently verified",
                         "Contextual and stock-stream publication authority not bound to runtime"]}
+
+
+class PcrTransientScalp(Scope):
+    expiry: str = Field(min_length=10,max_length=10)
+    symbol: str = Field(min_length=1,max_length=100,pattern=r"^[A-Z0-9&._-]+$")
+    duration_ms: int = Field(ge=3000,le=15000)
+    lots: int = Field(ge=1,le=20)
+    round_trip_cost: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_points: float = Field(ge=1,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    scenario_exit_price: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_source_lag_ms: int = Field(ge=1,le=10000)
+    max_gap_ms: int = Field(ge=1,le=30000)
+    min_entry_delay_ms: int = Field(ge=1,le=30000)
+    max_entry_delay_ms: int = Field(ge=1,le=60000)
+    min_bid_velocity: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    min_bid_acceleration: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    stop_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_hold_ms: int = Field(ge=1,le=600000)
+    exit_mode: Literal["fixed_target","trailing"]
+    trail_activation_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    structure_exit: bool
+
+
+@router.post("/pcr/transient-scalp")
+async def pcr_transient_scalp(body:PcrTransientScalp,user:UserContext=Depends(get_current_user)):
+    from dataclasses import fields
+    from app.services import pcr_transient_scalp as scalp
+    from app.engines.pcr.scalp_research import Rules,validate_rules
+    from app.engines.pcr.execution_economics import EconomicsError
+    from app.services.kite_engine.market_hours import is_market_open
+    from app.api.v1.endpoints.kite import _run
+    owned(user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    def check_account():
+        owned(user,body.account_id)
+        active=accounts.get_active(user.user_id)
+        if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+            raise HTTPException(409,"Connected active real research account required")
+    check_account()
+    now=scalp.now_ms()
+    try:
+        if (body.exchange!="NFO" or date.fromisoformat(body.expiry).isoformat()!=body.expiry
+                or datetime.fromtimestamp(now/1000,store.IST).date().isoformat()>=body.expiry
+                or not allowed(now,body.exchange)):
+            raise EconomicsError("Regular non-expiry NFO stock-option session required")
+        rules=Rules(**{f.name:getattr(body,f.name) for f in fields(Rules)})
+        validate_rules(rules)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    grant=safe(lambda:scalp.permission(user.user_id,body.account_id,now+45000))
+    lease=None
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(40):
+            async def metadata(client):
+                try:
+                    return await scalp.enroll(client,body.account_id,body.underlying,body.expiry,body.symbol)
+                except EconomicsError as exc:
+                    raise HTTPException(422,str(exc)) from None
+            contract,cash_token,strike=await _run(user,metadata,expected_account_id=body.account_id)
+            check_account()
+            result=await scalp.capture(user.user_id,body.account_id,contract,cash_token,strike,
+                rules=rules,duration_ms=body.duration_ms,session_allowed=allowed,grant=grant)
+            check_account()
+            if safe(lambda:scalp.permission(user.user_id,body.account_id,scalp.now_ms()))!=grant:
+                raise HTTPException(403,"Transient stream authorization changed")
+            return result
+    except TimeoutError:
+        raise HTTPException(503,"Bounded transient stream evaluation timed out") from None
+    except (EconomicsError,store.ResearchError) as exc:
+        raise HTTPException(422,str(exc)) from None
+    finally:
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
