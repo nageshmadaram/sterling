@@ -60,7 +60,8 @@ def start(result,frame,receipt,*,p,now,allowed):
     cap=min(cap,scalar(p.loss_budget)-fee)
     if p.hero_max_premium is not None:
         cap=min(cap,scalar(p.hero_max_premium)*q['quantity'])
-    worst=sum(scalar(x) for x in q["worst_prices"])*q["quantity"]
+    # pair_book returns validated Fraction prices; preserve exact tick arithmetic.
+    worst=sum(q["worst_prices"])*q["quantity"]
     if (not 0<=now-q["available"]<=30000 or now>=p.scenario_ms or cap<=0
             or q["buy"]>cap or worst>cap):
         raise ReplayError("Frozen candidate no longer satisfies displayed entry cap")
@@ -112,7 +113,7 @@ def advance(previous,frame,receipt,*,now,allowed):
                 deadline=min(deadline,p.expiry_cutoff_ms-p.expiry_min_entry_remaining_ms)
             if now>=deadline:
                 return finish(state,"missed","Frozen entry window or scenario expired",now)
-            if sum(scalar(x) for x in q["worst_prices"])*qty>state["cap"]:
+            if sum(q["worst_prices"])*qty>state["cap"]:
                 return finish(state,"missed","Displayed ask exceeded frozen cap; no chase",now)
             if min(q["times"])<=state["decision_ms"] or q["available"]-state["decision_ms"]<r.min_entry_delay_ms:
                 return state
