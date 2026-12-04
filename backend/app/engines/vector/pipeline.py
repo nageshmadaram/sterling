@@ -84,4 +84,5 @@ def consider_stock_structure(buffer:HistoryBuffer,scanner:Scanner,context:Contex
     if c is None:
         return reject("SOURCE_EVIDENCE_UNAVAILABLE")
     return scanner.consider(c,spot,quotes,option_policy,episode=anchor,
-                            trigger_at=pattern.known_at,now=now)
+                            trigger_at=pattern.known_at,now=now,
+                            source_revision=context.revision+":"+geometry.revision)
