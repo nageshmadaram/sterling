@@ -34,6 +34,8 @@ async def discover_universe(client,*,stocks:tuple[str,...],indices:dict[str,str]
     from datetime import date
     if (not stocks and not indices or len(stocks)+len(indices)>128
             or len(set(stocks))!=len(stocks) or set(stocks)&set(indices)
+            or len(set(indices.values()))!=len(indices)
+            or set(stocks)&set(indices.values())
             or not all(isinstance(x,str) and x.strip() for x in (*stocks,*indices,*indices.values()))
             or type(strikes_per_side) is not int or not 1<=strikes_per_side<=10
             or type(max_tokens) is not int or not 3<=max_tokens<=512
@@ -85,6 +87,11 @@ async def discover_universe(client,*,stocks:tuple[str,...],indices:dict[str,str]
         raise ValueError("unverified discovery response")
     kept={}
     selected={}
+    def retain(q):
+        previous=selected.get(q.token)
+        if previous is not None and previous!=q:
+            raise ValueError("ambiguous option token across instrument families")
+        selected[q.token]=q
     for name,b in bindings.items():
         if name not in last_holding_dates:
             continue
@@ -115,7 +122,8 @@ async def discover_universe(client,*,stocks:tuple[str,...],indices:dict[str,str]
             missing.append(name+":HOLDING_CONTRACT")
             continue
         kept[name]=b
-        selected.update({q.token:q for q in chosen})
+        for q in chosen:
+            retain(q)
     for _,e in active_entries:
         if date.fromisoformat(e.last_holding_date)<today:
             continue
@@ -128,7 +136,7 @@ async def discover_universe(client,*,stocks:tuple[str,...],indices:dict[str,str]
         if len(matching)!=1:
             raise ValueError("active contract identity unavailable")
         kept[b.symbol]=b
-        selected[e.token]=matching[0]
+        retain(matching[0])
     tokens={b.token for b in kept.values()}
     if len(tokens)!=len(kept) or tokens&set(selected) or len(tokens)+len(selected)>max_tokens:
         raise ValueError("subscription budget or identity conflict")
