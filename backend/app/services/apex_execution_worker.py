@@ -11,8 +11,8 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app.engines.apex.depth import Book, Level, estimate_depth
-from app.engines.apex.scanner import _decimal, _levels
+from app.engines.apex.depth import Book, estimate_depth
+from app.engines.apex.scanner import _levels
 from app.services import apex_execution_store as store
 from app.services import apex_execution_reconciliation as recovery
 from app.services import apex_execution_coordinator as manager
@@ -53,8 +53,8 @@ def quote_from_payload(c,row,*,received_ms,now_ms,policy):
         if not 0<=now_ms-exchange_ms<=5000:
             return None
         depth=row["depth"]
-        bids=tuple(Level(_decimal(x.price),x.quantity) for x in _levels(depth["buy"]))
-        asks=tuple(Level(_decimal(x.price),x.quantity) for x in _levels(depth["sell"]))
+        bids=_levels(depth["buy"])
+        asks=_levels(depth["sell"])
         book=Book(c.symbol,received_ms,bids,asks)
         estimate=estimate_depth(book,instrument_id=c.symbol,quantity=c.remaining,
             tick=c.tick,now_ms=now_ms,max_age_ms=policy.quote_age_ms)
