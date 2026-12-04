@@ -1,0 +1,174 @@
+"""Explicit in-process provisioning for quote-only VECTOR research.
+
+Nothing auto-starts on import. A trusted server-side caller supplies the
+reviewed playbook policies and evidence providers; this module exposes no
+HTTP start or order route. Scope, login, and current credential generation
+are checked before and after every provider request.
+"""
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime,timedelta,time
+from zoneinfo import ZoneInfo
+from app.core.state_paths import state_path
+from app.core.exchange_calendar import special_session
+from app.services.kite_engine.market_hours import is_trading_day,continuous_close
+from app.services.exchanges.kite import accounts
+from app.engines.vector import _positive
+from app.engines.vector.candles import Session
+from app.engines.vector.journal import Journal,scope_key
+from app.engines.vector.scanner import Scanner
+from app.engines.vector.universe import discover_universe
+from app.engines.vector.research_cycle import Cycle
+from app.services.vector_worker import Plan,Worker
+
+IST=ZoneInfo("Asia/Kolkata")
+_states={}
+_lock=asyncio.Lock()
+
+
+def journal():
+    return Journal(state_path("data/vector-signals.sqlite3"))
+
+
+def _active(owner,account):
+    a=accounts.get_active(owner)
+    if (a is None or a.user_id!=owner or str(a.id)!=account or a.is_paper
+            or accounts.is_sim_account(a) or not a.connected or not a.token_is_live
+            or type(a.last_login_at_ms) is not int or a.last_login_at_ms<=0):
+        raise ValueError("verified active research account required")
+    return a
+
+
+class MarketReads:
+    """Narrow interface for provider/cycle: no mutation or order methods."""
+    def __init__(self,owner,account,client,stamp):
+        self._owner=owner
+        self._account=account
+        self._client=client
+        self._stamp=stamp
+
+    def current(self):
+        a=_active(self._owner,self._account)
+        if (a.last_login_at_ms!=self._stamp
+                or not accounts.client_is_current(self._client,user_id=self._owner)):
+            raise ValueError("market-data identity changed")
+
+    async def _read(self,method,*args):
+        self.current()
+        value=await getattr(self._client,method)(*args)
+        self.current()
+        return value
+
+    async def get_apex_instrument_master(self,exchange):
+        if exchange not in ("NSE","NFO"):
+            raise ValueError("unsupported exchange")
+        return await self._read("get_apex_instrument_master",exchange)
+
+    async def get_quote(self,keys):
+        return await self._read("get_quote",keys)
+
+    async def get_historical(self,*args):
+        return await self._read("get_historical",*args)
+
+
+@dataclass
+class Running:
+    account:str
+    stamp:int
+    worker:Worker
+    stop:asyncio.Event
+    task:asyncio.Task
+    missing:tuple[str,...]
+
+
+async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_side,
+                max_tokens,scan_policy,management_policy,plan_factory,context_factory,
+                management_provider,exit_buffer_seconds,quote_age_seconds,
+                idle_seconds,worker_poll_seconds,history_poll_seconds,
+                settle_seconds,management_seconds,active_limit,
+                clock=lambda:datetime.now(IST)):
+    """Provision a single bounded in-process research worker.
+
+    The factories must bind the verified universe and supplied read-only
+    client to source evidence. They are not client-configurable callbacks.
+    """
+    async with _lock:
+        if any(not s.task.done() or s.worker.cleanup_required for s in _states.values()):
+            raise ValueError("existing VECTOR worker or cleanup required")
+        a=_active(owner,account)
+        stamp=a.last_login_at_ms
+        client=await accounts.acquire_client(a)
+        reads=MarketReads(owner,account,client,stamp)
+        reads.current()
+        now=clock().astimezone(IST)
+        day=now.date()
+        if special_session(day) is not None or not is_trading_day(day,"NFO"):
+            raise ValueError("regular research session required")
+        session=Session(datetime.combine(day,time(9,15),IST),
+                        datetime.combine(day,continuous_close(day,"NFO"),IST))
+        if not session.start<=now<session.end:
+            raise ValueError("continuous session required")
+        ledger=journal()
+        active=ledger.open_entries(owner,account,limit=active_limit) if ledger.path.exists() else ()
+        universe=await discover_universe(reads,stocks=stocks,indices=indices,
+            last_holding_dates=last_holding_dates,strikes_per_side=strikes_per_side,
+            max_tokens=max_tokens,max_age_seconds=quote_age_seconds,
+            active_entries=active,clock=clock)
+        reads.current()
+        plans=tuple(plan_factory(universe,session))
+        expected={b.token:b for b in universe.bindings}
+        if not plans or any(expected.get(p.buffer.binding.token)!=p.buffer.binding for p in plans):
+            raise ValueError("research plan does not match discovered universe")
+        scanner=Scanner(ledger,owner,account,scan_policy)
+        provider=context_factory(reads,universe,session)
+        cycle=Cycle(scanner,reads,plans,provider,management_provider,management_policy,
+            clock=clock,poll_seconds=history_poll_seconds,settle_seconds=settle_seconds,
+            management_seconds=management_seconds,max_quote_age_seconds=quote_age_seconds,
+            active_limit=active_limit)
+        async def sampled(*args):
+            # Authoritative provider cycle is the only admission path.
+            return None
+        worker=Worker(Plan(owner,account,scan_policy.revision,universe.bindings,
+            universe.contracts,session,quote_age_seconds,idle_seconds,
+            worker_poll_seconds,exit_buffer_seconds=exit_buffer_seconds),
+            sampled,clock=clock,cycle=cycle)
+        reads.current()
+        if not session.start<=clock()<session.end:
+            raise ValueError("session ended during discovery")
+        stop=asyncio.Event()
+        task=asyncio.create_task(worker.run(stop),name="vector-research")
+        def consume_result(t):
+            if not t.cancelled():
+                t.exception()
+        task.add_done_callback(consume_result)
+        _states[owner]=Running(account,stamp,worker,stop,task,universe.missing)
+        return status(owner,account)
+
+
+def status(owner,account):
+    s=_states.get(owner)
+    if s is None or s.account!=account:
+        return {"phase":"NOT_PROVISIONED","reason":"RESEARCH_PROVISIONING_REQUIRED"}
+    try:
+        if _active(owner,account).last_login_at_ms!=s.stamp:
+            return {"phase":"BLOCKED","reason":"ACCOUNT_LOGIN_CHANGED"}
+    except ValueError:
+        return {"phase":"BLOCKED","reason":"ACCOUNT_LOGIN_CHANGED"}
+    out=s.worker.status()
+    cycle=s.worker.cycle
+    out["counts"]={**out.get("counts",{}),**dict(cycle.counts)}
+    out["universe_missing_count"]=len(s.missing)
+    return out
+
+
+async def stop_all():
+    async with _lock:
+        for s in _states.values():
+            s.stop.set()
+        tasks=[s.task for s in _states.values() if not s.task.done()]
+        if tasks:
+            # Stop is cooperative; cancellation is bounded for shutdown.
+            _,pending=await asyncio.wait(tasks,timeout=10)
+            for t in pending:
+                t.cancel()
+            await asyncio.gather(*pending,return_exceptions=True)
