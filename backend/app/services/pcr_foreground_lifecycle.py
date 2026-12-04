@@ -27,6 +27,9 @@ class Policy:
     expiry_entry_cutoff_ms: int | None = None
     expiry_exit_start_ms: int | None = None
     expiry_exit_cutoff_ms: int | None = None
+    hero_max_premium: float | None = None
+    expiry_min_entry_remaining_ms: int = 0
+    expiry_cutoff_ms: int | None = None
 
 
 def _book(card,frame,receipt,p,allowed):
@@ -55,6 +58,8 @@ def start(result,frame,receipt,*,p,now,allowed):
     cap=(scalar(d["entry_debit_cap"]) if c["side"]=="dual" else
          scalar(c["max_entry"])*q["quantity"])
     cap=min(cap,scalar(p.loss_budget)-fee)
+    if p.hero_max_premium is not None:
+        cap=min(cap,scalar(p.hero_max_premium)*q['quantity'])
     worst=sum(scalar(x) for x in q["worst_prices"])*q["quantity"]
     if (not 0<=now-q["available"]<=30000 or now>=p.scenario_ms or cap<=0
             or q["buy"]>cap or worst>cap):
@@ -103,6 +108,8 @@ def advance(previous,frame,receipt,*,now,allowed):
                 return finish(state,"invalidated","Underlying structure failed before entry",now)
             deadline=min(state["decision_ms"]+r.max_entry_delay_ms,p.scenario_ms,
                          p.expiry_entry_cutoff_ms or p.scenario_ms)
+            if p.expiry_cutoff_ms is not None:
+                deadline=min(deadline,p.expiry_cutoff_ms-p.expiry_min_entry_remaining_ms)
             if now>=deadline:
                 return finish(state,"missed","Frozen entry window or scenario expired",now)
             if sum(scalar(x) for x in q["worst_prices"])*qty>state["cap"]:
