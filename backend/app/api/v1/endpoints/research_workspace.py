@@ -744,6 +744,11 @@ class PcrForegroundSecondary(BaseModel):
 
 class PcrForegroundScan(Scope):
     secondary: PcrForegroundSecondary | None = None
+    mode: Literal["continuation","context_continuation","breakout","reversal"] = "continuation"
+    context_min_relative_volume: float | None = Field(default=None,gt=0,le=1000,allow_inf_nan=False)
+    context_min_directional_breadth: float | None = Field(default=None,ge=.5,le=1,allow_inf_nan=False)
+    context_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
+    context_breakout_buffer_bps: float | None = Field(default=None,ge=0,le=1000,allow_inf_nan=False)
     monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
     expiry: str = Field(min_length=10,max_length=10)
     forward_method: Literal["futures","parity"] = "futures"
@@ -769,6 +774,8 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.services import pcr_foreground_monitor as monitor
     from app.engines.pcr.strike_comparison import Rules,validate
     from app.engines.pcr.sampled_replay import ReplayError
+    from app.engines.pcr import intraday_research
+    from app.services import pcr_kite_context
     from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
     owned(user,body.account_id)
     def allowed(stamp,exchange):
@@ -785,7 +792,15 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     if body.secondary is not None:
         secondary=body.secondary
         scopes.append((secondary.underlying,secondary.exchange,secondary.expiry,secondary.expiry_ms))
+    context_rules=None
     try:
+        if body.mode!="continuation":
+            if any(v[1]!="NFO" for v in scopes):
+                raise ReplayError("Current contextual provider is restricted to NFO stock options")
+            context_rules=intraday_research.Rules(body.min_spot_bps,body.min_imbalance,
+                body.context_min_relative_volume,body.context_min_directional_breadth,
+                body.context_min_wall_reduction,30000,body.context_breakout_buffer_bps)
+            intraday_research.validate(context_rules)
         from dataclasses import replace
         rules=rules_at(now)
         if len({v[:3] for v in scopes})!=len(scopes):
@@ -808,6 +823,16 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     try:
         lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
         async with asyncio.timeout(25):
+            market_context=None
+            context_error=None
+            if body.mode!="continuation" and len(s.scope_frames.get(enrolled,[]))>=2:
+                from app.api.v1.endpoints.kite import _run
+                async def read_context(client):
+                    return await pcr_kite_context.acquire(client,body.underlying,now_ms=int(time.time()*1000))
+                try:
+                    market_context=await _run(user,read_context,expected_account_id=body.account_id)
+                except (ReplayError,LookupError) as exc:
+                    context_error=str(exc)
             frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
                                                       exchange=body.exchange,kind="chain"),user)
             now=int(time.time()*1000)
@@ -821,7 +846,10 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             # Reject a slow acquisition even if earlier timestamps were fresh.
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
             result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
-                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method))
+                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method,
+                mode=body.mode,market_context=market_context,context_rules=context_rules))
+            if context_error is not None:
+                result={"status":"wait","reason":context_error,"card":None,"decision":None}
             owned(user,body.account_id)
             active=accounts.get_active(user.user_id)
             if active is None or active.id!=body.account_id:
@@ -834,7 +862,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
                     "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
                     "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,
-                    "enrolled_scopes":len(scopes),"cycle":s.cycles,
+                    "enrolled_scopes":len(scopes),"cycle":s.cycles,"mode":body.mode,
                     "qualified":False,"live_entry_authorized":False,"market_wide":False,
                     "provider_capacity_verified":False,"retention":"transient_memory_only",
                     "performance_verified":False}
