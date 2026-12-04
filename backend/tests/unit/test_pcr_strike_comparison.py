@@ -293,3 +293,30 @@ def test_foreground_parity_candidate_uses_same_continuation_gate():
     frames[-1]["spot"]=frames[-2]["spot"]
     result=evaluate(frames,None,**args)
     assert result["status"]=="wait" and result["card"] is None
+
+
+@pytest.mark.parametrize("mode,spots,low,high,vwap,regime",[
+    ("context_continuation",(98,100,102),99,101,100,"trend_up"),
+    ("breakout",(98,100,102),99,101,100,"trend_up"),
+    ("reversal",(100,98,100),99,101,99,"range"),
+])
+def test_foreground_contextual_hypotheses_keep_gates_and_atm_cap(mode,spots,low,high,vwap,regime):
+    from app.engines.pcr.intraday_research import MarketContext,Rules as ContextRules
+    from app.services.pcr_foreground_monitor import evaluate
+    frames,curve=continuation_frames()
+    for f,spot in zip(frames,spots):
+        f.update(underlying="AXISBANK",spot=spot)
+    curve.update(underlying="AXISBANK")
+    m=MarketContext("kite","AXISBANK","NFO",T,T-60000,low,high,vwap,2,.7,regime,"a"*64)
+    args=dict(expiry=EXP,rules=R,now=T+100,min_spot_bps=10,min_imbalance=.1,
+              session_allowed=lambda t,e:True,mode=mode,context_rules=ContextRules(10,.1,1.5,.6,.1,30000,0))
+    result=evaluate(frames,curve,market_context=m,**args)
+    assert result["status"]=="candidate",result
+    assert result["card"]["strike"]==100 and result["card"]["side"]=="call"
+    assert result["card"]["context_source_id"]==m.source_id and result["card"]["mode"]==mode
+    assert result["card"]["entry_reference"]<=result["card"]["max_entry"]
+    for bad in (None,replace(m,asof_ms=T+1),replace(m,relative_volume=1)):
+        result=evaluate(frames,curve,market_context=bad,**args)
+        assert result["status"]=="wait" and result["card"] is None
+    result=evaluate(frames,curve,market_context=m,**{**args,"rules":replace(R,loss_budget=419)})
+    assert result["status"]=="wait" and result["card"] is None
