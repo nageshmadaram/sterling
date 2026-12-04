@@ -121,7 +121,7 @@ async def reconcile_entry(c,client):
 
 async def reconcile_protection(c,client):
     claim=c.protection_claim or c.protection_order_claim
-    if not claim or c.exit_claim:
+    if not claim or c.exit_claim or (not c.protection_claim and not c.protection_id):
         return c
     qty=c.protection_requested_qty if c.protection_claim else c.protection_qty
     signal=c.signal_id+":protect:"+claim
