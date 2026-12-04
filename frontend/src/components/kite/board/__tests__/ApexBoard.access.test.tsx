@@ -348,6 +348,33 @@ describe('Apex signals-first view',()=>{
     expect(screen.queryByText('Last recorded LTP')).toBeNull();
     client.clear();
   });
+  it('updates completed signal cards from scoped fresh display quotes without reopening entries',async()=>{
+    const saved={...signal,outcome_state:'STOP_OBSERVED',last_observed_option_ltp:'9.45',last_quote_ms:1796028001000};
+    const clock=1796028010000;
+    const data={signals:[],tracked_signals:[],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1,
+      display_options:{'10':{ltp:'12.25',bid:'12.20',ask:'12.30',quote_ms:clock,exchange_ms:clock}},
+      display_stocks:{TEST:{ltp:'102.1',quote_ms:clock,exchange_ms:clock}}};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data},[saved]);
+    const client=board();
+    await screen.findByText('Option LTP');
+    expect(screen.getByText('Option LTP').nextElementSibling).toHaveTextContent('12.25');
+    expect(screen.getByText('Stock LTP').nextElementSibling).toHaveTextContent('102.1');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+1.75 pts');
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
+    expect(screen.getByText('Stop observed')).toBeVisible();
+    client.clear();
+  });
+  it('uses an explicitly labelled current bid if LTP is absent',async()=>{
+    const data={signals:[],tracked_signals:[],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1,
+      display_options:{'10':{ltp:null,bid:'12.20',ask:'12.30',quote_ms:1796028010000,exchange_ms:1796028010000}}};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data},[signal]);
+    const client=board();
+    await screen.findByText('Option bid');
+    expect(screen.getByText('Option bid').nextElementSibling).toHaveTextContent('12.20');
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    client.clear();
+  });
   it.each([['11.80','+1.30','up'],['9.80','-0.70','down'],['10.50','0.00','flat'],['10.499','0.00','flat']])('shows current LTP %s as signed entry-relative points',async(ltp,expected,tone)=>{
     const live={...signal,side:'PE',last_observed_option_ltp:ltp,last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000};
     mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[live],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1}},[{...signal,side:'PE'}]);
