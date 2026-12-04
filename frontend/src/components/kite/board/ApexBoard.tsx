@@ -3,7 +3,6 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
 import {ApexPaperResearch} from './ApexPaperResearch';
-import {useUnsavedDraftGuard} from '../config/unsavedDraftGuard';
 import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
@@ -37,7 +36,7 @@ const reasons:Record<string,string>={
   MARKET_DATA_OR_DISCOVERY_UNAVAILABLE:'Market data or instrument discovery is unavailable. Check your broker session and retry.',
   DISCOVERY_TIMEOUT:'Market-data discovery timed out. Automatic quote-only recovery is bounded.',
   NO_FRESH_REFERENCE_QUOTES:'No fresh underlying reference quotes. Check the market-data connection.',
-  NO_ELIGIBLE_STOCK_OPTIONS:'No stock options met the universe and lot-size rules. Check the lot preference.',
+  NO_ELIGIBLE_STOCK_OPTIONS:'No eligible listed stock options were discovered.'
   NO_FRESH_OPTION_FRAMES:'No fresh full option quotes for 90 seconds.',
   NO_VALID_OPTION_BOOKS:'No valid fresh full-lot option depth for 90 seconds.',
   NO_VALID_STOCK_QUOTES:'No valid fresh underlying quotes for 90 seconds.',
@@ -69,31 +68,6 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
   return {points:signed(points),text:signed(points)+' ('+signed(pct)+'%)',tone:points>0?'up':points<0?'down':'flat'};
 };
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
-type LotPreferences={enabled:boolean;minimum:number};
-type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
-function ApexLotSettings({scope,guardDraft=false}:{scope:string;guardDraft?:boolean}){
-  const qc=useQueryClient();
-  const settings=useQuery({queryKey:['apex-signal-settings',scope],queryFn:({signal})=>api.get<SettingsResponse>(base+'/settings',{signal}),retry:false,gcTime:0,refetchOnMount:'always'});
-  const prefs=settings.isSuccess&&!settings.isError&&settings.data.account_scope===scope?settings.data.preferences:null;
-  const [enabled,setEnabled]=useState(false);
-  const [minimum,setMinimum]=useState('');
-  useEffect(()=>{if(prefs){setEnabled(prefs.enabled);setMinimum(String(prefs.minimum));}},[prefs?.enabled,prefs?.minimum]);
-  const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:enabled?Number(minimum):prefs?.minimum??1000}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
-  const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
-  const dirty=!!prefs&&(enabled!==prefs.enabled||(enabled&&Number(minimum)!==prefs.minimum));
-  const draftId=React.useId();
-  useUnsavedDraftGuard(draftId,guardDraft&&dirty);
-  if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':settings.isSuccess?'Settings unavailable for the selected account.':'Loading strategy settings…'} <button type="button" onClick={()=>void settings.refetch()}>Retry</button></p>;
-  return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} className="apx-settings">
-    <label className="apx-check"><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
-    <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} /></label>
-    <small className="apx-muted">Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
-    <button type="submit" disabled={(!valid&&enabled)||!dirty||save.isPending} className="apx-primary"> {save.isPending?'Saving…':'Save settings'}</button>
-    {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
-    {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
-  </form>;
-}
-// Reuse the board's account-scoped settings and scanner query; no separate preference store.
 export function ApexSettingsPanel(){
   const qc=useQueryClient();
   const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
@@ -128,9 +102,9 @@ export function ApexSettingsPanel(){
       </div>
     </PanelCard>
     <PanelCard>
-      <PanelSectionHeading title="Opportunity selection" description="Preferences apply to the selected real market-data account." />
+      <PanelSectionHeading title="Opportunity selection" description="No minimum lot-size preference." />
       <div style={content}>
-        {realScope?<ApexLotSettings key={realScope} scope={realScope} guardDraft/>:<p>{status.isPending?'Loading account…':'Select a real market-data account to edit preferences.'}</p>}
+        <p>All eligible stock options are considered regardless of exchange lot size. Full-lot depth validation remains mandatory.</p>
       </div>
     </PanelCard>
     <PanelCard>
@@ -166,7 +140,6 @@ export function ApexSettingsPanel(){
 }
 export function ApexBoard(){
   const qc=useQueryClient();
-  const [settingsOpen,setSettingsOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [sideFilter,setSideFilter]=useState<'ALL'|'CE'|'PE'>('ALL');
   const [entryOnly,setEntryOnly]=useState(false);
@@ -368,11 +341,10 @@ export function ApexBoard(){
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
       </section>
     </div>
-    <details className="apx-disclosure" onToggle={e=>setSettingsOpen(e.currentTarget.open)}>
+    <details className="apx-disclosure">
       <summary>Strategy settings</summary>
       <div className="apx-disclosure-body">
-        <p className="apx-muted">Configure the stock-option universe for the selected account.</p>
-        {settingsOpen&&(s?.account_scope?<ApexLotSettings key={s.account_scope} scope={s.account_scope} />:<p>Select a real market-data account.</p>)}
+        <p className="apx-muted">All eligible stock options are considered without a minimum lot-size preference. Exchange lot quantity is used for depth and risk calculations.</p>
       </div>
     </details>
     <details className="apx-disclosure">
