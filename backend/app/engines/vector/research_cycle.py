@@ -27,6 +27,7 @@ class StockPlan:
     geometry:GeometryPolicy
     playbooks:tuple[Play,...]
     option_policy:OptionPolicy
+    option_policies:dict[Play,OptionPolicy]|None=None
 
 
 @dataclass(frozen=True)
@@ -39,10 +40,22 @@ class IndexPlan:
     option_policy:OptionPolicy
     profile:IndexProfile
     opening_minutes:int=3
+    option_policies:dict[str,OptionPolicy]|None=None
+
+
+def _option_policy(p,play):
+    return p.option_policy if p.option_policies is None else p.option_policies[play]
 
 
 def _valid_plan(p):
     if type(p.base_bars) is not int or p.base_bars<3 or not p.playbooks:
+        return False
+    if len(set(p.playbooks))!=len(p.playbooks):
+        return False
+    if p.option_policies is not None and set(p.option_policies)!=set(p.playbooks):
+        return False
+    if not all(isinstance(_option_policy(p,play),OptionPolicy)
+               and _positive(_option_policy(p,play).max_age_seconds) for play in p.playbooks):
         return False
     if isinstance(p,StockPlan):
         return p.buffer.binding.asset=="STOCK" and all(
@@ -101,6 +114,16 @@ class Cycle:
         if self.session_timing is not None:
             raise ValueError("session timing already bound")
         policy.verify(trading_day=trading_day,close_time=close_time,special=special)
+        from zoneinfo import ZoneInfo
+        today=policy.session.start.astimezone(ZoneInfo("Asia/Kolkata")).date()
+        for plan in self.plans:
+            for play in plan.playbooks:
+                opt=_option_policy(plan,play)
+                d=opt.last_holding_date
+                intraday=play in (Play.MID_VCP,"INDEX_ORB","INDEX_VCP")
+                if (type(d) is not date or (d!=today if intraday else d<=today)
+                        or special(d) is not None or trading_day(d,"NFO") is not True):
+                    raise ValueError("playbook holding policy does not match verified session")
         self.session_timing=(policy,trading_day,special)
 
     @staticmethod
@@ -200,7 +223,8 @@ class Cycle:
                 continue
             b=p.buffer
             spot,books=feed.paired(token,now,
-                max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
+                max_age=min(self.max_quote_age_seconds,max(
+                    _option_policy(p,play).max_age_seconds for play in p.playbooks)),
                 max_skew=s.policy.max_pair_skew_seconds)
             if (spot is None or spot.exchange_at<trigger_at or spot.observed_at<trigger_at
                     or not any(q.exchange_at>=trigger_at and q.observed_at>=trigger_at for q in books)):
@@ -208,6 +232,7 @@ class Cycle:
                 continue
             complete=True
             for play in p.playbooks:
+                option_policy=_option_policy(p,play)
                 c=await self.context_provider(b,play,now)
                 at=self.clock()
                 if (not same_account() or not entry_allowed(at)
@@ -219,7 +244,7 @@ class Cycle:
                     complete=False
                     continue
                 spot,books=feed.paired(token,at,
-                    max_age=min(self.max_quote_age_seconds,p.option_policy.max_age_seconds),
+                    max_age=min(self.max_quote_age_seconds,option_policy.max_age_seconds),
                     max_skew=s.policy.max_pair_skew_seconds)
                 if spot is None or not books:
                     self.counts["PAIRED_MARKET_DATA_UNAVAILABLE"]+=1
@@ -227,11 +252,11 @@ class Cycle:
                     continue
                 if isinstance(p,IndexPlan):
                     r=consider_index_structure(b,s,c,play,p.geometry,p.base_bars,
-                        spot,books,p.option_policy,p.profile,at,
+                        spot,books,option_policy,p.profile,at,
                         opening_minutes=p.opening_minutes if play=="INDEX_ORB" else None)
                 else:
                     r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
-                                               spot,books,p.option_policy,at)
+                                               spot,books,option_policy,at)
                 self.counts["admitted" if r.new else "not_admitted"]+=1
                 self.counts.update(r.reasons)
                 if r.new:
