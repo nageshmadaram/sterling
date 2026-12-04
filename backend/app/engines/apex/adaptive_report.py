@@ -19,7 +19,7 @@ def summarize(result):
             {r["signal_id"] for r in rows} != signals.keys()):
         raise ValueError("unmatched shadow accounting")
     matched, baseline_net, adaptive_net = [], [], []
-    states, skipped = Counter(), Counter()
+    states, skipped, expiry_groups = Counter(), Counter(), {}
     admitted = target_observed = baseline_resolved = adaptive_resolved = 0
     # Baseline realized quote proxy uses the trailing reference, not peak bid
     # nor the later T4 observation if a trail already fired.
@@ -31,6 +31,11 @@ def summarize(result):
             continue
         admitted += 1
         target_observed += int(row["target_observed"])
+        dte = row["days_to_expiry"]
+        band = "1-7" if dte <= 7 else "8-14" if dte <= 14 else "15+"
+        group = expiry_groups.setdefault(band, Counter())
+        group["admitted"] += 1
+        group["target_observed"] += int(row["target_observed"])
         baseline = progress.get(sid,{}).get("trailing_reference",{})
         b = None
         if baseline.get("state") in {"INITIAL_STOP_OBSERVED","TRAIL_STOP_OBSERVED","T4_CAP_OBSERVED"}:
@@ -38,6 +43,8 @@ def summarize(result):
             baseline_resolved += 1
         a = D(row["net_points"]) if "net_points" in row else None
         adaptive_resolved += int(a is not None)
+        group["exit_observed"] += int(a is not None)
+        group["paired_exit_observed"] += int(b is not None and a is not None)
         if b is not None and a is not None:
             baseline_net.append(b)
             adaptive_net.append(a)
@@ -51,6 +58,8 @@ def summarize(result):
             "baseline_signals":len(signals),"adaptive_admitted":admitted,
             "adaptive_states":dict(states),"rejections":dict(skipped),
             "net_one_point_target_observed":target_observed,
+            "days_to_expiry_cohorts":expiry_groups,
+            "greeks":"NOT_OBSERVED_OR_ESTIMATED",
             "baseline_exit_observed_in_admitted":baseline_resolved,
             "adaptive_exit_observed":adaptive_resolved,
             "both_exits_observed":len(matched),
