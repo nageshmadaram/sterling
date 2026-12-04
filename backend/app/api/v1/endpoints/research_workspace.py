@@ -98,6 +98,13 @@ async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
 
 
 async def _capture(body, user, *, lease=None):
+    snapshot,receipt=await _read_capture(body,user)
+    owned(user,body.account_id)
+    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot, receipt=receipt, lease=lease)))}
+
+
+async def _read_capture(body,user):
+    """Authenticated acquisition without durable quote retention."""
     from app.api.v1.endpoints.kite import _run, _option_chain_payload, _resolve_chain_instrument
     receipt = None
     if body.kind == "chain":
@@ -127,8 +134,7 @@ async def _capture(body, user, *, lease=None):
             quotes = await client.get_quote(keys)
             return safe(lambda: store.curve_snapshot(contracts, quotes, spot_key, body.underlying, body.exchange, int(time.time() * 1000)))
         snapshot = await _run(user, read_curve, expected_account_id=body.account_id)
-    owned(user,body.account_id)
-    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot, receipt=receipt, lease=lease)))}
+    return snapshot,receipt
 
 
 @router.post("/historical")
