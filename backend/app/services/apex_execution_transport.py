@@ -32,7 +32,7 @@ def entry_request(c, *, available_capital, now_ms):
         price=float(c.limit_price),capital_required=float(required),
         available_capital=float(available),
         payload={"product":c.product,"intent_type":"ENTRY","apex_claim":c.entry_claim,
-                 "apex_entry_deadline_ms":c.entry_deadline_ms,
+                 "apex_entry_deadline_ms":c.entry_deadline_ms,"apex_limit":str(c.limit_price),
                  "stop":float(c.initial_stop),"target":float(c.target)})
     approval=RiskApproval(approval_id=c.entry_claim,uid=c.uid,account_id=c.account_id,
         symbol=c.symbol,side="BUY",quantity=c.quantity,generation_id=c.generation_id,
@@ -64,7 +64,8 @@ def protection_request(c, *, limit_price):
         exposure_effect=ExposureEffect.REDUCE_EXPOSURE,order_type="SL",
         price=float(limit),trigger_price=float(c.protection_requested_stop),
         payload={"product":c.product,"intent_type":"APEX_PROTECTION",
-                 "apex_claim":c.protection_claim})
+                 "apex_claim":c.protection_claim,"apex_limit":str(limit),
+                 "apex_trigger":str(c.protection_requested_stop)})
 
 
 def exit_request(c, *, limit_price):
@@ -77,7 +78,7 @@ def exit_request(c, *, limit_price):
     return _base(c,c.signal_id+":exit:"+c.exit_claim,"SELL",c.remaining,
         exposure_effect=ExposureEffect.REDUCE_EXPOSURE,order_type="LIMIT",
         price=float(limit),payload={"product":c.product,"intent_type":"EXIT",
-                                    "apex_claim":c.exit_claim})
+                                    "apex_claim":c.exit_claim,"apex_limit":str(limit)})
 
 
 def intent_key(c, *, side, signal):
