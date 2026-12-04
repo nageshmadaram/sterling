@@ -86,3 +86,43 @@ def test_high_score_rejects_slow_momentum_scenario(tmp_path):
     path = make_tape(tmp_path)
     result = replay(path,adaptive_policy=POLICY,independent_entry_score=D("100"))
     assert not result["adaptive_reference"]["outcomes"]
+
+
+def test_delayed_entry_uses_later_ask_and_recomputes_wide_stop(tmp_path):
+    path = make_tape(tmp_path)
+    p = Policy(D("500"),D(".15"),entry_delay_ms=1000)
+    result = replay(path,adaptive_policy=p,independent_entry_score=D("1"))
+    row = result["adaptive_reference"]["outcomes"][0]
+    assert row["entry_decision_ms"] == 1020001
+    assert row["timestamp_ms"] == 1021001
+    assert row["entry_delay_observed_ms"] == 1000
+    assert D(row["entry"])-D(row["decision_ask"]) == D(".10")
+    assert D(row["initial_distance"]) > 1
+    assert summarize_independent(result)["delayed_entries_admitted"] == 1
+
+
+def test_delayed_entry_rejects_chase_instead_of_assuming_decision_price(tmp_path):
+    path = make_tape(tmp_path)
+    p = Policy(D("500"),D(".15"),entry_delay_ms=1000,max_entry_chase_points=D(".05"))
+    result = replay(path,adaptive_policy=p,independent_entry_score=D("1"))
+    rows = result["adaptive_reference"]["outcomes"]
+    assert len(rows) == 1 and rows[0]["state"] == "NOT_ADMITTED"
+    assert rows[0]["reason"] == "ENTRY_PRICE_CHASE"
+
+
+def test_invalid_book_cancels_pending_entry(tmp_path):
+    path = make_tape(tmp_path,invalid=True)
+    p = Policy(D("500"),D(".15"),entry_delay_ms=4000)
+    result = replay(path,adaptive_policy=p,independent_entry_score=D("1"))
+    rows = result["adaptive_reference"]["outcomes"]
+    assert len(rows) == 1 and rows[0]["state"] == "NOT_ADMITTED"
+    assert rows[0]["reason"] == "ENTRY_COVERAGE_INTERRUPTED"
+
+
+def test_risk_relative_gate_rejects_without_squeezing_stop(tmp_path):
+    path = make_tape(tmp_path)
+    p = Policy(D("500"),D(".15"),minimum_movement_to_risk=D("10"))
+    result = replay(path,adaptive_policy=p,independent_entry_score=D("1"))
+    rows = result["adaptive_reference"]["outcomes"]
+    assert len(rows) == 1 and rows[0]["state"] == "NOT_ADMITTED"
+    assert rows[0]["reason"] == "MOVEMENT_TO_RISK_BELOW_THRESHOLD"
