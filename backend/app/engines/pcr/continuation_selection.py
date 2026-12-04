@@ -10,7 +10,7 @@ from app.engines.pcr.sampled_replay import ReplayError
 VERSION="pcr-continuation-strike-selection-v1"
 
 
-def select(frames,curve,*,expiry,rules,min_spot_bps,min_imbalance,session_allowed):
+def select(frames,curve,*,expiry,rules,min_spot_bps,min_imbalance,session_allowed,forward_method="futures"):
     if not isinstance(frames,list) or len(frames)!=3:
         raise ReplayError("Exactly three ordered decision observations required")
     validate(rules,expiry)
@@ -25,7 +25,7 @@ def select(frames,curve,*,expiry,rules,min_spot_bps,min_imbalance,session_allowe
         return result
     side=baseline["side"]
     comparison=compare(frames[-1],curve,expiry=expiry,mode=side,rules=rules,
-                       session_allowed=session_allowed)
+                       session_allowed=session_allowed,forward_method=forward_method)
     previous=context(frames[-2],expiry,session_allowed)
     latest=context(frames[-1],expiry,session_allowed)
     eligible=set()
