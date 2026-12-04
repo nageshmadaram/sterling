@@ -24,6 +24,8 @@ VERSION = 1
 DEFAULT_MAX_BYTES = 256 * 1024 * 1024
 MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 FOOTER_RESERVE = 4096
+DEFAULT_QUEUE_BATCHES = 512
+MAX_WRITE_BATCHES = 16
 # Capture already owns a deepcopy of decoded ticks. Restrict the tape to fields
 # used by the scanner so unrelated account or broker fields cannot leak.
 TICK_FIELDS = ("instrument_token", "mode", "tradable", "exchange_timestamp",
@@ -71,10 +73,10 @@ class ResearchTape:
     """Single producer, bounded batch queue, single writer; partial stays partial."""
 
     def __init__(self, path, universe, day, min_lot, *, max_bytes=DEFAULT_MAX_BYTES,
-                 min_free_bytes=MIN_FREE_BYTES, queue_batches=128):
+                 min_free_bytes=MIN_FREE_BYTES, queue_batches=DEFAULT_QUEUE_BATCHES):
         if (type(max_bytes) is not int or max_bytes < 2 * FOOTER_RESERVE
                 or type(min_free_bytes) is not int or min_free_bytes < 0
-                or type(queue_batches) is not int or not 1 <= queue_batches <= 128):
+                or type(queue_batches) is not int or not 1 <= queue_batches <= DEFAULT_QUEUE_BATCHES):
             raise ValueError("invalid tape limits")
         self.path = Path(path)
         self.partial = self.path.with_suffix(self.path.suffix + ".part")
@@ -129,7 +131,8 @@ class ResearchTape:
                 "max_bytes":self.max_bytes,"min_free_bytes":self.min_free_bytes,
                 "queued_batches":self.queue.qsize(),
                 "queue_high_water_batches":self.queue_high_water,
-                "queue_capacity_batches":self.queue.maxsize}
+                "queue_capacity_batches":self.queue.maxsize,
+                "unwritten_events":max(0,self.offered-self.written)}
 
     def _write(self):
         try:
@@ -160,8 +163,17 @@ class ResearchTape:
                         if self.closing.is_set():
                             break
                         continue
-                    write([_event(event) for event in batch], FOOTER_RESERVE)
-                    self.written += len(batch)
+                    # Amortize gzip headers, compression setup and filesystem
+                    # reserve checks over a bounded group of already queued
+                    # batches. No waiting for a group to fill, no reordering.
+                    group = list(batch)
+                    for _ in range(MAX_WRITE_BATCHES-1):
+                        try:
+                            group.extend(self.queue.get_nowait())
+                        except Empty:
+                            break
+                    write([_event(event) for event in group], FOOTER_RESERVE)
+                    self.written += len(group)
                 if self.failed.is_set() or self.written != self.offered:
                     return
                 write([{"kind": "footer", "events": self.written,
