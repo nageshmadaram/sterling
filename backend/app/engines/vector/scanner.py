@@ -87,6 +87,9 @@ class Scanner:
             return Result(None,False,reasons)
         if not isinstance(c,(Candidate,IndexCandidate)):
             return reject("INVALID_CANDIDATE")
+        from datetime import date
+        if not isinstance(option_policy,Policy) or type(option_policy.last_holding_date) is not date:
+            return reject("INVALID_OPTION_HOLDING_POLICY")
         if not (_aware(now) and _aware(trigger_at) and _aware(c.as_of)
                 and trigger_at<=c.as_of<=now
                 and (now-trigger_at).total_seconds()<=self.policy.max_trigger_age_seconds):
