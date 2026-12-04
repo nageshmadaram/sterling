@@ -19,7 +19,7 @@ PARENT="$(realpath "${VECTOR_QA_PARENT:-$(dirname "$ROOT")}")"
 # Estimate extracted bytes plus an independent dependency copy. Leave 2 GiB
 # untouched on the source filesystem. Never link mutable test dependencies
 # to production node_modules.
-SOURCE_BYTES="$(git -C "$ROOT" ls-tree -rl "$TARGET" -- backend frontend | awk '$2=="blob" && $4~/^[0-9]+$/ {s+=$4} END {printf "%.0f",s+0}')"
+SOURCE_BYTES="$(git -C "$ROOT" ls-tree -rl "$TARGET" -- backend frontend scripts | awk '$2=="blob" && $4~/^[0-9]+$/ {s+=$4} END {printf "%.0f",s+0}')"
 DEPS_BYTES="$(du -sb "$ROOT/frontend/node_modules" | awk '{print $1}')"
 FREE="$(df -PB1 "$PARENT" | awk 'NR==2{print $4}')"
 [[ "$SOURCE_BYTES" =~ ^[0-9]+$ && "$DEPS_BYTES" =~ ^[0-9]+$ && "$FREE" =~ ^[0-9]+$ ]] || die 'Cannot establish staging disk headroom.'
@@ -31,11 +31,11 @@ trap 'rm -rf -- "$STAGE"' EXIT
 printf '%s\n' "$TARGET" > "$EVIDENCE/candidate.txt"
 echo "EVIDENCE=$EVIDENCE"
 mkdir -p "$STAGE/home" "$STAGE/tmp" "$STAGE/state"
-git -C "$ROOT" archive "$TARGET" backend frontend | tar -x -C "$STAGE"
+git -C "$ROOT" archive "$TARGET" backend frontend scripts | tar -x -C "$STAGE"
 [[ ! -e "$STAGE/backend/.env" && ! -L "$STAGE/backend/.env" ]] || die 'Candidate contains a backend environment file.'
 [[ ! -e "$STAGE/frontend/node_modules" && ! -L "$STAGE/frontend/node_modules" ]] || die 'Candidate contains frontend dependencies.'
 cp -a --reflink=auto "$ROOT/frontend/node_modules" "$STAGE/frontend/node_modules"
-[[ -x "$STAGE/frontend/node_modules/.bin/vitest" && -x "$STAGE/frontend/node_modules/.bin/tsc" ]] || die 'Test tools unavailable in staged dependencies.'
+
 
 # Tests inherit only synthetic/disposable state; never the service environment.
 CLEAN=(env -i "HOME=$STAGE/home" "TMPDIR=$STAGE/tmp" "PATH=$PATH"
@@ -43,7 +43,7 @@ CLEAN=(env -i "HOME=$STAGE/home" "TMPDIR=$STAGE/tmp" "PATH=$PATH"
   "STERLING_UNDER_TEST=1" "STERLING_ROOT=$STAGE" "STERLING_BUILD_SHA=$TARGET"
   "STERLING_STATE_ROOT=$STAGE/state" "STERLING_DB_PATH=$STAGE/tmp/sterling_test.db"
   "PYTHONPATH=$STAGE/backend" "npm_config_cache=$STAGE/tmp/npm"
-  "CI=1")
+  "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1" "CI=1")
 run_check() {
   local name="$1" directory="$2" result
   shift 2
@@ -56,6 +56,25 @@ run_check() {
   printf '%s %s\n' "$name" "$result" | tee -a "$EVIDENCE/summary.txt"
   [[ "$result" == PASS ]]
 }
+
+# Repair only the disposable stage, using the exact candidate lockfile.
+# The production node_modules and package-lock.json are never modified.
+frontend_tools_ready() {
+  [[ -x "$STAGE/frontend/node_modules/.bin/vitest" &&
+     -x "$STAGE/frontend/node_modules/.bin/tsc" &&
+     -x "$STAGE/frontend/node_modules/.bin/vite" &&
+     -f "$STAGE/frontend/node_modules/@tailwindcss/cli/dist/index.mjs" ]]
+}
+if ! frontend_tools_ready; then
+  echo "=== staged dependency repair (candidate lockfile) ==="
+  [[ -f "$STAGE/frontend/package-lock.json" ]] || die 'Candidate lockfile missing.'
+  FREE_NOW="$(df -PB1 "$PARENT" | awk 'NR==2{print $4}')"
+  [[ "$FREE_NOW" =~ ^[0-9]+$ ]] || die 'Cannot establish repair disk headroom.'
+  (( FREE_NOW > DEPS_BYTES + 2*1024*1024*1024 )) || die 'Insufficient staging headroom for lockfile repair.'
+  run_check dependencies "$STAGE/frontend" npm ci --include=dev --no-audit --no-fund --prefer-offline ||
+    die 'Isolated lockfile dependency repair failed; see dependency log.'
+  frontend_tools_ready || die 'Required frontend tools missing after isolated npm ci.'
+fi
 
 failed=0
 shopt -s nullglob
