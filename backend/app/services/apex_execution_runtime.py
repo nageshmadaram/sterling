@@ -176,3 +176,32 @@ def canonical_entry_refusal(request,*,now_ms=None):
     except Exception:
         return "APEX owned entry claim is stale or unreadable"
     return None
+
+
+def canonical_reduction_refusal(request):
+    """Only a durable exclusive APEX SELL claim may reach canonical transport."""
+    try:
+        payload=request.payload or {}
+        signal=request.signal_id
+        if not isinstance(signal,str) or len(signal)<=64:
+            return "APEX reduction has no campaign identity"
+        c=store.load(request.uid,request.account_id,signal[:64])
+        if c is None:
+            return "APEX reduction has no owned campaign"
+        kind=payload.get("intent_type")
+        if kind=="APEX_PROTECTION":
+            expected=transport.protection_request(c,limit_price=payload["apex_limit"])
+        elif kind=="EXIT":
+            expected=transport.exit_request(c,limit_price=payload["apex_limit"])
+        else:
+            return "APEX reduction claim type invalid"
+        if any(getattr(request,name)!=getattr(expected,name) for name in (
+                "strategy_id","generation_id","signal_id","exchange","symbol","side",
+                "quantity","order_type","price","trigger_price","exposure_effect")):
+            return "APEX reduction differs from owned claim"
+        for key,value in expected.payload.items():
+            if payload.get(key)!=value:
+                return "APEX reduction payload differs from owned claim"
+    except Exception:
+        return "APEX owned reduction claim is unreadable or changed"
+    return None
