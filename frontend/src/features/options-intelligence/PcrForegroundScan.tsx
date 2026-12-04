@@ -6,12 +6,20 @@ import {strikeFields,continuationFields,istInstant} from './PcrStrikeComparison'
 
 const base='/api/v1/kite/research-workspace/pcr';
 const fields=[...strikeFields,...continuationFields,['scenario_seconds','Scenario horizon (seconds)',1,600,true] as const];
+type Mode='continuation'|'context_continuation'|'breakout'|'reversal';
+const contextFields=[
+ ['context_min_relative_volume','Minimum relative cash volume',.000001,1000,false],
+ ['context_min_directional_breadth','Minimum directional F&O stock breadth',.5,1,false],
+ ['context_min_wall_reduction','Minimum opposing OI reduction fraction',.000001,1,false],
+ ['context_breakout_buffer_bps','Opening range buffer (bps)',0,1000,false],
+] as const;
+const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal'};
 type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put';symbol:string;
  signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
  max_entry:number;quantity:number;debit:number;full_loss_reference:number;
- forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
+ mode?:Mode;context_source_id?:string|null;forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
 type Response={account_id:string;underlying:string;exchange:string;expiry:string;monitor_id:string;remaining:number;observations:number;
- enrolled_scopes?:number;cycle?:number;evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
+ mode?:Mode;enrolled_scopes?:number;cycle?:number;evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
  retention:'transient_memory_only';performance_verified:false;
  result:{status:'candidate'|'wait';reason:string|null;card:Card|null;decision:unknown}};
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
@@ -19,17 +27,18 @@ const positive=(v:unknown):v is number=>finite(v)&&v>0;
 const integer=(v:unknown):v is number=>positive(v)&&Number.isSafeInteger(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const fmt=(v:number)=>v.toLocaleString('en-IN',{maximumFractionDigits:2});
-export function validForeground(x:Response,scope:ReplayScope,expiry:string,previous:string|null,now:number,method:'futures'|'parity'='futures'){
+export function validForeground(x:Response,scope:ReplayScope,expiry:string,previous:string|null,now:number,method:'futures'|'parity'='futures',mode:Mode='continuation'){
  try{
   if(x.account_id!==scope.account||x.underlying!==scope.underlying||x.exchange!==scope.venue||x.expiry!==expiry||
     !id(x.monitor_id)||(previous!==null&&x.monitor_id!==previous)||!Number.isSafeInteger(x.remaining)||x.remaining<0||x.remaining>5||
     !integer(x.observations)||x.observations>3||!integer(x.evaluated_ms)||now-x.evaluated_ms>30000||x.evaluated_ms-now>5000||
     x.qualified!==false||x.live_entry_authorized!==false||x.market_wide!==false||x.provider_capacity_verified!==false||
     x.performance_verified!==false||x.retention!=='transient_memory_only')return false;
+  if((x.mode??'continuation')!==mode)return false;
   const r=x.result,c=r.card;
   if(r.status==='wait')return c===null&&typeof r.reason==='string';
   return r.status==='candidate'&&r.reason===null&&x.observations===3&&!!c&&c.underlying===scope.underlying&&c.exchange===scope.venue&&
-    c.expiry===expiry&&c.forward_method===method&&positive(c.forward_proxy)&&
+    c.expiry===expiry&&(c.mode??'continuation')===mode&&(mode==='continuation'?c.context_source_id==null:typeof c.context_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.context_source_id))&&c.forward_method===method&&positive(c.forward_proxy)&&
     (method==='futures'?c.forward_low===null&&c.forward_high===null:positive(c.forward_low)&&positive(c.forward_high)&&c.forward_low<=c.forward_proxy&&c.forward_proxy<=c.forward_high)&&['call','put'].includes(c.side)&&typeof c.symbol==='string'&&!!c.symbol&&
     [c.strike,c.spot,c.ltp,c.bid,c.ask,c.entry_reference,c.max_entry,c.debit,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
     integer(c.signal_ms)&&integer(c.quote_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=x.evaluated_ms&&
@@ -40,6 +49,8 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
  const [values,setValues]=useState<Record<string,string>>({}),[cutoff,setCutoff]=useState(''),[active,setActive]=useState(false),
  [busy,setBusy]=useState(false),[reply,setReply]=useState<Response|null>(null),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const [method,setMethod]=useState<'futures'|'parity'>('futures');
+ const [mode,setMode]=useState<Mode>('continuation');
+ const activeFields=mode==='continuation'?fields:[...fields,...contextFields];
  const [secondary,setSecondary]=useState(''),[secondaryVenue,setSecondaryVenue]=useState<'NFO'|'BFO'>('NFO'),
  [secondaryCutoff,setSecondaryCutoff]=useState('');
  const [coverage,setCoverage]=useState<Response[]>([]);
@@ -48,9 +59,9 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
  const secondaryValid=!secondarySymbol||(/^[A-Z0-9 .&_/-]{1,50}$/.test(secondarySymbol)&&secondaryExpiryMs!==null&&
    (secondarySymbol!==scope.underlying||secondaryVenue!==scope.venue||secondaryExpiry!==expiry));
  const generation=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null),session=useRef<string|null>(null),inflight=useRef(false);
- const params=Object.fromEntries(fields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
+ const params=Object.fromEntries(activeFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
  const expiryMs=istInstant(cutoff);
- const valid=secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&fields.every(([k])=>params[k]!==null);
+ const valid=secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(mode==='continuation'||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'));
  function release(identity:string|null){if(identity)void api.post(base+'/foreground-stop',{account_id:scope.account,monitor_id:identity}).catch(()=>{});}
  function cancel(update=true){
    generation.current++;
@@ -62,7 +73,7 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
  useEffect(()=>{if(!reply)return;const interval=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(interval);},[reply]);
  function start(){
    if(!valid||inflight.current||active)return;
-   const req:Record<string,unknown>={...params,account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,expiry,expiry_ms:expiryMs,forward_method:method};
+   const req:Record<string,unknown>={...params,account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,expiry,expiry_ms:expiryMs,forward_method:method,mode};
    const enrolled=[{scope,expiry},...(secondarySymbol?[{scope:{account:scope.account,underlying:secondarySymbol,venue:secondaryVenue},expiry:secondaryExpiry}]:[])];
    if(secondarySymbol)req.secondary={underlying:secondarySymbol,exchange:secondaryVenue,expiry:secondaryExpiry,expiry_ms:secondaryExpiryMs};
    let cycle=0;
@@ -76,7 +87,7 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
        if(run!==generation.current){if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);return;}
        const now=Date.now();
        const expected=enrolled[cycle%enrolled.length];
-       if(!validForeground(x,expected.scope,expected.expiry,previous,now,method)||
+       if(!validForeground(x,expected.scope,expected.expiry,previous,now,method,mode)||
            (enrolled.length>1&&(x.enrolled_scopes!==enrolled.length||x.cycle!==cycle+1||
              x.observations!==Math.min(3,Math.floor(cycle/enrolled.length)+1)||x.remaining!==5-cycle))){
          if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);
@@ -98,16 +109,18 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
  const fresh=reply&&clock-reply.evaluated_ms<=30000&&(!reply.result.card||clock-reply.result.card.quote_ms<=30000);
  const c=reply&&fresh?reply.result.card:null;
  return <section className="pcr-coverage" aria-label="Current PCR research monitor">
-  <h4>Current-market continuation research</h4>
+  <h4>Current-market intraday research</h4>
   <p>Scan one or two explicitly enrolled underlying/expiry scopes in rotation. At most six acquisitions total, no saved quote history or orders. Choose exact-expiry futures or conditional option-parity valuation. Not qualified trading signals.</p>
   <details open={!active&&!reply}><summary>Monitor assumptions</summary>
    <fieldset disabled={active||busy} className="pcr-replay-form">
+    <label>Research hypothesis<select value={mode} onChange={e=>{const v=e.target.value;if(v==='continuation'||v==='context_continuation'||v==='breakout'||v==='reversal'){setMode(v);setReply(null);setCoverage([]);}}}>{Object.entries(modeLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
+    {mode!=='continuation'&&<p>NFO stock context only. Uses actual cash VWAP, completed 15-minute opening range, relative volume against the five previous regular sessions, and breadth across the returned F&amp;O stock universe. Missing data blocks the candidate.</p>}
     <label>Forward valuation method<select value={method} onChange={e=>{setMethod(e.target.value==='parity'?'parity':'futures');setReply(null);setCoverage([]);}}><option value="futures">Exact-expiry futures</option><option value="parity">Conditional option parity (weekly or monthly)</option></select></label>
     <label>Assumed expiry cutoff (IST)<input type="datetime-local" value={cutoff} onChange={e=>{setCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
     <label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
     {secondary.trim()&&<><label>Second venue<select value={secondaryVenue} onChange={e=>{setSecondaryVenue(e.target.value==='BFO'?'BFO':'NFO');setReply(null);setCoverage([]);}}><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
       <label>Second assumed expiry cutoff (IST)<input type="datetime-local" value={secondaryCutoff} onChange={e=>{setSecondaryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label></>}
-    {fields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
+    {activeFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
       value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
    </fieldset>
   </details>
@@ -121,7 +134,7 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
   </tbody></table>}
   {c&&<details className="pcr-radar-card"><summary>
     <div className="pcr-radar-top"><strong>{c.underlying} <small>{fmt(c.spot)}</small></strong><time>{new Date(c.signal_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time></div>
-    <div className="pcr-radar-main"><div><strong>{c.strike} {c.side==='call'?'CE':'PE'}</strong><small>{c.expiry} · Continuation</small></div>
+    <div className="pcr-radar-main"><div><strong>{c.strike} {c.side==='call'?'CE':'PE'}</strong><small>{c.expiry} · {modeLabels[c.mode??'continuation']}</small></div>
      <div><strong>{fmt(c.ltp)}</strong><small>Observed premium</small></div></div>
     <small>Current research candidate · Unqualified</small></summary>
     <dl><div><dt>Conditional forward proxy</dt><dd>{fmt(c.forward_proxy)} · {c.forward_method==='parity'?'Option parity midpoint':'Futures LTP'}</dd></div>
@@ -129,6 +142,7 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
     <div><dt>Entry reference / cap</dt><dd>{fmt(c.entry_reference)} / {fmt(c.max_entry)}</dd></div>
     <div><dt>Bid / ask</dt><dd>{fmt(c.bid)} / {fmt(c.ask)}</dd></div><div><dt>Quantity</dt><dd>{c.quantity}</dd></div>
     <div><dt>Full debit risk (₹)</dt><dd>{fmt(c.full_loss_reference)}</dd></div></dl>
+    {c.context_source_id&&<p>Context evidence: {c.context_source_id.slice(0,12)}</p>}
     <p>Conditional model cap only; no verified stop, target fill, performance or entry authorization.</p>
   </details>}
  </section>;
