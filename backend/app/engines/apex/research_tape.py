@@ -22,6 +22,7 @@ from .universe import Universe
 
 VERSION = 1
 DEFAULT_MAX_BYTES = 256 * 1024 * 1024
+MAX_CONFIGURED_BYTES = 2 * 1024 * 1024 * 1024
 MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 FOOTER_RESERVE = 4096
 DEFAULT_QUEUE_BATCHES = 512
@@ -61,6 +62,19 @@ def _event(record):
         "received_ms": snapshot.received_ms, "epoch": snapshot.epoch, "tick": tick}}
 
 
+def configured_max_bytes():
+    """Explicit bounded per-run quota; never consume the disk reserve."""
+    raw = os.environ.get("STERLING_APEX_RESEARCH_TAPE_MAX_MIB")
+    if raw is None:
+        return DEFAULT_MAX_BYTES
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 4:
+        raise ValueError("invalid research tape quota")
+    size = int(raw)*1024*1024
+    if not DEFAULT_MAX_BYTES <= size <= MAX_CONFIGURED_BYTES:
+        raise ValueError("research tape quota outside allowed range")
+    return size
+
+
 class TapeByteLimit(OverflowError):
     pass
 
@@ -75,6 +89,7 @@ class ResearchTape:
     def __init__(self, path, universe, day, min_lot, *, max_bytes=DEFAULT_MAX_BYTES,
                  min_free_bytes=MIN_FREE_BYTES, queue_batches=DEFAULT_QUEUE_BATCHES):
         if (type(max_bytes) is not int or max_bytes < 2 * FOOTER_RESERVE
+                or max_bytes > MAX_CONFIGURED_BYTES
                 or type(min_free_bytes) is not int or min_free_bytes < 0
                 or type(queue_batches) is not int or not 1 <= queue_batches <= DEFAULT_QUEUE_BATCHES):
             raise ValueError("invalid tape limits")
@@ -156,7 +171,7 @@ class ResearchTape:
                     self.compressed_bytes = size
 
                 write([self.header], FOOTER_RESERVE)
-                while True:
+                while not self.failed.is_set():
                     try:
                         batch = self.queue.get(timeout=.1)
                     except Empty:
@@ -190,6 +205,15 @@ class ResearchTape:
             self.abort("WRITER_IO_FAILURE")
         except (OverflowError, ValueError, TypeError, ArithmeticError, KeyError):
             self.abort("WRITER_SERIALIZATION_FAILURE")
+        finally:
+            # Failed evidence is already ineligible. Release retained frames
+            # and stop the writer rather than polling until scanner shutdown.
+            if self.failed.is_set():
+                while True:
+                    try:
+                        self.queue.get_nowait()
+                    except Empty:
+                        break
 
 
 def replay(path, *, adaptive_policy=None, independent_entry_score=None):
