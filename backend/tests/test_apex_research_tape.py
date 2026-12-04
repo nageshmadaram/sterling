@@ -131,3 +131,99 @@ def test_missing_footer_rejected(tmp_path):
         target.writelines(lines[:-1])
     with pytest.raises(ValueError, match="incomplete"):
         replay(bad)
+
+
+def test_tape_byte_cap_has_distinct_failure_reason(tmp_path):
+    tape = ResearchTape(tmp_path/"limited.jsonl.gz",universe(),DAY,1,
+                        max_bytes=8192,min_free_bytes=0)
+    # Distinct digest strings are not easily compressed. The oversized event
+    # is a recorder stress fixture, not a real quote.
+    large = "".join(sha256(str(i).encode()).hexdigest() for i in range(300))
+    tape.offer([{"kind":"reset","reason":large}])
+    report = tape.close()
+    assert report["failure"] == "BYTE_CAP_REACHED"
+    assert not report["finished"] and not tape.path.exists()
+    assert report["compressed_bytes_written"] <= report["max_bytes"]
+    assert report["queue_capacity_batches"] == 512
+
+
+def test_tape_free_space_reserve_has_distinct_failure_reason(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from app.engines.apex import research_tape
+
+    monkeypatch.setattr(research_tape,"disk_usage",lambda path:SimpleNamespace(free=0))
+    tape = ResearchTape(tmp_path/"reserve.jsonl.gz",universe(),DAY,1,min_free_bytes=1)
+    report = tape.close()
+    assert report["failure"] == "FREE_SPACE_RESERVE_REACHED"
+    assert not report["finished"]
+    assert report["compressed_bytes_written"] == 0
+    assert not tape.path.exists()
+
+
+def test_grouped_writer_preserves_fifo_and_footer(tmp_path,monkeypatch):
+    release = Event()
+    original = ResearchTape._write
+
+    def blocked(self):
+        release.wait(5)
+        original(self)
+
+    monkeypatch.setattr(ResearchTape,"_write",blocked)
+    tape = ResearchTape(tmp_path/"grouped.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    try:
+        for i in range(200):
+            tape.offer([{"kind":"clock","now_ms":i}])
+        assert tape.report()["queue_high_water_batches"] == 200
+    finally:
+        release.set()
+        report = tape.close()
+    assert report["finished"]
+    assert report["unwritten_events"] == 0
+    with gzip.open(tape.path,"rt") as source:
+        records = [json.loads(line) for line in source]
+    assert [r["now_ms"] for r in records[1:-1]] == list(range(200))
+    assert records[-1] == {"kind":"footer","events":200,"complete":True}
+    assert replay(tape.path)["events"] == 200
+
+
+def test_configured_quota_is_bounded(monkeypatch):
+    from app.engines.apex.research_tape import configured_max_bytes
+    monkeypatch.delenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",raising=False)
+    assert configured_max_bytes() == 256*1024**2
+    monkeypatch.setenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB","1024")
+    assert configured_max_bytes() == 1024**3
+    for value in ("0","255","2049","nan","-1","1e3",""):
+        monkeypatch.setenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",value)
+        with pytest.raises(ValueError):
+            configured_max_bytes()
+
+
+def test_failed_recorder_exits_without_waiting_for_scanner(tmp_path):
+    tape = ResearchTape(tmp_path/"failed.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    tape.abort("SCANNER_FAILED")
+    tape.thread.join(5)
+    assert not tape.thread.is_alive()
+    assert not tape.path.exists()
+    assert tape.report()["queued_batches"] == 0
+    tape.offer([{"kind":"clock","now_ms":1}])
+    assert tape.report()["dropped"] == 1
+
+
+def test_recorder_benchmark_reproduces_every_event(tmp_path,monkeypatch):
+    from app.engines.apex.recorder_benchmark import benchmark
+    monkeypatch.delenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",raising=False)
+    from app.engines.apex import research_tape
+    from types import SimpleNamespace
+    monkeypatch.setattr(research_tape,"disk_usage",lambda path:SimpleNamespace(free=4*1024**3))
+    tape = ResearchTape(tmp_path/"source.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    records = list(events())
+    tape.offer(records)
+    assert tape.close()["finished"]
+    target = tmp_path/"copy.jsonl.gz"
+    report = benchmark(tape.path,target,5000)
+    assert report["events"] == len(records)
+    assert report["event_parity"]
+    assert report["dropped"] == 0
+    assert replay(tape.path) == replay(target)
+    with pytest.raises(ValueError,match="new output"):
+        benchmark(tape.path,target,5000)
