@@ -26,6 +26,8 @@ class Policy:
     minimum_span_ms: int = 10_000
     minimum_samples: int = 8
     horizon_ms: int = OBSERVATION_HORIZON_MS
+    profit_mode: str = "wide_trail"
+    target_exit_delay_ms: int = 1000
 
     def __post_init__(self):
         for name in ("risk_budget_rupees", "cost_points", "minimum_stop_points",
@@ -34,6 +36,10 @@ class Policy:
             if v < 0 or (name != "cost_points" and v <= 0):
                 raise ValueError("invalid research policy")
             object.__setattr__(self, name, v)
+        if self.profit_mode not in {"wide_trail", "net_floor", "target_delayed"}:
+            raise ValueError("unknown profit research mode")
+        if type(self.target_exit_delay_ms) is not int or not 1 <= self.target_exit_delay_ms <= MAX_AGE_MS:
+            raise ValueError("invalid target exit delay")
         if self.minimum_stop_points <= D("1") or self.premium_fraction >= 1:
             raise ValueError("wider stop scenario required")
         for v in (self.window_ms, self.minimum_span_ms, self.minimum_samples, self.horizon_ms):
@@ -139,7 +145,7 @@ class AdaptiveReplayEngine(SignalEngine):
             "days_to_expiry":(c.expiry-self.session_date).days,
             "last_quote_ms":stamp, "peak_bid":D(row["option_bid"]),
             "stop":result["initial_stop"], "target_observed":False,
-            "state":"OBSERVING"}
+            "profit_mode":self.policy.profit_mode, "state":"OBSERVING"}
         # Extra metadata is shadow-only, never part of baseline signal identity.
         if "entry_features" in row:
             self.shadow_active[token]["entry_features"] = row["entry_features"]
@@ -199,6 +205,14 @@ class AdaptiveReplayEngine(SignalEngine):
         if row is not None:
             if not 0 <= stamp-row["last_quote_ms"] <= MAX_AGE_MS:
                 self._close(token,"COVERAGE_INTERRUPTED",reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
+            elif (self.policy.profit_mode == "target_delayed"
+                  and "target_first_ms" in row
+                  and stamp-row["target_first_ms"] >= self.policy.target_exit_delay_ms):
+                # First observed full-lot bid after the decision delay, not a fill.
+                # A missing quote is censored rather than filled at the target.
+                row["last_quote_ms"] = stamp
+                row["peak_bid"] = max(row["peak_bid"],bid)
+                self._close(token,"TARGET_DELAYED_EXIT_OBSERVED",bid=bid,stamp=stamp)
             elif bid <= row["stop"]:
                 # A valid hard-stop bid is independent of a paired stock quote.
                 # Use the observed bid, never an assumed fill at the stop level.
@@ -216,17 +230,23 @@ class AdaptiveReplayEngine(SignalEngine):
             return
         row["last_quote_ms"] = stamp
         row["peak_bid"] = max(row["peak_bid"],bid)
-        row["target_observed"] |= bid >= row["net_target"]
+        if bid >= row["net_target"] and not row["target_observed"]:
+            row["target_observed"] = True
+            row["target_first_ms"] = stamp
+            row["target_first_bid"] = bid
+            self.shadow_diagnostics["target_first_observed"] += 1
         if (row["side"] == "CE" and spot < row["structure_level"] or
               row["side"] == "PE" and spot > row["structure_level"]):
             self._close(token,"STRUCTURE_EXIT_OBSERVED",bid=bid,stamp=stamp)
         elif stamp-row["timestamp_ms"] >= self.policy.horizon_ms:
             self._close(token,"HORIZON_EXIT_OBSERVED",bid=bid,stamp=stamp)
-        elif row["target_observed"]:
-            # Activate after net target observation; protect a net point only
-            # when the peak can support that floor PLUS the breathing room.
+        elif row["target_observed"] and self.policy.profit_mode != "target_delayed":
+            # Wide pre-entry stop never changes. Only after target observation
+            # may the optional floor tighten protection. No assumed fill at it.
             proposed = ((row["peak_bid"]-row["trail_distance"])/row["tick"]
                         ).to_integral_value(rounding=ROUND_FLOOR)*row["tick"]
+            if self.policy.profit_mode == "net_floor":
+                proposed = max(proposed,row["net_target"])
             row["stop"] = max(row["stop"],proposed)
 
     def consume(self, frame, *, now_ms, connected, epoch):
