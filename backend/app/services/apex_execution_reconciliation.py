@@ -4,6 +4,7 @@ The canonical journal owns the broker order ID and cumulative observations;
 the signed ledger owns inventory arithmetic; APEX owns campaign projection.
 An interrupted projection can be repeated, never resubmitted.
 """
+import time
 from app.engines.apex import execution_lifecycle as flow
 from app.engines.apex.scanner import _decimal
 from app.services import apex_execution_store as store
@@ -150,12 +151,16 @@ async def reconcile_protection(c,client):
     if status in {"OPEN","COMPLETE","CANCELLED"} or intent.filled_quantity:
         if c.protection_claim:
             c=_change(c,lambda row:flow.protection_fired_before_active(row,claim=claim,
-                order_id=intent.order_id,quantity=qty))
+                order_id=intent.order_id,quantity=qty,now_ms=int(time.time()*1000)))
         else:
             c=_change(c,lambda row:flow.triggered_exit_fact(row,
-                protection_id=intent.order_id,child_order_id=intent.order_id,quantity=qty))
+                protection_id=intent.order_id,child_order_id=intent.order_id,quantity=qty,now_ms=int(time.time()*1000)))
         return _project(c,intent,lambda row:transport.exit_from_intent(row,intent))
-    return c  # other broker transitional statuses cannot prove protection
+    # A previously verified stop that is no longer TRIGGER PENDING is not
+    # fresh protection proof. Preserve ownership; refuse fresh exposure.
+    if c.protection_id and c.state!="RECOVERY_REQUIRED":
+        return _change(c,lambda row:flow.uncertain(row,"protective status no longer verified active"))
+    return c
 
 
 async def reconcile_exit(c,client):
