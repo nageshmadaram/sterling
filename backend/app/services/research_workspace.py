@@ -284,7 +284,7 @@ def capture_receipt(owner, account, identity):
         return recorder.get_receipt(conn,owner,account,identity)
 
 
-def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None):
+def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None, on_saved=None):
     raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
     payload_bytes = len(raw.encode("utf-8"))
     if payload_bytes > 500000:
@@ -317,6 +317,9 @@ def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None):
         if receipt is not None:
             result["capture_receipt"] = recorder.get_receipt(conn,owner,account,identity)
             result["deduplicated"] = bool(existing)
+        if on_saved is not None:
+            # Job progress and its snapshot/receipt commit in the same transaction.
+            on_saved(conn,result,now)
         return result
 
 
