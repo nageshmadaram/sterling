@@ -68,8 +68,8 @@ def list_owned(uid,account_id):
     _ready()
     prefix=_prefix(uid,account_id)
     with db.connection() as conn:
-        rows=conn.execute("SELECT key,value FROM system_config WHERE key LIKE ? ORDER BY key",
-                          (prefix+"%",)).fetchall()
+        rows=conn.execute("SELECT key,value FROM system_config WHERE key GLOB ? ORDER BY key",
+                          (prefix+"*",)).fetchall()
         return [_decode(r["value"],r["key"]) for r in rows]
 
 
@@ -81,8 +81,8 @@ def create(c):
     k=key(c.uid,c.account_id,c.signal_id)
     with db.connection() as conn:
         _begin(conn)
-        rows=conn.execute("SELECT key,value FROM system_config WHERE key LIKE ?",
-                          (_prefix(c.uid,c.account_id)+"%",)).fetchall()
+        rows=conn.execute("SELECT key,value FROM system_config WHERE key GLOB ?",
+                          (_prefix(c.uid,c.account_id)+"*",)).fetchall()
         for r in rows:
             prior=_decode(r["value"],r["key"])
             if r["key"]==k:
@@ -115,3 +115,32 @@ def change(uid,account_id,signal_id,expected_revision,transition):
             raise ValueError("campaign revision or immutable identity conflict")
         conn.execute("UPDATE system_config SET value=? WHERE key=?",(_encode(new),k))
     return new
+
+
+def all_campaigns(uid=None):
+    _ready()
+    with db.connection() as conn:
+        rows=conn.execute("SELECT key,value FROM system_config WHERE key GLOB ? ORDER BY key",
+                          (PREFIX+"*",)).fetchall()
+    campaigns=[_decode(r["value"],r["key"]) for r in rows]
+    return [c for c in campaigns if uid is None or c.uid==uid]
+
+
+def known_uids():
+    return sorted({c.uid for c in all_campaigns()})
+
+
+def open_positions(uid):
+    """Common safety/exposure projection; a claim with unknown fill is not flat."""
+    from types import SimpleNamespace
+    return [SimpleNamespace(
+        position_id=c.signal_id,uid=c.uid,account_id=c.account_id,
+        symbol=c.symbol,exchange=c.exchange,product=c.product,vehicle="option",
+        qty=c.remaining,quantity=c.remaining,status="OPEN" if c.remaining and c.state=="MANAGING" else c.state,
+        campaign_state=c.state,stop_mode="broker",stop=c.protected_stop,
+        protection_pending=not c.protected or not c.entry_settled or c.state!="MANAGING",
+        protection_order_id=c.protection_id,protection_qty=c.protection_qty,
+        order_id=c.entry_order_id,exit_order_id=c.exit_order_id,
+        entry_claim=c.entry_claim,gtt_id=0)
+        for c in all_campaigns(uid)
+        if c.state not in TERMINAL|{"PREPARED"}]
