@@ -60,3 +60,21 @@ it('enrolls a distinct stock or index scope without reusing the primary expiry i
  fireEvent.click(screen.getByRole('button',{name:'Stop monitor'}));
  expect(post.mock.calls[1][1]).toEqual({account_id:'a',monitor_id:id});
 });
+
+
+it('requires explicit contextual thresholds and verifies the returned hypothesis',async()=>{
+ post.mockImplementation(async(url)=>url.endsWith('/foreground-scan')?{...wait(),account_id:'a',underlying:'AXISBANK',mode:'breakout'}:{stopped:true});
+ render(<PcrForegroundScan scope={{...scope,underlying:'AXISBANK'}} expiry={expiry}/>);
+ for(const [label,value] of Object.entries(values))fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ fireEvent.change(screen.getByLabelText('Research hypothesis'),{target:{value:'breakout'}});
+ const start=screen.getByRole('button',{name:'Start bounded research monitor'}) as HTMLButtonElement;
+ expect(start.disabled).toBe(true);
+ for(const [label,value] of Object.entries({'Minimum relative cash volume':'1.5','Minimum directional F&O stock breadth':'.6','Minimum opposing OI reduction fraction':'.1','Opening range buffer (bps)':'0'}))
+   fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ expect(start.disabled).toBe(false);
+ fireEvent.click(start);
+ await screen.findByText(/Collecting three fresh observations/);
+ expect(post.mock.calls[0][1]).toMatchObject({underlying:'AXISBANK',mode:'breakout',context_min_relative_volume:1.5,
+   context_min_directional_breadth:.6,context_min_wall_reduction:.1,context_breakout_buffer_bps:0});
+ expect(validForeground(wait(),scope,expiry,null,Date.now(),'futures','breakout')).toBe(false);
+});
