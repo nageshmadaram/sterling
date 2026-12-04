@@ -1,6 +1,7 @@
 """Live market-data scanner; never submits orders or creates paper runs."""
 import asyncio
 import logging
+import os
 import sqlite3
 from time import monotonic, perf_counter_ns
 from uuid import uuid4
@@ -9,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
 from app.engines.apex.market_data import prepare
+from app.engines.apex.research_tape import ResearchTape
+from app.core.state_paths import state_path
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
 from app.services import apex_signal_history
@@ -70,12 +73,21 @@ def _connection_reason(acct):
 
 def _coverage_payload(state):
     engine = state.get("engine")
+    tape = state.get("research_tape")
+    diagnostics = dict(engine.diagnostics) if engine else {}
+    if tape is not None:
+        report = tape.report()
+        for key in ("offered", "written", "dropped"):
+            diagnostics["research_tape_" + key] = report[key]
+        diagnostics["research_tape_finished"] = int(report["finished"])
+        diagnostics["research_tape_failed"] = int(report["failure"] is not None)
     return {"phase":state["phase"],"reason":state.get("reason"),
             "frames":engine.frames if engine else 0,
             "rejected":engine.rejected if engine else 0,
             "stocks":len(engine.stocks) if engine else 0,
             "contracts":len(engine.contracts) if engine else 0,
-            "attempt":True, "diagnostics":dict(engine.diagnostics) if engine else {}}
+            "attempt":True, "diagnostics":diagnostics,
+            "research_tape":tape.report() if tape is not None else None}
 
 
 async def _persist_run(owner,state):
@@ -179,6 +191,7 @@ def _timed_persistence(state, kind, callback, *args):
 
 async def _consume_scan_batch(owner, state, frames, health):
     engine = state["engine"]
+    tape = state.get("research_tape")
     account, day = state["account"], state["date"]
     if frames:
         engine.diagnostics["nonempty_processing_batches"] += 1
@@ -212,7 +225,11 @@ async def _consume_scan_batch(owner, state, frames, health):
                 value = health.get(key)
                 if type(value) is int and value >= 0:
                     engine.diagnostics["capture_" + key] = value
+            if tape is not None:
+                tape.offer([{"kind":"sync", "connected":bool(health.get("connected")),
+                             "epoch":health["epoch"]}])
             engine.sync_stream(bool(health.get("connected")), health["epoch"])
+        recorded = [] if tape is not None else None
         started = perf_counter_ns()
         end = min(len(frames), offset + SCAN_PROCESS_QUANTUM)
         while offset < end:
@@ -223,6 +240,10 @@ async def _consume_scan_batch(owner, state, frames, health):
                 engine.diagnostics["processing_receipt_age_over_1s"] += 1
             if age > 5000:
                 engine.diagnostics["processing_receipt_age_over_5s"] += 1
+            if recorded is not None:
+                recorded.append({"kind":"frame", "frame":frame, "now_ms":now_ms,
+                                 "connected":bool(health.get("connected")),
+                                 "epoch":health["epoch"]})
             engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
                            epoch=health["epoch"])
             offset += 1
@@ -230,6 +251,8 @@ async def _consume_scan_batch(owner, state, frames, health):
                 if offset < end:
                     engine.diagnostics["processing_time_budget_yields"] += 1
                 break
+        if recorded is not None:
+            tape.offer(recorded)
         _record_duration(engine.diagnostics, "processing_quantum",
                          perf_counter_ns() - started)
     return True
@@ -316,6 +339,14 @@ async def _scan(owner, state):
             return
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
+        # Explicit opt-in only: finite per-run quota and free-space reserve.
+        # Recorder failures never alter signal eligibility or submit orders.
+        if os.environ.get("STERLING_APEX_RESEARCH_TAPE") == "1":
+            try:
+                path = state_path("data/apex-research") / scope / (state["run_id"] + ".jsonl.gz")
+                state["research_tape"] = ResearchTape(path, universe, day, min_lot)
+            except (OSError, ValueError, RuntimeError):
+                state["engine"].diagnostics["research_tape_start_failed"] += 1
         await _persist_run(owner,state)
         last_checkpoint=last_fresh=last_option=last_valid_book=last_valid_stock=monotonic()
         while not state["stop"].is_set():
@@ -333,6 +364,10 @@ async def _scan(owner, state):
                 state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
                 break
             engine = state["engine"]
+            tape = state.get("research_tape")
+            if tape is not None:
+                tape.offer([{"kind":"sync", "connected":bool(health.get("connected")),
+                             "epoch":health["epoch"]}])
             engine.sync_stream(bool(health.get("connected")), health["epoch"])
             for key in ("dropped", "invalid"):
                 value = health.get(key)
@@ -351,7 +386,10 @@ async def _scan(owner, state):
             before_valid_stocks=engine.diagnostics['valid_stock_frame']
             if not await _consume_scan_batch(owner,state,frames,health):
                 break
-            engine.advance_clock(int(_now().timestamp()*1000))
+            clock_ms = int(_now().timestamp()*1000)
+            if tape is not None:
+                tape.offer([{"kind":"clock", "now_ms":clock_ms}])
+            engine.advance_clock(clock_ms)
             if engine.frames>before_frames:
                 last_fresh=monotonic()
             if engine.diagnostics['option_frame']>before_options:
@@ -393,9 +431,13 @@ async def _scan(owner, state):
         state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
         _log.error("Apex scanner stopped on an unexpected internal error")
     finally:
+        tape = state.get("research_tape")
         if state.get("engine"):
             try:
-                state["engine"].reset(reason="SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED")
+                reason = "SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED"
+                state["engine"].reset(reason=reason)
+                if tape is not None:
+                    tape.offer([{"kind":"reset", "reason":reason}])
             except (sqlite3.Error, OSError):
                 state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
                 _log.warning("Apex outcome persistence failed during shutdown")
@@ -408,6 +450,10 @@ async def _scan(owner, state):
                 await ticker.stop_apex_capture(owner,account)
             except Exception:
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
+        if tape is not None:
+            if state.get("reason") in {"SCANNER_INTERNAL_ERROR", "SIGNAL_STORAGE_OR_IO_UNAVAILABLE"}:
+                tape.abort("SCANNER_FAILED")
+            await asyncio.to_thread(tape.close)
         state["captured"] = False
         state["finished_at"] = monotonic()
         try:
