@@ -157,3 +157,41 @@ def test_recovery_is_not_automatically_guaranteed_by_wider_stop(tmp_path):
     assert out["target_observed"] is False
     assert D(out["net_points"]) < D("-2")
     assert summarize(result)["paired_worse"] == 1
+
+
+@pytest.mark.parametrize("mode,expected",[
+    ("wide_trail","COVERAGE_INTERRUPTED"),
+    ("net_floor","TRAIL_OBSERVED"),
+    ("target_delayed","TARGET_DELAYED_EXIT_OBSERVED"),
+])
+def test_profit_policy_separates_initial_room_from_target_protection(tmp_path,mode,expected):
+    path = make_tape(tmp_path,[(D("21.80"),D("100.20")),
+                               (D("21.65"),D("100.20"))])
+    result = replay(path,adaptive_policy=Policy(D("500"),D(".15"),profit_mode=mode))
+    row = result["adaptive_reference"]["outcomes"][0]
+    assert D(row["initial_stop"]) == D("18.65")
+    assert row["target_observed"]
+    assert D(row["target_first_bid"]) == D("21.80")
+    assert row["state"] == expected
+    if mode != "wide_trail":
+        assert D(row["exit_reference"]) == D("21.65")
+        assert D(row["net_points"]) == D(".85")
+        metrics = summarize(result)["profit_protection"]
+        assert metrics["target_observed_then_below_one_net"] == 1
+        assert metrics["net_one_point_exits"] == 0
+
+
+def test_delayed_target_without_next_quote_is_censored(tmp_path):
+    path = make_tape(tmp_path,[(D("21.80"),D("100.20"))],disconnect=True)
+    result = replay(path,adaptive_policy=Policy(D("500"),D(".15"),profit_mode="target_delayed"))
+    row = result["adaptive_reference"]["outcomes"][0]
+    assert row["target_observed"]
+    assert row["state"] == "COVERAGE_INTERRUPTED"
+    assert "net_points" not in row
+
+
+def test_invalid_profit_policy_rejected():
+    with pytest.raises(ValueError):
+        Policy(D("500"),D(".15"),profit_mode="guaranteed")
+    with pytest.raises(ValueError):
+        Policy(D("500"),D(".15"),target_exit_delay_ms=0)
