@@ -33,7 +33,12 @@ class DispatchPolicy:
     def release_config(self):
         values=asdict(self)
         values["limits"]={k:str(v) for k,v in values["limits"].items()}
-        return {"execution_contract":"apex-c5-owned-mis-v1",**values}
+        from app.engines.apex.live_adaptive import configured_policy as preview_policy
+        preview=preview_policy()
+        if preview is None:
+            raise ValueError("APEX adaptive scanner policy unavailable")
+        preview_values={k:str(v) if isinstance(v,Decimal) else v for k,v in asdict(preview).items()}
+        return {"execution_contract":"apex-c5-owned-mis-v1","preview":preview_values,**values}
 
 
 def configured_policy():
