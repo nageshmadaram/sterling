@@ -81,8 +81,19 @@ def signals(owner,account,rows,*,approval:Approval,release:str,now:datetime,
             view["status"]="TRACKING"
             sign=1 if e.side=="CE" else -1
             delta=100*sign*(spot.price-e.trigger_level)/e.trigger_level
+            intact=p is None
+            if p is not None and isinstance(p.management,dict):
+                state=p.management.get("state",{})
+                intact=(p.kind=="TRACKING" or
+                        (p.kind=="UNCONFIRMED" and p.reason=="STRUCTURE_UNKNOWN"))
+                intact=(intact and state.get("partial_taken") is False
+                        and state.get("awaiting_fresh_setup") is False
+                        and state.get("option_protection_reference") is None
+                        and type(state.get("remaining_lots")) is int
+                        and state.get("remaining_lots")==state.get("original_lots")
+                        and state["remaining_lots"]*e.lot_size==e.units)
             eligible=(entry_allowed is True and _clock_ms(now)<e.entry_deadline_ms
-                and (p is None or p.kind=="TRACKING")
+                and intact
                 and policy is not None and policy.last_holding_date.isoformat()==e.last_holding_date
                 and policy.last_holding_date>=now.astimezone(IST).date()
                 and q.expiry>=policy.last_holding_date
