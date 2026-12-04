@@ -84,6 +84,8 @@ def decide(c,quote,*,now_ms,market_phase,policy):
         return Decision("WAIT","MARKET_NOT_CONTINUOUS")
     fresh=usable_quote(c,quote,now_ms=now_ms,policy=policy)
     if c.exit_claim:
+        if not c.entry_settled and c.entry_order_id and not c.entry_cancel_claim and now_ms>=c.entry_deadline_ms:
+            return Decision("CANCEL_ENTRY","ENTRY_REMAINDER_DURING_EXIT")
         if (c.exit_order_id and not c.exit_cancel_claim and c.exit_started_ms>0
                 and now_ms-c.exit_started_ms>=policy.exit_working_ms
                 and c.exit_attempts<policy.max_exit_attempts and fresh):
