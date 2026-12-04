@@ -734,7 +734,16 @@ def pcr_opportunity_detail(identity:str,account_id:str=Query(min_length=1,max_le
     return safe(lambda:pcr_opportunity_ledger.get(user.user_id,account_id,identity))
 
 
+class PcrForegroundSecondary(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    underlying: str = Field(min_length=1,max_length=50,pattern=r"^[A-Z0-9 .&_/-]+$")
+    exchange: Literal["NFO","BFO"]
+    expiry: str = Field(min_length=10,max_length=10)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+
+
 class PcrForegroundScan(Scope):
+    secondary: PcrForegroundSecondary | None = None
     monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
     expiry: str = Field(min_length=10,max_length=10)
     forward_method: Literal["futures","parity"] = "futures"
@@ -772,17 +781,28 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         return Rules(**{f.name:stamp+body.scenario_seconds*1000 if f.name=="scenario_ms" else
                         getattr(body,f.name) for f in fields(Rules)})
     now=int(time.time()*1000)
+    scopes=[(body.underlying,body.exchange,body.expiry,body.expiry_ms)]
+    if body.secondary is not None:
+        secondary=body.secondary
+        scopes.append((secondary.underlying,secondary.exchange,secondary.expiry,secondary.expiry_ms))
     try:
+        from dataclasses import replace
         rules=rules_at(now)
-        validate(rules,body.expiry)
-        if not allowed(now,body.exchange):
-            raise ReplayError("Regular verified market session unavailable")
+        if len({v[:3] for v in scopes})!=len(scopes):
+            raise ReplayError("Distinct enrolled underlying/venue/expiry scopes required")
+        for underlying,exchange,expiry,cutoff in scopes:
+            store.symbol(underlying)
+            validate(replace(rules,expiry_ms=cutoff),expiry)
+            if not allowed(now,exchange):
+                raise ReplayError("Regular verified market session unavailable")
     except ReplayError as error:
         raise HTTPException(422,str(error)) from None
-    key=tuple(sorted(body.model_dump(exclude={"monitor_id"}).items()))
+    key=(body.model_dump_json(exclude={"monitor_id"}),)
     identity,s=safe(lambda:monitor.begin(user.user_id,body.account_id,key,body.monitor_id))
     if body.monitor_id is None:
         asyncio.get_running_loop().call_later(monitor.TTL_MS/1000,monitor.close,user.user_id,body.account_id,identity)
+    enrolled=scopes[s.cycles%len(scopes)]
+    body=body.model_copy(update=dict(zip(("underlying","exchange","expiry","expiry_ms"),enrolled)))
     lease=None
     completed=False
     try:
@@ -792,7 +812,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                                                       exchange=body.exchange,kind="chain"),user)
             now=int(time.time()*1000)
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
-            frames=(s.frames+[frame])[-3:]
+            frames=(s.scope_frames.get(enrolled,[])+[frame])[-3:]
             curve=None
             if len(frames)==3 and body.forward_method=="futures":
                 curve,_=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
@@ -809,11 +829,12 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
-            remaining=safe(lambda:monitor.finish(identity,s,frame))
+            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled))
             completed=True
             return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
                     "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
                     "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,
+                    "enrolled_scopes":len(scopes),"cycle":s.cycles,
                     "qualified":False,"live_entry_authorized":False,"market_wide":False,
                     "provider_capacity_verified":False,"retention":"transient_memory_only",
                     "performance_verified":False}
