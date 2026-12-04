@@ -51,6 +51,8 @@ class DailyContext:
     event_status: str
     event_coverage_through_ms: int
     source_id: str
+    vwap_origin: str = "spot"
+    vwap_comparison_price: float | None = None
 
 
 @dataclass(frozen=True)
@@ -248,6 +250,10 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
                 or not daily.day_low<=ctx[-1]["spot"]<=daily.day_high
                 or not all(bounded(x,0,1) for x in (daily.sector_advancing_fraction,daily.market_advancing_fraction))):
             raise ReplayError("Aligned daily structure, sector and breadth context unavailable")
+        if (daily.vwap_origin not in ("spot","futures_quote")
+                or (daily.vwap_origin=="spot" and daily.vwap_comparison_price is not None)
+                or (daily.vwap_origin=="futures_quote" and not bounded(daily.vwap_comparison_price,.000001,1e12))):
+            raise ReplayError("Explicit same-instrument VWAP comparison required")
         side=d["side"]
         sign=1 if side=="call" else -1
         spot=ctx[-1]["spot"]
@@ -259,7 +265,7 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
                       round_trip_cost=rules.round_trip_cost,size=q["quantity"],tick_size=q["tick"],loss_budget=rules.loss_budget)
         checks={"closing_location":(loc if sign==1 else 1-loc)>=rules.min_close_location,
                 "daily_direction":sign*(spot-daily.day_open)>0,
-                "vwap":sign*(spot-daily.vwap)>0,
+                "vwap":sign*((spot if daily.vwap_origin=="spot" else daily.vwap_comparison_price)-daily.vwap)>0,
                 "sector_breadth":(daily.sector_advancing_fraction if sign==1 else 1-daily.sector_advancing_fraction)>=rules.min_breadth,
                 "market_breadth":(daily.market_advancing_fraction if sign==1 else 1-daily.market_advancing_fraction)>=rules.min_breadth,
                 "event_coverage":daily.event_status=="clear" and daily.event_coverage_through_ms>=plan.exit_cutoff_ms,
@@ -271,7 +277,7 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
                    reason=None if all(checks.values()) else "BTST context or economics gate failed",
                    scenarios=values,entry_cap=float(cap),quantity=q["quantity"],decision_spot=spot,
                    contract_identity=q["identity"],tick_size=q["tick"],scope=q["scope"],
-                   model_only=True,calendar_id=plan.calendar_id)
+                   model_only=True,calendar_id=plan.calendar_id,vwap_origin=daily.vwap_origin)
         return out
     except (ReplayError,EconomicsError) as exc:
         out["reason"]=str(exc)
