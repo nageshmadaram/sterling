@@ -744,11 +744,21 @@ class PcrForegroundSecondary(BaseModel):
 
 class PcrForegroundScan(Scope):
     secondary: PcrForegroundSecondary | None = None
-    mode: Literal["continuation","context_continuation","breakout","reversal"] = "continuation"
+    mode: Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero"] = "continuation"
     context_min_relative_volume: float | None = Field(default=None,gt=0,le=1000,allow_inf_nan=False)
     context_min_directional_breadth: float | None = Field(default=None,ge=.5,le=1,allow_inf_nan=False)
     context_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
     context_breakout_buffer_bps: float | None = Field(default=None,ge=0,le=1000,allow_inf_nan=False)
+    expiry_entry_cutoff_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_exit_start_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_exit_cutoff_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_stop_rupees: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_min_minutes: float | None = Field(default=None,gt=0,le=1440,allow_inf_nan=False)
+    expiry_max_minutes: float | None = Field(default=None,gt=0,le=1440,allow_inf_nan=False)
+    expiry_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
+    expiry_min_gamma: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_max_theta_cost: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_max_hero_premium: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
     monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
     expiry: str = Field(min_length=10,max_length=10)
     forward_method: Literal["futures","parity"] = "futures"
@@ -775,7 +785,12 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.engines.pcr.strike_comparison import Rules,validate
     from app.engines.pcr.sampled_replay import ReplayError
     from app.engines.pcr import intraday_research
-    from app.services import pcr_kite_context
+    from app.services import pcr_kite_context, pcr_foreground_expiry
+    from app.engines.pcr import expiry_research
+    from app.engines.pcr.btst_research import SCOPES
+    from app.engines.pcr.sampled_replay import day
+    contextual=body.mode in ("context_continuation","breakout","reversal")
+    expiry_mode=body.mode in ("directional","dual","hero_zero")
     from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
     owned(user,body.account_id)
     def allowed(stamp,exchange):
@@ -785,7 +800,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         except LookupError:
             return False
     def rules_at(stamp):
-        return Rules(**{f.name:stamp+body.scenario_seconds*1000 if f.name=="scenario_ms" else
+        return Rules(**{f.name:(body.expiry_exit_start_ms+body.scenario_seconds*1000 if expiry_mode else stamp+body.scenario_seconds*1000) if f.name=="scenario_ms" else
                         getattr(body,f.name) for f in fields(Rules)})
     now=int(time.time()*1000)
     scopes=[(body.underlying,body.exchange,body.expiry,body.expiry_ms)]
@@ -793,14 +808,25 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         secondary=body.secondary
         scopes.append((secondary.underlying,secondary.exchange,secondary.expiry,secondary.expiry_ms))
     context_rules=None
+    expiry_rules=None
     try:
-        if body.mode!="continuation":
+        if contextual:
             if any(v[1]!="NFO" for v in scopes):
                 raise ReplayError("Current contextual provider is restricted to NFO stock options")
             context_rules=intraday_research.Rules(body.min_spot_bps,body.min_imbalance,
                 body.context_min_relative_volume,body.context_min_directional_breadth,
                 body.context_min_wall_reduction,30000,body.context_breakout_buffer_bps)
             intraday_research.validate(context_rules)
+        if expiry_mode:
+            cutoffs=(body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,body.expiry_exit_cutoff_ms)
+            if any(x is None for x in cutoffs) or not now<cutoffs[0]<cutoffs[1]<=cutoffs[2]:
+                raise ReplayError("Explicit future expiry entry and liquidation windows required")
+            expiry_rules=expiry_research.Rules(body.lots,body.cost_rupees,body.target_rupees,
+                body.expiry_stop_rupees,body.loss_budget,body.max_spread_points,30000,180000,1000,30000,
+                body.expiry_min_minutes,body.expiry_max_minutes,body.min_spot_bps,body.min_imbalance,
+                body.expiry_min_wall_reduction,body.expiry_min_gamma,body.expiry_max_theta_cost,
+                body.expiry_max_hero_premium,("up","down") if body.mode=="dual" else ("up",))
+            expiry_research.validate(expiry_rules,body.mode)
         from dataclasses import replace
         rules=rules_at(now)
         if len({v[:3] for v in scopes})!=len(scopes):
@@ -808,6 +834,10 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         for underlying,exchange,expiry,cutoff in scopes:
             safe(lambda:store.symbol(underlying))
             validate(replace(rules,expiry_ms=cutoff),expiry)
+            if expiry_mode and ((underlying,exchange) not in SCOPES or expiry!=day(now) or
+                    not cutoffs[2]<cutoff or rules.scenario_ms>cutoffs[2] or
+                    any(day(x)!=expiry or not allowed(x,exchange) for x in cutoffs)):
+                raise ReplayError("Expiry research requires admitted cash-settled index scope and same-session windows")
             if not allowed(now,exchange):
                 raise ReplayError("Regular verified market session unavailable")
     except ReplayError as error:
@@ -825,7 +855,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         async with asyncio.timeout(25):
             market_context=None
             context_error=None
-            if body.mode!="continuation" and len(s.scope_frames.get(enrolled,[]))>=2:
+            if contextual and len(s.scope_frames.get(enrolled,[]))>=2:
                 from app.api.v1.endpoints.kite import _run
                 async def read_context(client):
                     return await pcr_kite_context.acquire(client,body.underlying,now_ms=int(time.time()*1000))
@@ -845,9 +875,17 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             now=int(time.time()*1000)
             # Reject a slow acquisition even if earlier timestamps were fresh.
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
-            result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
-                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method,
-                mode=body.mode,market_context=market_context,context_rules=context_rules))
+            if expiry_mode:
+                plan=expiry_research.Plan(body.expiry,body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,
+                    body.expiry_exit_cutoff_ms,body.expiry_ms,rules_at(now).scenario_ms,POLICY_VERSION,"cash")
+                receipts=(s.scope_receipts.get(enrolled,[])+[receipt])[-3:]
+                result=await run_in_threadpool(lambda:pcr_foreground_expiry.evaluate(frames,receipts,curve,
+                    expiry=body.expiry,rules=rules_at(now),expiry_rules=expiry_rules,plan=plan,mode=body.mode,
+                    now=now,session_allowed=allowed,forward_method=body.forward_method))
+            else:
+                result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
+                    now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method,
+                    mode=body.mode,market_context=market_context,context_rules=context_rules))
             if context_error is not None:
                 result={"status":"wait","reason":context_error,"card":None,"decision":None}
             owned(user,body.account_id)
@@ -857,7 +895,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
-            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled))
+            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled,receipt))
             completed=True
             return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
                     "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
