@@ -40,7 +40,7 @@ cp -a --reflink=auto "$ROOT/frontend/node_modules" "$STAGE/frontend/node_modules
 # Tests inherit only synthetic/disposable state; never the service environment.
 CLEAN=(env -i "HOME=$STAGE/home" "TMPDIR=$STAGE/tmp" "PATH=$PATH"
   "LANG=C.UTF-8" "PYTHONDONTWRITEBYTECODE=1" "PYTHONNOUSERSITE=1"
-  "STERLING_UNDER_TEST=1" "STERLING_ROOT=$STAGE"
+  "STERLING_UNDER_TEST=1" "STERLING_ROOT=$STAGE" "STERLING_BUILD_SHA=$TARGET"
   "STERLING_STATE_ROOT=$STAGE/state" "STERLING_DB_PATH=$STAGE/tmp/sterling_test.db"
   "PYTHONPATH=$STAGE/backend" "npm_config_cache=$STAGE/tmp/npm"
   "CI=1")
@@ -65,6 +65,7 @@ run_check backend "$STAGE/backend" "$PY" -m pytest -q "${tests[@]}" || failed=1
 run_check recovery "$STAGE/backend" "$PY" -m pytest -q tests/unit/test_backup_coverage.py tests/unit/test_full_backup_contents.py tests/unit/test_recovery_store.py tests/unit/test_state_paths.py tests/unit/test_snapback_recovery_coverage.py || failed=1
 run_check frontend "$STAGE/frontend" ./node_modules/.bin/vitest run src/components/kite/board/__tests__/ApexBoard.access.test.tsx src/components/kite/board/__tests__/VectorSignalCard.test.tsx src/hooks/__tests__/brokerAccountQueryReset.test.ts || failed=1
 run_check typescript "$STAGE/frontend" ./node_modules/.bin/tsc --noEmit || failed=1
+run_check build "$STAGE/frontend" npm run build || failed=1
 echo "=== CANDIDATE SUMMARY ==="
 cat "$EVIDENCE/summary.txt"
 echo "EVIDENCE=$EVIDENCE"
