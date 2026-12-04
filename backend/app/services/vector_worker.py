@@ -50,6 +50,11 @@ class Worker:
                 or not 0.05<=plan.poll_seconds<=5
                 or type(plan.capacity) is not int or not 1<=plan.capacity<=16384):
             raise ValueError("invalid research worker plan")
+        if cycle is not None:
+            scanner=getattr(cycle,"scanner",None)
+            if (scanner is None or scanner.owner!=plan.owner
+                    or scanner.account!=plan.account):
+                raise ValueError("research cycle account scope mismatch")
         self.plan=plan
         self.consumer=consumer
         self.cycle=cycle
@@ -130,6 +135,10 @@ class Worker:
                 self.reason="ACCOUNT_OR_SESSION_UNAVAILABLE"
                 return
             self._login_stamp=getattr(a,"last_login_at_ms",None)
+            if type(self._login_stamp) is not int or self._login_stamp<=0:
+                self.state="BLOCKED"
+                self.reason="ACCOUNT_LOGIN_IDENTITY_UNVERIFIED"
+                return
             tokens=sorted(set(self.feed.underlyings)|set(self.feed.contracts))
             self.state="STARTING"
             await self.ticker.start_vector_capture(p.owner,p.account,tokens,p.capacity)
