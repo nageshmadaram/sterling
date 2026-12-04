@@ -40,6 +40,9 @@ class Campaign:
     peak: D = D(0)
     last_quote_ms: int = 0
     protection_claim: str = ""
+    protection_requested_qty: int = 0
+    protection_requested_stop: D = D(0)
+    protection_order_claim: str = ""
     protection_id: str = ""
     release_claim: str = ""
     protection_qty: int = 0
@@ -71,14 +74,14 @@ class Campaign:
         if self.exchange!="NFO" or self.product!="MIS":
             raise ValueError("stock-option intraday campaign required")
         for name in ("quantity","revision","bought","sold","protection_qty",
-                     "exit_base_qty","exit_requested_qty","entry_deadline_ms",
+                     "exit_base_qty","exit_requested_qty","protection_requested_qty","entry_deadline_ms",
                      "exit_deadline_ms","last_quote_ms"):
             x=getattr(self,name)
             if type(x) is not int or x<0:
                 raise ValueError("invalid campaign quantity or clock")
         for name in ("limit_price","initial_stop","tick","target","cost_points",
                      "trail_distance","buy_value","sell_value","stop","peak",
-                     "protected_stop","exit_base_value"):
+                     "protected_stop","exit_base_value","protection_requested_stop"):
             x=_decimal(getattr(self,name))
             if x<0:
                 raise ValueError("negative campaign amount")
@@ -88,7 +91,8 @@ class Campaign:
                 or not 0<=self.sold<=self.bought<=self.quantity
                 or self.quantity<=0 or self.entry_deadline_ms>=self.exit_deadline_ms
                 or any(v%self.tick for v in (self.limit_price,self.initial_stop,self.target,self.stop,self.protected_stop))
-                or self.protection_qty>self.quantity or self.exit_base_qty>self.sold
+                or self.protection_qty>self.quantity or self.protection_requested_qty>self.quantity
+                or self.exit_base_qty>self.sold
                 or self.exit_base_value>self.sell_value
                 or self.exit_requested_qty>self.quantity-self.exit_base_qty
                 or bool(self.bought)!=bool(self.buy_value)
@@ -178,18 +182,21 @@ def claim_protection(c, *, claim):
             or c.protection_id or c.protection_claim or c.release_claim or c.exit_claim
             or c.state not in {"MANAGING","RECOVERY_REQUIRED"}):
         raise ValueError("protection claim requires settled owned residual")
-    return _change(c,protection_claim=claim)
+    return _change(c,protection_claim=claim,protection_requested_qty=c.remaining,
+                   protection_requested_stop=c.stop)
 
 
 def protection_fact(c, *, claim, protection_id, quantity, stop):
     """Caller must verify ACTIVE broker order, exact account/product/side/qty/stop."""
     stop=_decimal(stop)
     if (not c.protection_claim or claim!=c.protection_claim or not protection_id
-            or type(quantity) is not int or quantity!=c.remaining
-            or stop!=c.stop or (c.protection_id and c.protection_id!=protection_id)):
+            or type(quantity) is not int or quantity!=c.protection_requested_qty
+            or not 0<quantity<=c.remaining or stop!=c.protection_requested_stop
+            or (c.protection_id and c.protection_id!=protection_id)):
         raise ValueError("protection proof conflict")
     return _change(c,protection_claim="",protection_id=protection_id,
-                   protection_qty=quantity,protected_stop=stop,
+                   protection_order_claim=claim,protection_requested_qty=0,
+                   protection_requested_stop=D(0),protection_qty=quantity,protected_stop=stop,
                    state=c.state,error=c.error)
 
 
@@ -227,7 +234,8 @@ def release_protection_fact(c, *, claim, protection_id):
     if (not c.release_claim or claim!=c.release_claim or not c.protection_id
             or protection_id!=c.protection_id or c.protection_claim):
         raise ValueError("protection release identity mismatch")
-    return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),release_claim="")
+    return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),
+                   protection_order_claim="",release_claim="")
 
 
 def triggered_exit_fact(c, *, protection_id, child_order_id, quantity):
