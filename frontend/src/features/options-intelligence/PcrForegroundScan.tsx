@@ -7,7 +7,7 @@ import {CurrentLifecycleCard,validCurrentLifecycle,type CurrentLifecycle} from '
 
 const base='/api/v1/kite/research-workspace/pcr';
 const fields=[...strikeFields,...continuationFields,['scenario_seconds','Scenario horizon (seconds)',1,600,true] as const];
-type Mode='continuation'|'context_continuation'|'breakout'|'reversal'|'directional'|'dual'|'hero_zero';
+type Mode='continuation'|'context_continuation'|'breakout'|'reversal'|'directional'|'dual'|'hero_zero'|'btst';
 const contextual=(m:Mode)=>m==='context_continuation'||m==='breakout'||m==='reversal';
 const expiryMode=(m:Mode)=>m==='directional'||m==='dual'||m==='hero_zero';
 const contextFields=[
@@ -34,11 +34,20 @@ const lifecycleFields=[
  ['trail_activation_rupees','Trailing activation (₹)',.000001,1e9,false],
  ['trail_distance_rupees','Trailing distance (₹)',.000001,1e9,false],
 ] as const;
-const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal',directional:'Expiry directional',dual:'Expiry dual premium',hero_zero:'Hero Zero'};
+const btstFields=[
+ ['min_close_location','Minimum directional closing location',.5,1,false],
+ ['min_breadth','Minimum directional reviewed basket breadth',.5,1,false],
+ ['max_calendar_nights','Maximum calendar nights',1,7,true],
+] as const;
+type BtstEvidence={next_session:string;exit_start_ms:number;exit_cutoff_ms:number;
+ reference_future:string;reference_price:number;reference_vwap:number;market_count:number;sector_count:number;
+ event_evidence_id:string;membership_evidence_id:string;event_coverage_through_ms:number;
+ event_authority_independently_verified:false;overnight_stop_guaranteed:false;overnight_outcome:null};
+const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal',directional:'Expiry directional',dual:'Expiry dual premium',hero_zero:'Hero Zero',btst:'BTST'};
 type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put'|'dual';symbol:string;
  signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
  max_entry:number;quantity:number;debit:number;full_loss_reference:number;
- mode?:Mode;context_source_id?:string|null;valuation_source_id?:string;forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
+ mode?:Mode;context_source_id?:string|null;valuation_source_id?:string;btst_evidence?:BtstEvidence;forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
 type Response={account_id:string;underlying:string;exchange:string;expiry:string;monitor_id:string;remaining:number;observations:number;
  mode?:Mode;enrolled_scopes?:number;cycle?:number;evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
  retention:'transient_memory_only';performance_verified:false;
@@ -48,6 +57,15 @@ const positive=(v:unknown):v is number=>finite(v)&&v>0;
 const integer=(v:unknown):v is number=>positive(v)&&Number.isSafeInteger(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const fmt=(v:number)=>v.toLocaleString('en-IN',{maximumFractionDigits:2});
+function validBtst(e:BtstEvidence|undefined,c:Card){
+ return !!e&&/^\d{4}-\d{2}-\d{2}$/.test(e.next_session)&&e.next_session<c.expiry&&
+ integer(e.exit_start_ms)&&integer(e.exit_cutoff_ms)&&e.exit_start_ms>c.signal_ms&&e.exit_cutoff_ms>e.exit_start_ms&&
+ integer(e.event_coverage_through_ms)&&e.event_coverage_through_ms>=e.exit_cutoff_ms&&
+ typeof e.reference_future==='string'&&e.reference_future.startsWith(c.exchange+':')&&positive(e.reference_price)&&positive(e.reference_vwap)&&
+ integer(e.market_count)&&e.market_count<=250&&integer(e.sector_count)&&e.sector_count>=2&&e.sector_count<=e.market_count&&
+ [e.event_evidence_id,e.membership_evidence_id].every(v=>typeof v==='string'&&v.length>0&&v.length<=128)&&
+ e.event_authority_independently_verified===false&&e.overnight_stop_guaranteed===false&&e.overnight_outcome===null;
+}
 export function validForeground(x:Response,scope:ReplayScope,expiry:string,previous:string|null,now:number,method:'futures'|'parity'='futures',mode:Mode='continuation'){
  try{
   if(x.account_id!==scope.account||x.underlying!==scope.underlying||x.exchange!==scope.venue||x.expiry!==expiry||
@@ -61,7 +79,7 @@ export function validForeground(x:Response,scope:ReplayScope,expiry:string,previ
   if(x.lifecycle!=null&&r.status==='candidate'&&(x.lifecycle.state!=='watching'||!c||x.lifecycle.symbol!==c.symbol||x.lifecycle.strike!==c.strike))return false;
   if(r.status==='wait')return c===null&&typeof r.reason==='string';
   return r.status==='candidate'&&r.reason===null&&x.observations===3&&!!c&&c.underlying===scope.underlying&&c.exchange===scope.venue&&
-    c.expiry===expiry&&(c.mode??'continuation')===mode&&(contextual(mode)?typeof c.context_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.context_source_id):c.context_source_id==null)&&(!expiryMode(mode)||typeof c.valuation_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.valuation_source_id))&&c.forward_method===method&&positive(c.forward_proxy)&&
+    c.expiry===expiry&&(c.mode??'continuation')===mode&&((contextual(mode)||mode==='btst')?typeof c.context_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.context_source_id):c.context_source_id==null)&&(!(expiryMode(mode)||mode==='btst')||typeof c.valuation_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.valuation_source_id))&&(mode==='btst'?validBtst(c.btst_evidence,c)&&x.lifecycle==null&&x.remaining===0:c.btst_evidence==null)&&c.forward_method===method&&positive(c.forward_proxy)&&
     (method==='futures'?c.forward_low===null&&c.forward_high===null:positive(c.forward_low)&&positive(c.forward_high)&&c.forward_low<=c.forward_proxy&&c.forward_proxy<=c.forward_high)&&(mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&!!c.symbol&&
     [c.strike,c.spot,c.ltp,c.bid,c.ask,c.entry_reference,c.max_entry,c.debit,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
     integer(c.signal_ms)&&integer(c.quote_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=x.evaluated_ms&&
@@ -73,9 +91,12 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  [busy,setBusy]=useState(false),[reply,setReply]=useState<Response|null>(null),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const [method,setMethod]=useState<'futures'|'parity'>('futures');
  const [mode,setMode]=useState<Mode>(initialMode);
- const activeFields=contextual(mode)?[...fields,...contextFields]:expiryMode(mode)?[...fields,...expiryFields]:fields;
+ const activeFields=contextual(mode)?[...fields,...contextFields]:expiryMode(mode)?[...fields,...expiryFields]:mode==='btst'?fields.filter(([k])=>k!=='scenario_seconds'):fields;
  const [track,setTrack]=useState(false),[exitMode,setExitMode]=useState<'target'|'trailing'>('target'),[structure,setStructure]=useState(true);
  const exitParams=Object.fromEntries(lifecycleFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k==='stop_rupees'&&expiryMode(mode)?'expiry_stop_rupees':k]??'',min,max,isInt)]));
+ const [entryStart,setEntryStart]=useState(''),[nonconsecutive,setNonconsecutive]=useState(false);
+ const btstParams=Object.fromEntries(btstFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
+ const entryStartMs=istInstant(entryStart);
  const [entryCutoff,setEntryCutoff]=useState(''),[exitStart,setExitStart]=useState(''),[exitCutoff,setExitCutoff]=useState('');
  const entryMs=istInstant(entryCutoff),exitStartMs=istInstant(exitStart),exitCutoffMs=istInstant(exitCutoff);
  const [secondary,setSecondary]=useState(''),[secondaryVenue,setSecondaryVenue]=useState<'NFO'|'BFO'>('NFO'),
@@ -89,7 +110,8 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const params=Object.fromEntries(activeFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
  const expiryMs=istInstant(cutoff);
  const lifeValid=!track||(!secondarySymbol&&lifecycleFields.every(([k])=>exitParams[k]!==null)&&Number(exitParams.min_entry_delay_ms)<=Number(exitParams.max_entry_delay_ms)&&Number(exitParams.max_entry_delay_ms)<=Number(exitParams.max_gap_ms)&&Number(exitParams.trail_activation_rupees)>=Number(params.target_rupees));
- const valid=lifeValid&&secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
+ const btstValid=mode!=='btst'||(!track&&!secondarySymbol&&((scope.venue==='NFO'&&['NIFTY','NIFTY 50'].includes(scope.underlying))||(scope.venue==='BFO'&&scope.underlying==='SENSEX'))&&btstFields.every(([k])=>btstParams[k]!==null)&&entryStartMs!==null&&entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&expiryMs!==null&&entryStartMs<entryMs&&entryMs<exitStartMs&&exitStartMs<exitCutoffMs&&exitCutoffMs<expiryMs);
+ const valid=btstValid&&lifeValid&&secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
  function release(identity:string|null){if(identity)void api.post(base+'/foreground-stop',{account_id:scope.account,monitor_id:identity}).catch(()=>{});}
  function cancel(update=true){
    generation.current++;
@@ -105,6 +127,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
    const enrolled=[{scope,expiry},...(secondarySymbol?[{scope:{account:scope.account,underlying:secondarySymbol,venue:secondaryVenue},expiry:secondaryExpiry}]:[])];
    if(secondarySymbol)req.secondary={underlying:secondarySymbol,exchange:secondaryVenue,expiry:secondaryExpiry,expiry_ms:secondaryExpiryMs};
    if(track)req.lifecycle={...exitParams,exit_mode:exitMode,structure_exit:structure};
+   if(mode==='btst')req.btst={...btstParams,entry_start_ms:entryStartMs,entry_cutoff_ms:entryMs,exit_start_ms:exitStartMs,exit_cutoff_ms:exitCutoffMs,allow_nonconsecutive_dates:nonconsecutive};
    if(expiryMode(mode))Object.assign(req,{expiry_entry_cutoff_ms:entryMs,expiry_exit_start_ms:exitStartMs,expiry_exit_cutoff_ms:exitCutoffMs});
    let cycle=0;
    const run=++generation.current;setActive(true);setError('');setReply(null);setCoverage([]);
@@ -143,16 +166,24 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
   <p>Scan one or two explicitly enrolled underlying/expiry scopes in rotation. At most six acquisitions total, no saved quote history or orders. Choose exact-expiry futures or conditional option-parity valuation. Not qualified trading signals.</p>
   <details open={!active&&!reply}><summary>Monitor assumptions</summary>
    <fieldset disabled={active||busy} className="pcr-replay-form">
-    <label>Research hypothesis<select value={mode} onChange={e=>{const v=e.target.value;if(v==='continuation'||v==='context_continuation'||v==='breakout'||v==='reversal'||v==='directional'||v==='dual'||v==='hero_zero'){setMode(v);setReply(null);setCoverage([]);}}}>{Object.entries(modeLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
+    <label>Research hypothesis<select value={mode} onChange={e=>{const v=e.target.value;if(v==='continuation'||v==='context_continuation'||v==='breakout'||v==='reversal'||v==='directional'||v==='dual'||v==='hero_zero'||v==='btst'){setMode(v);if(v==='btst'){setTrack(false);setSecondary('');}setReply(null);setCoverage([]);}}}>{Object.entries(modeLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
     {contextual(mode)&&<p>NFO stock context only. Uses actual cash VWAP, completed 15-minute opening range, relative volume against the five previous regular sessions, and breadth across the returned F&amp;O stock universe. Missing data blocks the candidate.</p>}
     {expiryMode(mode)&&<><p>Expiry-day NIFTY/SENSEX cash-settled research only. Scenario horizon is measured from liquidation-window start. Hero Zero is limited to one lot. Combined dual-premium quotes do not establish atomic execution.</p>
      <label>Expiry entry cutoff (IST)<input type="datetime-local" value={entryCutoff} onChange={e=>{setEntryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
      <label>Expiry liquidation start (IST)<input type="datetime-local" value={exitStart} onChange={e=>{setExitStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
      <label>Expiry liquidation cutoff (IST)<input type="datetime-local" value={exitCutoff} onChange={e=>{setExitCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
     </>}
+    {mode==='btst'&&<><p>Cash-settled NIFTY/SENSEX index research only, before expiry. Requires server-reviewed overnight event coverage and breadth membership. Uses a reference future's own VWAP, not index VWAP. No overnight stop or outcome inferred.</p>
+     <label>BTST closing window start (IST)<input type="datetime-local" value={entryStart} onChange={e=>{setEntryStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
+     <label>BTST closing cutoff (IST)<input type="datetime-local" value={entryCutoff} onChange={e=>{setEntryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
+     <label>Next-session exit start (IST)<input type="datetime-local" value={exitStart} onChange={e=>{setExitStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
+     <label>Next-session exit cutoff (IST)<input type="datetime-local" value={exitCutoff} onChange={e=>{setExitCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
+     {btstFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'} value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
+     <label><input type="checkbox" checked={nonconsecutive} onChange={e=>{setNonconsecutive(e.target.checked);setReply(null);setCoverage([]);}}/> Allow nonconsecutive-date carry within explicit night limit</label>
+    </>}
     <label>Forward valuation method<select value={method} onChange={e=>{setMethod(e.target.value==='parity'?'parity':'futures');setReply(null);setCoverage([]);}}><option value="futures">Exact-expiry futures</option><option value="parity">Conditional option parity (weekly or monthly)</option></select></label>
     <label>Assumed expiry cutoff (IST)<input type="datetime-local" value={cutoff} onChange={e=>{setCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
-    <label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
+    {mode!=='btst'&&<><label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
     {secondary.trim()&&<><label>Second venue<select value={secondaryVenue} onChange={e=>{setSecondaryVenue(e.target.value==='BFO'?'BFO':'NFO');setReply(null);setCoverage([]);}}><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
       <label>Second assumed expiry cutoff (IST)<input type="datetime-local" value={secondaryCutoff} onChange={e=>{setSecondaryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label></>}
     <label><input type="checkbox" checked={track} onChange={e=>{setTrack(e.target.checked);setReply(null);setCoverage([]);}}/> Track one frozen candidate (sampled research)</label>
@@ -160,6 +191,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
       <label>Sampled exit mode<select value={exitMode} onChange={e=>{setExitMode(e.target.value==='trailing'?'trailing':'target');setReply(null);setCoverage([]);}}><option value="target">Fixed target</option><option value="trailing">Trailing protection</option></select></label>
       <label><input type="checkbox" checked={structure} onChange={e=>{setStructure(e.target.checked);setReply(null);setCoverage([]);}}/> Invalidate directional underlying structure failure</label>
       {lifecycleFields.filter(([k])=>!expiryMode(mode)||k!=='stop_rupees').map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'} value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
+    </>}
     </>}
     {activeFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
       value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
@@ -186,6 +218,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
     <div><dt>Full debit risk (₹)</dt><dd>{fmt(c.full_loss_reference)}</dd></div></dl>
     {c.context_source_id&&<p>Context evidence: {c.context_source_id.slice(0,12)}</p>}
     {c.valuation_source_id&&<p>Conditional valuation evidence: {c.valuation_source_id.slice(0,12)}</p>}
+    {c.btst_evidence&&<dl><div><dt>Next admitted session</dt><dd>{c.btst_evidence.next_session}</dd></div><div><dt>Reference future / price / VWAP</dt><dd>{c.btst_evidence.reference_future} · {fmt(c.btst_evidence.reference_price)} / {fmt(c.btst_evidence.reference_vwap)}</dd></div><div><dt>Reviewed market / sector basket size</dt><dd>{c.btst_evidence.market_count} / {c.btst_evidence.sector_count}</dd></div><div><dt>Operator event evidence</dt><dd>{c.btst_evidence.event_evidence_id}</dd></div><div><dt>Overnight outcome</dt><dd>Unavailable; no guaranteed stop</dd></div></dl>}
     <p>Conditional model cap only; no verified stop, target fill, performance or entry authorization.</p>
   </details>}
  </section>;
