@@ -131,3 +131,30 @@ def test_missing_footer_rejected(tmp_path):
         target.writelines(lines[:-1])
     with pytest.raises(ValueError, match="incomplete"):
         replay(bad)
+
+
+def test_tape_byte_cap_has_distinct_failure_reason(tmp_path):
+    tape = ResearchTape(tmp_path/"limited.jsonl.gz",universe(),DAY,1,
+                        max_bytes=8192,min_free_bytes=0)
+    # Distinct digest strings are not easily compressed. The oversized event
+    # is a recorder stress fixture, not a real quote.
+    large = "".join(sha256(str(i).encode()).hexdigest() for i in range(300))
+    tape.offer([{"kind":"reset","reason":large}])
+    report = tape.close()
+    assert report["failure"] == "BYTE_CAP_REACHED"
+    assert not report["finished"] and not tape.path.exists()
+    assert report["compressed_bytes_written"] <= report["max_bytes"]
+    assert report["queue_capacity_batches"] == 128
+
+
+def test_tape_free_space_reserve_has_distinct_failure_reason(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from app.engines.apex import research_tape
+
+    monkeypatch.setattr(research_tape,"disk_usage",lambda path:SimpleNamespace(free=0))
+    tape = ResearchTape(tmp_path/"reserve.jsonl.gz",universe(),DAY,1,min_free_bytes=1)
+    report = tape.close()
+    assert report["failure"] == "FREE_SPACE_RESERVE_REACHED"
+    assert not report["finished"]
+    assert report["compressed_bytes_written"] == 0
+    assert not tape.path.exists()
