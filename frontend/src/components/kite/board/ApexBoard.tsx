@@ -244,9 +244,11 @@ export function ApexBoard(){
     const pairedSpot=live&&live.spot_paired_quote_ms!=null&&live.spot_paired_quote_ms===live.last_quote_ms?live.spot_ltp:undefined;
     const displayOption=isToday&&active?d?.display_options?.[String(row.token)]:undefined;
     const displayStock=isToday&&active?d?.display_stocks?.[row.underlying]:undefined;
-    const liveOption=displayOption?displayOption.ltp:live?.last_observed_option_ltp;
-    const currentStock=displayStock?displayStock.ltp:pairedSpot;
-    const currentBid=displayOption?.bid??live?.option_bid;
+    // On a server with the display cache, absence means no fresh quote.
+    // Fall back to tracking fields only for older API versions.
+    const liveOption=d?.display_options!==undefined?displayOption?.ltp:live?.last_observed_option_ltp;
+    const currentStock=d?.display_stocks!==undefined?displayStock?.ltp:pairedSpot;
+    const currentBid=d?.display_options!==undefined?displayOption?.bid:live?.option_bid;
     const stockMove=priceMove(row.spot_at_signal,currentStock);
     const optionMove=priceMove(initialOption,liveOption);
     // Preserve recorded evidence when live tracking ends; do not label it live.
