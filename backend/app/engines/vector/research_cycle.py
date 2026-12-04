@@ -370,6 +370,9 @@ class Cycle:
         # Do not replace an unresolved recent trigger with a later poll.
         if b.binding.token in self.pending:
             return
+        if b.blocked and not b.rebootstrap_transient():
+            self.counts["PROVIDER_RECONCILIATION_REQUIRED"]+=1
+            return
         result=await poll(self.client,b,p.interval_name,clock=self.clock,
                           settle_seconds=self.settle_seconds)
         now=self.clock()
