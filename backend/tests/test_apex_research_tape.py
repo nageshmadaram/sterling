@@ -144,7 +144,7 @@ def test_tape_byte_cap_has_distinct_failure_reason(tmp_path):
     assert report["failure"] == "BYTE_CAP_REACHED"
     assert not report["finished"] and not tape.path.exists()
     assert report["compressed_bytes_written"] <= report["max_bytes"]
-    assert report["queue_capacity_batches"] == 128
+    assert report["queue_capacity_batches"] == 512
 
 
 def test_tape_free_space_reserve_has_distinct_failure_reason(tmp_path,monkeypatch):
@@ -158,3 +158,29 @@ def test_tape_free_space_reserve_has_distinct_failure_reason(tmp_path,monkeypatc
     assert not report["finished"]
     assert report["compressed_bytes_written"] == 0
     assert not tape.path.exists()
+
+
+def test_grouped_writer_preserves_fifo_and_footer(tmp_path,monkeypatch):
+    release = Event()
+    original = ResearchTape._write
+
+    def blocked(self):
+        release.wait(5)
+        original(self)
+
+    monkeypatch.setattr(ResearchTape,"_write",blocked)
+    tape = ResearchTape(tmp_path/"grouped.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    try:
+        for i in range(200):
+            tape.offer([{"kind":"clock","now_ms":i}])
+        assert tape.report()["queue_high_water_batches"] == 200
+    finally:
+        release.set()
+        report = tape.close()
+    assert report["finished"]
+    assert report["unwritten_events"] == 0
+    with gzip.open(tape.path,"rt") as source:
+        records = [json.loads(line) for line in source]
+    assert [r["now_ms"] for r in records[1:-1]] == list(range(200))
+    assert records[-1] == {"kind":"footer","events":200,"complete":True}
+    assert replay(tape.path)["events"] == 200
