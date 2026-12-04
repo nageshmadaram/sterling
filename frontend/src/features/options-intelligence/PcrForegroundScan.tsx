@@ -75,7 +75,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const [mode,setMode]=useState<Mode>(initialMode);
  const activeFields=contextual(mode)?[...fields,...contextFields]:expiryMode(mode)?[...fields,...expiryFields]:fields;
  const [track,setTrack]=useState(false),[exitMode,setExitMode]=useState<'target'|'trailing'>('target'),[structure,setStructure]=useState(true);
- const exitParams=Object.fromEntries(lifecycleFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
+ const exitParams=Object.fromEntries(lifecycleFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k==='stop_rupees'&&expiryMode(mode)?'expiry_stop_rupees':k]??'',min,max,isInt)]));
  const [entryCutoff,setEntryCutoff]=useState(''),[exitStart,setExitStart]=useState(''),[exitCutoff,setExitCutoff]=useState('');
  const entryMs=istInstant(entryCutoff),exitStartMs=istInstant(exitStart),exitCutoffMs=istInstant(exitCutoff);
  const [secondary,setSecondary]=useState(''),[secondaryVenue,setSecondaryVenue]=useState<'NFO'|'BFO'>('NFO'),
@@ -159,7 +159,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
     {track&&<><p>One scope only. Subsequent acquisitions track the frozen contract; stop/target and trailing outcomes are observed, not guaranteed. At six acquisitions unresolved states are incomplete.</p>
       <label>Sampled exit mode<select value={exitMode} onChange={e=>{setExitMode(e.target.value==='trailing'?'trailing':'target');setReply(null);setCoverage([]);}}><option value="target">Fixed target</option><option value="trailing">Trailing protection</option></select></label>
       <label><input type="checkbox" checked={structure} onChange={e=>{setStructure(e.target.checked);setReply(null);setCoverage([]);}}/> Invalidate directional underlying structure failure</label>
-      {lifecycleFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'} value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
+      {lifecycleFields.filter(([k])=>!expiryMode(mode)||k!=='stop_rupees').map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'} value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
     </>}
     {activeFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
       value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
