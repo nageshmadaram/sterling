@@ -27,6 +27,7 @@ env -i HOME="$STAGE/home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$STAGE/tmp" \
   timeout -k 10s 240s "$PY" -m pytest -q \
   tests/test_apex_execution_admission.py tests/test_apex_execution_lifecycle.py \
   tests/test_apex_live_adaptive.py tests/test_apex_execution_coordinator.py \
-  tests/test_apex_execution_worker.py tests/test_apex_execution_journal_integration.py
+  tests/test_apex_execution_worker.py tests/test_apex_execution_journal_integration.py \
+  tests/test_apex_automatic_dispatch.py
 echo "APEX_TARGETED_TESTS_PASSED=$TARGET"
 echo "NO_DEPLOYMENT_OR_LIVE_ACTIVATION"
