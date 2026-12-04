@@ -1120,8 +1120,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "title": "VECTOR source-faithful buyer-side signals",
   "branch": "feature/vector-signal-research-20261203",
   "goal": "Provide real-time CE/PE entry and sell-to-close signal cards for equity and index options, preserving all documented setup rules.",
-  "scope": "Isolated research evaluator, data adapter, option selection, signal lifecycle and shared Apex presentation; no order authority.",
-  "blocker": "Local authenticated Sterling To-do runtime and code-review-graph MCP are not exposed to this chat; repository connector only. Live data and discretionary feature definitions remain unverified.",
+  "scope": "VECTOR research engine, bounded broker master discovery, account-scoped worker provisioning, durable management, recovery registration and research-history UI. Live publication and order execution remain disabled.",
+  "blocker": "Live To-do, code-review-graph and production runtime unavailable. Cloud execution wallet empty; actual broker data, source context, full tests, production build and activation remain unverified.",
   "plan": [
     "Implement explicit source gates and fail-closed rule contracts.",
     "Integrate causal market data and validated option selection.",
@@ -1132,11 +1132,13 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Check source traceability and rule-specific rejection reasons.",
     "Verify both stock and index data with actual provider observations.",
     "Verify BUY CE/PE and SELL TO CLOSE lifecycle and account isolation.",
-    "Verify existing Apex behavior remains unchanged."
+    "Verify existing Apex behavior remains unchanged.",
+    "Run exact-commit scripts/verify_vector_candidate.sh on the isolated host staging directory; verify VECTOR research history and account isolation before any publication approval."
   ],
   "validation": [
     "Read repository README, AGENTS, Apex signal service, engine and board via GitHub.",
-    "Source specification committed at 2ec09d69e274d61983d36c6c368d20a8fd14a3e3. No host tests, live data or deployment verified."
+    "Source specification committed at 2ec09d69e274d61983d36c6c368d20a8fd14a3e3. No host tests, live data or deployment verified.",
+    "2026-12-04: isolated exact-blob discovery, Kite identity resolver, SQLite journal and history projection tests passed 8/8 with synthetic broker inputs and fixture dependencies. Full regression and runtime not run."
   ],
   "reconciliation": "Create or update matching Arc To-do when runtime accessible, read back saved real ID and reconcile this pending record."
 }
