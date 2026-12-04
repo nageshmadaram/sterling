@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
-BASE="bc935be5cef5371ff94420bf745679c0fccbe258"
+BASE="6fb1e4b8948e679b5d4917d22e5f8639d8e14c61"
 BRANCH="integration/pcr-intelligence-20261203"
 MOUNT="/run/media/$USER/3331-6535/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
