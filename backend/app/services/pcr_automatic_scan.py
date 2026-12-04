@@ -1,0 +1,186 @@
+"""Operator-scoped, bounded server-side research scan.
+
+No order, subscription, durable retention or automatic restart. Each plan
+reuses the existing authenticated foreground acquisition and its rate lease.
+A client may disconnect while this explicitly authorized server job runs.
+"""
+import asyncio
+from dataclasses import dataclass, field
+import json
+import os
+import secrets
+import time
+from copy import deepcopy
+
+from app.services import research_workspace as store
+from app.services import pcr_foreground_monitor as monitor
+
+ENV="STERLING_PCR_AUTOMATIC_SCAN_GRANTS"
+MAX_PLANS=8
+MAX_JOBS=4
+MAX_JOB_SECONDS=1800
+INTERVAL_SECONDS=35
+RESULT_TTL_SECONDS=300
+
+
+def now_ms():
+    return int(time.time()*1000)
+
+
+def permission(owner,account):
+    raw=os.environ.get(ENV,"")
+    if not raw or len(raw)>131072:
+        raise store.ResearchError("Operator-authorized automatic research plan required")
+    try:
+        rows=json.loads(raw)
+        if not isinstance(rows,list) or not 1<=len(rows)<=8:
+            raise ValueError()
+        matches=[g for g in rows if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
+        if len(matches)!=1:raise ValueError()
+        g=matches[0]
+        if (set(g)!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed","plans"}
+                or g["extended_allowed"] is not True or g["transient_allowed"] is not True
+                or not isinstance(g["evidence_id"],str) or not 1<=len(g["evidence_id"])<=128
+                or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
+                or not isinstance(g["plans"],list) or not 1<=len(g["plans"])<=MAX_PLANS
+                or not all(isinstance(p,dict) and p.get("account_id")==account and
+                           p.get("monitor_id") is None and p.get("secondary") is None and p.get("lifecycle") is None
+                           for p in g["plans"])):
+            raise ValueError()
+        return g
+    except (TypeError,ValueError,KeyError):
+        raise store.ResearchError("Scoped automatic research authorization missing or invalid") from None
+
+
+@dataclass
+class Job:
+    owner:str
+    account:str
+    identity:str
+    grant:dict
+    started_ms:int
+    state:str="running"
+    reason:str|None=None
+    rows:list=field(default_factory=list)
+    task:asyncio.Task|None=None
+    ended_ms:int|None=None
+
+
+_jobs={}
+
+
+def prune():
+    now=now_ms()
+    for owner,j in list(_jobs.items()):
+        if j.ended_ms is not None and now-j.ended_ms>RESULT_TTL_SECONDS*1000:
+            del _jobs[owner]
+
+
+def public(j):
+    return {"version":"pcr-automatic-scan-v1","account_id":j.account,"job_id":j.identity,
+            "state":j.state,"reason":j.reason,"started_ms":j.started_ms,"ended_ms":j.ended_ms,
+            "enrolled":len(j.grant["plans"]),"rows":deepcopy(j.rows),
+            "market_wide":False,"qualified":False,"live_entry_authorized":False,
+            "provider_capacity_verified":False,"performance_verified":False,
+            "retention":"transient_memory_only","automatic_restart":False}
+
+
+def get(owner,account):
+    prune()
+    j=_jobs.get(owner)
+    if j is None or j.account!=account:
+        return None
+    # Never disclose a previously captured result after permission expires.
+    if permission(owner,account)!=j.grant:
+        raise store.ResearchError("Automatic research authorization changed")
+    return public(j)
+
+
+async def _run(j,plans,read,check):
+    monitor_id=None
+    try:
+        async with asyncio.timeout(MAX_JOB_SECONDS):
+            for p,row in zip(plans,j.rows):
+                monitor_id=None
+                row["state"]="collecting"
+                for i in range(3):
+                    await check()
+                    if permission(j.owner,j.account)!=j.grant:
+                        raise store.ResearchError("Automatic research authorization changed")
+                    result=await read(p,monitor_id)
+                    monitor_id=result["monitor_id"]
+                    await check()
+                    if permission(j.owner,j.account)!=j.grant:
+                        raise store.ResearchError("Automatic research authorization changed")
+                    if (result.get("account_id")!=j.account or result.get("qualified") is not False
+                            or result.get("live_entry_authorized") is not False
+                            or result.get("retention")!="transient_memory_only"
+                            or result.get("observations")!=i+1):
+                        raise store.ResearchError("Automatic research response scope or chronology failed")
+                    row["observations"]=i+1
+                    if i==2:
+                        decision=result["result"]
+                        if decision["status"] not in ("candidate","wait"):
+                            raise store.ResearchError("Unexpected research decision")
+                        # Retain only compact card and reason, not chain data,
+                        # full model diagnostics, or a broker/order credential.
+                        row.update(state=decision["status"],reason=decision["reason"],
+                                   card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
+                    elif not result["remaining"]:
+                        raise store.ResearchError("Monitor ended before three observations")
+                    if i<2:
+                        await asyncio.sleep(INTERVAL_SECONDS)
+                monitor.close(j.owner,j.account,monitor_id)
+                monitor_id=None
+                if row is not j.rows[-1]:
+                    await asyncio.sleep(INTERVAL_SECONDS)
+            j.state="completed"
+    except asyncio.CancelledError:
+        j.state="stopped"
+        j.reason="Explicit stop; unfinished scopes incomplete"
+        raise
+    except Exception:
+        # Do not expose raw broker errors or retry implicitly.
+        j.state="interrupted"
+        j.reason="Acquisition, authorization, session or timeout failure; no automatic retry"
+    finally:
+        if monitor_id is not None:
+            monitor.close(j.owner,j.account,monitor_id)
+        for row in j.rows:
+            if row["state"] in ("pending","collecting"):
+                row.update(state="incomplete",reason=j.reason or "Incomplete observation window")
+        j.ended_ms=now_ms()
+
+
+def start(owner,account,grant,plans,read,check):
+    prune()
+    if permission(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS:
+        raise store.ResearchError("Automatic research authorization changed")
+    old=_jobs.get(owner)
+    if old is not None and old.ended_ms is None:
+        raise store.ResearchError("Automatic research scan already running")
+    if old is None and len(_jobs)>=MAX_JOBS:
+        raise store.ResearchError("Automatic research job capacity reached")
+    j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms())
+    j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
+             "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
+    _jobs[owner]=j
+    j.task=asyncio.create_task(_run(j,plans,read,check))
+    return public(j)
+
+
+async def stop(owner,account,identity):
+    j=_jobs.get(owner)
+    if j is None or (j.account,j.identity)!=(account,identity):
+        raise store.ResearchError("Automatic research job unavailable")
+    if j.task is not None and not j.task.done():
+        j.task.cancel()
+        try:await j.task
+        except asyncio.CancelledError:pass
+        # A task cancelled before its first instruction never runs finally.
+        if j.ended_ms is None:
+            j.state="stopped"
+            j.reason="Stopped before acquisition"
+            j.ended_ms=now_ms()
+            for row in j.rows:row.update(state="incomplete",reason=j.reason)
+    return {"account_id":account,"job_id":identity,"stopped":True}
