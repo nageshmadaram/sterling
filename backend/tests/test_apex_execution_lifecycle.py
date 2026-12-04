@@ -227,3 +227,50 @@ def test_store_exact_owner_and_durable_claim_cas(local_db):
     with pytest.raises(ValueError):
         store.change(UID,ACCOUNT,SID,c.revision,lambda row:replace(row,revision=row.revision+1,symbol="FOREIGN"))
     assert store.load(UID,ACCOUNT,SID)==c
+
+
+def test_durable_projection_receipt_replays_exact_version_only(local_db,monkeypatch):
+    from app.services import apex_execution_reconciliation as recovery
+    c=store.create(new())
+    c=store.change(UID,ACCOUNT,SID,0,lambda row:flow.claim_entry(row,claim="entry1",now_ms=NOW))
+    c=store.change(UID,ACCOUNT,SID,c.revision,lambda row:flow.acknowledge_entry(row,claim="entry1",order_id="buy1"))
+    i=intent(c,filled=100,value=2155,state="FILLED")
+    i.projection_pending=True
+    i.projection_version=7
+    c=store.change(UID,ACCOUNT,SID,c.revision,lambda row:flow.with_projection_receipt(
+        row,transport.entry_from_intent(row,i),intent_key=i.intent_key,projection_version=7))
+    assert store.load(UID,ACCOUNT,SID).projection_receipts==((i.intent_key,7),)
+    acks=[]
+    monkeypatch.setattr(recovery.order_journal,"get",lambda key:i)
+    monkeypatch.setattr(recovery.order_journal,"mark_projected",lambda key,version:acks.append((key,version)) or True)
+    recovery.replay_projection_receipts(store.load(UID,ACCOUNT,SID))
+    assert acks==[(i.intent_key,7)]
+    i.projection_version=8
+    recovery.replay_projection_receipts(store.load(UID,ACCOUNT,SID))
+    assert len(acks)==1
+
+
+@pytest.mark.asyncio
+async def test_production_scope_cannot_be_bypassed(local_db,monkeypatch):
+    from app.services import apex_execution_runtime as runtime
+    c=store.create(new())
+    calls=[]
+    async def send(*a,**k):
+        calls.append(1)
+        raise AssertionError("unexpected canonical send")
+    monkeypatch.setattr(runtime.execution_service,"submit_order",send)
+    with pytest.raises(PermissionError,match="outside the authorized release scope"):
+        await runtime.submit_entry(c,NS(),revalidate=lambda row:True)
+    assert calls==[] and store.load(UID,ACCOUNT,SID)==c
+
+
+def test_central_ownership_blocks_unresolved_but_not_unclaimed(local_db):
+    from app.services.protection_health import position_fault
+    c=store.create(new())
+    assert store.open_positions(UID)==[]
+    c=store.change(UID,ACCOUNT,SID,0,lambda row:flow.claim_entry(row,claim="entry1",now_ms=NOW))
+    assert store.known_uids()==[UID]
+    row=store.open_positions(UID)[0]
+    assert row.account_id==ACCOUNT and row.quantity==0 and row.protection_pending
+    assert position_fault("apex",row)
+    assert store.open_positions("other")==[]
