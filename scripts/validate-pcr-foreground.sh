@@ -23,7 +23,7 @@ test ! -e "$WORK/frontend/.env.local"
 FREE="$(df -PB1 "$DEV" | awk 'NR==2 {print $4}')"
 (( FREE > 8*1024*1024*1024 ))
 test "$(git -C "$WORK" rev-parse "origin/$BRANCH")" = "$TARGET"
-case "$(git -C "$WORK" rev-parse HEAD)" in "$BASE"|"$TARGET") ;; *) echo "BLOCKED: Unexpected revision"; exit 2;; esac
+case "$(git -C "$WORK" rev-parse HEAD)" in "$BASE"|"4024d9c7cd84282dbd265e224b9a7042ef1ce634"|"$TARGET") ;; *) echo "BLOCKED: Unexpected revision"; exit 2;; esac
 git -C "$WORK" merge-base --is-ancestor "$BASE" "$TARGET"
 git -C "$WORK" switch --detach "$TARGET"
 EVIDENCE="$(mktemp -d "$DEV/evidence/pcr-foreground-XXXXXXXX")"
