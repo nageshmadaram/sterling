@@ -149,7 +149,8 @@ class Scanner:
                     _clock_ms(end),q.ask,q.bid,spot.price,stop,ref.units,
                     self.policy.revision+":"+ref.policy_revision+
                     (":"+index_profile.revision if asset=="INDEX" else ""),
-                    lot_size=q.lot_size,underlying_token=spot.token)
+                    lot_size=q.lot_size,underlying_token=spot.token,
+                    last_holding_date=option_policy.last_holding_date.isoformat())
         try:
             sid,new=self.journal.admit(self.owner,self.account,entry)
         except ValueError:
@@ -168,11 +169,13 @@ class Scanner:
         now=observation.as_of
         if not _aware(now) or _clock_ms(now)<entry.timestamp_ms or observation.underlying!=entry.underlying:
             raise ValueError("invalid observation")
-        fresh=spot is not None and _fresh_spot(spot,entry.underlying,now,max_age_seconds)
+        fresh=(spot is not None and (entry.underlying_token is None or spot.token==entry.underlying_token)
+               and _fresh_spot(spot,entry.underlying,now,max_age_seconds))
         paired=(fresh and quote is not None and quote.token==entry.token
                 and quote.underlying==entry.underlying and quote.symbol==entry.contract
                 and quote.side==entry.side and quote.strike==entry.strike
                 and quote.expiry.isoformat()==entry.expiry
+                and (entry.lot_size is None or quote.lot_size==entry.lot_size)
                 and _positive(quote.bid) and _positive(quote.ask) and quote.bid<quote.ask
                 and type(quote.bid_quantity) is int and quote.bid_quantity>=entry.units
                 and _aware(quote.exchange_at) and _aware(quote.observed_at)
