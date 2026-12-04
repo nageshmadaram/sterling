@@ -49,9 +49,11 @@ class Entry:
     revision: str
     lot_size: int | None = None
     underlying_token: int | None = None
+    last_holding_date: str | None = None
 
     def validate(self):
         from datetime import date
+        from zoneinfo import ZoneInfo
         try:
             expiry=date.fromisoformat(self.expiry)
             if expiry.isoformat()!=self.expiry:
@@ -72,6 +74,17 @@ class Entry:
                 and ((self.side=="CE" and self.underlying_stop<self.underlying_at_signal)
                      or (self.side=="PE" and self.underlying_stop>self.underlying_at_signal))):
             raise ValueError("invalid research entry")
+        if self.last_holding_date is not None:
+            try:
+                holding=date.fromisoformat(self.last_holding_date)
+                session=datetime.fromtimestamp(self.timestamp_ms/1000,ZoneInfo("Asia/Kolkata")).date()
+            except (ValueError,TypeError,OverflowError,OSError):
+                raise ValueError("invalid holding date") from None
+            if (holding.isoformat()!=self.last_holding_date or not session<=holding<=expiry
+                    or (self.asset=="STOCK" and holding>=expiry)
+                    or (self.horizon=="INTRADAY" and holding!=session)
+                    or (self.horizon!="INTRADAY" and holding<=session)):
+                raise ValueError("invalid holding horizon")
 
 
 @dataclass(frozen=True)
