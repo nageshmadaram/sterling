@@ -1004,7 +1004,7 @@ def test_btst_foreground_rejects_unreviewed_events_before_broker_acquisition(api
                   "min_close_location":.8,"min_breadth":.6,"max_calendar_nights":1,"allow_nonconsecutive_dates":False}}
     url="/api/v1/kite/research-workspace/pcr/foreground-scan"
     response=client.post(url,json=body)
-    assert response.status_code==422 and "reviewed BTST" in response.text.lower().replace("btst","BTST"),response.text
+    assert response.status_code==422 and "reviewed btst" in response.text.lower(),response.text
     assert client.post(url,json={**body,"account_id":"b"}).status_code==403
     assert client.post(url,json={**body,"btst":{**body["btst"],"event_status":"clear"}}).status_code==422
     assert client.post(url,json={**body,"underlying":"AXISBANK"}).status_code==422
