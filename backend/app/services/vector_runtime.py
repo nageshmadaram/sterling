@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime,timedelta,time
 from zoneinfo import ZoneInfo
 from app.core.state_paths import state_path
+from app.core.runtime_identity import running_sha
 from app.core.exchange_calendar import special_session
 from app.services.kite_engine.market_hours import is_trading_day,continuous_close
 from app.services.exchanges.kite import accounts
@@ -18,7 +19,8 @@ from app.engines.vector.candles import Session
 from app.engines.vector.journal import Journal,scope_key
 from app.engines.vector.scanner import Scanner
 from app.engines.vector.universe import discover_universe
-from app.engines.vector.research_cycle import Cycle
+from app.engines.vector.research_cycle import Cycle,_option_policy
+from app.engines.vector.publication import Approval,signals as project_signals
 from app.services.vector_worker import Plan,Worker
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -79,6 +81,7 @@ class Running:
     stop:asyncio.Event
     task:asyncio.Task
     missing:tuple[str,...]
+    approval:Approval|None=None
 
 
 async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_side,
@@ -86,7 +89,7 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
                 management_provider,exit_buffer_seconds,quote_age_seconds,
                 idle_seconds,worker_poll_seconds,history_poll_seconds,
                 settle_seconds,management_seconds,active_limit,
-                clock=lambda:datetime.now(IST)):
+                publication_approval:Approval|None=None,clock=lambda:datetime.now(IST)):
     """Provision a single bounded in-process research worker.
 
     The factories must bind the verified universe and supplied read-only
@@ -101,6 +104,9 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
         reads=MarketReads(owner,account,client,stamp)
         reads.current()
         now=clock().astimezone(IST)
+        if publication_approval is not None and (not isinstance(publication_approval,Approval)
+                or not publication_approval.valid(owner,account,running_sha(),now)):
+            raise ValueError("signal publication approval does not match this release or scope")
         day=now.date()
         if special_session(day) is not None or not is_trading_day(day,"NFO"):
             raise ValueError("regular research session required")
@@ -141,7 +147,7 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
             if not t.cancelled():
                 t.exception()
         task.add_done_callback(consume_result)
-        _states[owner]=Running(account,stamp,worker,stop,task,universe.missing)
+        _states[owner]=Running(account,stamp,worker,stop,task,universe.missing,publication_approval)
         return status(owner,account)
 
 
@@ -159,6 +165,40 @@ def status(owner,account):
     out["counts"]={**out.get("counts",{}),**dict(cycle.counts)}
     out["universe_missing_count"]=len(s.missing)
     return out
+
+
+def published(owner,account,rows,now):
+    """Only expose approved rows from the actual live capture generation."""
+    s=_states.get(owner)
+    if s is None or s.account!=account or s.task.done() or s.approval is None:
+        return None
+    w=s.worker
+    release=running_sha()
+    if (w.state!="RUNNING" or w.cleanup_required or not w._same_account()
+            or not w._session_open(now) or not s.approval.valid(owner,account,release,now)):
+        return None
+    transport=w.ticker.vector_capture_status(owner,account)
+    if (transport.get("started") is not True or transport.get("connected") is not True
+            or transport.get("epoch")!=w._capture_epoch or transport.get("dropped")!=w._capture_dropped):
+        return None
+    cycle=w.cycle
+    age=w.plan.max_quote_age_seconds
+    # No healthy publication claim when every paired option book is missing.
+    if not any(w.feed.paired(token,now,max_age=age,
+                max_skew=cycle.scanner.policy.max_pair_skew_seconds)[1]
+                for token in w.feed.underlyings):
+        return None
+    policies={}
+    for p in cycle.plans:
+        for play in p.playbooks:
+            setup=play.value if hasattr(play,"value") else play
+            policies[(p.buffer.binding.symbol,setup)]=_option_policy(p,play)
+    result=project_signals(owner,account,rows,approval=s.approval,release=release,
+        now=now,feed=w.feed,scan_policy=cycle.scanner.policy,policies=policies,
+        entry_allowed=w.entry_allowed(now),max_age_seconds=age)
+    return {"mode":"SIGNALS","publication_ready":True,"capture_connected":True,
+            "live_execution":False,"max_quote_age_ms":int(age*1000),
+            "signals":result,"reason":None,"server_now_ms":int(now.timestamp()*1000)}
 
 
 async def stop_all():
