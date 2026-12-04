@@ -951,3 +951,30 @@ def test_foreground_context_and_expiry_admission_fail_closed_before_broker_read(
         "context_min_relative_volume":1.5,"context_min_directional_breadth":.6,
         "context_min_wall_reduction":.1,"context_breakout_buffer_bps":0.0}).status_code==422
     assert monitor._sessions=={}
+
+
+def test_transient_scalp_requires_server_grant_and_owned_active_account(api_client,monkeypatch):
+    from app.services import pcr_transient_scalp as scalp
+    from app.services.kite_engine import market_hours
+    client,user=api_client
+    monkeypatch.setattr(scalp,"now_ms",lambda:NOW)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    monkeypatch.delenv(scalp.GRANT_ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Unapproved request must not read broker metadata or start stream")
+    monkeypatch.setattr(kite,"_run",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/transient-scalp"
+    body={"account_id":"a","underlying":"AXISBANK","exchange":"NFO","expiry":"2026-11-26",
+          "symbol":"TESTCE","duration_ms":5000,"lots":1,"round_trip_cost":120.0,
+          "target_points":1.0,"loss_budget":20000.0,"scenario_exit_price":13.5,"max_spread_points":.5,
+          "max_source_lag_ms":1000,"max_gap_ms":3000,"min_entry_delay_ms":1000,"max_entry_delay_ms":2000,
+          "min_bid_velocity":.4,"min_bid_acceleration":.1,"stop_points":1.0,"max_hold_ms":3000,
+          "exit_mode":"fixed_target","trail_activation_points":1.0,"trail_distance_points":1.0,"structure_exit":True}
+    response=client.post(url,json=body)
+    assert response.status_code==422 and "grant" in response.text,response.text
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"grant":{"extended_allowed":True}}).status_code==422
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
