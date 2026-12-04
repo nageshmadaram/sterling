@@ -102,13 +102,13 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
   <p>Scan one or two explicitly enrolled underlying/expiry scopes in rotation. At most six acquisitions total, no saved quote history or orders. Choose exact-expiry futures or conditional option-parity valuation. Not qualified trading signals.</p>
   <details open={!active&&!reply}><summary>Monitor assumptions</summary>
    <fieldset disabled={active||busy} className="pcr-replay-form">
-    <label>Forward valuation method<select value={method} onChange={e=>{setMethod(e.target.value==='parity'?'parity':'futures');setReply(null);}}><option value="futures">Exact-expiry futures</option><option value="parity">Conditional option parity (weekly or monthly)</option></select></label>
-    <label>Assumed expiry cutoff (IST)<input type="datetime-local" value={cutoff} onChange={e=>{setCutoff(e.target.value);setReply(null);}}/></label>
+    <label>Forward valuation method<select value={method} onChange={e=>{setMethod(e.target.value==='parity'?'parity':'futures');setReply(null);setCoverage([]);}}><option value="futures">Exact-expiry futures</option><option value="parity">Conditional option parity (weekly or monthly)</option></select></label>
+    <label>Assumed expiry cutoff (IST)<input type="datetime-local" value={cutoff} onChange={e=>{setCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
     <label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
     {secondary.trim()&&<><label>Second venue<select value={secondaryVenue} onChange={e=>{setSecondaryVenue(e.target.value==='BFO'?'BFO':'NFO');setReply(null);setCoverage([]);}}><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
       <label>Second assumed expiry cutoff (IST)<input type="datetime-local" value={secondaryCutoff} onChange={e=>{setSecondaryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label></>}
     {fields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
-      value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);}}/></label>)}
+      value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
    </fieldset>
   </details>
   <button type="button" disabled={!valid||active||busy} onClick={start}>Start bounded research monitor</button>
