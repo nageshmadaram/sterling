@@ -12,6 +12,8 @@ from . import Play,_aware,_positive
 from .provider_history import HistoryBuffer,poll
 from .structure import GeometryPolicy
 from .pipeline import Context,consider_stock_structure
+from .index_pipeline import IndexContext,consider_index_structure
+from .index_research import IndexProfile
 from .option_reference import Policy as OptionPolicy
 from .position_management import Policy as ManagementPolicy,Evidence
 from .managed import observe
@@ -27,6 +29,32 @@ class StockPlan:
     option_policy:OptionPolicy
 
 
+@dataclass(frozen=True)
+class IndexPlan:
+    buffer:HistoryBuffer
+    interval_name:str
+    base_bars:int
+    geometry:GeometryPolicy
+    playbooks:tuple[str,...]
+    option_policy:OptionPolicy
+    profile:IndexProfile
+    opening_minutes:int=3
+
+
+def _valid_plan(p):
+    if type(p.base_bars) is not int or p.base_bars<3 or not p.playbooks:
+        return False
+    if isinstance(p,StockPlan):
+        return p.buffer.binding.asset=="STOCK" and all(
+            x in (Play.MID_VCP,Play.BURST,Play.SWING) for x in p.playbooks)
+    if isinstance(p,IndexPlan):
+        return (p.buffer.binding.asset=="INDEX" and
+                all(x in ("INDEX_ORB","INDEX_VCP","INDEX_BURST","INDEX_SWING")
+                    and x in p.profile.allowed_playbooks for x in p.playbooks)
+                and type(p.opening_minutes) is int and p.opening_minutes in (1,3))
+    return False
+
+
 class Cycle:
     """Single-worker research cycle: supervise all open references first.
 
@@ -34,7 +62,7 @@ class Cycle:
     writes. Context provider is responsible for reviewed mandatory facts,
     event/sector evidence and point-in-time regime provenance.
     """
-    def __init__(self,scanner,client,plans:tuple[StockPlan,...],context_provider,
+    def __init__(self,scanner,client,plans:tuple[StockPlan|IndexPlan,...],context_provider,
                  management_provider,management_policy:ManagementPolicy,*,
                  clock,poll_seconds:float,settle_seconds:float,
                  management_seconds:float,max_quote_age_seconds:float,
@@ -46,10 +74,7 @@ class Cycle:
                     management_seconds,max_quote_age_seconds))
                 or type(active_limit) is not int or not 1<=active_limit<=512):
             raise ValueError("invalid research cycle configuration")
-        if any(p.buffer.binding.asset!="STOCK"
-               or type(p.base_bars) is not int or p.base_bars<3
-               or not p.playbooks or any(x not in (Play.MID_VCP,Play.BURST,Play.SWING)
-                    for x in p.playbooks) for p in plans):
+        if not all(_valid_plan(p) for p in plans):
             raise ValueError("unsupported structural scan plan")
         self.scanner=scanner
         self.client=client
@@ -132,7 +157,7 @@ class Cycle:
                 if not same_account() or not entry_allowed(at):
                     self.pending.clear()
                     return
-                if not isinstance(c,Context):
+                if not isinstance(c,IndexContext if isinstance(p,IndexPlan) else Context):
                     self.counts["SOURCE_CONTEXT_UNAVAILABLE"]+=1
                     complete=False
                     continue
@@ -143,8 +168,13 @@ class Cycle:
                     self.counts["PAIRED_MARKET_DATA_UNAVAILABLE"]+=1
                     complete=False
                     continue
-                r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
-                                           spot,books,p.option_policy,at)
+                if isinstance(p,IndexPlan):
+                    r=consider_index_structure(b,s,c,play,p.geometry,p.base_bars,
+                        spot,books,p.option_policy,p.profile,at,
+                        opening_minutes=p.opening_minutes if play=="INDEX_ORB" else None)
+                else:
+                    r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
+                                               spot,books,p.option_policy,at)
                 self.counts["admitted" if r.new else "not_admitted"]+=1
                 self.counts.update(r.reasons)
                 if r.new:
@@ -152,8 +182,11 @@ class Cycle:
                     break
                 if "NO_ELIGIBLE_PAIRED_OPTION" in r.reasons:
                     complete=False
-            if complete:
-                self.pending.pop(token,None)
+            self.pending.pop(token,None)
+            if not complete:
+                # Rotate unresolved candidates to prevent one missing context
+                # from starving all other instruments until it expires.
+                self.pending[token]=(p,trigger_at)
             # Bound context evaluation work to one pending token per cycle.
             break
         now=self.clock()
