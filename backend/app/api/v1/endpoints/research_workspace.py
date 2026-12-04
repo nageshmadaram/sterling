@@ -929,9 +929,12 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                         body.lots,body.max_spread_points,rules_at(now).scenario_ms,
                         body.expiry_entry_cutoff_ms if expiry_mode else None,
                         body.expiry_exit_start_ms if expiry_mode else None,
-                        body.expiry_exit_cutoff_ms if expiry_mode else None)
+                        body.expiry_exit_cutoff_ms if expiry_mode else None,
+                        body.expiry_max_hero_premium if body.mode=='hero_zero' else None,
+                        int(body.expiry_min_minutes*60000) if expiry_mode else 0,
+                        body.expiry_ms if expiry_mode else None)
                     lifecycle=await run_in_threadpool(lambda:tracking.start(result,frame,receipt,p=policy,now=now,allowed=allowed))
-                except ReplayError as error:
+                except (ReplayError,tracking.EconomicsError) as error:
                     result={"status":"wait","reason":str(error),"card":None,"decision":None}
             if lifecycle is not None and s.cycles+1>=monitor.MAX_CYCLES and lifecycle["state"] not in tracking.TERMINAL:
                 lifecycle=tracking.finish(lifecycle,"incomplete","Bounded monitor ended before observed entry or exit",now)
