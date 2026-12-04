@@ -17,6 +17,14 @@ def position_fault(strategy: str, position: Any) -> str:
     ):
         return "protection outcome pending"
     status = str(getattr(position, "status", "") or "").upper()
+    if strategy == "apex":
+        if status != "OPEN" or not getattr(position,"protection_order_id",""):
+            return "APEX owned campaign lacks verified active regular stop"
+        qty=getattr(position,"quantity",0)
+        if type(qty) is not int or qty<=0 or getattr(position,"protection_qty",0)!=qty:
+            return "APEX regular stop quantity differs from owned remainder"
+        stop=float(getattr(position,"stop",0) or 0)
+        return "" if isfinite(stop) and stop>0 else "APEX regular stop invalid"
     if strategy == "snapback":
         # ENTERING has a confirmed option leg but may still be establishing its
         # hedge/protection; EXITING can already have released the broker stop;
@@ -154,7 +162,7 @@ def _protected_snapback_hedge(position: Any, request: Any) -> bool:
 def admission_blocker(uid: str, account_id: str, *, entry_request: Any = None) -> tuple[str, str]:
     """Fail closed on unreadable stores, scoped to the requesting live account."""
     try:
-        from app.services import gamma_move_positions, snapback_live_positions, price_rules_store
+        from app.services import gamma_move_positions, snapback_live_positions, price_rules_store, apex_execution_store
         from app.services.kite_engine import positions
         from app.services import db
 
@@ -200,6 +208,7 @@ def admission_blocker(uid: str, account_id: str, *, entry_request: Any = None) -
             ("gamma_move", gamma_move_positions),
             ("snapback", snapback_live_positions),
             ("price_rules", price_rules_store),
+            ("apex", apex_execution_store),
         ):
             for position in registry.open_positions(uid):
                 owner_account = str(getattr(position, "account_id", "") or "").strip()
@@ -227,6 +236,16 @@ def admission_blocker(uid: str, account_id: str, *, entry_request: Any = None) -
                     # have no evidence of real exposure and remain excluded.
                     continue
                 fault = position_fault(strategy, position)
+                # The exact owned unsent entry claim is not a second exposure.
+                if (fault and strategy=="apex" and entry_request is not None
+                        and getattr(position,"campaign_state","")=="ENTRY_CLAIMED"
+                        and not position.order_id and position.quantity==0
+                        and getattr(entry_request,"strategy_id","")=="apex"
+                        and entry_request.uid==uid and entry_request.account_id==owner_account
+                        and entry_request.signal_id==position.position_id):
+                    from app.services.apex_execution_runtime import canonical_entry_refusal
+                    if canonical_entry_refusal(entry_request) is None:
+                        fault=""
                 if (fault and strategy == "snapback"
                         and not position.protection_pending
                         and _protected_snapback_hedge(position, entry_request)):
