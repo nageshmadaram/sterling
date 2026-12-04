@@ -9,7 +9,7 @@ from app.engines.apex.execution_admission import EntryLimits
 from app.services import apex_automatic_dispatch as dispatch
 from app.services import apex_dispatch_policy as config
 from app.services.apex_execution_coordinator import ManagementPolicy
-from test_apex_live_adaptive import fixture_engine,tick_pair,DAY
+from tests.test_apex_live_adaptive import fixture_engine, tick_pair
 
 IST=ZoneInfo("Asia/Kolkata")
 POLICY=config.DispatchPolicy("user","account",
