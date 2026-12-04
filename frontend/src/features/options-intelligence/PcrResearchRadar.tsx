@@ -10,6 +10,7 @@ import {PcrPositioning} from './PcrPositioning';
 import {PcrReplay,type ReplayScope} from './PcrReplay';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrForegroundScan} from './PcrForegroundScan';
+import {PcrTransientScalp} from './PcrTransientScalp';
 import {PcrOperationalReadiness} from './PcrOperationalReadiness';
 import './pcrResearchRadar.css';
 
@@ -78,6 +79,8 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
     {tab==='coverage'?<><PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>{archiveScope&&<PcrOperationalReadiness key={archiveScope.account} account={archiveScope.account}/>}</>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     {eligible&&replayScope&&['All','Intraday','Expiry','Dual'].includes(mode)&&<PcrForegroundScan key={JSON.stringify([replayScope,expiry,mode])} scope={replayScope} expiry={expiry} initialMode={mode==='Expiry'?'directional':mode==='Dual'?'dual':'continuation'}/>}
+    {eligible&&replayScope&&replayScope.venue==='NFO'&&mode==='Scalp'&&snapshot&&<PcrTransientScalp key={JSON.stringify([replayScope,expiry])} scope={replayScope} expiry={expiry}
+      symbols={[...new Set(snapshot.rows.flatMap(r=>[r.call?.symbol,r.put?.symbol]).filter((v):v is string=>typeof v==='string'&&/^[A-Z0-9&._-]{1,100}$/.test(v)))]}/>}
     {archiveScope&&<PcrSavedOpportunities key={archiveScope.account} account={archiveScope.account} strategy={mode}/>}
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
