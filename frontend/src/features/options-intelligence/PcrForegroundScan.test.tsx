@@ -100,3 +100,30 @@ it('requires expiry session windows and separate dual valuation constraints',asy
    expiry_exit_start_ms:Date.parse('2026-12-31T15:00:00+05:30'),expiry_exit_cutoff_ms:Date.parse('2026-12-31T15:15:00+05:30'),
    expiry_min_gamma:.000001,expiry_min_wall_reduction:.1});
 });
+
+
+it('requires separate BTST entry and next-session windows without a fabricated intraday scenario',async()=>{
+ post.mockImplementation(async(url)=>url.endsWith('/foreground-scan')?{...wait(),mode:'btst'}:{stopped:true});
+ render(<PcrForegroundScan scope={scope} expiry={expiry} initialMode="btst"/>);
+ for(const [label,value] of Object.entries(values))if(label!=='Scenario horizon (seconds)')fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ const start=screen.getByRole('button',{name:'Start bounded research monitor'}) as HTMLButtonElement;
+ expect(start.disabled).toBe(true);
+ expect(screen.queryByLabelText('Scenario horizon (seconds)')).toBeNull();
+ expect(screen.queryByText('Track one frozen candidate (sampled research)')).toBeNull();
+ for(const [label,value] of Object.entries({'BTST closing window start (IST)':'2026-12-28T15:10',
+   'BTST closing cutoff (IST)':'2026-12-28T15:25','Next-session exit start (IST)':'2026-12-29T09:15',
+   'Next-session exit cutoff (IST)':'2026-12-29T09:20','Minimum directional closing location':'.8',
+   'Minimum directional reviewed basket breadth':'.6','Maximum calendar nights':'1'})){
+   fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ }
+ expect(start.disabled).toBe(false);
+ fireEvent.click(start);
+ await screen.findByText(/Collecting three fresh observations/);
+ expect(post.mock.calls[0][1]).toMatchObject({mode:'btst',btst:{
+   entry_start_ms:Date.parse('2026-12-28T15:10:00+05:30'),
+   exit_start_ms:Date.parse('2026-12-29T09:15:00+05:30'),
+   min_close_location:.8,min_breadth:.6,max_calendar_nights:1,allow_nonconsecutive_dates:false}});
+ expect(post.mock.calls[0][1]).not.toHaveProperty('scenario_seconds');
+ expect(post.mock.calls[0][1]).not.toHaveProperty('lifecycle');
+ expect(post.mock.calls[0][1].btst).not.toHaveProperty('event_status');
+});
