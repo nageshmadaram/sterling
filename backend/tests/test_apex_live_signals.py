@@ -125,7 +125,11 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
     async def client(a):
         assert a is account
         return object()
+    # Even a previously enabled, restrictive preference must not filter discovery.
+    from app.services import apex_signal_history as store
+    store.write_preferences(scanner.scope_key("u","a"),True,100000)
     async def prepare(*args,**kwargs):
+        assert kwargs["min_lot"] == 1
         assert kwargs["allow_partial"]
         return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
                 "reference_stocks":1,"requested_reference_stocks":1}
@@ -487,6 +491,7 @@ def test_scanner_settings_do_not_unpause_or_cross_account(monkeypatch,tmp_path):
         asyncio.run(scanner.update_settings("u",scope_key("u","b"),True,250))
     result=asyncio.run(scanner.update_settings("u",scope,True,250))
     assert result["preferences"]=={"enabled":True,"minimum":250}
+    assert result["effective"]=={"enabled":False,"minimum":1}
     assert store.is_paused(scope,day)
     assert not scanner._states
 
