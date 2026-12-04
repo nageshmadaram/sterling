@@ -421,6 +421,8 @@ async def _application_lifespan(app: FastAPI):
     apex_scanner_task = asyncio.create_task(_apex_signals.supervise(), name="apex-scanner")
     from app.services import apex_execution_worker as _apex_execution_worker
     apex_execution_task = asyncio.create_task(_apex_execution_worker.supervise(), name="apex-execution-recovery")
+    from app.services import apex_automatic_dispatch as _apex_dispatch
+    apex_dispatch_task = asyncio.create_task(_apex_dispatch.supervise(), name="apex-automatic-dispatch")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -431,6 +433,7 @@ async def _application_lifespan(app: FastAPI):
         'ticker_watchdog': ticker_watchdog_task,
         'apex_scanner': apex_scanner_task,
         'apex_execution_recovery': apex_execution_task,
+        'apex_automatic_dispatch': apex_dispatch_task,
         'broker_session_keeper': kite_session_task,
         'telegram_control': tg_bot_task,
         'telegram_user': tg_user_bot_task,
@@ -442,6 +445,8 @@ async def _application_lifespan(app: FastAPI):
     asyncio.get_running_loop().call_later(90, tv_epg.warm)
     yield
 
+    apex_dispatch_task.cancel()
+    await asyncio.gather(apex_dispatch_task, return_exceptions=True)
     apex_scanner_task.cancel()
     apex_execution_task.cancel()
     await asyncio.gather(apex_scanner_task, apex_execution_task, return_exceptions=True)
