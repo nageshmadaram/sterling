@@ -112,7 +112,9 @@ async def _run(j,plans,read,check):
                     await check()
                     if permission(j.owner,j.account)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
-                    if (result.get("account_id")!=j.account or result.get("qualified") is not False
+                    if (result.get("account_id")!=j.account or
+                            tuple(result.get(k) for k in ("underlying","exchange","expiry","mode"))!=(p.underlying,p.exchange,p.expiry,p.mode)
+                            or result.get("qualified") is not False
                             or result.get("live_entry_authorized") is not False
                             or result.get("retention")!="transient_memory_only"
                             or result.get("observations")!=i+1):
@@ -120,7 +122,8 @@ async def _run(j,plans,read,check):
                     row["observations"]=i+1
                     if i==2:
                         decision=result["result"]
-                        if decision["status"] not in ("candidate","wait"):
+                        if (decision["status"] not in ("candidate","wait") or
+                                (decision["status"]=="candidate")!=(decision["card"] is not None)):
                             raise store.ResearchError("Unexpected research decision")
                         # Retain only compact card and reason, not chain data,
                         # full model diagnostics, or a broker/order credential.
@@ -159,6 +162,8 @@ def start(owner,account,grant,plans,read,check):
     old=_jobs.get(owner)
     if old is not None and old.ended_ms is None:
         raise store.ResearchError("Automatic research scan already running")
+    if old is not None and now_ms()-old.ended_ms<INTERVAL_SECONDS*1000:
+        raise store.ResearchError("Automatic research scan cooldown active")
     if old is None and len(_jobs)>=MAX_JOBS:
         raise store.ResearchError("Automatic research job capacity reached")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms())
