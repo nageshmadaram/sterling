@@ -32,6 +32,7 @@ class Session:
     last_start: int
     frames: list = field(default_factory=list)
     scope_frames: dict = field(default_factory=dict)
+    scope_receipts: dict = field(default_factory=dict)
     cycles: int = 0
     busy: bool = True
 
@@ -69,7 +70,7 @@ def close(owner,account,identity):
             del _sessions[identity]
 
 
-def finish(identity,s,frame,scope=None):
+def finish(identity,s,frame,scope=None,receipt=None):
     with _lock:
         if _sessions.get(identity) is not s or time.monotonic_ns()//1000000>=s.deadline:
             _sessions.pop(identity,None)
@@ -78,6 +79,7 @@ def finish(identity,s,frame,scope=None):
             s.frames=(s.frames+[frame])[-3:]
         else:
             s.scope_frames[scope]=(s.scope_frames.get(scope,[])+[frame])[-3:]
+            s.scope_receipts[scope]=(s.scope_receipts.get(scope,[])+[receipt])[-3:]
         s.cycles+=1
         s.busy=False
         remaining=MAX_CYCLES-s.cycles
