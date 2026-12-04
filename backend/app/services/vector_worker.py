@@ -16,7 +16,9 @@ from app.engines.vector.candles import Session,SampledBars
 from app.engines.vector.feed import Feed
 from app.engines.vector.kite_data import Underlying,ListedOption
 from app.services.exchanges.kite import accounts,ticker_manager
-from app.services.kite_engine.market_hours import session_phase,entry_block_reason
+from app.services.kite_engine.market_hours import session_phase,entry_block_reason,is_trading_day,continuous_close
+from app.core.exchange_calendar import special_session
+from app.engines.vector.session_policy import SessionPolicy
 
 IST=ZoneInfo("Asia/Kolkata")
 
@@ -33,6 +35,7 @@ class Plan:
     max_frame_idle_seconds:float
     poll_seconds:float
     capacity:int=4096
+    exit_buffer_seconds:float|None=None
 
 
 class Worker:
@@ -55,6 +58,10 @@ class Worker:
             if (scanner is None or scanner.owner!=plan.owner
                     or scanner.account!=plan.account):
                 raise ValueError("research cycle account scope mismatch")
+            if not _positive(plan.exit_buffer_seconds):
+                raise ValueError("explicit exit buffer required")
+            cycle.bind_session_timing(SessionPolicy(plan.session,plan.exit_buffer_seconds),
+                trading_day=is_trading_day,close_time=continuous_close,special=special_session)
         self.plan=plan
         self.consumer=consumer
         self.cycle=cycle
@@ -98,7 +105,10 @@ class Worker:
 
     def _eligible_time(self,now):
         return (self._session_open(now)
-                and not self.entry_gate(now,exchange="NFO",cash_signal=True))
+                and not self.entry_gate(now,exchange="NFO",cash_signal=True)
+                and (self.plan.exit_buffer_seconds is None or
+                     (_positive(self.plan.exit_buffer_seconds) and
+                      now<self.plan.session.end-timedelta(seconds=self.plan.exit_buffer_seconds))))
 
     def entry_allowed(self,now):
         if not self._same_account() or not self._eligible_time(now):
