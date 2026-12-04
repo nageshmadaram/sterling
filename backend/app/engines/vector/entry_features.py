@@ -80,9 +80,11 @@ def orb_trigger(r: OpeningRange, prior_base: Base, previous: Closed,
     level=r.high if direction=="UP" else r.low
     stop=prior_base.floor
     if direction=="UP":
-        passed=previous.bar.close<=level<current.bar.close and stop<level
+        passed=(prior_base.resistance_at_last<=level and
+                previous.bar.close<=level<current.bar.close and stop<level)
     else:
-        passed=previous.bar.close>=level>current.bar.close and stop>level
+        passed=(prior_base.resistance_at_last>=level and
+                previous.bar.close>=level>current.bar.close and stop>level)
     return ORBTrigger(level,stop,current.bar.close,current.known_at) if passed else None
 
 
