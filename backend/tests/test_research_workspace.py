@@ -1045,3 +1045,21 @@ def test_btst_foreground_rejects_unreviewed_events_before_broker_acquisition(api
     assert client.post(url,json={**body,"btst":None}).status_code==422
     user.view="simulation"
     assert client.post(url,json=body).status_code==403
+
+
+def test_automatic_scan_requires_operator_plan_and_real_owned_account(api_client,monkeypatch):
+    from app.services import pcr_automatic_scan as scan
+    client,user=api_client
+    monkeypatch.setattr(scan,"_jobs",{})
+    monkeypatch.delenv(scan.ENV,raising=False)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    base="/api/v1/kite/research-workspace/pcr"
+    response=client.post(base+"/automatic-scan",json={"account_id":"a"})
+    assert response.status_code==422 and "authorized" in response.text,response.text
+    assert client.post(base+"/automatic-scan",json={"account_id":"b"}).status_code==403
+    assert client.post(base+"/automatic-scan",json={"account_id":"a","plans":[]}).status_code==422
+    assert client.get(base+"/automatic-scan",params={"account_id":"a"}).json()=={"account_id":"a","job":None}
+    assert client.post(base+"/automatic-stop",json={"account_id":"a","job_id":"a"*32}).status_code==422
+    assert not scan._jobs
+    user.view="simulation"
+    assert client.post(base+"/automatic-scan",json={"account_id":"a"}).status_code==403
