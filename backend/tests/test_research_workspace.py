@@ -797,8 +797,8 @@ def test_frozen_study_dataset_bound_refuses_truncation(isolated):
         studies._dataset("owner","a",plan,studies.ranges(plan))
 
 
-@pytest.mark.parametrize("dual",[False,True])
-def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual):
+@pytest.mark.parametrize("dual,track",[(False,False),(True,False),(False,True)])
+def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual,track):
     from app.services import pcr_foreground_monitor as monitor
     from app.services.kite_engine import market_hours
     from app.engines.pcr.recorder import Receipt
@@ -825,12 +825,14 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
                "asof_ms":t,"spot":98+i*2,"spot_asof_ms":t,"expiries":[{"expiry":"2026-11-26","rows":[{"strike":100}]}]}
         row=frame["expiries"][0]["rows"][0]
         for j,side in enumerate(("call","put")):
+            bid=10.0 if track and i>=4 and side=="call" else 8.0
+            ask=round(bid+.2,2)
             row.update({side+"_symbol":side.upper(),side+"_token":j+1,side+"_units":50,
                         side+"_asof_ms":t,side+"_price":8+i if side=="call" else 8-i,
                         side+"_oi":100-i*10 if side=="call" else 100+i*10,
-                        side+"_bid":8.0,side+"_ask":8.2,side+"_tick_size":.05,
-                        side+"_depth":{"buy":[{"price":8.0,"quantity":50,"orders":1}],
-                                       "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+                        side+"_bid":bid,side+"_ask":ask,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                       "sell":[{"price":ask,"quantity":50,"orders":1}]}})
         return frame,Receipt(clock[0]-200,clock[0]-100,clock[0])
     monkeypatch.setattr(endpoint,"_read_capture",read)
     base="/api/v1/kite/research-workspace/pcr"
@@ -839,6 +841,10 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
           "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
           "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
           "min_spot_bps":10.0,"min_imbalance":.1}
+    if track:
+        body["lifecycle"]={"min_entry_delay_ms":1000,"max_entry_delay_ms":50000,"max_gap_ms":90000,
+                           "max_hold_ms":120000,"stop_rupees":100.0,"trail_activation_rupees":100.0,
+                           "trail_distance_rupees":50.0,"exit_mode":"target","structure_exit":True}
     if dual:
         body["secondary"]={"underlying":"AXISBANK","exchange":"NFO","expiry":body["expiry"],"expiry_ms":body["expiry_ms"]}
         duplicate={**body,"secondary":{**body["secondary"],"underlying":"NIFTY"}}
@@ -871,7 +877,24 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
             assert x["result"]["card"]["max_entry"]>=8.2
             assert x["qualified"] is False and x["live_entry_authorized"] is False
             assert x["retention"]=="transient_memory_only"
-    assert calls==(["chain"]*5+["curve","chain","curve"] if dual else ["chain","chain","chain","curve"])
+    if track:
+        assert x["lifecycle"]["state"]=="watching" and x["lifecycle"]["entry_ms"] is None
+        clock[0]+=35000
+        holding=client.post(base+"/foreground-scan",json=req)
+        assert holding.status_code==200,holding.text
+        h=holding.json()
+        assert h["result"]["card"] is None and h["lifecycle"]["state"]=="sampled_holding"
+        assert h["lifecycle"]["entry_debit"]==410 and h["lifecycle"]["sampled_net_pnl"] is None
+        clock[0]+=35000
+        closed=client.post(base+"/foreground-scan",json=req)
+        assert closed.status_code==200,closed.text
+        z=closed.json()
+        assert z["remaining"]==0 and z["lifecycle"]["state"]=="sampled_closed"
+        assert z["lifecycle"]["sampled_net_pnl"]==80 and z["lifecycle"]["actual_net_pnl"] is None
+        assert not z["live_entry_authorized"] and not z["lifecycle"]["atomic_fill_verified"]
+        assert calls==["chain","chain","chain","curve","chain","chain"]
+    else:
+        assert calls==(["chain"]*5+["curve","chain","curve"] if dual else ["chain","chain","chain","curve"])
     assert store.read("owner","a","NIFTY")["snapshot_count"]==0
     assert store.read("owner","a","AXISBANK")["snapshot_count"]==0
     assert not store.recording_status("owner","a")["active"]
