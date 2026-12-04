@@ -50,6 +50,9 @@ class Entry:
     lot_size: int | None = None
     underlying_token: int | None = None
     last_holding_date: str | None = None
+    trigger_level: float | None = None
+    source_revision: str | None = None
+    source_evidence: dict | None = None
 
     def validate(self):
         from datetime import date
@@ -74,6 +77,14 @@ class Entry:
                 and ((self.side=="CE" and self.underlying_stop<self.underlying_at_signal)
                      or (self.side=="PE" and self.underlying_stop>self.underlying_at_signal))):
             raise ValueError("invalid research entry")
+        if self.trigger_level is not None and (not _positive(self.trigger_level)
+                or not (self.underlying_stop<self.trigger_level<self.underlying_at_signal
+                        if self.side=="CE" else self.underlying_at_signal<self.trigger_level<self.underlying_stop)):
+            raise ValueError("invalid frozen trigger")
+        if self.source_revision is not None and not _text(self.source_revision):
+            raise ValueError("invalid source revision")
+        if self.source_evidence is not None and not isinstance(self.source_evidence,dict):
+            raise ValueError("invalid source evidence")
         if self.last_holding_date is not None:
             try:
                 holding=date.fromisoformat(self.last_holding_date)
