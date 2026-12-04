@@ -18,7 +18,7 @@ export function validAutomaticJob(j:Job,account:string){
   if(j.version!=='pcr-automatic-scan-v1'||j.account_id!==account||!/^[a-f0-9]{32}$/.test(j.job_id)||
    !['running','completed','interrupted','stopped'].includes(j.state)||!stamp(j.started_ms)||
    (j.state==='running'?j.ended_ms!==null:!stamp(j.ended_ms)||j.ended_ms<j.started_ms)||
-   !integer(j.enrolled)||j.enrolled<1||j.enrolled>8||!Array.isArray(j.rows)||j.rows.length!==j.enrolled||
+   !integer(j.enrolled)||j.enrolled<1||j.enrolled>32||!Array.isArray(j.rows)||j.rows.length!==j.enrolled||
    j.market_wide!==false||j.qualified!==false||j.live_entry_authorized!==false||j.provider_capacity_verified!==false||
    j.performance_verified!==false||j.retention!=='transient_memory_only'||j.automatic_restart!==false||
    new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
@@ -68,7 +68,7 @@ export function PcrAutomaticScan({account}:{account:string}){
  const fmt=(n:number)=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
  return <section className="pcr-coverage" aria-label="Automatic enrolled research scanner">
   <h4>Automatic enrolled research scanner</h4>
-  <p>Runs the operator-approved list on the server, even when this panel is closed. Up to eight distinct scope/strategy plans, three observations each, serial reads and no automatic restart. No new subscriptions, persistent quote archive or orders.</p>
+  <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 distinct scope/strategy plans, three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
   <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('start')}>Start approved scan</button>
   <button type="button" disabled={busy} onClick={()=>void action('refresh')}>Refresh scan status</button>
   <button type="button" disabled={busy||job?.state!=='running'} onClick={()=>void action('stop')}>Stop approved scan</button>
