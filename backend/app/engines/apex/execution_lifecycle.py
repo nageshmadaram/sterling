@@ -41,6 +41,7 @@ class Campaign:
     last_quote_ms: int = 0
     protection_claim: str = ""
     protection_id: str = ""
+    release_claim: str = ""
     protection_qty: int = 0
     protected_stop: D = D(0)
     exit_claim: str = ""
@@ -61,7 +62,7 @@ class Campaign:
         return (self.remaining>0 and bool(self.protection_id)
                 and self.protection_qty==self.remaining
                 and self.protected_stop>=self.stop
-                and not self.protection_claim and not self.exit_claim)
+                and not self.protection_claim and not self.release_claim and not self.exit_claim)
 
     def __post_init__(self):
         if not all(isinstance(v,str) and v.strip() and v==v.strip() for v in
@@ -99,7 +100,7 @@ class Campaign:
             raise ValueError("invalid campaign state")
         if self.state in {"CLOSED","NO_FILL"} and (
                 self.remaining or not self.entry_settled or self.protection_id
-                or self.protection_claim or self.exit_claim):
+                or self.protection_claim or self.release_claim or self.exit_claim):
             raise ValueError("terminal campaign still owns unresolved effects")
 
 
@@ -155,8 +156,9 @@ def entry_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
 
 
 def claim_protection(c, *, claim):
-    if (not claim or c.remaining<=0 or not c.entry_settled or c.protected
-            or c.protection_claim or c.exit_claim or c.state!="MANAGING"):
+    if (not claim or c.remaining<=0 or c.protected or not c.entry_order_id
+            or c.protection_claim or c.release_claim or c.exit_claim
+            or c.state not in {"MANAGING","RECOVERY_REQUIRED"}):
         raise ValueError("protection claim requires settled owned residual")
     return _change(c,protection_claim=claim)
 
@@ -169,7 +171,8 @@ def protection_fact(c, *, claim, protection_id, quantity, stop):
             or stop!=c.stop or (c.protection_id and c.protection_id!=protection_id)):
         raise ValueError("protection proof conflict")
     return _change(c,protection_claim="",protection_id=protection_id,
-                   protection_qty=quantity,protected_stop=stop,state="MANAGING",error="")
+                   protection_qty=quantity,protected_stop=stop,
+                   state=c.state,error=c.error)
 
 
 def observe_quote(c, *, bid, now_ms, max_age_ms, quote_ms):
@@ -194,17 +197,45 @@ def observe_quote(c, *, bid, now_ms, max_age_ms, quote_ms):
     return _change(c,peak=peak,last_quote_ms=quote_ms,stop=stop), None
 
 
-def release_protection_fact(c, *, protection_id):
-    """Only after cancellation is confirmed and every triggered child settled."""
-    if not c.protection_id or protection_id!=c.protection_id or c.protection_claim:
-        raise ValueError("protection release identity mismatch")
-    state="CLOSED" if c.entry_settled and not c.remaining and not c.exit_claim else c.state
-    return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),state=state)
+def claim_protection_release(c, *, claim):
+    if (not claim or not c.protection_id or c.protection_claim or c.release_claim
+            or c.exit_claim or not c.entry_settled):
+        raise ValueError("release requires owned settled protection")
+    return _change(c,release_claim=claim)
 
+
+def release_protection_fact(c, *, claim, protection_id):
+    """Only after cancellation is confirmed and no trigger child exists."""
+    if (not c.release_claim or claim!=c.release_claim or not c.protection_id
+            or protection_id!=c.protection_id or c.protection_claim):
+        raise ValueError("protection release identity mismatch")
+    return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),release_claim="")
+
+
+def triggered_exit_fact(c, *, protection_id, child_order_id, quantity):
+    """Transfer an independently verified fired broker stop to exit ownership.
+
+    Caller verifies the trigger and child identity before invoking this
+    transition. A working child retains exclusive SELL ownership.
+    """
+    if (not c.protection_id or protection_id!=c.protection_id or not child_order_id
+            or c.protection_claim or c.exit_claim
+            or type(quantity) is not int or quantity!=c.protection_qty
+            or not 0<quantity<=c.remaining):
+        raise ValueError("triggered child identity or quantity conflict")
+    return _change(c,protection_id="",protection_qty=0,protected_stop=D(0),
+                   release_claim="",exit_claim="trigger:"+str(protection_id),
+                   exit_order_id=child_order_id,state="EXIT_WORKING",
+                   exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=quantity)
+
+
+def session_exit_due(c, *, now_ms):
+    return (type(now_ms) is int and now_ms>=c.exit_deadline_ms
+            and c.entry_settled and c.remaining>0)
 
 def claim_exit(c, *, claim):
     if (c.state not in {"MANAGING","RECOVERY_REQUIRED"} or not claim or not c.entry_settled
-            or c.remaining<=0 or c.protection_id or c.protection_claim or c.exit_claim):
+            or c.remaining<=0 or c.protection_id or c.protection_claim or c.release_claim or c.exit_claim):
         raise ValueError("exit requires settled owned residual and released protection")
     return _change(c,state="EXIT_CLAIMED",exit_claim=claim,exit_order_id="",
                    exit_base_qty=c.sold,exit_base_value=c.sell_value,exit_requested_qty=c.remaining)
@@ -230,5 +261,6 @@ def exit_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
     sold=c.exit_base_qty+cumulative_qty
     fields=dict(sold=sold,sell_value=c.exit_base_value+value)
     if settled:
-        fields.update(exit_claim="",state="CLOSED" if sold==c.bought else "MANAGING",error="")
+        fields.update(exit_claim="",state=("CLOSED" if sold==c.bought else "MANAGING")
+                      if c.entry_settled else "RECOVERY_REQUIRED",error="")
     return _change(c,**fields)
