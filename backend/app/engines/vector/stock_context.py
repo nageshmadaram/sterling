@@ -27,7 +27,7 @@ class ContextPolicy:
     pivot_radius:int
 
 
-def enrich(context:Context,play:Play,*,stock_weekly:Series,breadth_weekly:Series,
+def enrich(context:Context,play:Play,*,stock_token:int,stock_weekly:Series,breadth_weekly:Series,
            stock_higher:Series,market_higher:Series,spot:float,breadth_price:float,
            geometry:GeometryPolicy,study_policy:StudyPolicy,
            members:tuple[GroupMembership,...],moves:tuple[Move,...],benchmark:Move,
@@ -51,7 +51,7 @@ def enrich(context:Context,play:Play,*,stock_weekly:Series,breadth_weekly:Series
                        (stock_weekly,breadth_weekly,stock_higher,market_higher))):
         return None
     study=weekly_study(stock_weekly,breadth_weekly,geometry,study_policy,
-                       coverage_verified=coverage_verified)
+                       coverage_verified=coverage_verified,underlying=context.underlying,token=stock_token)
     if study is None:
         return None
     group=measure_group(context.underlying,members,moves,benchmark,now,
@@ -111,7 +111,9 @@ def observed_ep(*,snapshot:EventSnapshot,symbol:str,token:int,now:datetime,
     from .weekly_study import Study
     event=earnings_event(snapshot,symbol,token,now,window_start=window_start)
     if (event is None or not isinstance(study,Study)
-            or not _aware(study.observed_at) or study.observed_at>now):
+            or study.underlying!=symbol or study.token!=token
+            or not _aware(study.observed_at) or study.observed_at>now
+            or not _aware(study.market_cutoff) or study.market_cutoff>event.released_at):
         return None
     c=EPContext(symbol,now,event,active_reaction,study.nature,fresh_daily_base,
                 extended,opening_near_resistance,immediate_room,
