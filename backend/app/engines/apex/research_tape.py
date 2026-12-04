@@ -158,7 +158,7 @@ class ResearchTape:
             self.failed.set()
 
 
-def replay(path, *, adaptive_policy=None):
+def replay(path, *, adaptive_policy=None, independent_entry_score=None):
     """Replay recorded scanner decisions, not orders or exchange executions.
 
     Only a finalized tape with a matching footer may produce a result. Capture
@@ -168,6 +168,8 @@ def replay(path, *, adaptive_policy=None):
     """
     from .live_signals import SignalEngine
 
+    if independent_entry_score is not None and adaptive_policy is None:
+        raise ValueError("independent entry requires an adaptive risk policy")
     path = Path(path)
     if path.name.endswith(".part"):
         raise ValueError("partial research tape")
@@ -196,11 +198,17 @@ def replay(path, *, adaptive_policy=None):
         if adaptive_policy is None:
             engine = SignalEngine(universe, date.fromisoformat(header["date"]),
                                   min_lot=header["min_lot"], on_signal=signal, on_progress=update)
-        else:
+        elif independent_entry_score is None:
             from .adaptive_reference import AdaptiveReplayEngine
             engine = AdaptiveReplayEngine(universe, date.fromisoformat(header["date"]),
                                           policy=adaptive_policy, min_lot=header["min_lot"],
                                           on_signal=signal, on_progress=update)
+        else:
+            from .opportunity_reference import OpportunityReplayEngine
+            engine = OpportunityReplayEngine(universe, date.fromisoformat(header["date"]),
+                                             policy=adaptive_policy, min_lot=header["min_lot"],
+                                             minimum_score=independent_entry_score,
+                                             on_signal=signal, on_progress=update)
         count, footer = 0, None
         for line in source:
             event = json.loads(line)
