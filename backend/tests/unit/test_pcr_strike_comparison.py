@@ -236,3 +236,60 @@ def test_lifecycle_future_observations_never_change_frozen_decision():
     other=run_lifecycle(lifecycle_sample((100,8,10)))
     assert first["decision"]==other["decision"]
     assert first["card"]["max_entry"]==other["card"]["max_entry"]
+
+
+def parity_chain(chain):
+    for row in chain["expiries"][0]["rows"]:
+        k=row["strike"]
+        for side in ("call","put"):
+            bid=(8+max(100-k,0)) if side=="call" else (8+max(k-100,0))
+            ask=bid+.2
+            row.update({side+"_bid":bid,side+"_ask":ask,
+                        side+"_depth":{"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                       "sell":[{"price":ask,"quantity":50,"orders":1}]}})
+    return chain
+
+
+def test_explicit_parity_method_keeps_forward_provenance_separate():
+    chain,_=sample()
+    parity_chain(chain)
+    result=compare(chain,None,expiry=EXP,mode="call",rules=R,
+                   session_allowed=lambda t,e:True,forward_method="parity")
+    aligned=result["aligned_context"]
+    assert aligned["forward_method"]=="conditional_put_call_parity"
+    assert aligned["forward_proxy"]==pytest.approx(100)
+    assert aligned["forward_low"]==pytest.approx(99.8)
+    assert aligned["forward_high"]==pytest.approx(100.2)
+    assert aligned["parity_strikes"]==[100,95,105]
+    assert "future" not in aligned and not result["verified_forward"]
+    assert result["candidate_count"]==3
+
+
+@pytest.mark.parametrize("mutate",[
+    lambda c:c["expiries"][0]["rows"][0].update(call_bid=50,call_ask=51),
+    lambda c:c["expiries"][0]["rows"][0].update(call_asof_ms=T-3000),
+    lambda c:c["expiries"][0]["rows"][0].update(call_token=c["expiries"][0]["rows"][1]["call_token"]),
+])
+def test_parity_refuses_inconsistent_stale_or_duplicate_inputs(mutate):
+    chain,_=sample()
+    parity_chain(chain)
+    mutate(chain)
+    with pytest.raises(ReplayError):
+        compare(chain,None,expiry=EXP,mode="call",rules=R,
+                session_allowed=lambda t,e:True,forward_method="parity")
+
+
+def test_foreground_parity_candidate_uses_same_continuation_gate():
+    from app.services.pcr_foreground_monitor import evaluate
+    frames,_=continuation_frames()
+    parity_chain(frames[-1])
+    args=dict(expiry=EXP,rules=R,now=T+100,min_spot_bps=10,min_imbalance=.1,
+              session_allowed=lambda t,e:True,forward_method="parity")
+    result=evaluate(frames,None,**args)
+    assert result["status"]=="candidate",result
+    assert result["card"]["forward_method"]=="parity"
+    assert result["card"]["forward_proxy"]==pytest.approx(100)
+    assert result["card"]["forward_low"]<result["card"]["forward_high"]
+    frames[-1]["spot"]=frames[-2]["spot"]
+    result=evaluate(frames,None,**args)
+    assert result["status"]=="wait" and result["card"] is None
