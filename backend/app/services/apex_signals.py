@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
 from app.engines.apex.market_data import prepare
-from app.engines.apex.research_tape import ResearchTape
+from app.engines.apex.research_tape import ResearchTape, configured_max_bytes
 from app.core.state_paths import state_path
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
@@ -348,7 +348,8 @@ async def _scan(owner, state):
         if os.environ.get("STERLING_APEX_RESEARCH_TAPE") == "1":
             try:
                 path = state_path("data/apex-research") / scope / (state["run_id"] + ".jsonl.gz")
-                state["research_tape"] = ResearchTape(path, universe, day, min_lot)
+                state["research_tape"] = ResearchTape(path, universe, day, min_lot,
+                                                     max_bytes=configured_max_bytes())
             except (OSError, ValueError, RuntimeError):
                 state["engine"].diagnostics["research_tape_start_failed"] += 1
         await _persist_run(owner,state)
