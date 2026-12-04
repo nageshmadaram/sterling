@@ -845,6 +845,9 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         if btst_mode:
             if body.btst is None or body.secondary is not None or body.lifecycle is not None or (body.underlying,body.exchange) not in SCOPES:
                 raise ReplayError("BTST requires explicit overnight windows and one admitted index; no intraday lifecycle")
+            active=accounts.get_active(user.user_id)
+            if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+                raise ReplayError("Connected active real BTST research account required")
             b=body.btst
             btst_plan=btst_research.SessionPlan(day(b.entry_start_ms),day(b.exit_start_ms),b.entry_start_ms,
                 b.entry_cutoff_ms,b.exit_start_ms,b.exit_cutoff_ms,body.expiry_ms,POLICY_VERSION)
@@ -971,9 +974,10 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             active=accounts.get_active(user.user_id)
             if active is None or active.id!=body.account_id:
                 raise HTTPException(409,"Active research account changed")
-            if btst_mode and pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
-                    btst_plan,int(time.time()*1000))!=btst_grant:
-                raise ReplayError("Reviewed overnight evidence changed during acquisition")
+            if btst_mode and (active.connected is not True or active.is_paper is not False or
+                    pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
+                    btst_plan,int(time.time()*1000))!=btst_grant):
+                raise ReplayError("Reviewed overnight evidence or account changed during acquisition")
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
