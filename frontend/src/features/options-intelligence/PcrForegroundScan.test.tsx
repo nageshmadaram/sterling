@@ -78,3 +78,25 @@ it('requires explicit contextual thresholds and verifies the returned hypothesis
    context_min_directional_breadth:.6,context_min_wall_reduction:.1,context_breakout_buffer_bps:0});
  expect(validForeground(wait(),scope,expiry,null,Date.now(),'futures','breakout')).toBe(false);
 });
+
+
+it('requires expiry session windows and separate dual valuation constraints',async()=>{
+ post.mockImplementation(async(url)=>url.endsWith('/foreground-scan')?{...wait(),mode:'dual'}:{stopped:true});
+ render(<PcrForegroundScan scope={scope} expiry={expiry} initialMode="dual"/>);
+ for(const [label,value] of Object.entries(values))fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ const start=screen.getByRole('button',{name:'Start bounded research monitor'}) as HTMLButtonElement;
+ expect(start.disabled).toBe(true);
+ for(const [label,value] of Object.entries({'Assumed net stop (₹; research only)':'100','Minimum minutes to expiry':'1',
+ 'Maximum minutes to expiry':'60','Minimum expiry wall reduction fraction':'.1','Minimum forward gamma':'.000001',
+ 'Maximum daily theta cost (₹)':'1000','Maximum Hero Zero premium (points)':'5',
+ 'Expiry entry cutoff (IST)':'2026-12-31T14:50','Expiry liquidation start (IST)':'2026-12-31T15:00',
+ 'Expiry liquidation cutoff (IST)':'2026-12-31T15:15'})){
+   fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ }
+ expect(start.disabled).toBe(false);
+ fireEvent.click(start);
+ await screen.findByText(/Collecting three fresh observations/);
+ expect(post.mock.calls[0][1]).toMatchObject({mode:'dual',expiry_entry_cutoff_ms:Date.parse('2026-12-31T14:50:00+05:30'),
+   expiry_exit_start_ms:Date.parse('2026-12-31T15:00:00+05:30'),expiry_exit_cutoff_ms:Date.parse('2026-12-31T15:15:00+05:30'),
+   expiry_min_gamma:.000001,expiry_min_wall_reduction:.1});
+});
