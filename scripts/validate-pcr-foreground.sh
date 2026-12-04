@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
-BASE="b1ac3bb29201589b09aafdb2665ae78ffd1785df"
+BASE="2a42a8b5823cd3a3a5dcaf1622a49e476ef9d7aa"
 BRANCH="integration/pcr-intelligence-20261203"
 MOUNT="/run/media/$USER/3331-6535/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
@@ -41,7 +41,7 @@ clean_env ./node_modules/.bin/tsc --noEmit 2>&1 | tee "$EVIDENCE/typescript.log"
 clean_env npm run test -- --run --maxWorkers=2 src/features/options-intelligence 2>&1 | tee "$EVIDENCE/frontend.log"
 cd "$WORK/backend"
 clean_env "$PY" -B -m pytest -q --tb=short --disable-warnings --basetemp="$EVIDENCE/tmp/pytest" --junitxml="$EVIDENCE/backend.xml" \
-    tests/test_research_workspace.py tests/unit/test_pcr_strike_comparison.py 2>&1 | tee "$EVIDENCE/backend.log"
+    tests/test_research_workspace.py tests/unit/test_pcr_*.py 2>&1 | tee "$EVIDENCE/backend.log"
 test "$(git -C "$WORK" rev-parse HEAD)" = "$TARGET"
 test -z "$(git -C "$WORK" status --porcelain)"
 echo "TARGET=$TARGET"
