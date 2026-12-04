@@ -1150,3 +1150,56 @@ async def pcr_transient_scalp(body:PcrTransientScalp,user:UserContext=Depends(ge
                 await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
             except store.ResearchUnavailable:
                 pass
+
+
+class PcrAutomaticStart(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+
+
+class PcrAutomaticStop(PcrAutomaticStart):
+    job_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/pcr/automatic-scan")
+async def pcr_automatic_start(body:PcrAutomaticStart,user:UserContext=Depends(get_current_user)):
+    from pydantic import ValidationError
+    from app.services import pcr_automatic_scan as scan
+    owned(user,body.account_id)
+    async def check():
+        owned(user,body.account_id)
+        active=accounts.get_active(user.user_id)
+        if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+            raise HTTPException(409,"Connected active real research account required")
+    await check()
+    grant=safe(lambda:scan.permission(user.user_id,body.account_id))
+    try:
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
+            raise ValueError()
+    except (ValidationError,ValueError):
+        raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
+    async def read(plan,identity):
+        return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
+    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
+
+
+@router.get("/pcr/automatic-scan")
+async def pcr_automatic_status(account_id:str=Query(min_length=1,max_length=128),
+                               user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_automatic_scan as scan
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    return {"account_id":account_id,"job":safe(lambda:scan.get(user.user_id,account_id))}
+
+
+@router.post("/pcr/automatic-stop")
+async def pcr_automatic_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_automatic_scan as scan
+    owned(user,body.account_id)
+    try:
+        return await scan.stop(user.user_id,body.account_id,body.job_id)
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
