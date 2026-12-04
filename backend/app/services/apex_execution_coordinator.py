@@ -102,6 +102,8 @@ def decide(c,quote,*,now_ms,market_phase,policy):
         return Decision("WAIT","ENTRY_RECONCILIATION_REQUIRED")
     if c.remaining<=0:
         return Decision("WAIT","FLATNESS_PROOF_REQUIRED")
+    if c.state=="RECOVERY_REQUIRED" and c.protection_id:
+        return Decision("WAIT","EXISTING_STOP_REQUIRES_RECONCILIATION")
     exit_due=bool(c.exit_reason) or now_ms>=c.exit_deadline_ms or (fresh and quote.bid<=c.stop)
     if not fresh:
         return Decision("WAIT","FRESH_FULL_QUANTITY_BID_REQUIRED")
