@@ -99,6 +99,20 @@ async def submit_protection(c,client,*,limit_price):
     return updated
 
 
+async def cancel_entry(c,client):
+    """Cancel a confirmed working entry remainder once; fill settlement is separate."""
+    _owned(c,client)
+    claimed=_change(c,lambda prior:flow.claim_entry_cancel(prior,claim=uuid4().hex))
+    try:
+        result=await execution_service.cancel_order(claimed.uid,claimed.account_id,
+            claimed.entry_order_id,broker_client=client)
+    except Exception:
+        return _quarantine(claimed,"entry remainder cancellation uncertain")
+    if not result.success:
+        return _quarantine(claimed,"entry remainder cancellation requires reconciliation")
+    return claimed
+
+
 async def cancel_protection(c,client):
     """Fence a cancellation before transport; never equate ACK with release."""
     _owned(c,client)
