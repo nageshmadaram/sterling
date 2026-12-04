@@ -26,6 +26,6 @@ env -i HOME="$STAGE/home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$STAGE/tmp" \
   STERLING_LIVE_EXECUTION=0 STERLING_APEX_ADAPTIVE_PREVIEW=0 \
   timeout -k 10s 240s "$PY" -m pytest -q \
   tests/test_apex_execution_admission.py tests/test_apex_execution_lifecycle.py \
-  tests/test_apex_live_adaptive.py
+  tests/test_apex_live_adaptive.py tests/test_apex_execution_coordinator.py
 echo "APEX_TARGETED_TESTS_PASSED=$TARGET"
 echo "NO_DEPLOYMENT_OR_LIVE_ACTIVATION"
