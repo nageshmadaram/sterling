@@ -127,3 +127,33 @@ def test_disconnect_censors_without_invented_exit(tmp_path):
     assert "exit_reference" not in out
     assert "net_points" not in out
     assert summarize(result)["both_exits_observed"] == 0
+
+
+def test_structure_failure_can_exit_before_wide_hard_stop(tmp_path):
+    path = make_tape(tmp_path,[(D("20.10"),D("99.90"))])
+    result = replay(path,adaptive_policy=policy())
+    out = result["adaptive_reference"]["outcomes"][0]
+    assert out["state"] == "STRUCTURE_EXIT_OBSERVED"
+    assert D(out["exit_reference"]) > D(out["initial_stop"])
+    assert D(out["net_points"]) == D("-.70")
+    assert out["days_to_expiry"] == 25
+
+
+def test_hard_stop_observes_gap_price_not_nominal_stop(tmp_path):
+    path = make_tape(tmp_path,[(D("18.00"),D("99.80"))])
+    result = replay(path,adaptive_policy=policy())
+    out = result["adaptive_reference"]["outcomes"][0]
+    assert out["state"] == "STOP_OBSERVED"
+    assert D(out["exit_reference"]) < D(out["initial_stop"])
+    assert -D(out["net_rupees"]) > D(out["planned_risk_rupees"])
+
+
+def test_recovery_is_not_automatically_guaranteed_by_wider_stop(tmp_path):
+    path = make_tape(tmp_path,[(D("19.50"),D("100.02")),
+                              (D("18.50"),D("100.01"))])
+    result = replay(path,adaptive_policy=policy())
+    out = result["adaptive_reference"]["outcomes"][0]
+    assert out["state"] == "STOP_OBSERVED"
+    assert out["target_observed"] is False
+    assert D(out["net_points"]) < D("-2")
+    assert summarize(result)["paired_worse"] == 1
