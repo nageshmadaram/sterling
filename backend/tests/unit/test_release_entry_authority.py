@@ -268,3 +268,16 @@ def test_price_rules_remains_explicit_manual_plan_contract(tmp_path, scope):
     report = authority.release_permission(candidate, register=store)
     assert report["manual_plan"] and report["r2_verified"]
     assert report["new_entries_allowed"] and not report["r3_verified"]
+
+
+def test_apex_is_automated_economic_strategy_not_manual_exception(tmp_path, scope):
+    candidate = {**scope, "strategy_id": "apex", "mode": "apex_owned_intraday"}
+    store = AcceptanceRegister(tmp_path / "register.db")
+    approve(tmp_path, store, candidate, authority.OPERATIONAL_GATES)
+    report = authority.release_permission(candidate, register=store)
+    assert report["r2_verified"] and not report["manual_plan"]
+    assert not report["r3_verified"] and not report["new_entries_allowed"]
+    assert report["blockers"] == ["G7"]
+    approve(tmp_path, store, candidate, ("G7",))
+    report = authority.release_permission(candidate, register=store)
+    assert report["r3_verified"] and report["new_entries_allowed"]
