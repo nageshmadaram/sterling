@@ -858,11 +858,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             if contextual and len(s.scope_frames.get(enrolled,[]))>=2:
                 from app.api.v1.endpoints.kite import _run
                 async def read_context(client):
-                    return await pcr_kite_context.acquire(client,body.underlying,now_ms=int(time.time()*1000))
-                try:
-                    market_context=await _run(user,read_context,expected_account_id=body.account_id)
-                except (ReplayError,LookupError) as exc:
-                    context_error=str(exc)
+                    try:
+                        return await pcr_kite_context.acquire(client,body.underlying,now_ms=int(time.time()*1000)),None
+                    except (ReplayError,LookupError) as exc:
+                        # _run maps arbitrary exceptions to generic broker errors.
+                        # Preserve an expected missing-evidence WAIT without retry.
+                        return None,str(exc)
+                market_context,context_error=await _run(user,read_context,expected_account_id=body.account_id)
             frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
                                                       exchange=body.exchange,kind="chain"),user)
             now=int(time.time()*1000)
