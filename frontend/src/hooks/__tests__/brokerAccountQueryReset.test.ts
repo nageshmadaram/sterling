@@ -10,7 +10,7 @@ describe('Kite account-scoped React Query cache', () => {
       ['kite-orders'], ['kite-login-url'], ['kite-engine-open-positions'],
       ['snapback-snapshot', 'live'], ['snapback-history', 30],
       ['gamma-move-snapshot', 'today'], ['gamma-move-history', 60],
-      ['ema-trend', 'snapshot'], ['adaptive-edge-signals'], ['apex-status'], ['apex-report'],
+      ['ema-trend', 'snapshot'], ['adaptive-edge-signals'], ['apex-status'], ['apex-report'], ['vector-signal-status','broker-a'],
     ]) expect(isBrokerAccountScopedQuery({ queryKey: key })).toBe(true);
     for (const key of [
       ['kite-status'], ['kite-accounts'], ['ui-settings'], ['notifications'], [23],
@@ -28,6 +28,7 @@ describe('Kite account-scoped React Query cache', () => {
     client.setQueryData(['kite-positions'], [{ symbol: 'OLD' }]);
     client.setQueryData(['apex-status'], { account_scope: 'old' });
     client.setQueryData(['apex-report'], { account_scope: 'old' });
+    client.setQueryData(['vector-signal-status','broker-a'], { account_scope: 'old' });
     client.setQueryData(['kite-options-intelligence','broker-a','instruments','NFO'], {instruments:[{tradingsymbol:'OLD'}]});
     client.setQueryData(['kite-research-option-chain','broker-a','SENSEX'], {chain:{OLD:[]}});
     client.setQueryData(['ui-settings'], { density: 'compact' });
@@ -35,7 +36,7 @@ describe('Kite account-scoped React Query cache', () => {
     for (const key of [
       ['kite-engine-signals', 'today'], ['snapback-snapshot', 'live'],
       ['gamma-move-snapshot', 'today'], ['ema-trend', 'snapshot'], ['kite-positions'], ['kite-options-intelligence','broker-a','instruments','NFO'],
-      ['kite-research-option-chain','broker-a','SENSEX'], ['apex-status'], ['apex-report'],
+      ['kite-research-option-chain','broker-a','SENSEX'], ['apex-status'], ['apex-report'], ['vector-signal-status','broker-a'],
     ]) expect(client.getQueryData(key)).toBeUndefined();
     expect(client.getQueryData(['kite-status'])).toEqual({ account_id: 'account-b' });
     expect(client.getQueryData(['kite-accounts'])).toEqual({ active_id: 'account-b' });

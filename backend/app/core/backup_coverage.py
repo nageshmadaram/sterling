@@ -125,6 +125,12 @@ REQUIRED_ARTIFACTS: Final[tuple[RequiredArtifact, ...]] = (
         required_before_live=False,
     ),
     RequiredArtifact(
+        "vector_signal_history", ArtifactKind.DATABASE,
+        lambda r: r / "data/vector-signals.sqlite3",
+        "durable account-scoped VECTOR research entry and exit references",
+        required_before_live=False,
+    ),
+    RequiredArtifact(
         "snapback_live_positions", ArtifactKind.DATABASE,
         _env_path("STERLING_SNAPBACK_LIVE_DB",
                   lambda r: r / "data/snapback/live_positions.db"),

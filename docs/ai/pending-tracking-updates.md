@@ -1109,3 +1109,38 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile the pending record in the Sterling tracker and attach exact-SHA test receipts before merge."
 }
 ```
+
+
+## VECTOR — 3 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:vector-signal-research-20261203",
+  "status": "pending",
+  "title": "VECTOR source-faithful buyer-side signals",
+  "branch": "feature/vector-signal-research-20261203",
+  "goal": "Provide real-time CE/PE entry and sell-to-close signal cards for equity and index options, preserving all documented setup rules.",
+  "scope": "VECTOR source gates, measured stock/index setup routing and context composition, automatic bar-based management, scoped journal, account-bound worker, approval-gated signal projection and existing APEX card presentation. Publication code is wired; no approved production runtime is active.",
+  "blocker": "Live To-do, code-review-graph and production host unavailable; cloud execution wallet empty. Verified upstream breadth-volume, sector and actual event providers, approved research thresholds, trusted startup/session provisioning, full QA/build/replay and release approval remain outstanding. BTST/PEAD exact rules absent from supplied material.",
+  "plan": [
+    "Implement explicit source gates and fail-closed rule contracts.",
+    "Integrate causal market data and validated option selection.",
+    "Reuse Apex presentation without altering Apex logic.",
+    "Validate source fixtures, index adaptation and paper/replay before publication."
+  ],
+  "verification": [
+    "Check source traceability and rule-specific rejection reasons.",
+    "Verify both stock and index data with actual provider observations.",
+    "Verify BUY CE/PE and SELL TO CLOSE lifecycle and account isolation.",
+    "Verify existing Apex behavior remains unchanged.",
+    "Run exact-commit scripts/verify_vector_candidate.sh on the isolated host staging directory; verify VECTOR research history and account isolation before any publication approval."
+  ],
+  "validation": [
+    "Read repository README, AGENTS, Apex signal service, engine and board via GitHub.",
+    "Source specification committed at 2ec09d69e274d61983d36c6c368d20a8fd14a3e3. No host tests, live data or deployment verified.",
+    "2026-12-04: isolated exact-blob discovery, Kite identity resolver, SQLite journal and history projection tests passed 8/8 with synthetic broker inputs and fixture dependencies. Full regression and runtime not run.",
+    "2026-12-04: isolated publication tests 12/12 passed in 0.09s with synthetic quotes and real SQLite transactions; exact publication blob a50cfed1e3fc97421aa395d2f4ab1dd6c750c9a3, journal 45bc41d8f7b8f4a3c2c6357f17f1f5431005cbc5, history_view cdfdbb76bbac3869d99fe904d533940e330bcc3c. Fixture dependencies for package helpers and clock; not a full repository test. Candidate QA script now includes frontend build, not executed on host."
+  ],
+  "reconciliation": "Create or update matching Arc To-do when runtime accessible, read back saved real ID and reconcile this pending record."
+}
+```

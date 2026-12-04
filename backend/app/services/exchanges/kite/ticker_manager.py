@@ -34,6 +34,23 @@ _lifecycle_locks: Dict[str, asyncio.Lock] = {}
 _apex_captures: Dict[str, Tuple[str, Capture]] = {}
 _APEX_OWNER = "apex-research"
 
+# Separate optional VECTOR research capture. No disk I/O on the reader.
+_vector_captures: Dict[str, Tuple[str, Capture]] = {}
+_VECTOR_OWNER = "vector-research"
+
+
+def _vector_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
+    binding = _vector_captures.get(user_id)
+    if binding is not None and account_id == binding[0]:
+        binding[1].transition(connected)
+
+
+def _vector_ingress(user_id: str, account_id: Optional[str], ticks: List[dict],
+                    received_ms: int, unix_ms: int) -> None:
+    binding = _vector_captures.get(user_id)
+    if binding is not None and account_id == binding[0]:
+        binding[1].push(ticks, received_ms=received_ms, unix_ms=unix_ms)
+
 
 def _apex_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
     binding = _apex_captures.get(user_id)
@@ -155,6 +172,7 @@ def _make_status_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             return
         _apex_transition(user_id, account_id, bool(_status.get("connected")))
         _pcr_stream.transition(user_id, account_id, bool(_status.get("connected")))
+        _vector_transition(user_id, account_id, bool(_status.get("connected")))
         await publish_stream_status(user_id)
     return _publish
 
@@ -342,6 +360,15 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
 
         _hand_to_simulation(user_id, ticks)
 
+        # VECTOR observes after existing protection handlers. It is optional,
+        # memory-bounded and isolated from all broker execution callbacks.
+        if user_id in _vector_captures:
+            try:
+                _vector_ingress(user_id, account_id, ticks, received_ms, unix_ms)
+            except Exception:
+                _vector_transition(user_id, account_id, False)
+                log.exception("VECTOR capture invalidated for %s", user_id)
+
         try:
             from app.api.v1.endpoints.stream import stream_manager
             await stream_manager.broadcast_to_channel(
@@ -452,6 +479,7 @@ async def _ensure_unlocked(user_id: str) -> Optional[KiteTicker]:
         log.warning("KiteTicker for %s: Kite session rotated — adopting the new token", user_id)
         _apex_transition(user_id, account_id, False)
         _pcr_stream.invalidate(user_id)
+        _vector_transition(user_id, account_id, False)
         await existing.update_credentials(acct.api_key, acct.access_token)
 
     if existing and existing.is_active:
@@ -650,6 +678,66 @@ async def stop_apex_capture(user_id: str, account_id: str) -> dict:
         return {"started": False, "discarded_buffered": capture.status()["buffered"]}
 
 
+async def start_vector_capture(user_id: str, account_id: str,
+                               tokens: List[int], capacity: int = 4096) -> dict:
+    """Explicit research-only capture, independent of Apex ownership."""
+    if _sim_identity.is_sim_uid(user_id):
+        raise ValueError("capture requires real feed owner")
+    capture = Capture(tokens, capacity, forward_partial_ticks=True)
+    async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
+        if user_id in _vector_captures:
+            raise ValueError("VECTOR capture already started")
+        acct = _accounts.get_active(user_id)
+        if (not acct or not acct.connected or acct.is_paper or
+                str(getattr(acct, "id", "")) != account_id):
+            raise ValueError("active Kite account mismatch")
+        ticker = await _ensure_unlocked(user_id)
+        if ticker is None or not _stream_matches_active_account(user_id, account_id):
+            raise ValueError("Kite feed unavailable")
+        capture.transition(ticker.connected)
+        _vector_captures[user_id] = (account_id, capture)
+        for t in capture.tokens:
+            _owners.setdefault((user_id, t), set()).add(_VECTOR_OWNER)
+        try:
+            await ticker.subscribe(sorted(capture.tokens), K.MODE_FULL)
+            if not _stream_matches_active_account(user_id, account_id):
+                raise ValueError("Kite account changed during VECTOR capture start")
+        except BaseException:
+            _vector_captures.pop(user_id, None)
+            capture.transition(False)
+            if _ticker_accounts.get(user_id) == account_id:
+                await release(user_id, sorted(capture.tokens), _VECTOR_OWNER)
+            raise
+        return capture.status()
+
+
+def vector_capture_status(user_id: str, account_id: str) -> dict:
+    binding = _vector_captures.get(user_id)
+    if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+        return {"started": False}
+    return {"started": True, **binding[1].status()}
+
+
+def drain_vector_capture(user_id: str, account_id: str):
+    binding = _vector_captures.get(user_id)
+    if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+        raise ValueError("VECTOR capture account mismatch or inactive")
+    return binding[1].drain()
+
+
+async def stop_vector_capture(user_id: str, account_id: str) -> dict:
+    async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
+        binding = _vector_captures.get(user_id)
+        if binding is None:
+            return {"started": False}
+        if binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+            raise ValueError("VECTOR capture account mismatch")
+        _vector_captures.pop(user_id, None)
+        binding[1].transition(False)
+        await release(user_id, sorted(binding[1].tokens), _VECTOR_OWNER)
+        return {"started": False, "discarded_buffered": binding[1].status()["buffered"]}
+
+
 async def unsubscribe(user_id: str, tokens: List[int], *, force: bool = False) -> dict:
     """Stop streaming these tokens.
 
@@ -735,6 +823,9 @@ async def _stop_unlocked(user_id: str) -> dict:
     binding = _apex_captures.pop(user_id, None)
     if binding is not None:
         binding[1].transition(False)
+    vector_binding = _vector_captures.pop(user_id, None)
+    if vector_binding is not None:
+        vector_binding[1].transition(False)
     ticker = _tickers.pop(user_id, None)
     _ticker_accounts.pop(user_id, None)
     # The ticker's own subscription set dies with it, so the claims must go too.
