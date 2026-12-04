@@ -40,6 +40,8 @@ async def _observe(c,client,intent,*,protective=False):
                            ("order_type","SL" if protective else "LIMIT")):
         if str(row.get(field,""))!=str(expected):
             raise RuntimeError("broker order identity conflict: "+field)
+    if row.get("tag") is not None and row["tag"]!=intent.tag:
+        raise RuntimeError("broker order tag differs from canonical intent")
     if type(row.get("quantity")) is not int or row["quantity"]!=intent.quantity:
         raise RuntimeError("broker requested quantity conflict")
     if _decimal(row.get("price"))!=_decimal(intent.payload.get("apex_limit")):
@@ -58,6 +60,12 @@ async def _observe(c,client,intent,*,protective=False):
     current=observed.intent
     if current.filled_quantity!=result.filled_quantity:
         raise RuntimeError("broker cumulative observation regressed")
+    expected_state={"COMPLETE":"FILLED","REJECTED":"REJECTED","CANCELLED":"CANCELLED"}.get(
+        result.status,"PARTIAL" if result.filled_quantity else "SUBMITTED")
+    if current.state!=expected_state:
+        # An older TRIGGER PENDING observation must never resurrect a
+        # terminal stop. The journal is authoritative when history regresses.
+        raise RuntimeError("broker status differs from durable canonical state")
     if current.filled_quantity:
         stamp=exchange_ms(row)
         if type(stamp) is not int or stamp<=0:
