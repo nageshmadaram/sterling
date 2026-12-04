@@ -1,7 +1,7 @@
 """Bounded transient foreground PCR monitor; no saved quote history or orders.
 
 Uses the same account-bound broker reader and durable REST acquisition lease
-as manual captures. Retains at most three observations in process memory.
+as manual captures. Retains at most three observations per enrolled scope in process memory.
 No entitlement inference, automatic restart, or market-wide coverage claim.
 """
 from dataclasses import dataclass, field
@@ -30,6 +30,7 @@ class Session:
     deadline: int
     last_start: int
     frames: list = field(default_factory=list)
+    scope_frames: dict = field(default_factory=dict)
     cycles: int = 0
     busy: bool = True
 
@@ -67,12 +68,15 @@ def close(owner,account,identity):
             del _sessions[identity]
 
 
-def finish(identity,s,frame):
+def finish(identity,s,frame,scope=None):
     with _lock:
         if _sessions.get(identity) is not s or time.monotonic_ns()//1000000>=s.deadline:
             _sessions.pop(identity,None)
             raise store.ResearchError("Foreground monitor stopped or expired")
-        s.frames=(s.frames+[frame])[-3:]
+        if scope is None:
+            s.frames=(s.frames+[frame])[-3:]
+        else:
+            s.scope_frames[scope]=(s.scope_frames.get(scope,[])+[frame])[-3:]
         s.cycles+=1
         s.busy=False
         remaining=MAX_CYCLES-s.cycles
