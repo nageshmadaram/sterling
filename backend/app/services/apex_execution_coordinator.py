@@ -20,13 +20,14 @@ class ManagementPolicy:
     exit_working_ms: int
     max_exit_attempts: int
     stop_limit_buffer_ticks: int
+    max_protection_attempts: int
 
     def __post_init__(self):
         for value in (self.quote_age_ms,self.exit_working_ms,
-                      self.max_exit_attempts,self.stop_limit_buffer_ticks):
+                      self.max_exit_attempts,self.stop_limit_buffer_ticks,self.max_protection_attempts):
             if type(value) is not int or value<=0:
                 raise ValueError("explicit positive management limits required")
-        if self.quote_age_ms>5000 or self.exit_working_ms>60000 or self.max_exit_attempts>10:
+        if self.quote_age_ms>5000 or self.exit_working_ms>60000 or self.max_exit_attempts>10 or self.max_protection_attempts>20:
             raise ValueError("management policy exceeds bounded envelope")
 
 
@@ -89,10 +90,12 @@ def decide(c,quote,*,now_ms,market_phase,policy):
             return Decision("CANCEL_EXIT","BOUNDED_REPRICE")
         return Decision("WAIT","EXIT_RECONCILIATION_REQUIRED")
     if c.protection_claim or c.release_claim:
+        if not c.entry_settled and c.entry_order_id and not c.entry_cancel_claim and now_ms>=c.entry_deadline_ms:
+            return Decision("CANCEL_ENTRY","ENTRY_DEADLINE_DURING_PROTECTION_RECONCILIATION")
         return Decision("WAIT","PROTECTION_RECONCILIATION_REQUIRED")
     if not c.entry_settled:
         if (c.remaining>0 and not c.protection_id and fresh
-                and quote.bid>c.stop):
+                and quote.bid>c.stop and c.protection_attempts<policy.max_protection_attempts):
             return Decision("PROTECT","CONFIRMED_PARTIAL_FILL",_stop_limit(c,policy))
         if c.entry_order_id and not c.entry_cancel_claim and now_ms>=c.entry_deadline_ms:
             return Decision("CANCEL_ENTRY","ENTRY_DEADLINE")
@@ -111,10 +114,14 @@ def decide(c,quote,*,now_ms,market_phase,policy):
         return Decision("EXIT","OWNED_RESIDUAL",quote.bid)
     if c.protection_id:
         if not c.protected:
+            if c.protection_attempts>=policy.max_protection_attempts:
+                return Decision("WAIT","REPLACEMENT_ATTEMPT_LIMIT_PRESERVE_EXISTING_STOP")
             return Decision("RELEASE_STOP","TRAIL_OR_QUANTITY_REPLACEMENT")
         return Decision("WAIT","PROTECTION_ACTIVE")
     if c.state not in {"MANAGING","RECOVERY_REQUIRED"}:
         return Decision("WAIT","RECOVERY_REQUIRED")
+    if c.protection_attempts>=policy.max_protection_attempts:
+        return Decision("WAIT","PROTECTION_ATTEMPT_LIMIT_REQUIRES_OPERATOR")
     return Decision("PROTECT","NO_VERIFIED_STOP",_stop_limit(c,policy))
 
 
@@ -154,8 +161,7 @@ async def cycle(c,client,*,quote_provider,clock,market_phase_provider,policy):
         observed,reason=flow.observe_quote(c,bid=quote.bid,now_ms=now,
                     quote_ms=quote.received_ms,max_age_ms=policy.quote_age_ms)
         c=_change(c,lambda prior:observed)
-        if reason:
-            c=_change(c,lambda prior:flow.request_exit(prior,reason=reason))
+        # Exit reason was persisted atomically with the quote observation.
     if (c.remaining>0 and c.entry_settled and not c.exit_reason
             and now>=c.exit_deadline_ms and c.state not in {"CLOSED","NO_FILL"}):
         c=_change(c,lambda prior:flow.request_exit(prior,reason="SESSION_EXIT"))
