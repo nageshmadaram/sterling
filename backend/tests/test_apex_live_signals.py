@@ -125,7 +125,11 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
     async def client(a):
         assert a is account
         return object()
+    # Even a previously enabled, restrictive preference must not filter discovery.
+    from app.services import apex_signal_history as store
+    store.write_preferences(scanner.scope_key("u","a"),True,100000)
     async def prepare(*args,**kwargs):
+        assert kwargs["min_lot"] == 1
         assert kwargs["allow_partial"]
         return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
                 "reference_stocks":1,"requested_reference_stocks":1}
@@ -487,6 +491,7 @@ def test_scanner_settings_do_not_unpause_or_cross_account(monkeypatch,tmp_path):
         asyncio.run(scanner.update_settings("u",scope_key("u","b"),True,250))
     result=asyncio.run(scanner.update_settings("u",scope,True,250))
     assert result["preferences"]=={"enabled":True,"minimum":250}
+    assert result["effective"]=={"enabled":False,"minimum":1}
     assert store.is_paused(scope,day)
     assert not scanner._states
 
@@ -916,3 +921,42 @@ def test_timed_persistence_preserves_ack_and_failure(monkeypatch):
     assert d["persistence_progress_total_us"] == 5000
     assert d["persistence_progress_bucket_5000"] == 1
     assert d["persistence_progress_errors"] == 1
+
+
+def test_display_quotes_survive_completed_signal_but_not_stale_stream():
+    e=engine()
+    now=feed(e)
+    e._finish(123,"STOP_OBSERVED",now,exit_reference=D("10.25"))
+    d=e.snapshot(now,True)
+    assert not d["signals"] and not d["tracked_signals"]
+    assert d["display_options"]["123"]["bid"]=="11.20"
+    assert d["display_options"]["123"]["ltp"] is None
+    assert D(d["display_stocks"]["TEST"]["ltp"])==D("100.1")
+    assert not e.snapshot(now,False)["display_options"]
+    assert not e.snapshot(now+5001,True)["display_options"]
+    assert not e.snapshot(now+5001,True)["display_stocks"]
+    e.sync_stream(True,3)
+    assert not e.snapshot(now,True)["display_options"]
+    assert not e.snapshot(now,True)["display_stocks"]
+
+
+def test_invalid_option_book_removes_display_without_removing_valid_stock():
+    e=engine()
+    now=feed(e)
+    t=now+100
+    tick={"instrument_token":123,"mode":"full","tradable":True,
+          "exchange_timestamp":t//1000,"volume_traded":1500,
+          "depth":{"buy":[],"sell":[]}}
+    e.consume(Frame(7,t,Snapshot(tick,t,2)),now_ms=t,connected=True,epoch=2)
+    d=e.snapshot(t,True)
+    assert not d["display_options"]
+    assert "TEST" in d["display_stocks"]
+    assert not d["signals"]
+
+
+def test_display_quotes_require_fresh_exchange_timestamp_at_snapshot():
+    e=engine()
+    now=feed(e)
+    # Receipt remains <= five seconds old; exchange timestamp is older.
+    d=e.snapshot(now+5000,True)
+    assert not d["display_options"]

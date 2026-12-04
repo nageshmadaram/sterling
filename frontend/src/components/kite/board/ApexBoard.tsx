@@ -3,13 +3,14 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
 import {ApexPaperResearch} from './ApexPaperResearch';
-import {useUnsavedDraftGuard} from '../config/unsavedDraftGuard';
+import {ApexAdaptivePreview,type AdaptiveSnapshot} from './ApexAdaptivePreview';
 import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {session_date?:string;signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
-type ScanData = {signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
-type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type DisplayQuote = {quote_ms:number;exchange_ms:number;ltp:string|null;bid?:string;ask?:string};
+type ScanData = {adaptive_preview?:AdaptiveSnapshot;display_options?:Record<string,DisplayQuote>;display_stocks?:Record<string,DisplayQuote>;signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
+type ScanStatus = {adaptive_preview_enabled?:boolean;adaptive_preview_reason?:string|null;connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
 type SignalHistory = {range?:'PREVIOUS_FIVE';session_dates?:string[];calendar_state?:string;coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
 type HistorySession = {session_date:string;total:number;coverage_state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES'|'UNKNOWN'};
@@ -36,7 +37,7 @@ const reasons:Record<string,string>={
   MARKET_DATA_OR_DISCOVERY_UNAVAILABLE:'Market data or instrument discovery is unavailable. Check your broker session and retry.',
   DISCOVERY_TIMEOUT:'Market-data discovery timed out. Automatic quote-only recovery is bounded.',
   NO_FRESH_REFERENCE_QUOTES:'No fresh underlying reference quotes. Check the market-data connection.',
-  NO_ELIGIBLE_STOCK_OPTIONS:'No stock options met the universe and lot-size rules. Check the lot preference.',
+  NO_ELIGIBLE_STOCK_OPTIONS:'No eligible listed stock options were discovered.',
   NO_FRESH_OPTION_FRAMES:'No fresh full option quotes for 90 seconds.',
   NO_VALID_OPTION_BOOKS:'No valid fresh full-lot option depth for 90 seconds.',
   NO_VALID_STOCK_QUOTES:'No valid fresh underlying quotes for 90 seconds.',
@@ -47,7 +48,8 @@ const reasons:Record<string,string>={
   closed:'Market closed.',calendar_unknown:'Exchange calendar unavailable.',
 };
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
-const priceValue=(v:string|number|null|undefined)=>v==null?'—':v;
+const validPrice=(v:string|number|null|undefined):v is string|number=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>0;
+const priceValue=(v:string|number|null|undefined)=>validPrice(v)?v:'—';
 const expiryMonth=(expiry:string|undefined,sessionDate:string)=>{
   if(!expiry)return '—';
   if(!/^\d{4}-\d{2}-\d{2}$/.test(expiry))return expiry;
@@ -67,31 +69,6 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
   return {points:signed(points),text:signed(points)+' ('+signed(pct)+'%)',tone:points>0?'up':points<0?'down':'flat'};
 };
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
-type LotPreferences={enabled:boolean;minimum:number};
-type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
-function ApexLotSettings({scope,guardDraft=false}:{scope:string;guardDraft?:boolean}){
-  const qc=useQueryClient();
-  const settings=useQuery({queryKey:['apex-signal-settings',scope],queryFn:({signal})=>api.get<SettingsResponse>(base+'/settings',{signal}),retry:false,gcTime:0,refetchOnMount:'always'});
-  const prefs=settings.isSuccess&&!settings.isError&&settings.data.account_scope===scope?settings.data.preferences:null;
-  const [enabled,setEnabled]=useState(false);
-  const [minimum,setMinimum]=useState('');
-  useEffect(()=>{if(prefs){setEnabled(prefs.enabled);setMinimum(String(prefs.minimum));}},[prefs?.enabled,prefs?.minimum]);
-  const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:enabled?Number(minimum):prefs?.minimum??1000}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
-  const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
-  const dirty=!!prefs&&(enabled!==prefs.enabled||(enabled&&Number(minimum)!==prefs.minimum));
-  const draftId=React.useId();
-  useUnsavedDraftGuard(draftId,guardDraft&&dirty);
-  if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':settings.isSuccess?'Settings unavailable for the selected account.':'Loading strategy settings…'} <button type="button" onClick={()=>void settings.refetch()}>Retry</button></p>;
-  return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} className="apx-settings">
-    <label className="apx-check"><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
-    <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} /></label>
-    <small className="apx-muted">Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
-    <button type="submit" disabled={(!valid&&enabled)||!dirty||save.isPending} className="apx-primary"> {save.isPending?'Saving…':'Save settings'}</button>
-    {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
-    {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
-  </form>;
-}
-// Reuse the board's account-scoped settings and scanner query; no separate preference store.
 export function ApexSettingsPanel(){
   const qc=useQueryClient();
   const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
@@ -126,9 +103,9 @@ export function ApexSettingsPanel(){
       </div>
     </PanelCard>
     <PanelCard>
-      <PanelSectionHeading title="Opportunity selection" description="Preferences apply to the selected real market-data account." />
+      <PanelSectionHeading title="Opportunity selection" description="No minimum lot-size preference." />
       <div style={content}>
-        {realScope?<ApexLotSettings key={realScope} scope={realScope} guardDraft/>:<p>{status.isPending?'Loading account…':'Select a real market-data account to edit preferences.'}</p>}
+        <p>All eligible stock options are considered regardless of exchange lot size. Full-lot depth validation remains mandatory.</p>
       </div>
     </PanelCard>
     <PanelCard>
@@ -164,7 +141,6 @@ export function ApexSettingsPanel(){
 }
 export function ApexBoard(){
   const qc=useQueryClient();
-  const [settingsOpen,setSettingsOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [sideFilter,setSideFilter]=useState<'ALL'|'CE'|'PE'>('ALL');
   const [entryOnly,setEntryOnly]=useState(false);
@@ -238,17 +214,34 @@ export function ApexBoard(){
     const entryOpen=fresh&&entryIds.has(identity(row));
     const live=fresh?liveById.get(identity(row)):undefined;
     const original=recordedById.get(identity(row))??(isToday?trackedById.get(identity(row)):undefined);
-    const initialOption=original?original.option_ltp:row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined;
+    const initialOption=original?.option_ltp??(row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined);
     const pairedSpot=live&&live.spot_paired_quote_ms!=null&&live.spot_paired_quote_ms===live.last_quote_ms?live.spot_ltp:undefined;
-    const liveOption=live?.last_observed_option_ltp;
-    const stockMove=priceMove(row.spot_at_signal,pairedSpot);
+    const displayOption=isToday&&active?d?.display_options?.[String(row.token)]:undefined;
+    const displayStock=isToday&&active?d?.display_stocks?.[row.underlying]:undefined;
+    // On a server with the display cache, absence means no fresh quote.
+    // Fall back to tracking fields only for older API versions.
+    const liveOption=d?.display_options!==undefined?displayOption?.ltp:live?.last_observed_option_ltp;
+    const currentStock=d?.display_stocks!==undefined?displayStock?.ltp:pairedSpot;
+    const currentBid=d?.display_options!==undefined?displayOption?.bid:live?.option_bid;
+    const stockMove=priceMove(row.spot_at_signal,currentStock);
     const optionMove=priceMove(initialOption,liveOption);
-    const displayedOption=isToday?liveOption:row.last_observed_option_ltp??initialOption;
-    const displayedSpot=isToday?pairedSpot:row.spot_at_signal;
+    // Preserve recorded evidence when live tracking ends; do not label it live.
+    const recordedOption=recordedById.get(identity(row))?.last_observed_option_ltp;
+    const lastOption=validPrice(recordedOption)?recordedOption:!isToday&&validPrice(row.last_observed_option_ltp)?row.last_observed_option_ltp:undefined;
+    const hasLiveOption=isToday&&validPrice(liveOption);
+    const hasLiveSpot=isToday&&validPrice(currentStock);
+    const hasLiveBid=isToday&&!hasLiveOption&&validPrice(currentBid);
+    const lastBid=recordedById.get(identity(row))?.option_bid;
+    const hasRecordedBid=!hasLiveOption&&!hasLiveBid&&!validPrice(lastOption)&&!validPrice(initialOption)&&validPrice(lastBid);
+    const displayedOption=hasLiveOption?liveOption:hasLiveBid?currentBid:validPrice(lastOption)?lastOption:hasRecordedBid?lastBid:initialOption;
+    const displayedSpot=hasLiveSpot?currentStock:row.spot_at_signal;
+    const optionLabel=hasLiveOption?'Option LTP':hasLiveBid?'Option bid':validPrice(lastOption)?'Last recorded LTP':hasRecordedBid?'Last recorded bid':'Signal LTP';
+    const stockLabel=hasLiveSpot?'Stock LTP':'Stock at signal';
     const entryMove=priceMove(row.entry,displayedOption);
-    const validQuoteTime=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms);
+    const quoteTime=displayOption?.quote_ms??live?.last_quote_ms;
+    const validQuoteTime=quoteTime!=null&&Number.isFinite(quoteTime);
     const targets=row.targets?.length?row.targets:[row.target];
-    const quoteState=!live?'unavailable':liveOption==null||pairedSpot==null||!validQuoteTime?'partial':'observed';
+    const quoteState=!live&&!displayOption&&!displayStock?'unavailable':(!hasLiveOption&&!hasLiveBid)||!hasLiveSpot||!validQuoteTime?'partial':'observed';
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" aria-label={row.symbol} data-entry-window={entryOpen}>
       <div className="apx-card-top">
@@ -262,14 +255,16 @@ export function ApexBoard(){
       <div className="apx-price-board" aria-label={isToday?"Entry and current prices":"Entry and historical prices"}>
         <dl className="apx-option-hero">
           <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
-          <div className="apx-hero-primary"><dt>{isToday?'Option LTP':row.last_observed_option_ltp!=null?'Last recorded LTP':'Signal LTP'}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
-          <div className="apx-stock-ltp"><dt>{isToday?'Stock LTP':'Stock at signal'}</dt><dd>{priceValue(displayedSpot)}</dd></div>
+          <div className="apx-hero-primary"><dt>{optionLabel}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
+          <div className="apx-stock-ltp"><dt>{stockLabel}</dt><dd>{priceValue(displayedSpot)}</dd></div>
         </dl>
       </div>
       <details className="apx-signal-details">
-        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[liveOption==null?'Option LTP unavailable':'',pairedSpot==null?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
+        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{quoteState==='unavailable'?(isToday?'Live quote unavailable':'Recorded history'):[!hasLiveOption&&!hasLiveBid?'Option quote unavailable':'',!hasLiveSpot?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
         <div className="apx-expanded-content">
           {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}</p>}
+          {displayOption&&validQuoteTime&&<p className="apx-quote-note">Option quote observed: {stamp(quoteTime!)} IST · Display only; does not reopen an entry.</p>}
+          {displayStock&&<p className="apx-quote-note">Stock quote observed: {stamp(displayStock.quote_ms)} IST</p>}
       <div className="apx-target-line">
         <div className="apx-level-legend"><div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
           <div className="apx-target apx-stop-level"><span className="apx-target-label" aria-label="Stop loss">SL</span><strong>{value(row.stop)}</strong></div>
@@ -347,11 +342,11 @@ export function ApexBoard(){
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
       </section>
     </div>
-    <details className="apx-disclosure" onToggle={e=>setSettingsOpen(e.currentTarget.open)}>
+    {historyScope&&historyDate&&!isRecent&&<ApexAdaptivePreview key={historyScope+':'+historyDate} scope={historyScope} day={historyDate} enabled={s?.adaptive_preview_enabled===true} reason={s?.adaptive_preview_reason} currentSession={isToday} snapshot={active?d?.adaptive_preview:undefined} options={active?d?.display_options:undefined} stocks={active?d?.display_stocks:undefined}/>}
+    <details className="apx-disclosure">
       <summary>Strategy settings</summary>
       <div className="apx-disclosure-body">
-        <p className="apx-muted">Configure the stock-option universe for the selected account.</p>
-        {settingsOpen&&(s?.account_scope?<ApexLotSettings key={s.account_scope} scope={s.account_scope} />:<p>Select a real market-data account.</p>)}
+        <p className="apx-muted">All eligible stock options are considered without a minimum lot-size preference. Exchange lot quantity is used for depth and risk calculations.</p>
       </div>
     </details>
     <details className="apx-disclosure">

@@ -167,17 +167,13 @@ describe('Apex signals-first view',()=>{
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
-  it('saves an enabled custom lot filter using the scoped settings API',async()=>{
+  it('does not offer a lot-size opportunity filter',async()=>{
     mockData();
-    mocks.post.mockResolvedValue({account_scope:'fixture',preferences:{enabled:true,minimum:250},effective:null});
     const client=board();
     fireEvent.click(await screen.findByText('Strategy settings'));
-    const checkbox=await screen.findByRole('checkbox',{name:'Enable minimum lot quantity'});
-    expect(checkbox).not.toBeChecked();
-    fireEvent.click(checkbox);
-    fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'250'}});
-    fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
-    await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/settings',{account_scope:'fixture',enabled:true,minimum:250}));
+    expect(screen.getByText(/All eligible stock options are considered without/)).toBeVisible();
+    expect(screen.queryByRole('checkbox',{name:'Enable minimum lot quantity'})).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
   it('distinguishes observed target hits from unobserved levels without implying a fill',async()=>{
@@ -312,10 +308,13 @@ describe('Apex signals-first view',()=>{
     const row={...signal,spot_ltp:'999',last_observed_option_ltp:'12.34',last_quote_ms:1796028001000};
     mockData({...fixture,phase:'STOPPED'},[row]);
     const client=board();
-    await screen.findByText('Stock LTP');
-    expect(screen.getByText('Stock LTP').nextElementSibling?.textContent).toBe('—');
-    expect(screen.getByText('Option LTP').nextElementSibling).toHaveTextContent(/^—/);
-    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
+    await screen.findByText('Last recorded LTP');
+    expect(screen.getByText('Stock at signal').nextElementSibling?.textContent).toBe('100.1');
+    expect(screen.getByText('Last recorded LTP').nextElementSibling).toHaveTextContent('12.34');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+1.84 pts from entry');
+    expect(screen.queryByText('Stock LTP')).toBeNull();
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
     expect(screen.queryByRole('img',{name:/Option price ladder/})).toBeNull();
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).not.toBeVisible();
     fireEvent.click(screen.getByText('Details').closest('summary')!);
@@ -324,6 +323,63 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('T1 ?').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
     expect(screen.queryByText('999')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('shows signal-time prices when a completed signal has no later recorded quote',async()=>{
+    mockData({...fixture,phase:'STOPPED'},[signal]);
+    const client=board();
+    await screen.findByText('Signal LTP');
+    expect(screen.getByText('Signal LTP').nextElementSibling).toHaveTextContent('10.45');
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('-0.05 pts from entry');
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    client.clear();
+  });
+  it('does not substitute an invalid recorded quote for a valid signal price',async()=>{
+    mockData({...fixture,phase:'STOPPED'},[{...signal,last_observed_option_ltp:''} as typeof signal]);
+    const client=board();
+    await screen.findByText('Signal LTP');
+    expect(screen.getByText('Signal LTP').nextElementSibling).toHaveTextContent('10.45');
+    expect(screen.queryByText('Last recorded LTP')).toBeNull();
+    client.clear();
+  });
+  it('updates completed signal cards from scoped fresh display quotes without reopening entries',async()=>{
+    const saved={...signal,outcome_state:'STOP_OBSERVED',last_observed_option_ltp:'9.45',last_quote_ms:1796028001000};
+    const clock=1796028010000;
+    const data={signals:[],tracked_signals:[],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1,
+      display_options:{'10':{ltp:'12.25',bid:'12.20',ask:'12.30',quote_ms:clock,exchange_ms:clock}},
+      display_stocks:{TEST:{ltp:'102.1',quote_ms:clock,exchange_ms:clock}}};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data},[saved]);
+    const client=board();
+    await screen.findByText('Option LTP');
+    expect(screen.getByText('Option LTP').nextElementSibling).toHaveTextContent('12.25');
+    expect(screen.getByText('Stock LTP').nextElementSibling).toHaveTextContent('102.1');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+1.75 pts');
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
+    expect(screen.getByText('Stop observed')).toBeVisible();
+    client.clear();
+  });
+  it('uses an explicitly labelled current bid if LTP is absent',async()=>{
+    const data={signals:[],tracked_signals:[],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1,
+      display_options:{'10':{ltp:null,bid:'12.20',ask:'12.30',quote_ms:1796028010000,exchange_ms:1796028010000}}};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data},[signal]);
+    const client=board();
+    await screen.findByText('Option bid');
+    expect(screen.getByText('Option bid').nextElementSibling).toHaveTextContent('12.20');
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    client.clear();
+  });
+  it('does not restore stale tracking values when upgraded quote cache is empty',async()=>{
+    const live={...signal,spot_ltp:'999',last_observed_option_ltp:'99.99',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[],tracked_signals:[live],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1,display_options:{},display_stocks:{}}},[signal]);
+    const client=board();
+    await screen.findByText('Signal LTP');
+    expect(screen.getByText('Signal LTP').nextElementSibling).toHaveTextContent('10.45');
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    expect(screen.queryByText('99.99')).toBeNull();
+    expect(screen.queryByText('999')).toBeNull();
     client.clear();
   });
   it.each([['11.80','+1.30','up'],['9.80','-0.70','down'],['10.50','0.00','flat'],['10.499','0.00','flat']])('shows current LTP %s as signed entry-relative points',async(ltp,expected,tone)=>{
@@ -351,21 +407,12 @@ describe('APEX central settings',()=>{
     render(<QueryClientProvider client={client}><ApexSettingsPanel/></QueryClientProvider>);
     return client;
   }
-  it('loads the shared lot preferences without starting a scanner',async()=>{
+  it('shows unrestricted opportunity selection without changing account settings',async()=>{
     mockData();
     const client=panel();
-    expect(await screen.findByRole('checkbox',{name:'Enable minimum lot quantity'})).not.toBeChecked();
+    expect(await screen.findByText(/All eligible stock options are considered regardless/)).toBeVisible();
+    expect(screen.queryByRole('checkbox',{name:'Enable minimum lot quantity'})).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
-    client.clear();
-  });
-  it('writes the same account-scoped preferences as the board',async()=>{
-    mockData();
-    mocks.post.mockResolvedValue({account_scope:'fixture',preferences:{enabled:true,minimum:1500},effective:null});
-    const client=panel();
-    fireEvent.click(await screen.findByRole('checkbox',{name:'Enable minimum lot quantity'}));
-    fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'1500'}});
-    fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
-    await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/settings',{account_scope:'fixture',enabled:true,minimum:1500}));
     client.clear();
   });
   it('does not start outside the exchange session',async()=>{

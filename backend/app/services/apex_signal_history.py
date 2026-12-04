@@ -111,26 +111,35 @@ def set_paused(scope, session_date, paused):
             db.execute("DELETE FROM apex_scanner_pauses WHERE scope=? AND session_date=?",
                        (scope, session_date.isoformat()))
 
-def record(scope, session_date, row):
-    if not scope:
-        raise ValueError("Apex signal scope is required")
-    # signal_id is derived from immutable emission evidence, not part of it.
-    # Re-recording the same emission after the engine attaches its identity
-    # must remain idempotent. Mutable progress belongs to record_progress.
+def _emission_identity(row):
+    # The same canonical identity is used by both writer paths.
     emission = dict(row)
     supplied_id = emission.pop("signal_id", None)
     payload = json.dumps(emission, sort_keys=True, separators=(",", ":"), allow_nan=False)
     signal_id = sha256(payload.encode()).hexdigest()
     if supplied_id is not None and supplied_id != signal_id:
         raise ValueError("Signal identity does not match immutable emission")
+    return signal_id,payload
+
+
+def _insert_emission(db,scope,session_date,row):
+    if not scope:
+        raise ValueError("Apex signal scope is required")
+    signal_id,payload = _emission_identity(row)
+    db.execute("""INSERT INTO apex_signals(scope, signal_id, session_date, timestamp_ms, payload)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT(scope, signal_id) DO NOTHING""",
+        (scope, signal_id, session_date.isoformat(), row["timestamp_ms"], payload))
+    return signal_id
+
+
+def record(scope, session_date, row):
+    if not scope:
+        raise ValueError("Apex signal scope is required")
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=2)) as db, db:
         _ensure_schema(db)
-        db.execute("""INSERT INTO apex_signals(scope, signal_id, session_date, timestamp_ms, payload)
-            VALUES (?, ?, ?, ?, ?) ON CONFLICT(scope, signal_id) DO NOTHING""",
-            (scope, signal_id, session_date.isoformat(), row["timestamp_ms"], payload))
-    return signal_id
+        return _insert_emission(db,scope,session_date,row)
 
 
 _PROGRESS_FIELDS = frozenset({
@@ -138,13 +147,16 @@ _PROGRESS_FIELDS = frozenset({
     "last_observed_option_ltp", "outcome_at_ms", "exit_reference",
     "target_first_observed_ms", "min_observed_bid", "max_observed_bid",
     "coverage_end_reason", "trailing_reference", "entry_latency_reference",
+    "active_stop", "net_points", "net_rupees",
 })
 _TERMINAL_STATES = frozenset({
     "STOP_OBSERVED", "FINAL_TARGET_OBSERVED", "WINDOW_ENDED", "COVERAGE_INTERRUPTED",
+    "TRAIL_OBSERVED", "STRUCTURE_EXIT_OBSERVED", "HORIZON_EXIT_OBSERVED",
+    "TARGET_DELAYED_EXIT_OBSERVED",
 })
 
 
-def record_progress(scope, session_date, signal_id, progress):
+def _validate_progress(scope, signal_id, progress):
     if not scope or not signal_id:
         raise ValueError("Missing signal progress identity")
     if not isinstance(progress, dict) or not progress.keys() <= _PROGRESS_FIELDS:
@@ -156,29 +168,76 @@ def record_progress(scope, session_date, signal_id, progress):
         raise ValueError("Invalid signal progress clock or target")
     if progress["last_quote_ms"] < 0 or not 0 <= progress["target_reached"] <= 4:
         raise ValueError("Invalid signal progress clock or target")
-    payload = json.dumps(progress, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return json.dumps(progress, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _update_progress(db,scope,session_date,signal_id,progress,payload):
+    row = db.execute("""SELECT s.payload, p.payload FROM apex_signals s
+        LEFT JOIN apex_signal_progress p ON p.scope=s.scope AND p.signal_id=s.signal_id
+        WHERE s.scope=? AND s.session_date=? AND s.signal_id=?""",
+        (scope, session_date.isoformat(), signal_id)).fetchone()
+    if row is None:
+        raise ValueError("Unknown scoped signal")
+    previous = json.loads(row[0])
+    previous.update(json.loads(row[1] or "{}"))
+    if previous.get("outcome_state") in _TERMINAL_STATES:
+        if row[1] == payload:
+            return
+        raise ValueError("Cannot overwrite terminal signal evidence")
+    if (progress["last_quote_ms"] < previous.get("last_quote_ms", previous["timestamp_ms"])
+            or progress["target_reached"] < previous.get("target_reached", 0)):
+        raise ValueError("Cannot regress signal progress")
+    db.execute("""INSERT INTO apex_signal_progress VALUES (?, ?, ?)
+        ON CONFLICT(scope, signal_id) DO UPDATE SET payload=excluded.payload""",
+        (scope, signal_id, payload))
+
+
+
+def record_progress(scope, session_date, signal_id, progress):
+    payload = _validate_progress(scope,signal_id,progress)
     with closing(sqlite3.connect(_path(), timeout=2)) as db, db:
-        # Serialize comparison and update; a delayed writer cannot regress evidence.
         db.execute("BEGIN IMMEDIATE")
         _ensure_schema(db)
-        row = db.execute("""SELECT s.payload, p.payload FROM apex_signals s
-            LEFT JOIN apex_signal_progress p ON p.scope=s.scope AND p.signal_id=s.signal_id
-            WHERE s.scope=? AND s.session_date=? AND s.signal_id=?""",
-            (scope, session_date.isoformat(), signal_id)).fetchone()
-        if row is None:
-            raise ValueError("Unknown scoped signal")
-        previous = json.loads(row[0])
-        previous.update(json.loads(row[1] or "{}"))
-        if previous.get("outcome_state") in _TERMINAL_STATES:
-            if row[1] == payload:
-                return
-            raise ValueError("Cannot overwrite terminal signal evidence")
-        if (progress["last_quote_ms"] < previous.get("last_quote_ms", previous["timestamp_ms"])
-                or progress["target_reached"] < previous.get("target_reached", 0)):
-            raise ValueError("Cannot regress signal progress")
-        db.execute("""INSERT INTO apex_signal_progress VALUES (?, ?, ?)
-            ON CONFLICT(scope, signal_id) DO UPDATE SET payload=excluded.payload""",
-            (scope, signal_id, payload))
+        _update_progress(db,scope,session_date,signal_id,progress,payload)
+
+
+class DurableSignalWriter:
+    """Scoped reusable WAL connection, FULL synchronous commits.
+
+    No background acknowledgement, queueing or dropped updates. Caller owns
+    the connection on the creating thread and closes it after finalization.
+    Keep opt-in until host validation establishes benefit.
+    """
+    def __init__(self,scope,session_date):
+        if not scope:
+            raise ValueError("Apex signal scope is required")
+        self.scope,self.session_date = scope,session_date
+        path = _path()
+        path.parent.mkdir(parents=True,exist_ok=True)
+        self.db = sqlite3.connect(path,timeout=2)
+        try:
+            mode = self.db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            if mode.lower() != "wal":
+                raise sqlite3.OperationalError("Apex WAL unavailable")
+            self.db.execute("PRAGMA synchronous=FULL")
+            with self.db:
+                _ensure_schema(self.db)
+        except BaseException:
+            self.db.close()
+            raise
+
+    def record(self,row):
+        with self.db:
+            return _insert_emission(self.db,self.scope,self.session_date,row)
+
+    def record_progress(self,signal_id,progress):
+        payload = _validate_progress(self.scope,signal_id,progress)
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            _update_progress(self.db,self.scope,self.session_date,signal_id,progress,payload)
+
+    def close(self):
+        self.db.close()
 
 
 def read(scope, session_date, limit=100, offset=0):
