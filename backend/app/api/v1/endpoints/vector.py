@@ -41,6 +41,7 @@ async def status(response: Response,user: UserContext=Depends(get_current_user),
     result["reason"]=runtime.get("reason") or "VALIDATION_REQUIRED"
     result["diagnostics"]=runtime.get("counts",{})
     ledger=vector_runtime.journal()
+    rows=None
     try:
         if ledger.path.exists():
             rows=await asyncio.to_thread(ledger.recent,user.user_id,account,limit=100)
@@ -49,7 +50,9 @@ async def status(response: Response,user: UserContext=Depends(get_current_user),
             result["history_state"]="RECORDED"
         else:
             result["history_state"]="NOT_INITIALIZED"
+            rows=[]
     except (OSError,sqlite3.Error,ValueError,TypeError,KeyError):
+        rows=None
         result["history_state"]="UNAVAILABLE"
         result["research_references"]=[]
     # Scope can change during the database read. Never return the old account.
@@ -62,4 +65,11 @@ async def status(response: Response,user: UserContext=Depends(get_current_user),
                 "signals":[],"research_references":[],"history_state":"UNAVAILABLE",
                 "phase":"BLOCKED","reason":"ACCOUNT_CHANGED",
                 "server_now_ms":int(datetime.now(timezone.utc).timestamp()*1000)}
+    if rows is not None:
+        try:
+            published=vector_runtime.published(user.user_id,account,rows,datetime.now(timezone.utc))
+            if published is not None:
+                result.update(published)
+        except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
+            result["reason"]="PUBLICATION_EVIDENCE_UNAVAILABLE"
     return result
