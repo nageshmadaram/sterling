@@ -3,13 +3,14 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
 import {ApexPaperResearch} from './ApexPaperResearch';
+import {ApexAdaptivePreview,type AdaptiveSnapshot} from './ApexAdaptivePreview';
 import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {session_date?:string;signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
 type DisplayQuote = {quote_ms:number;exchange_ms:number;ltp:string|null;bid?:string;ask?:string};
-type ScanData = {display_options?:Record<string,DisplayQuote>;display_stocks?:Record<string,DisplayQuote>;signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
-type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type ScanData = {adaptive_preview?:AdaptiveSnapshot;display_options?:Record<string,DisplayQuote>;display_stocks?:Record<string,DisplayQuote>;signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
+type ScanStatus = {adaptive_preview_enabled?:boolean;adaptive_preview_reason?:string|null;connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
 type SignalHistory = {range?:'PREVIOUS_FIVE';session_dates?:string[];calendar_state?:string;coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
 type HistorySession = {session_date:string;total:number;coverage_state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES'|'UNKNOWN'};
@@ -341,6 +342,7 @@ export function ApexBoard(){
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
       </section>
     </div>
+    {historyScope&&historyDate&&!isRecent&&<ApexAdaptivePreview key={historyScope+':'+historyDate} scope={historyScope} day={historyDate} enabled={s?.adaptive_preview_enabled===true} reason={s?.adaptive_preview_reason} currentSession={isToday} snapshot={active?d?.adaptive_preview:undefined} options={active?d?.display_options:undefined} stocks={active?d?.display_stocks:undefined}/>}
     <details className="apx-disclosure">
       <summary>Strategy settings</summary>
       <div className="apx-disclosure-body">
