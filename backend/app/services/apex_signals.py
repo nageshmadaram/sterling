@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
+from app.engines.apex.live_adaptive import LiveAdaptivePreview, configured_policy
 from app.engines.apex.market_data import prepare
 from app.engines.apex.research_tape import ResearchTape, configured_max_bytes
 from app.core.state_paths import state_path
@@ -118,7 +119,8 @@ def status(owner):
     scope = scope_key(owner, account) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
     result = {"account_scope":scope,"session_date":now.date().isoformat(),
               "market_phase":market,"mode":"SIGNALS","live_execution":False,
-              "phase":"READY","reason":None,"capture":None,"data":None}
+              "phase":"READY","reason":None,"capture":None,"data":None,
+              "adaptive_preview_enabled":os.environ.get("STERLING_APEX_ADAPTIVE_PREVIEW")=="1"}
     reason = _connection_reason(acct)
     result["connection_reason"] = reason
     result["session_expires_at_ms"] = getattr(acct,"token_expires_at",None)
@@ -142,7 +144,8 @@ def status(owner):
                       data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None,
                       reference_stocks=state.get("reference_stocks"),
                       fresh_reference_stocks=state.get("fresh_reference_stocks"),
-                      eligible_stocks=state.get("eligible_stocks"),eligible_contracts=state.get("eligible_contracts"))
+                      eligible_stocks=state.get("eligible_stocks"),eligible_contracts=state.get("eligible_contracts"),
+                      adaptive_preview_reason=state.get("adaptive_preview_reason"))
         if market!="continuous":
             result.update(phase="MARKET_CLOSED",reason=market)
         elif _pauses.get(owner)==(account,now.date()) and state["task"].done():
@@ -261,7 +264,7 @@ async def _consume_scan_batch(owner, state, frames, health):
 async def _scan(owner, state):
     account = state["account"]
     captured = False
-    writer = None
+    writer = preview_writer = None
     day = state["date"]
     try:
         await _persist_run(owner,state)
@@ -305,11 +308,29 @@ async def _scan(owner, state):
         emit = writer.record if writer is not None else lambda row: apex_signal_history.record(scope,day,row)
         progress_write = (writer.record_progress if writer is not None else
                           lambda sid,row: apex_signal_history.record_progress(scope,day,sid,row))
-        state["engine"] = SignalEngine(
-            universe, day, min_lot=min_lot,
-            on_signal=lambda row: _timed_persistence(state,"emission",emit,row),
-            on_progress=lambda signal_id, progress: _timed_persistence(
-                state,"progress",progress_write,signal_id,progress))
+        callbacks = {
+            "on_signal":lambda row: _timed_persistence(state,"emission",emit,row),
+            "on_progress":lambda sid,row: _timed_persistence(state,"progress",progress_write,sid,row),
+        }
+        try:
+            preview_policy = configured_policy()
+        except ValueError:
+            preview_policy = None
+            state["adaptive_preview_reason"] = "INVALID_PREVIEW_CONFIGURATION"
+        if preview_policy is None:
+            state["engine"] = SignalEngine(universe,day,min_lot=min_lot,**callbacks)
+        else:
+            preview_scope = _preview_scope(scope)
+            if writer is not None:
+                preview_writer = apex_signal_history.DurableSignalWriter(preview_scope,day)
+            preview_emit = (preview_writer.record if preview_writer is not None else
+                            lambda row: apex_signal_history.record(preview_scope,day,row))
+            preview_progress = (preview_writer.record_progress if preview_writer is not None else
+                                lambda sid,row: apex_signal_history.record_progress(preview_scope,day,sid,row))
+            state["engine"] = LiveAdaptivePreview(
+                universe,day,policy=preview_policy,**callbacks,
+                on_preview_signal=lambda row: _timed_persistence(state,"preview_emission",preview_emit,row),
+                on_preview_progress=lambda sid,row: _timed_persistence(state,"preview_progress",preview_progress,sid,row))
         state["eligible_stocks"] = universe.eligible_stocks
         state["eligible_contracts"] = universe.eligible_contracts
         state["reference_stocks"] = snap["requested_reference_stocks"]
@@ -451,12 +472,13 @@ async def _scan(owner, state):
                 # Cleanup must still run even when an invariant fails in reset.
                 state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
                 _log.error("Apex outcome finalization failed during shutdown")
-        if writer is not None:
-            try:
-                writer.close()
-            except (sqlite3.Error,OSError):
-                state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
-                _log.warning("Apex durable writer close failed")
+        for connection in (preview_writer,writer):
+            if connection is not None:
+                try:
+                    connection.close()
+                except (sqlite3.Error,OSError):
+                    state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+                    _log.warning("Apex durable writer close failed")
         if captured:
             try:
                 await ticker.stop_apex_capture(owner,account)
@@ -480,6 +502,23 @@ def _history_scope(owner):
     # real account, not a connected Kite token or a running live scanner.
     acct = _account(owner) if owner else None
     return scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
+
+
+def _preview_scope(scope):
+    return scope_key("APEX_ADAPTIVE_PREVIEW_V1",scope)
+
+
+def adaptive_history(owner, session_date=None, limit=100, offset=0):
+    day = session_date or _now().date()
+    scope = _history_scope(owner)
+    result = {"account_scope":scope,"session_date":day.isoformat(),
+              "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
+              "policy":"APEX_C5_PREVIEW_V1","execution":"NOT_MODELED",
+              "signals":[],"total":0}
+    if scope:
+        result["signals"],result["total"] = apex_signal_history.read(
+            _preview_scope(scope),day,limit,offset)
+    return result
 
 
 def _previous_history_days(today):
