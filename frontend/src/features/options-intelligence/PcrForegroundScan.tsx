@@ -3,6 +3,7 @@ import {api} from '../../utils/api';
 import type {ReplayScope} from './PcrReplay';
 import {explicitNumber} from './pcrReplaySelection';
 import {strikeFields,continuationFields,istInstant} from './PcrStrikeComparison';
+import {CurrentLifecycleCard,validCurrentLifecycle,type CurrentLifecycle} from './PcrCurrentLifecycle';
 
 const base='/api/v1/kite/research-workspace/pcr';
 const fields=[...strikeFields,...continuationFields,['scenario_seconds','Scenario horizon (seconds)',1,600,true] as const];
@@ -24,6 +25,15 @@ const expiryFields=[
  ['expiry_max_theta_cost','Maximum daily theta cost (₹)',.000001,1e9,false],
  ['expiry_max_hero_premium','Maximum Hero Zero premium (points)',.000001,1e9,false],
 ] as const;
+const lifecycleFields=[
+ ['min_entry_delay_ms','Minimum later entry delay (ms)',1,180000,true],
+ ['max_entry_delay_ms','Maximum entry window (ms)',1,180000,true],
+ ['max_gap_ms','Maximum observation gap (ms)',1,180000,true],
+ ['max_hold_ms','Maximum sampled hold (ms)',1,600000,true],
+ ['stop_rupees','Net stop reference (₹)',.000001,1e9,false],
+ ['trail_activation_rupees','Trailing activation (₹)',.000001,1e9,false],
+ ['trail_distance_rupees','Trailing distance (₹)',.000001,1e9,false],
+] as const;
 const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal',directional:'Expiry directional',dual:'Expiry dual premium',hero_zero:'Hero Zero'};
 type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put'|'dual';symbol:string;
  signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
@@ -32,7 +42,7 @@ type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'c
 type Response={account_id:string;underlying:string;exchange:string;expiry:string;monitor_id:string;remaining:number;observations:number;
  mode?:Mode;enrolled_scopes?:number;cycle?:number;evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
  retention:'transient_memory_only';performance_verified:false;
- result:{status:'candidate'|'wait';reason:string|null;card:Card|null;decision:unknown}};
+ lifecycle?:CurrentLifecycle|null;result:{status:'candidate'|'wait';reason:string|null;card:Card|null;decision:unknown}};
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const positive=(v:unknown):v is number=>finite(v)&&v>0;
 const integer=(v:unknown):v is number=>positive(v)&&Number.isSafeInteger(v);
@@ -46,7 +56,9 @@ export function validForeground(x:Response,scope:ReplayScope,expiry:string,previ
     x.qualified!==false||x.live_entry_authorized!==false||x.market_wide!==false||x.provider_capacity_verified!==false||
     x.performance_verified!==false||x.retention!=='transient_memory_only')return false;
   if((x.mode??'continuation')!==mode)return false;
+  if(x.lifecycle!=null&&(!validCurrentLifecycle(x.lifecycle,x,now)|| (mode==='dual'?x.lifecycle.side!=='dual':x.lifecycle.side==='dual')))return false;
   const r=x.result,c=r.card;
+  if(x.lifecycle!=null&&r.status==='candidate'&&(x.lifecycle.state!=='watching'||!c||x.lifecycle.symbol!==c.symbol||x.lifecycle.strike!==c.strike))return false;
   if(r.status==='wait')return c===null&&typeof r.reason==='string';
   return r.status==='candidate'&&r.reason===null&&x.observations===3&&!!c&&c.underlying===scope.underlying&&c.exchange===scope.venue&&
     c.expiry===expiry&&(c.mode??'continuation')===mode&&(contextual(mode)?typeof c.context_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.context_source_id):c.context_source_id==null)&&(!expiryMode(mode)||typeof c.valuation_source_id==='string'&&/^[a-f0-9]{64}$/.test(c.valuation_source_id))&&c.forward_method===method&&positive(c.forward_proxy)&&
@@ -62,6 +74,8 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const [method,setMethod]=useState<'futures'|'parity'>('futures');
  const [mode,setMode]=useState<Mode>(initialMode);
  const activeFields=contextual(mode)?[...fields,...contextFields]:expiryMode(mode)?[...fields,...expiryFields]:fields;
+ const [track,setTrack]=useState(false),[exitMode,setExitMode]=useState<'target'|'trailing'>('target'),[structure,setStructure]=useState(true);
+ const exitParams=Object.fromEntries(lifecycleFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
  const [entryCutoff,setEntryCutoff]=useState(''),[exitStart,setExitStart]=useState(''),[exitCutoff,setExitCutoff]=useState('');
  const entryMs=istInstant(entryCutoff),exitStartMs=istInstant(exitStart),exitCutoffMs=istInstant(exitCutoff);
  const [secondary,setSecondary]=useState(''),[secondaryVenue,setSecondaryVenue]=useState<'NFO'|'BFO'>('NFO'),
@@ -74,7 +88,8 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const generation=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null),session=useRef<string|null>(null),inflight=useRef(false);
  const params=Object.fromEntries(activeFields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
  const expiryMs=istInstant(cutoff);
- const valid=secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
+ const lifeValid=!track||(!secondarySymbol&&lifecycleFields.every(([k])=>exitParams[k]!==null)&&Number(exitParams.min_entry_delay_ms)<=Number(exitParams.max_entry_delay_ms)&&Number(exitParams.max_entry_delay_ms)<=Number(exitParams.max_gap_ms)&&Number(exitParams.trail_activation_rupees)>=Number(params.target_rupees));
+ const valid=lifeValid&&secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
  function release(identity:string|null){if(identity)void api.post(base+'/foreground-stop',{account_id:scope.account,monitor_id:identity}).catch(()=>{});}
  function cancel(update=true){
    generation.current++;
@@ -89,6 +104,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
    const req:Record<string,unknown>={...params,account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,expiry,expiry_ms:expiryMs,forward_method:method,mode};
    const enrolled=[{scope,expiry},...(secondarySymbol?[{scope:{account:scope.account,underlying:secondarySymbol,venue:secondaryVenue},expiry:secondaryExpiry}]:[])];
    if(secondarySymbol)req.secondary={underlying:secondarySymbol,exchange:secondaryVenue,expiry:secondaryExpiry,expiry_ms:secondaryExpiryMs};
+   if(track)req.lifecycle={...exitParams,exit_mode:exitMode,structure_exit:structure};
    if(expiryMode(mode))Object.assign(req,{expiry_entry_cutoff_ms:entryMs,expiry_exit_start_ms:exitStartMs,expiry_exit_cutoff_ms:exitCutoffMs});
    let cycle=0;
    const run=++generation.current;setActive(true);setError('');setReply(null);setCoverage([]);
@@ -101,7 +117,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
        if(run!==generation.current){if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);return;}
        const now=Date.now();
        const expected=enrolled[cycle%enrolled.length];
-       if(!validForeground(x,expected.scope,expected.expiry,previous,now,method,mode)||
+       if(!validForeground(x,expected.scope,expected.expiry,previous,now,method,mode)||(!track&&x.lifecycle!=null)||(track&&x.result.status==='candidate'&&x.lifecycle==null)||
            (enrolled.length>1&&(x.enrolled_scopes!==enrolled.length||x.cycle!==cycle+1||
              x.observations!==Math.min(3,Math.floor(cycle/enrolled.length)+1)||x.remaining!==5-cycle))){
          if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);
@@ -113,7 +129,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
        if(x.remaining)timer.current=setTimeout(()=>void step(),35000);
        else setActive(false);
      }catch(e){
-       if(run===generation.current){cancel();setError(e instanceof Error?e.message:'Foreground scan stopped');}
+       if(run===generation.current){cancel();setError((e instanceof Error?e.message:'Foreground scan stopped')+(track?' — unresolved sampled lifecycle is incomplete, no exit inferred.':''));}
      }finally{
        inflight.current=false;setBusy(false);
      }
@@ -121,7 +137,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
    void step();
  }
  const fresh=reply&&clock-reply.evaluated_ms<=30000&&(!reply.result.card||clock-reply.result.card.quote_ms<=30000);
- const c=reply&&fresh?reply.result.card:null;
+ const c=reply&&fresh&&!reply.lifecycle?reply.result.card:null;
  return <section className="pcr-coverage" aria-label="Current PCR research monitor">
   <h4>Current-market option research</h4>
   <p>Scan one or two explicitly enrolled underlying/expiry scopes in rotation. At most six acquisitions total, no saved quote history or orders. Choose exact-expiry futures or conditional option-parity valuation. Not qualified trading signals.</p>
@@ -139,6 +155,12 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
     <label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
     {secondary.trim()&&<><label>Second venue<select value={secondaryVenue} onChange={e=>{setSecondaryVenue(e.target.value==='BFO'?'BFO':'NFO');setReply(null);setCoverage([]);}}><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
       <label>Second assumed expiry cutoff (IST)<input type="datetime-local" value={secondaryCutoff} onChange={e=>{setSecondaryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label></>}
+    <label><input type="checkbox" checked={track} onChange={e=>{setTrack(e.target.checked);setReply(null);setCoverage([]);}}/> Track one frozen candidate (sampled research)</label>
+    {track&&<><p>One scope only. Subsequent acquisitions track the frozen contract; stop/target and trailing outcomes are observed, not guaranteed. At six acquisitions unresolved states are incomplete.</p>
+      <label>Sampled exit mode<select value={exitMode} onChange={e=>{setExitMode(e.target.value==='trailing'?'trailing':'target');setReply(null);setCoverage([]);}}><option value="target">Fixed target</option><option value="trailing">Trailing protection</option></select></label>
+      <label><input type="checkbox" checked={structure} onChange={e=>{setStructure(e.target.checked);setReply(null);setCoverage([]);}}/> Invalidate directional underlying structure failure</label>
+      {lifecycleFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'} value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
+    </>}
     {activeFields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
       value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);setCoverage([]);}}/></label>)}
    </fieldset>
@@ -151,6 +173,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
   {coverage.length>1&&<table><caption>Enrolled scope coverage (not market-wide)</caption><thead><tr><th>Scope</th><th>Observations</th><th>Latest result</th></tr></thead><tbody>
     {coverage.map(v=><tr key={[v.underlying,v.exchange,v.expiry].join(':')}><th>{v.underlying} · {v.exchange} · {v.expiry}</th><td>{v.observations}/3</td><td>{clock-v.evaluated_ms>30000||(v.result.card&&clock-v.result.card.quote_ms>30000)?'Expired':v.result.reason??'Unqualified candidate'}</td></tr>)}
   </tbody></table>}
+  {reply?.lifecycle&&<CurrentLifecycleCard x={reply.lifecycle} now={clock}/>}
   {c&&<details className="pcr-radar-card"><summary>
     <div className="pcr-radar-top"><strong>{c.underlying} <small>{fmt(c.spot)}</small></strong><time>{new Date(c.signal_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time></div>
     <div className="pcr-radar-main"><div><strong>{c.strike} {c.side==='call'?'CE':c.side==='put'?'PE':'CE + PE'}</strong><small>{c.expiry} · {modeLabels[c.mode??'continuation']}</small></div>
