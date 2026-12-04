@@ -123,6 +123,21 @@ def claim_entry(c, *, claim, now_ms):
     return _change(c,state="ENTRY_CLAIMED",entry_claim=claim)
 
 
+def expire_unsent(c, *, now_ms):
+    if (c.state!="PREPARED" or c.entry_claim or type(now_ms) is not int
+            or now_ms<c.entry_deadline_ms):
+        raise ValueError("only an expired unclaimed plan can be retired")
+    return _change(c,state="NO_FILL",entry_settled=True)
+
+
+def refuse_unsent(c, *, claim):
+    """Only an explicit definitive pre-send refusal, never missing evidence."""
+    if (c.state not in {"ENTRY_CLAIMED","RECOVERY_REQUIRED"}
+            or not c.entry_claim or claim!=c.entry_claim or c.entry_order_id or c.bought):
+        raise ValueError("definitive unsent entry claim required")
+    return _change(c,state="NO_FILL",entry_settled=True,error="")
+
+
 def acknowledge_entry(c, *, claim, order_id):
     if c.state not in {"ENTRY_CLAIMED","RECOVERY_REQUIRED"} or not c.entry_claim or claim!=c.entry_claim or not order_id:
         raise ValueError("entry acknowledgement identity mismatch")
@@ -152,12 +167,15 @@ def entry_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
     state="MANAGING" if cumulative_qty else "NO_FILL" if settled else "ENTRY_WORKING"
     if c.exit_claim or c.sold or c.state=="RECOVERY_REQUIRED":
         state="RECOVERY_REQUIRED"
+        if (settled and cumulative_qty==c.sold and not c.protection_id
+                and not c.protection_claim and not c.release_claim and not c.exit_claim):
+            state="CLOSED" if cumulative_qty else "NO_FILL"
     return _change(c,bought=cumulative_qty,buy_value=value,entry_settled=settled,state=state)
 
 
 def claim_protection(c, *, claim):
     if (not claim or c.remaining<=0 or c.protected or not c.entry_order_id
-            or c.protection_claim or c.release_claim or c.exit_claim
+            or c.protection_id or c.protection_claim or c.release_claim or c.exit_claim
             or c.state not in {"MANAGING","RECOVERY_REQUIRED"}):
         raise ValueError("protection claim requires settled owned residual")
     return _change(c,protection_claim=claim)
@@ -218,7 +236,7 @@ def triggered_exit_fact(c, *, protection_id, child_order_id, quantity):
     Caller verifies the trigger and child identity before invoking this
     transition. A working child retains exclusive SELL ownership.
     """
-    if (not c.protection_id or protection_id!=c.protection_id or not child_order_id
+    if (not c.protection_id or protection_id!=c.protection_id or child_order_id!=protection_id
             or c.protection_claim or c.exit_claim
             or type(quantity) is not int or quantity!=c.protection_qty
             or not 0<quantity<=c.remaining):
