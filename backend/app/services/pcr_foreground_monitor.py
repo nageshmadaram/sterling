@@ -4,7 +4,7 @@ Uses the same account-bound broker reader and durable REST acquisition lease
 as manual captures. Retains at most three observations in process memory.
 No entitlement inference, automatic restart, or market-wide coverage claim.
 """
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from threading import RLock
 import secrets
 import time
@@ -93,14 +93,14 @@ def check_frame(frame,receipt,scope,expiry,now,session_allowed):
     return c
 
 
-def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_allowed):
+def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_allowed,forward_method="futures"):
     validate(rules,expiry)
     out={"status":"wait","reason":"Collecting three fresh observations","card":None,"decision":None}
     if len(frames)<3:
         return out
     try:
         d=select(frames,curve,expiry=expiry,rules=rules,min_spot_bps=min_spot_bps,
-                 min_imbalance=min_imbalance,session_allowed=session_allowed)
+                 min_imbalance=min_imbalance,session_allowed=session_allowed,forward_method=forward_method)
         out.update(status=d["status"],reason=d["reason"],decision=d["atm_baseline"])
         if d["status"]!="candidate":
             return out
@@ -118,7 +118,9 @@ def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_
                      "side":side,"symbol":leg["symbol"],"signal_ms":stamp,"quote_ms":row[side+"_asof_ms"],
                      "spot":f["spot"],"ltp":row[side+"_price"],"bid":row[side+"_bid"],"ask":row[side+"_ask"],
                      "entry_reference":leg["entry_vwap"],"max_entry":item["max_single_leg_price"],
-                     "quantity":item["quantity"],"debit":item["entry_debit"],"full_loss_reference":item["full_loss_reference"]}
+                     "quantity":item["quantity"],"debit":item["entry_debit"],"full_loss_reference":item["full_loss_reference"],
+                     "forward_method":forward_method,"forward_proxy":comp["aligned_context"].get("forward_proxy",comp["aligned_context"].get("future")),
+                     "forward_low":comp["aligned_context"].get("forward_low"),"forward_high":comp["aligned_context"].get("forward_high")}
     except ReplayError as exc:
         out.update(status="wait",reason=str(exc),card=None)
     return out
