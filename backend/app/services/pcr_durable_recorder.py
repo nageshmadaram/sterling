@@ -238,6 +238,8 @@ async def _run(owner,account,jid,g,deadline,read,check,allowed):
             finally:
                 await asyncio.to_thread(store.cancel_record,owner,account,lease)
             if i+1<g["capture_limit"]:
+                if now_ms()+g["interval_seconds"]*1000+25000>=deadline:
+                    reason="Recording time budget reached";break
                 await asyncio.sleep(g["interval_seconds"])
     except asyncio.CancelledError:
         state,reason="interrupted","Process cancellation; unobserved interval unknown"
