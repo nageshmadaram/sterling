@@ -207,3 +207,23 @@ def test_failed_recorder_exits_without_waiting_for_scanner(tmp_path):
     assert tape.report()["queued_batches"] == 0
     tape.offer([{"kind":"clock","now_ms":1}])
     assert tape.report()["dropped"] == 1
+
+
+def test_recorder_benchmark_reproduces_every_event(tmp_path,monkeypatch):
+    from app.engines.apex.recorder_benchmark import benchmark
+    monkeypatch.delenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",raising=False)
+    from app.engines.apex import research_tape
+    from types import SimpleNamespace
+    monkeypatch.setattr(research_tape,"disk_usage",lambda path:SimpleNamespace(free=4*1024**3))
+    tape = ResearchTape(tmp_path/"source.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    records = list(events())
+    tape.offer(records)
+    assert tape.close()["finished"]
+    target = tmp_path/"copy.jsonl.gz"
+    report = benchmark(tape.path,target,5000)
+    assert report["events"] == len(records)
+    assert report["event_parity"]
+    assert report["dropped"] == 0
+    assert replay(tape.path) == replay(target)
+    with pytest.raises(ValueError,match="new output"):
+        benchmark(tape.path,target,5000)
