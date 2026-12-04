@@ -1,14 +1,18 @@
 """Live market-data scanner; never submits orders or creates paper runs."""
 import asyncio
 import logging
+import os
 import sqlite3
-from time import monotonic
+from time import monotonic, perf_counter_ns
 from uuid import uuid4
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
+from app.engines.apex.live_adaptive import LiveAdaptivePreview, configured_policy
 from app.engines.apex.market_data import prepare
+from app.engines.apex.research_tape import ResearchTape, configured_max_bytes
+from app.core.state_paths import state_path
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
 from app.services import apex_signal_history
@@ -70,12 +74,21 @@ def _connection_reason(acct):
 
 def _coverage_payload(state):
     engine = state.get("engine")
+    tape = state.get("research_tape")
+    diagnostics = dict(engine.diagnostics) if engine else {}
+    if tape is not None:
+        report = tape.report()
+        for key in ("offered", "written", "dropped"):
+            diagnostics["research_tape_" + key] = report[key]
+        diagnostics["research_tape_finished"] = int(report["finished"])
+        diagnostics["research_tape_failed"] = int(report["failure"] is not None)
     return {"phase":state["phase"],"reason":state.get("reason"),
             "frames":engine.frames if engine else 0,
             "rejected":engine.rejected if engine else 0,
             "stocks":len(engine.stocks) if engine else 0,
             "contracts":len(engine.contracts) if engine else 0,
-            "attempt":True, "diagnostics":dict(engine.diagnostics) if engine else {}}
+            "attempt":True, "diagnostics":diagnostics,
+            "research_tape":tape.report() if tape is not None else None}
 
 
 async def _persist_run(owner,state):
@@ -106,7 +119,8 @@ def status(owner):
     scope = scope_key(owner, account) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
     result = {"account_scope":scope,"session_date":now.date().isoformat(),
               "market_phase":market,"mode":"SIGNALS","live_execution":False,
-              "phase":"READY","reason":None,"capture":None,"data":None}
+              "phase":"READY","reason":None,"capture":None,"data":None,
+              "adaptive_preview_enabled":os.environ.get("STERLING_APEX_ADAPTIVE_PREVIEW")=="1"}
     reason = _connection_reason(acct)
     result["connection_reason"] = reason
     result["session_expires_at_ms"] = getattr(acct,"token_expires_at",None)
@@ -130,7 +144,8 @@ def status(owner):
                       data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None,
                       reference_stocks=state.get("reference_stocks"),
                       fresh_reference_stocks=state.get("fresh_reference_stocks"),
-                      eligible_stocks=state.get("eligible_stocks"),eligible_contracts=state.get("eligible_contracts"))
+                      eligible_stocks=state.get("eligible_stocks"),eligible_contracts=state.get("eligible_contracts"),
+                      adaptive_preview_reason=state.get("adaptive_preview_reason"))
         if market!="continuous":
             result.update(phase="MARKET_CLOSED",reason=market)
         elif _pauses.get(owner)==(account,now.date()) and state["task"].done():
@@ -143,9 +158,113 @@ def status(owner):
     return result
 
 
+# Keep shared socket, account transitions and health endpoints responsive
+# while processing large drained batches. This is a scheduling bound, not
+# a claim that processing completes within a particular wall-clock limit.
+SCAN_PROCESS_QUANTUM = 64
+SCAN_PROCESS_BUDGET_NS = 10_000_000
+# Disjoint latency buckets are additive across runs; do not sum maxima or
+# percentiles when session coverage combines attempts.
+_LATENCY_BUCKETS_US = (100, 500, 1000, 5000, 10000, 50000, 100000)
+
+
+def _record_duration(diagnostics, prefix, elapsed_ns):
+    elapsed_us = max(0, elapsed_ns // 1000)
+    diagnostics[prefix + "_count"] += 1
+    diagnostics[prefix + "_total_us"] += elapsed_us
+    bucket = next((str(bound) for bound in _LATENCY_BUCKETS_US
+                   if elapsed_us <= bound), "overflow")
+    diagnostics[prefix + "_bucket_" + bucket] += 1
+
+
+def _timed_persistence(state, kind, callback, *args):
+    # Keep the existing durable acknowledgement and failure propagation.
+    # These measurements distinguish ledger I/O from feature calculation.
+    diagnostics = state["engine"].diagnostics
+    started = perf_counter_ns()
+    try:
+        return callback(*args)
+    except Exception:
+        diagnostics["persistence_" + kind + "_errors"] += 1
+        raise
+    finally:
+        _record_duration(diagnostics, "persistence_" + kind,
+                         perf_counter_ns() - started)
+
+
+async def _consume_scan_batch(owner, state, frames, health):
+    engine = state["engine"]
+    tape = state.get("research_tape")
+    account, day = state["account"], state["date"]
+    if frames:
+        engine.diagnostics["nonempty_processing_batches"] += 1
+    offset = 0
+    while offset < len(frames):
+        if offset:
+            engine.diagnostics["cooperative_processing_yields"] += 1
+            await asyncio.sleep(0)
+            # A yield permits account, session and stream changes. Never
+            # continue using the previous capture's cached epoch or identity.
+            if state["stop"].is_set():
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            now = _now()
+            if now.date() != day or session_phase(now, exchange="NFO") != "continuous":
+                state.update(phase="MARKET_CLOSED",reason=None)
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            current = _account(owner)
+            if (not _usable(current) or str(current.id) != account
+                    or getattr(current,"last_login_at_ms",None) != state.get("login_stamp")):
+                state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            health = ticker.apex_capture_status(owner,account)
+            if not health.get("started"):
+                state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
+                engine.diagnostics["abandoned_drained_frames"] += len(frames)-offset
+                return False
+            for key in ("dropped", "invalid"):
+                value = health.get(key)
+                if type(value) is int and value >= 0:
+                    engine.diagnostics["capture_" + key] = value
+            if tape is not None:
+                tape.offer([{"kind":"sync", "connected":bool(health.get("connected")),
+                             "epoch":health["epoch"]}])
+            engine.sync_stream(bool(health.get("connected")), health["epoch"])
+        recorded = [] if tape is not None else None
+        started = perf_counter_ns()
+        end = min(len(frames), offset + SCAN_PROCESS_QUANTUM)
+        while offset < end:
+            frame = frames[offset]
+            now_ms = int(_now().timestamp()*1000)
+            age = now_ms-frame.received_unix_ms
+            if age > 1000:
+                engine.diagnostics["processing_receipt_age_over_1s"] += 1
+            if age > 5000:
+                engine.diagnostics["processing_receipt_age_over_5s"] += 1
+            if recorded is not None:
+                recorded.append({"kind":"frame", "frame":frame, "now_ms":now_ms,
+                                 "connected":bool(health.get("connected")),
+                                 "epoch":health["epoch"]})
+            engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
+                           epoch=health["epoch"])
+            offset += 1
+            if perf_counter_ns() - started >= SCAN_PROCESS_BUDGET_NS:
+                if offset < end:
+                    engine.diagnostics["processing_time_budget_yields"] += 1
+                break
+        if recorded is not None:
+            tape.offer(recorded)
+        _record_duration(engine.diagnostics, "processing_quantum",
+                         perf_counter_ns() - started)
+    return True
+
+
 async def _scan(owner, state):
     account = state["account"]
     captured = False
+    writer = preview_writer = None
     day = state["date"]
     try:
         await _persist_run(owner,state)
@@ -154,8 +273,9 @@ async def _scan(owner, state):
             state.update(phase="BLOCKED",reason="CONNECT_MARKET_DATA_ACCOUNT")
             return
         client = await accounts.acquire_client(acct)
-        prefs = state.get("preferences", {"enabled":False,"minimum":1000})
-        min_lot = prefs["minimum"] if prefs["enabled"] else MIN_LOT
+        # Lot quantity remains execution/depth metadata, not a selection
+        # preference. Preserve old stored settings for migration compatibility.
+        min_lot = MIN_LOT
         # TimeoutError is an OSError subclass. Classify only preparation
         # timeouts here so storage/capture timeouts still fail closed.
         try:
@@ -183,8 +303,34 @@ async def _scan(owner, state):
                 return
             raise
         scope = scope_key(owner, account)
-        state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row),min_lot=min_lot,
-            on_progress=lambda signal_id, progress: apex_signal_history.record_progress(scope,day,signal_id,progress))
+        if os.environ.get("STERLING_APEX_DURABLE_WRITER") == "1":
+            writer = apex_signal_history.DurableSignalWriter(scope,day)
+        emit = writer.record if writer is not None else lambda row: apex_signal_history.record(scope,day,row)
+        progress_write = (writer.record_progress if writer is not None else
+                          lambda sid,row: apex_signal_history.record_progress(scope,day,sid,row))
+        callbacks = {
+            "on_signal":lambda row: _timed_persistence(state,"emission",emit,row),
+            "on_progress":lambda sid,row: _timed_persistence(state,"progress",progress_write,sid,row),
+        }
+        try:
+            preview_policy = configured_policy()
+        except ValueError:
+            preview_policy = None
+            state["adaptive_preview_reason"] = "INVALID_PREVIEW_CONFIGURATION"
+        if preview_policy is None:
+            state["engine"] = SignalEngine(universe,day,min_lot=min_lot,**callbacks)
+        else:
+            preview_scope = _preview_scope(scope)
+            if writer is not None:
+                preview_writer = apex_signal_history.DurableSignalWriter(preview_scope,day)
+            preview_emit = (preview_writer.record if preview_writer is not None else
+                            lambda row: apex_signal_history.record(preview_scope,day,row))
+            preview_progress = (preview_writer.record_progress if preview_writer is not None else
+                                lambda sid,row: apex_signal_history.record_progress(preview_scope,day,sid,row))
+            state["engine"] = LiveAdaptivePreview(
+                universe,day,policy=preview_policy,**callbacks,
+                on_preview_signal=lambda row: _timed_persistence(state,"preview_emission",preview_emit,row),
+                on_preview_progress=lambda sid,row: _timed_persistence(state,"preview_progress",preview_progress,sid,row))
         state["eligible_stocks"] = universe.eligible_stocks
         state["eligible_contracts"] = universe.eligible_contracts
         state["reference_stocks"] = snap["requested_reference_stocks"]
@@ -219,6 +365,15 @@ async def _scan(owner, state):
             return
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
+        # Explicit opt-in only: finite per-run quota and free-space reserve.
+        # Recorder failures never alter signal eligibility or submit orders.
+        if os.environ.get("STERLING_APEX_RESEARCH_TAPE") == "1":
+            try:
+                path = state_path("data/apex-research") / scope / (state["run_id"] + ".jsonl.gz")
+                state["research_tape"] = ResearchTape(path, universe, day, min_lot,
+                                                     max_bytes=configured_max_bytes())
+            except (OSError, ValueError, RuntimeError):
+                state["engine"].diagnostics["research_tape_start_failed"] += 1
         await _persist_run(owner,state)
         last_checkpoint=last_fresh=last_option=last_valid_book=last_valid_stock=monotonic()
         while not state["stop"].is_set():
@@ -236,6 +391,10 @@ async def _scan(owner, state):
                 state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
                 break
             engine = state["engine"]
+            tape = state.get("research_tape")
+            if tape is not None:
+                tape.offer([{"kind":"sync", "connected":bool(health.get("connected")),
+                             "epoch":health["epoch"]}])
             engine.sync_stream(bool(health.get("connected")), health["epoch"])
             for key in ("dropped", "invalid"):
                 value = health.get(key)
@@ -252,10 +411,12 @@ async def _scan(owner, state):
             before_options=engine.diagnostics['option_frame']
             before_valid_books=engine.diagnostics['valid_depth']
             before_valid_stocks=engine.diagnostics['valid_stock_frame']
-            for frame in frames:
-                engine.consume(frame,now_ms=int(_now().timestamp()*1000),
-                               connected=bool(health.get("connected")),epoch=health["epoch"])
-            engine.advance_clock(int(_now().timestamp()*1000))
+            if not await _consume_scan_batch(owner,state,frames,health):
+                break
+            clock_ms = int(_now().timestamp()*1000)
+            if tape is not None:
+                tape.offer([{"kind":"clock", "now_ms":clock_ms}])
+            engine.advance_clock(clock_ms)
             if engine.frames>before_frames:
                 last_fresh=monotonic()
             if engine.diagnostics['option_frame']>before_options:
@@ -271,7 +432,9 @@ async def _scan(owner, state):
             if monotonic()-last_checkpoint>=30:
                 await _persist_run(owner,state)
                 last_checkpoint=monotonic()
-            await asyncio.sleep(.1)
+            # Yield immediately after useful work; avoid an unconditional
+            # 100 ms backlog delay. Idle polling remains bounded.
+            await asyncio.sleep(0 if frames else .1)
         if state["phase"]=="RUNNING":
             state.update(phase="STOPPED",reason=None)
     except asyncio.CancelledError:
@@ -295,9 +458,13 @@ async def _scan(owner, state):
         state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
         _log.error("Apex scanner stopped on an unexpected internal error")
     finally:
+        tape = state.get("research_tape")
         if state.get("engine"):
             try:
-                state["engine"].reset(reason="SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED")
+                reason = "SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED"
+                state["engine"].reset(reason=reason)
+                if tape is not None:
+                    tape.offer([{"kind":"reset", "reason":reason}])
             except (sqlite3.Error, OSError):
                 state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
                 _log.warning("Apex outcome persistence failed during shutdown")
@@ -305,11 +472,22 @@ async def _scan(owner, state):
                 # Cleanup must still run even when an invariant fails in reset.
                 state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
                 _log.error("Apex outcome finalization failed during shutdown")
+        for connection in (preview_writer,writer):
+            if connection is not None:
+                try:
+                    connection.close()
+                except (sqlite3.Error,OSError):
+                    state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+                    _log.warning("Apex durable writer close failed")
         if captured:
             try:
                 await ticker.stop_apex_capture(owner,account)
             except Exception:
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
+        if tape is not None:
+            if state.get("reason") in {"SCANNER_INTERNAL_ERROR", "SIGNAL_STORAGE_OR_IO_UNAVAILABLE"}:
+                tape.abort("SCANNER_FAILED")
+            await asyncio.to_thread(tape.close)
         state["captured"] = False
         state["finished_at"] = monotonic()
         try:
@@ -324,6 +502,23 @@ def _history_scope(owner):
     # real account, not a connected Kite token or a running live scanner.
     acct = _account(owner) if owner else None
     return scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
+
+
+def _preview_scope(scope):
+    return scope_key("APEX_ADAPTIVE_PREVIEW_V1",scope)
+
+
+def adaptive_history(owner, session_date=None, limit=100, offset=0):
+    day = session_date or _now().date()
+    scope = _history_scope(owner)
+    result = {"account_scope":scope,"session_date":day.isoformat(),
+              "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
+              "policy":"APEX_C5_PREVIEW_V1","execution":"NOT_MODELED",
+              "signals":[],"total":0}
+    if scope:
+        result["signals"],result["total"] = apex_signal_history.read(
+            _preview_scope(scope),day,limit,offset)
+    return result
 
 
 def _previous_history_days(today):
@@ -398,7 +593,7 @@ def settings(owner):
     if not scope:
         return {"account_scope":None,"preferences":None,"effective":None}
     prefs = apex_signal_history.read_preferences(scope)
-    return {"account_scope":scope,"preferences":prefs,"effective":None}
+    return {"account_scope":scope,"preferences":prefs,"effective":{"enabled":False,"minimum":MIN_LOT}}
 
 
 async def update_settings(owner, expected_scope, enabled, minimum):
@@ -406,20 +601,13 @@ async def update_settings(owner, expected_scope, enabled, minimum):
         scope = _settings_scope(owner)
         if not scope or expected_scope != scope:
             raise ValueError("Apex account changed")
-        previous = await asyncio.to_thread(apex_signal_history.read_preferences,scope)
         prefs = await asyncio.to_thread(apex_signal_history.write_preferences,scope,enabled,minimum)
         # Never apply settings to a different account or unpause a stopped scanner.
         if _settings_scope(owner) != scope:
             raise ValueError("Apex account changed")
-        state = _states.get(owner)
-        changed = (previous["enabled"] != enabled or
-                   (enabled and previous["minimum"] != minimum))
-        if changed and state and not state["task"].done() and scope_key(owner,state["account"]) == scope:
-            state["stop"].set()
-            await asyncio.shield(state["task"])
-            if state.get("reason") not in {"CAPTURE_CLEANUP_REQUIRED","SIGNAL_STORAGE_OR_IO_UNAVAILABLE"}:
-                await _start_locked(owner,automatic=state.get("automatic",False),expected_scope=scope)
-        return {"account_scope":scope,"preferences":prefs,"effective":None}
+        # Legacy clients may save preferences, but the scanner always uses
+        # the unrestricted universe. Do not restart a run for a no-op setting.
+        return {"account_scope":scope,"preferences":prefs,"effective":{"enabled":False,"minimum":MIN_LOT}}
 
 
 async def start(owner, *, automatic=False):

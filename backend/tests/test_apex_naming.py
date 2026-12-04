@@ -35,8 +35,9 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
     app.include_router(router)
     methods = {"status":"get","report":"get","start":"post","stop":"post","validation":"post"}
     schema = app.openapi()["paths"]
-    assert set(schema) == {"/apex/"+name for name in methods} | {"/apex/signals/status","/apex/signals/start","/apex/signals/stop","/apex/signals/history","/apex/signals/history/sessions","/apex/signals/history/recent","/apex/signals/settings"}
+    assert set(schema) == {"/apex/"+name for name in methods} | {"/apex/signals/status","/apex/signals/start","/apex/signals/stop","/apex/signals/history","/apex/signals/history/sessions","/apex/signals/history/recent","/apex/signals/settings","/apex/signals/adaptive-history"}
     assert set(schema["/apex/signals/settings"]) == {"get","post"}
+    assert set(schema["/apex/signals/adaptive-history"]) == {"get"}
     assert not any(name.startswith("/pointguard/") for name in schema)
     for name, method in methods.items():
         assert set(schema["/apex/"+name]) == {method}
@@ -176,3 +177,29 @@ def test_operational_failure_is_redacted_and_noncacheable(monkeypatch,name,metho
             assert response.status_code==503
             assert response.json()=={"detail":detail}
             assert response.headers["cache-control"]=="no-store, private"
+
+
+def test_adaptive_history_routes_are_authenticated_read_only_and_private(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext,get_current_user
+    from app.services import apex_signals
+    app=FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    calls=[]
+    def read(owner,day,limit,offset):
+        calls.append((owner,day.isoformat(),limit,offset))
+        return {"signals":[],"total":0,"execution":"NOT_MODELED"}
+    monkeypatch.setattr(apex_signals,"adaptive_history",read)
+    app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="u",role="user")
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            path=prefix+"/signals/adaptive-history"
+            response=client.get(path,params={"session_date":"2026-12-04","limit":10,"offset":2})
+            assert response.status_code==200
+            assert response.headers["cache-control"]=="no-store, private"
+            assert response.json()["execution"]=="NOT_MODELED"
+            assert client.post(path).status_code==405
+            assert client.get(path,params={"limit":101}).status_code==422
+    assert calls==[("u","2026-12-04",10,2)]*2

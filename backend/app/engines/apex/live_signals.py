@@ -73,6 +73,10 @@ class SignalEngine:
         self.last_persisted_quote = {}
         self.last_clock_ms = None
         self.spots = {}
+        # Display-only latest valid observations, bounded by the subscribed
+        # universe. They survive signal expiry, not feed invalidation.
+        self.display_options = {}
+        self.display_stocks = {}
         self.hist = {}
         self.episodes = Episodes()
         self.active = {}
@@ -213,6 +217,8 @@ class SignalEngine:
             # The last observed quote is not a simulated exit.
             self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"], reason=reason)
         self.spots.clear()
+        self.display_options.clear()
+        self.display_stocks.clear()
         self.hist.clear()
         self.episodes.clear()
         self.active.clear()
@@ -268,16 +274,28 @@ class SignalEngine:
                 self.reset(reason="STREAM_EPOCH_CHANGED")
             self.epoch, self.sequence = epoch, None
 
+    def _remember_display(self, cache, token, frame, **prices):
+        stamp = frame.received_unix_ms
+        exchange_ms = frame.snapshot.tick["exchange_timestamp"] * 1000
+        previous = cache.get(token)
+        if previous and (stamp < previous["quote_ms"] or
+                         exchange_ms < previous["exchange_ms"]):
+            cache.pop(token, None)
+            return
+        cache[token] = {"quote_ms":stamp,"exchange_ms":exchange_ms,**prices}
+
     def _invalidate_instrument(self, token, quote_ms, reason):
         # A bad stock packet invalidates its dependent entry histories, not
         # unrelated contracts or otherwise valid option-only outcome quotes.
         if token in self.stock_ids:
             self.spots.pop(token, None)
+            self.display_stocks.pop(token, None)
             for option_token in self.options_by_stock.get(token, ()):
                 self.hist.pop(option_token, None)
                 self.active.pop(option_token, None)
                 self.episodes.discard(option_token)
         elif token in self.contracts:
+            self.display_options.pop(token, None)
             self.hist.pop(token, None)
             self.episodes.discard(token)
             self._finish(token, "COVERAGE_INTERRUPTED", quote_ms, reason=reason)
@@ -332,6 +350,8 @@ class SignalEngine:
                 self._invalidate_instrument(token, frame.received_unix_ms, "STOCK_RECEIPT_REGRESSION")
                 return
             self.diagnostics["valid_stock_frame"] += 1
+            self._remember_display(self.display_stocks,token,frame,
+                                   ltp=_optional_price(x.tick.get("last_price")))
             history.append(x)
             while history and x.received_ms - history[0].received_ms > MAX_AGE_MS:
                 history.popleft()
@@ -348,6 +368,10 @@ class SignalEngine:
                 max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
                 capital_limit=Decimal("1e30"),max_friction_points=Decimal("1e30"),min_lot=self.min_lot)
             self.diagnostics['valid_depth'] += 1
+            self._remember_display(self.display_options,token,frame,
+                                   ltp=_optional_price(x.tick.get("last_price")),
+                                   bid=str(candidate.depth.worst_sell),
+                                   ask=str(candidate.depth.worst_buy))
             stage = 'friction'
             # Observe existing signals even when the entry spread is no longer acceptable.
             self._observe_outcome(token, candidate, frame, now_ms)
@@ -396,6 +420,7 @@ class SignalEngine:
             elif stage in ('depth', 'friction'):
                 reason = _REJECTION_REASONS.get(str(exc), 'depth_rejected')
                 if stage == 'depth':
+                    self.display_options.pop(token,None)
                     self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms,
                                  reason='INVALID_OPTION_BOOK_OR_TIMESTAMP')
             else:
@@ -530,7 +555,17 @@ class SignalEngine:
         tracked = [r for r in self.tracking.values() if connected
                    and r["outcome_state"] == "OBSERVING"
                    and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
-        return {"signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
+        def fresh(cache):
+            return {str(token):row.copy() for token,row in cache.items()
+                    if connected and 0 <= now_ms-row["quote_ms"] <= MAX_AGE_MS
+                    and 0 <= now_ms-row["exchange_ms"] <= MAX_EXCHANGE_AGE_MS}
+        # These quotes are independent display observations, never paired
+        # entry confirmation or evidence that an expired signal reopened.
+        stocks = fresh(self.display_stocks)
+        return {"display_options":fresh(self.display_options),
+                "display_stocks":{name:stocks[str(token)] for name,token in self.stocks.items()
+                                  if str(token) in stocks},
+                "signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
                 "tracked_signals":sorted(tracked,key=lambda r:r["timestamp_ms"],reverse=True),
                 "recent_signals":list(self.recent),"generated":self.signals,
                 "frames":self.frames,"rejected":self.rejected,"diagnostics":dict(self.diagnostics),
