@@ -864,3 +864,35 @@ def pcr_foreground_stop(body:PcrForegroundStop,user:UserContext=Depends(get_curr
     owned(user,body.account_id)
     monitor.close(user.user_id,body.account_id,body.monitor_id)
     return {"account_id":body.account_id,"monitor_id":body.monitor_id,"stopped":True}
+
+
+@router.get("/pcr/operational-readiness")
+def pcr_operational_readiness(account_id:str=Query(min_length=1,max_length=128),
+                              user:UserContext=Depends(get_current_user)):
+    """Observed local state only; no credential exposure or new broker calls."""
+    from app.services.exchanges.kite import ticker_manager
+    owned(user,account_id)
+    account=accounts.get_active(user.user_id)
+    matches=account is not None and getattr(account,"id",None)==account_id
+    connected=bool(matches and getattr(account,"connected",False) is True
+                   and getattr(account,"is_paper",True) is False)
+    status=ticker_manager.status(user.user_id)
+    stream_matches=bool(connected and status.get("account_id")==account_id)
+    stream_connected=bool(stream_matches and status.get("active") is True and status.get("connected") is True)
+    tokens=status.get("subscribed")
+    token_count=len(set(t for t in tokens if type(t) is int and t>0)) if stream_connected and isinstance(tokens,list) else None
+    now=int(time.time()*1000)
+    last=status.get("last_tick_ms")
+    # Do not interpret unknown timestamp units as evidence of fresh exchange data.
+    callback_age=now-last if stream_connected and type(last) is int and 0<last<=now and now-last<=86400000 else None
+    archive=safe(lambda:store.recording_status(user.user_id,account_id))
+    return {"account_id":account_id,"observed_ms":now,"active_account_matches":matches,
+            "connected_real_account":connected,"shared_ticker_connected":stream_connected,
+            "shared_subscribed_tokens":token_count,"last_tick_age_ms":callback_age,
+            "archive_capacity_available":archive["archive_capacity_available"],
+            "provider_entitlement_verified":False,"provider_capacity_verified":False,
+            "retention_authorized":False,"automatic_recording":False,
+            "market_wide":False,"qualified":False,"live_entry_authorized":False,
+            "blockers":["Provider entitlement and retention permission not independently verified",
+                        "Shared subscription capacity and exchange timestamp provenance not independently verified",
+                        "Contextual and stock-stream publication authority not bound to runtime"]}
