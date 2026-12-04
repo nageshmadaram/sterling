@@ -16,9 +16,9 @@ from app.services import research_workspace as store
 from app.services import pcr_foreground_monitor as monitor
 
 ENV="STERLING_PCR_AUTOMATIC_SCAN_GRANTS"
-MAX_PLANS=8
+MAX_PLANS=32
 MAX_JOBS=4
-MAX_JOB_SECONDS=1800
+MAX_JOB_SECONDS=7200
 INTERVAL_SECONDS=35
 RESULT_TTL_SECONDS=300
 
