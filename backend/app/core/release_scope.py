@@ -30,6 +30,11 @@ def may_originate(strategy_id: str, uid: str = "") -> bool:
     if strategy == "ema_trend":
         from app.services.simulation.identity import is_sim_uid
         return is_sim_uid(uid)
+    if strategy == "apex":
+        # APEX is opt-in per owner; the canonical release/economic and risk
+        # authority remains independently mandatory for each actual order.
+        from app.services.apex_dispatch_policy import permitted_owner
+        return permitted_owner(uid)
     if strategy in RELEASE_ORIGINATORS:
         return True
     # Navigator remains advisory: it has no standalone owned execution lifecycle.

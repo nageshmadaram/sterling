@@ -193,6 +193,7 @@ def _scan_local_ownership(account_id: str) -> _LocalOwnership | None:
             intraday_positions,
             snapback_live_positions,
             price_rules_store,
+            apex_execution_store,
         )
         from app.services.kite_engine import order_journal, positions
 
@@ -210,6 +211,7 @@ def _scan_local_ownership(account_id: str) -> _LocalOwnership | None:
         uids.update(order_journal.known_uids())
         uids.update(snapback_live_positions.known_uids())
         uids.update(price_rules_store.known_uids())
+        uids.update(apex_execution_store.known_uids())
         for key in db.get_all_configs_strict():
             for prefix in (
                 "intraday_positions_",
@@ -242,7 +244,7 @@ def _scan_local_ownership(account_id: str) -> _LocalOwnership | None:
                         order_ids.add(oid)
 
         for uid in sorted(uids):
-            for position in price_rules_store.open_positions(uid):
+            for position in (*price_rules_store.open_positions(uid), *apex_execution_store.open_positions(uid)):
                 if position.account_id == wanted_account:
                     known.add((position.exchange, position.product, position.symbol))
                     _remember_ids(position)

@@ -35,8 +35,8 @@ def fixture_engine(monkeypatch,tmp_path):
     return e,scope,shadow
 
 
-def tick_pair(e,i,bid):
-    t=1000000+i*1000
+def tick_pair(e,i,bid,base_ms=1000000):
+    t=base_ms+i*1000
     stock={"instrument_token":456,"mode":"full","tradable":True,
            "exchange_timestamp":t//1000,"last_price":str(D("100")+D(".02")*i)}
     option={"instrument_token":123,"mode":"full","tradable":True,
@@ -103,3 +103,30 @@ def test_disconnect_persists_censor_without_exit_or_net_points(monkeypatch,tmp_p
     assert row["outcome_state"]=="COVERAGE_INTERRUPTED"
     assert "exit_reference" not in row and "net_points" not in row
     assert not e.snapshot(now,False)["adaptive_preview"]["active"]
+
+
+def test_execution_plan_uses_real_scanner_admission_and_revokes_on_disconnect(monkeypatch,tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.engines.apex.execution_admission import EntryLimits, prepare_entry
+    e,scope,shadow=fixture_engine(monkeypatch,tmp_path)
+    base=int(datetime(2026,12,4,10,0,tzinfo=ZoneInfo("Asia/Kolkata")).timestamp()*1000)
+    for i in range(20):
+        tick_pair(e,i,D("20"),base)
+    tick_pair(e,20,D("21.40"),base)
+    now=tick_pair(e,21,D("21.50"),base)
+    live=e.snapshot(now,True)["adaptive_preview"]["active"]
+    assert len(live)==1
+    sid=live[0]["signal_id"]
+    assert store.read(shadow,DAY)[0][0]["signal_id"]==sid
+    kwargs=dict(signal_id=sid,now_ms=now,connected=True,epoch=2,
+                market_phase="continuous",
+                limits=EntryLimits(D("250"),D("2500"),D(".15"),D(".20")))
+    plan=prepare_entry(e,**kwargs)
+    assert plan.quantity==CONTRACT.lot_size
+    assert plan.limit_price==D("21.55")
+    assert plan.initial_stop==D("19.55")
+    assert plan.target==D("22.70")
+    e.sync_stream(False,2)
+    with pytest.raises(ValueError):
+        prepare_entry(e,**kwargs)

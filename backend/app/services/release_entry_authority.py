@@ -17,7 +17,7 @@ from typing import Any
 from app.core.acceptance_evidence import AcceptanceRegister, canonical_bytes, utc_timestamp
 
 OPERATIONAL_GATES = ("G0", "G1", "G2", "G3", "G4", "G5", "G6", "G8", "G9")
-ECONOMIC_STRATEGIES = frozenset({"sterling-kite", "snapback", "gamma_move"})
+ECONOMIC_STRATEGIES = frozenset({"sterling-kite", "snapback", "gamma_move", "apex"})
 
 
 def entry_scope(request: Any) -> dict[str, str]:
@@ -38,6 +38,13 @@ def entry_scope(request: Any) -> dict[str, str]:
         config = get_config(request.uid)
         # Gamma has its own hold contract. Do not invent one of the five modes.
         mode = "gamma_native"
+    elif strategy == "apex":
+        from app.services.apex_dispatch_policy import configured_policy
+        policy = configured_policy()
+        if policy is None or (policy.uid, policy.account_id) != (request.uid, str(request.account_id)):
+            raise ValueError("APEX owner policy unavailable or mismatched")
+        config = policy.release_config()
+        mode = "apex_owned_intraday"
     elif strategy == "price_rules":
         # Every plan is separately server-armed by Price Rules. The release
         # acceptance covers its execution contract, not an alpha hypothesis.
@@ -122,7 +129,7 @@ def release_permission(scope: dict[str, str], *, register: AcceptanceRegister | 
 
         # Price Rules is the only supported manual-plan exception. An unknown
         # strategy must not inherit its exemption from the economic gate.
-        if scope.get("strategy_id") not in RELEASE_ORIGINATORS:
+        if scope.get("strategy_id") not in RELEASE_ORIGINATORS and scope.get("strategy_id") != "apex":
             return {"r1_verified": False, "r2_verified": False, "r3_verified": False,
                     "new_entries_allowed": False, "gates": {},
                     "blockers": ["UNSUPPORTED_RELEASE_ORIGINATOR"]}
@@ -211,7 +218,11 @@ def operator_release_status(uid: str, account_id: str) -> dict[str, Any]:
         return {"new_entries_allowed": False, "status": "UNKNOWN",
                 "blockers": ["ACTIVE_OWNED_LIVE_ACCOUNT_REQUIRED"], "strategies": []}
     rows = []
-    for strategy in ("sterling-kite", "snapback", "gamma_move", "price_rules"):
+    from app.services.apex_dispatch_policy import permitted_owner
+    strategies = ("sterling-kite", "snapback", "gamma_move", "price_rules")
+    if permitted_owner(uid):
+        strategies += ("apex",)
+    for strategy in strategies:
         request = SimpleNamespace(uid=uid, account_id=account.id, strategy_id=strategy,
                                   generation_id="", signal_id="")
         try:
