@@ -1,5 +1,5 @@
 """Read-only research history projection; never a trade-instruction feed."""
-from .journal import Entry,Progress,scope_key
+from .journal import Entry,Progress,scope_key,_id
 
 
 def project(owner,account,rows,now_ms):
@@ -8,6 +8,8 @@ def project(owner,account,rows,now_ms):
     for row in rows:
         e=Entry(**row["entry"])
         e.validate()
+        if row.get("research_only") is not True or row["signal_id"]!=_id(scope,e.episode):
+            raise ValueError("journal research scope mismatch")
         p=Progress(**row["latest"]) if row["latest"] else None
         if p:
             p.validate()
