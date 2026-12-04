@@ -6,6 +6,9 @@ The adapter must provide actual broker instrument master and quote evidence.
 from dataclasses import dataclass
 from datetime import date, datetime
 from math import isfinite
+from zoneinfo import ZoneInfo
+
+IST=ZoneInfo("Asia/Kolkata")
 from . import Candidate, Decision, evaluate, _aware, _positive
 
 
@@ -69,11 +72,13 @@ def _choose_qualified(underlying: str, as_of: datetime, d: Decision, spot: float
                     policy.max_strike_distance_pct))
             and type(policy.lots) is int and policy.lots > 0
             and type(policy.last_holding_date) is date
-            and policy.last_holding_date >= as_of.date()):
+            and policy.last_holding_date >= as_of.astimezone(IST).date()):
         return None
     # Overnight policies must specify a later calendar date. Session/expiry
     # calendar and full-horizon eligibility are separate adapter requirements.
-    if d.horizon != "INTRADAY" and policy.last_holding_date <= as_of.date():
+    if d.horizon == "INTRADAY" and policy.last_holding_date != as_of.astimezone(IST).date():
+        return None
+    if d.horizon != "INTRADAY" and policy.last_holding_date <= as_of.astimezone(IST).date():
         return None
     candidates = []
     # Duplicate tokens are ambiguous; reject them rather than taking a
