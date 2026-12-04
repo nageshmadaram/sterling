@@ -13,6 +13,7 @@ from .entry_features import opening_range,orb_trigger
 from .index_research import IndexCandidate,IndexProfile
 from .provider_history import HistoryBuffer
 from .structure import GeometryPolicy,breakout
+from .entry_context import structural_facts,merge_facts
 from .scanner import Scanner,Spot,Result
 from .option_reference import ContractQuote,Policy
 
@@ -70,8 +71,15 @@ def consider_index_structure(buffer:HistoryBuffer,scanner:Scanner,
             return reject("INDEX_ORB_TRIGGER_UNCONFIRMED")
     elif opening_minutes is not None:
         return reject("UNEXPECTED_ORB_CONFIGURATION")
+    derived=structural_facts(pre,trigger,pattern,context.as_of,scanner.policy.max_chase_pct,
+                             direction=direction)
+    if derived is None:
+        return reject("CAUSAL_STRUCTURE_UNAVAILABLE")
+    facts=merge_facts(context.facts,derived,context.as_of)
+    if facts is None:
+        return reject("STRUCTURAL_FACT_CONFLICT")
     c=IndexCandidate(context.underlying,context.as_of,context.regime,
-                     playbook,pattern,dict(context.facts),opening_minutes,opening)
+                     playbook,pattern,facts,opening_minutes,opening)
     episode=sha256(json.dumps(["vector-structure-market-v1",buffer.binding.token,
         int(trigger.bar.start.timestamp()),direction],
         separators=(",",":")).encode()).hexdigest()
