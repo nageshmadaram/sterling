@@ -780,6 +780,8 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         raise HTTPException(422,str(error)) from None
     key=tuple(sorted(body.model_dump(exclude={"monitor_id"}).items()))
     identity,s=safe(lambda:monitor.begin(user.user_id,body.account_id,key,body.monitor_id))
+    if body.monitor_id is None:
+        asyncio.get_running_loop().call_later(monitor.TTL_MS/1000,monitor.close,user.user_id,body.account_id,identity)
     lease=None
     completed=False
     try:
@@ -800,6 +802,9 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
                 now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed))
             owned(user,body.account_id)
+            active=accounts.get_active(user.user_id)
+            if active is None or active.id!=body.account_id:
+                raise HTTPException(409,"Active research account changed")
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
