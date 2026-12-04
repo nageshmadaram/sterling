@@ -742,8 +742,22 @@ class PcrForegroundSecondary(BaseModel):
     expiry_ms: int = Field(gt=0,le=4102444800000)
 
 
+class PcrForegroundLifecycleRules(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    min_entry_delay_ms: int = Field(ge=1,le=180000)
+    max_entry_delay_ms: int = Field(ge=1,le=180000)
+    max_gap_ms: int = Field(ge=1,le=180000)
+    max_hold_ms: int = Field(ge=1,le=600000)
+    stop_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_activation_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    exit_mode: Literal["target","trailing"]
+    structure_exit: bool
+
+
 class PcrForegroundScan(Scope):
     secondary: PcrForegroundSecondary | None = None
+    lifecycle: PcrForegroundLifecycleRules | None = None
     mode: Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero"] = "continuation"
     context_min_relative_volume: float | None = Field(default=None,gt=0,le=1000,allow_inf_nan=False)
     context_min_directional_breadth: float | None = Field(default=None,ge=.5,le=1,allow_inf_nan=False)
@@ -785,7 +799,8 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.engines.pcr.strike_comparison import Rules,validate
     from app.engines.pcr.sampled_replay import ReplayError
     from app.engines.pcr import intraday_research
-    from app.services import pcr_kite_context, pcr_foreground_expiry
+    from app.services import pcr_kite_context, pcr_foreground_expiry, pcr_foreground_lifecycle as tracking
+    from app.engines.pcr import opportunity_lifecycle
     from app.engines.pcr import expiry_research
     from app.engines.pcr.btst_research import SCOPES
     from app.engines.pcr.sampled_replay import day
@@ -809,7 +824,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         scopes.append((secondary.underlying,secondary.exchange,secondary.expiry,secondary.expiry_ms))
     context_rules=None
     expiry_rules=None
+    exit_rules=None
     try:
+        if body.lifecycle is not None:
+            if body.secondary is not None:
+                raise ReplayError("Lifecycle observation requires one enrolled scope within six-cycle limit")
+            exit_rules=opportunity_lifecycle.ExitRules(**body.lifecycle.model_dump())
+            opportunity_lifecycle.validate(exit_rules,body.target_rupees)
         if contextual:
             if any(v[1]!="NFO" for v in scopes):
                 raise ReplayError("Current contextual provider is restricted to NFO stock options")
@@ -819,7 +840,8 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             intraday_research.validate(context_rules)
         if expiry_mode:
             cutoffs=(body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,body.expiry_exit_cutoff_ms)
-            if any(x is None for x in cutoffs) or not now<cutoffs[0]<cutoffs[1]<=cutoffs[2]:
+            if (any(x is None for x in cutoffs) or not cutoffs[0]<cutoffs[1]<=cutoffs[2]
+                    or (now>=cutoffs[0] and not (exit_rules is not None and body.monitor_id is not None))):
                 raise ReplayError("Explicit future expiry entry and liquidation windows required")
             expiry_rules=expiry_research.Rules(body.lots,body.cost_rupees,body.target_rupees,
                 body.expiry_stop_rupees,body.loss_budget,body.max_spread_points,30000,180000,1000,30000,
@@ -850,12 +872,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     body=body.model_copy(update=dict(zip(("underlying","exchange","expiry","expiry_ms"),enrolled)))
     lease=None
     completed=False
+    lifecycle=s.lifecycle
     try:
         lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
         async with asyncio.timeout(25):
             market_context=None
             context_error=None
-            if contextual and len(s.scope_frames.get(enrolled,[]))>=2:
+            if lifecycle is None and contextual and len(s.scope_frames.get(enrolled,[]))>=2:
                 from app.api.v1.endpoints.kite import _run
                 async def read_context(client):
                     try:
@@ -871,13 +894,16 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
             frames=(s.scope_frames.get(enrolled,[])+[frame])[-3:]
             curve=None
-            if len(frames)==3 and body.forward_method=="futures":
+            if lifecycle is None and len(frames)==3 and body.forward_method=="futures":
                 curve,_=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
                                                      exchange=body.exchange,kind="curve"),user)
             now=int(time.time()*1000)
             # Reject a slow acquisition even if earlier timestamps were fresh.
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
-            if expiry_mode:
+            if lifecycle is not None:
+                lifecycle=await run_in_threadpool(lambda:tracking.advance(lifecycle,frame,receipt,now=now,allowed=allowed))
+                result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
+            elif expiry_mode:
                 plan=expiry_research.Plan(body.expiry,body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,
                     body.expiry_exit_cutoff_ms,body.expiry_ms,rules_at(now).scenario_ms,POLICY_VERSION,"cash")
                 receipts=(s.scope_receipts.get(enrolled,[])+[receipt])[-3:]
@@ -897,11 +923,25 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
-            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled,receipt))
+            if exit_rules is not None and lifecycle is None and result["status"]=="candidate":
+                try:
+                    policy=tracking.Policy(exit_rules,body.target_rupees,body.cost_rupees,body.loss_budget,
+                        body.lots,body.max_spread_points,rules_at(now).scenario_ms,
+                        body.expiry_entry_cutoff_ms if expiry_mode else None,
+                        body.expiry_exit_start_ms if expiry_mode else None,
+                        body.expiry_exit_cutoff_ms if expiry_mode else None)
+                    lifecycle=await run_in_threadpool(lambda:tracking.start(result,frame,receipt,p=policy,now=now,allowed=allowed))
+                except ReplayError as error:
+                    result={"status":"wait","reason":str(error),"card":None,"decision":None}
+            if lifecycle is not None and s.cycles+1>=monitor.MAX_CYCLES and lifecycle["state"] not in tracking.TERMINAL:
+                lifecycle=tracking.finish(lifecycle,"incomplete","Bounded monitor ended before observed entry or exit",now)
+                result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
+            terminal=lifecycle is not None and lifecycle["state"] in tracking.TERMINAL
+            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled,receipt,lifecycle=lifecycle,terminal=terminal))
             completed=True
             return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
                     "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
-                    "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,
+                    "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,"lifecycle":tracking.public(lifecycle),
                     "enrolled_scopes":len(scopes),"cycle":s.cycles,"mode":body.mode,
                     "qualified":False,"live_entry_authorized":False,"market_wide":False,
                     "provider_capacity_verified":False,"retention":"transient_memory_only",
