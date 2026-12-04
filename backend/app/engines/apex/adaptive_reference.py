@@ -205,7 +205,7 @@ class AdaptiveReplayEngine(SignalEngine):
                             else "STOP_OBSERVED",bid=bid,stamp=stamp)
         spot = self._spot(candidate,frame,now_ms)
         if spot is None:
-            self.samples.pop(token,None)
+            self._clear_option_history(token)
             self._close(token,"COVERAGE_INTERRUPTED",reason="NO_CAUSAL_STOCK_QUOTE")
             return
         self._sample(token,stamp,bid,spot)
@@ -227,11 +227,25 @@ class AdaptiveReplayEngine(SignalEngine):
                         ).to_integral_value(rounding=ROUND_FLOOR)*row["tick"]
             row["stop"] = max(row["stop"],proposed)
 
+    def consume(self, frame, *, now_ms, connected, epoch):
+        token = frame.snapshot.tick.get("instrument_token")
+        valid_before = self.diagnostics["valid_depth"]
+        super().consume(frame, now_ms=now_ms, connected=connected, epoch=epoch)
+        # Baseline's depth-exception path calls _finish directly, not
+        # _invalidate_instrument. Do not bridge that bad book in the challenger.
+        if (token in self.contracts and connected and frame.snapshot.epoch == epoch
+                and self.diagnostics["valid_depth"] == valid_before):
+            self._clear_option_history(token)
+            self._close(token,"COVERAGE_INTERRUPTED",reason="INVALID_OR_REJECTED_OPTION_FRAME")
+
+    def _clear_option_history(self, token):
+        self.samples.pop(token,None)
+
     def _invalidate_instrument(self, token, quote_ms, reason):
         super()._invalidate_instrument(token,quote_ms,reason)
         affected = self.options_by_stock.get(token,()) if token in self.stock_ids else (token,)
         for option in affected:
-            self.samples.pop(option,None)
+            self._clear_option_history(option)
             self._close(option,"COVERAGE_INTERRUPTED",reason=reason)
 
     def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
