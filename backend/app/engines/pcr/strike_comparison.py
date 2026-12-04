@@ -11,6 +11,7 @@ from app.engines.pcr.archive_evidence import positive, units
 from app.engines.pcr.sampled_replay import day, selected_frame, ReplayError
 from app.engines.pcr.execution_economics import book_fill, scalar, EconomicsError
 from app.engines.pcr.research_pricing import PricingInputs, quote_iv_band, premium, sensitivities
+from app.engines.pcr.research_parity import parity_scenario
 
 VERSION="pcr-archive-strike-comparison-v1"
 YEAR_MS=365*86400000
@@ -74,14 +75,55 @@ def align(chain,curve,expiry,session_allowed,max_skew_ms):
             "source_skew_ms":max(stamps)-min(stamps),"receipt_causality_verified":False}
 
 
-def compare(chain,curve,*,expiry,mode,rules,session_allowed):
+def align_parity(chain,expiry,session_allowed,rules):
+    """Explicit conditional parity proxy; never impersonate a futures quote."""
+    if (chain.get("kind")!="chain" or chain.get("provider")!="kite" or chain.get("quote_evidence_version")!=1
+            or chain.get("exchange") not in ("NFO","BFO") or not positive(chain.get("spot"))
+            or not units(chain.get("spot_asof_ms"))):
+        raise ReplayError("Versioned timestamped chain required for parity")
+    slices=[e for e in chain.get("expiries",[]) if e.get("expiry")==expiry]
+    if len(slices)!=1 or not 2<=len(slices[0]["rows"])<=200:
+        raise ReplayError("Bounded parity strike universe unavailable")
+    universe=slices[0]["rows"]
+    strikes=[r.get("strike") for r in universe]
+    if not all(positive(k) for k in strikes) or len(set(strikes))!=len(strikes):
+        raise ReplayError("Invalid parity strikes")
+    # Predeclared nearest-five selection, independent of profitability.
+    rows=sorted(universe,key=lambda r:(abs(r["strike"]-chain["spot"]),r["strike"]))[:5]
+    times=[chain["spot_asof_ms"]]+[r.get(side+"_asof_ms") for r in rows for side in ("call","put")]
+    tokens=[r.get(side+"_token") for r in rows for side in ("call","put")]
+    if (not all(units(t) for t in times+tokens) or len(set(tokens))!=len(tokens)
+            or max(times)-min(times)>min(2000,rules.max_skew_ms)
+            or len({day(t) for t in times})!=1 or day(max(times))>expiry
+            or not all(session_allowed(t,chain["exchange"]) for t in times)
+            or max(times)>=rules.expiry_ms):
+        raise ReplayError("Parity identity or source-time alignment unavailable")
+    years=(rules.expiry_ms-max(times[1:]))/YEAR_MS
+    p=parity_scenario(rows,discount=exp(-rules.annual_rate*years),expiry_ms=rules.expiry_ms,
+                      max_skew_ms=min(2000,rules.max_skew_ms))
+    if p is None:
+        raise ReplayError("Consistent conditional parity interval unavailable")
+    return {"chain_spot":chain["spot"],"forward_proxy":p["forward_mid_scenario"],
+            "forward_low":p["forward_low"],"forward_high":p["forward_high"],
+            "forward_method":"conditional_put_call_parity","parity_strikes":[r["strike"] for r in rows],
+            "source_times_ms":times,"source_skew_ms":max(times)-min(times),"receipt_causality_verified":False}
+
+
+def compare(chain,curve,*,expiry,mode,rules,session_allowed,forward_method="futures"):
     validate(rules,expiry)
     if mode not in ("call","put","dual") or not callable(session_allowed):
         raise ReplayError("Explicit comparison mode and session policy required")
     if mode=="dual" and (chain.get("underlying"),chain.get("exchange")) not in {
             ("NIFTY","NFO"),("NIFTY 50","NFO"),("SENSEX","BFO")}:
         raise ReplayError("Dual comparison limited to index-option research")
-    aligned=align(chain,curve,expiry,session_allowed,rules.max_skew_ms)
+    if forward_method=="futures":
+        aligned=align(chain,curve,expiry,session_allowed,rules.max_skew_ms)
+        forward=aligned["future"]
+    elif forward_method=="parity":
+        aligned=align_parity(chain,expiry,session_allowed,rules)
+        forward=aligned["forward_proxy"]
+    else:
+        raise ReplayError("Unknown forward method")
     slices=[e for e in chain.get("expiries",[]) if e.get("expiry")==expiry]
     if len(slices)!=1 or not 1<=len(slices[0]["rows"])<=200:
         raise ReplayError("Exact bounded returned-strike universe required; no truncation")
@@ -132,7 +174,7 @@ def compare(chain,curve,*,expiry,mode,rules,session_allowed):
                 sell=book_fill(depth["buy"],quantity,tick_size=tick,side="sell")
                 if buy is None or sell is None:
                     raise ReplayError("Insufficient full-size depth")
-                model=PricingInputs(aligned["future"],k,years,exp(-rules.annual_rate*years),"CE" if side=="call" else "PE")
+                model=PricingInputs(forward,k,years,exp(-rules.annual_rate*years),"CE" if side=="call" else "PE")
                 iv=quote_iv_band(model,row[side+"_bid"],row[side+"_ask"])
                 if iv is None:
                     raise ReplayError("Conditional quote-implied IV unavailable")
@@ -153,7 +195,7 @@ def compare(chain,curve,*,expiry,mode,rules,session_allowed):
                     sigma=iv+rules.iv_shift_pp/100
                     if not 0<=sigma<=10:
                         raise ReplayError("Conditional scenario volatility outside bounds")
-                    model=PricingInputs(aligned["future"]*(1+shock/10000),k,horizon,
+                    model=PricingInputs(forward*(1+shock/10000),k,horizon,
                                         exp(-rules.annual_rate*horizon),"CE" if side=="call" else "PE")
                     p=premium(model,sigma)
                     if p is None or not isfinite(p) or p<0:
