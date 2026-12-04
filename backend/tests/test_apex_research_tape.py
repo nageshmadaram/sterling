@@ -184,3 +184,26 @@ def test_grouped_writer_preserves_fifo_and_footer(tmp_path,monkeypatch):
     assert [r["now_ms"] for r in records[1:-1]] == list(range(200))
     assert records[-1] == {"kind":"footer","events":200,"complete":True}
     assert replay(tape.path)["events"] == 200
+
+
+def test_configured_quota_is_bounded(monkeypatch):
+    from app.engines.apex.research_tape import configured_max_bytes
+    monkeypatch.delenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",raising=False)
+    assert configured_max_bytes() == 256*1024**2
+    monkeypatch.setenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB","1024")
+    assert configured_max_bytes() == 1024**3
+    for value in ("0","255","2049","nan","-1","1e3",""):
+        monkeypatch.setenv("STERLING_APEX_RESEARCH_TAPE_MAX_MIB",value)
+        with pytest.raises(ValueError):
+            configured_max_bytes()
+
+
+def test_failed_recorder_exits_without_waiting_for_scanner(tmp_path):
+    tape = ResearchTape(tmp_path/"failed.jsonl.gz",universe(),DAY,1,min_free_bytes=0)
+    tape.abort("SCANNER_FAILED")
+    tape.thread.join(5)
+    assert not tape.thread.is_alive()
+    assert not tape.path.exists()
+    assert tape.report()["queued_batches"] == 0
+    tape.offer([{"kind":"clock","now_ms":1}])
+    assert tape.report()["dropped"] == 1
