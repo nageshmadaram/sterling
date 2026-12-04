@@ -5,7 +5,7 @@ One transaction appends a directive and its post-decision state; sequence
 conflicts require reload, never blind retry. No automatic order authority.
 """
 from dataclasses import asdict,replace
-from datetime import datetime,timezone
+from datetime import datetime,timezone,date
 from . import _aware,_positive
 from .journal import Progress
 from .scanner import Scanner,Spot,_fresh_spot,_clock_ms
@@ -77,7 +77,8 @@ def observe(scanner:Scanner,sid:str,evidence:Evidence,spot:Spot|None,
                     bid=quote.bid if paired else None,
                     bid_quantity=quote.bid_quantity if paired else None,
                     fresh_paired_book=bool(paired))
-    update=advance(state,checked,policy)
+    update=advance(state,checked,policy,last_holding_date=
+                   date.fromisoformat(e.last_holding_date) if e.last_holding_date else None)
     kind={"SELL_TO_CLOSE":"EXIT","SELL_PARTIAL":"PARTIAL",
           "PROTECT_AT_ENTRY_REFERENCE":"PROTECTION",
           "TIGHTEN_STRUCTURAL_TRAIL":"PROTECTION"}.get(update.action,
