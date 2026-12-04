@@ -54,6 +54,8 @@ def signals(owner,account,rows,*,approval:Approval,release:str,now:datetime,
     for row,view in zip(rows,checked):
         e=Entry(**row["entry"])
         if (e.source_revision is None or not e.source_evidence or e.trigger_level is None
+                or type(e.lot_size) is not int or e.lot_size<=0
+                or e.last_holding_date is None
                 or e.timestamp_ms<_clock_ms(approval.valid_from)
                 or e.timestamp_ms>=_clock_ms(approval.valid_until)
                 or (e.setup,e.source_revision,e.revision) not in approval.allowed):
