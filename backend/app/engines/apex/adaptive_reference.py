@@ -28,6 +28,10 @@ class Policy:
     horizon_ms: int = OBSERVATION_HORIZON_MS
     profit_mode: str = "wide_trail"
     target_exit_delay_ms: int = 1000
+    entry_delay_ms: int = 0
+    entry_deadline_ms: int = 5000
+    max_entry_chase_points: D = D("0.25")
+    minimum_movement_to_risk: D = D("0")
 
     def __post_init__(self):
         for name in ("risk_budget_rupees", "cost_points", "minimum_stop_points",
@@ -36,6 +40,15 @@ class Policy:
             if v < 0 or (name != "cost_points" and v <= 0):
                 raise ValueError("invalid research policy")
             object.__setattr__(self, name, v)
+        for name in ("max_entry_chase_points","minimum_movement_to_risk"):
+            v = _decimal(getattr(self,name))
+            if v < 0:
+                raise ValueError("invalid entry research parameter")
+            object.__setattr__(self,name,v)
+        if (type(self.entry_delay_ms) is not int or type(self.entry_deadline_ms) is not int
+                or not 0 <= self.entry_delay_ms <= self.entry_deadline_ms <= MAX_AGE_MS
+                or self.entry_deadline_ms == 0):
+            raise ValueError("invalid entry delay or deadline")
         if self.profit_mode not in {"wide_trail", "net_floor", "target_delayed"}:
             raise ValueError("unknown profit research mode")
         if type(self.target_exit_delay_ms) is not int or not 1 <= self.target_exit_delay_ms <= MAX_AGE_MS:
@@ -136,6 +149,12 @@ class AdaptiveReplayEngine(SignalEngine):
         if result is None:
             self._skip(sid, reason)
             return sid
+        if self.policy.minimum_movement_to_risk > 0 and "entry_features" in row:
+            historical = median(D(v) for v in row["entry_features"]["bid_changes"])
+            ratio = historical / (result["initial_distance"]+self.policy.cost_points)
+            if ratio < self.policy.minimum_movement_to_risk:
+                self._skip(sid,"MOVEMENT_TO_RISK_BELOW_THRESHOLD")
+                return sid
         entry = D(row["entry"])
         self.shadow_active[token] = {
             **result, "signal_id":sid, "entry":entry, "side":c.option_type,
@@ -149,6 +168,11 @@ class AdaptiveReplayEngine(SignalEngine):
         # Extra metadata is shadow-only, never part of baseline signal identity.
         if "entry_features" in row:
             self.shadow_active[token]["entry_features"] = row["entry_features"]
+        if "entry_decision_ms" in row:
+            self.shadow_active[token].update(
+                entry_decision_ms=row["entry_decision_ms"],
+                decision_ask=row["decision_ask"],
+                entry_delay_observed_ms=stamp-row["entry_decision_ms"])
         self.shadow_diagnostics["admitted"] += 1
         return sid
 
