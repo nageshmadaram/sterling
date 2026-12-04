@@ -202,3 +202,40 @@ async def test_contextual_expiry_publication_uses_owned_receipts(monkeypatch,tmp
     assert await evaluate_and_publish("u","a",**kw)==saved
     assert ledger.index("other","a")["rows"]==[]
     assert ledger.index("u","a")["rows"][0]["result"]["selection"]["strike"]==100
+
+
+@pytest.mark.parametrize("mode",["directional","dual","hero_zero"])
+def test_foreground_expiry_uses_observed_books_and_conditional_valuation(mode):
+    from app.services.pcr_foreground_expiry import evaluate as foreground
+    from app.engines.pcr.strike_comparison import Rules as ComparisonRules
+    from app.engines.pcr.recorder import Receipt
+    data=sample()[:3]
+    frames=[o.frame for o in data]
+    # Near-expiry ATM quotes must admit plausible conditional IV bands.
+    for i,f in enumerate(frames):
+        row=f["expiries"][0]["rows"][0]
+        bid=(.25,.30,.40)[i]
+        ask=round(bid+.05,2)
+        for side in ("call","put"):
+            row.update({side+"_price":(bid+ask)/2,side+"_bid":bid,side+"_ask":ask,
+                        side+"_depth":{"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                       "sell":[{"price":ask,"quantity":50,"orders":1}]}})
+    receipts=[Receipt(o.available_ms-200,o.available_ms-100,o.available_ms) for o in data]
+    curve={"kind":"curve","source":"authenticated_broker_master_and_quotes",
+           "underlying":"NIFTY","exchange":"NFO","asof_ms":T+2000,
+           "spot":{"price":102,"asof_ms":T+2000},
+           "contracts":[{"contract":"FUT","expiry":EXP,"price":100,"asof_ms":T+2000}]}
+    rules=ComparisonRules(1,10,50,2000,3,0,PLAN.expiry_cutoff_ms,PLAN.scenario_ms,2000,4000,-4000,0)
+    args=dict(expiry=EXP,rules=rules,expiry_rules=RULES,plan=PLAN,mode=mode,now=T+2100,
+              session_allowed=lambda t,e:True,forward_method="futures")
+    x=foreground(frames,receipts,curve,**args)
+    assert x["status"]=="candidate",x
+    assert x["card"]["side"]==("dual" if mode=="dual" else "call")
+    assert x["card"]["entry_reference"]==pytest.approx(.90 if mode=="dual" else .45)
+    assert x["card"]["entry_reference"]<=x["card"]["max_entry"]
+    assert len(x["card"]["valuation_source_id"])==64
+    assert x["decision"]["qualified"] is False and not x["decision"]["atomic_fill_assumed"]
+    assert foreground(frames,[None,*receipts[1:]],curve,**args)["status"]=="wait"
+    assert foreground(frames,receipts,curve,**{**args,"now":PLAN.entry_cutoff_ms})["status"]=="wait"
+    bad=replace(RULES,loss_budget=20)
+    assert foreground(frames,receipts,curve,**{**args,"expiry_rules":bad})["status"]=="wait"
