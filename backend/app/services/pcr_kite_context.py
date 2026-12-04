@@ -32,7 +32,9 @@ def universe(futures,cash,underlying):
     if (futures.get("source")!="authenticated_broker_instrument_master"
             or futures.get("exchange")!="NFO"):
         raise ReplayError("Authenticated NFO master required")
-    names={r.get("name") for r in futures.get("futures",[]) if isinstance(r,dict)
+    if futures.get("listing_scope")!="all_rows_in_returned_broker_master" or not isinstance(futures.get("instruments"),list) or futures.get("count")!=len(futures["instruments"]):
+        raise ReplayError("Incomplete returned futures universe")
+    names={r.get("name") for r in futures.get("instruments",[]) if isinstance(r,dict)
            and r.get("exchange")=="NFO" and r.get("segment")=="NFO-FUT" and r.get("instrument_type")=="FUT"}
     selected={}
     for row in cash:
@@ -133,7 +135,6 @@ def build(underlying,master,quotes,candles,*,now_ms,days,opening_bars=3):
 
 
 async def acquire(client,underlying,*,now_ms):
-    from app.services.exchanges.kite.client import _research_quote_source_ms
     today=datetime.fromtimestamp(now_ms/1000,IST).date()
     if not market_hours.is_trading_day(today,"NSE") or market_hours.special_session(today) is not None:
         raise ReplayError("Regular stock market context unavailable")
