@@ -48,6 +48,7 @@ class OpportunityReplayEngine(AdaptiveReplayEngine):
             raise ValueError("invalid entry research parameters")
         self.qualifying = set()
         self.last_volume = {}
+        self.pending_entry = {}
         super().__init__(universe,day,policy=policy,on_signal=on_signal,
                          on_progress=on_progress,min_lot=min_lot)
 
@@ -55,12 +56,20 @@ class OpportunityReplayEngine(AdaptiveReplayEngine):
         # Baseline is a comparator, not a candidate generator.
         return self._baseline_signal(row)
 
+    def _cancel_entry(self,token,reason):
+        pending = self.pending_entry.pop(token,None)
+        if pending is not None:
+            self._skip(pending["sid"],reason)
+
     def _clear_option_history(self,token):
+        self._cancel_entry(token,"ENTRY_COVERAGE_INTERRUPTED")
         super()._clear_option_history(token)
         self.qualifying.discard(token)
         self.last_volume.pop(token,None)
 
     def reset(self,reason="STREAM_RESET_OR_SHUTDOWN"):
+        for token in list(self.pending_entry):
+            self._cancel_entry(token,"ENTRY_STREAM_RESET")
         super().reset(reason=reason)
         self.qualifying.clear()
         self.last_volume.clear()
@@ -90,6 +99,7 @@ class OpportunityReplayEngine(AdaptiveReplayEngine):
         f = entry_features(h,side=c.option_type,entry=entry,bid=bid,
                            tick=c.tick,costs=self.policy.cost_points)
         if f is None:
+            self._cancel_entry(token,"ENTRY_FEATURES_UNAVAILABLE")
             self.qualifying.discard(token)
             self.shadow_diagnostics["entry_warmup"] += 1
             return
@@ -101,8 +111,24 @@ class OpportunityReplayEngine(AdaptiveReplayEngine):
                     and D(f["bid_changes"][0]) > 0
                     and D(f["median_directional_stock_return"]) > 0)
         if not eligible:
+            self._cancel_entry(token,"ENTRY_MOMENTUM_INVALIDATED")
             self.qualifying.discard(token)
             self.shadow_diagnostics["entry_not_qualified"] += 1
+            return
+        pending = self.pending_entry.get(token)
+        if pending is not None:
+            elapsed = stamp-pending["stamp"]
+            if not 0 <= elapsed <= self.policy.entry_deadline_ms:
+                self._cancel_entry(token,"ENTRY_DELAY_DEADLINE")
+            elif elapsed >= self.policy.entry_delay_ms:
+                if entry > pending["ask"]+self.policy.max_entry_chase_points:
+                    self._cancel_entry(token,"ENTRY_PRICE_CHASE")
+                else:
+                    self.pending_entry.pop(token)
+                    self._admit(pending["sid"],{
+                        "token":token,"timestamp_ms":stamp,"entry":str(entry),
+                        "option_bid":str(bid),"entry_features":f,
+                        "entry_decision_ms":pending["stamp"],"decision_ask":str(pending["ask"])})
             return
         if token in self.qualifying or had_shadow or token in self.shadow_active:
             return
@@ -115,9 +141,21 @@ class OpportunityReplayEngine(AdaptiveReplayEngine):
         sid = f"opportunity:{token}:{frame.sequence}:{stamp}"
         row = {"token":token,"timestamp_ms":stamp,"entry":str(entry),
                "option_bid":str(bid),"entry_features":f}
-        self._admit(sid,row)
+        if self.policy.entry_delay_ms:
+            self.pending_entry[token] = {"sid":sid,"stamp":stamp,"ask":entry}
+            self.shadow_diagnostics["entry_delay_requested"] += 1
+        else:
+            self._admit(sid,row)
+
+    def advance_clock(self,now_ms):
+        super().advance_clock(now_ms)
+        for token,pending in list(self.pending_entry.items()):
+            if not 0 <= now_ms-pending["stamp"] <= self.policy.entry_deadline_ms:
+                self._cancel_entry(token,"ENTRY_DELAY_DEADLINE")
 
     def research_report(self):
+        for token in list(self.pending_entry):
+            self._cancel_entry(token,"ENTRY_TAPE_ENDED")
         report = super().research_report()
         report.update(policy="INDEPENDENT_MULTI_HORIZON_ENTRY_V1",
                       entry_scope="INDEPENDENT_RECORDED_UNIVERSE",
