@@ -42,11 +42,14 @@ class Study:
     episodes:tuple[Episode,...]
     observed_at:datetime
     revision:str
+    underlying:str
+    token:int
+    market_cutoff:datetime
     research_only:bool=True
 
 
 def weekly_study(stock:Series,breadth:Series,geometry:GeometryPolicy,
-                 policy:StudyPolicy,*,coverage_verified:bool)->Study|None:
+                 policy:StudyPolicy,*,coverage_verified:bool,underlying:str,token:int)->Study|None:
     """Scan past weekly base breaks without using subsequent bars in the base.
 
     Following-week continuation, pivot revisits and pause thresholds are
@@ -55,7 +58,9 @@ def weekly_study(stock:Series,breadth:Series,geometry:GeometryPolicy,
     The newest incomplete outcomes are reported and never counted as wins.
     """
     p=policy
-    if (coverage_verified is not True or not valid_series(stock)
+    if (not isinstance(underlying,str) or not underlying.strip()
+            or type(token) is not int or token<=0
+            or coverage_verified is not True or not valid_series(stock)
             or not valid_series(breadth) or not _policy_ok(geometry)
             or stock.interval!=WEEK or breadth.interval!=WEEK
             or stock.expected_ends is None or breadth.expected_ends is None
@@ -130,4 +135,5 @@ def weekly_study(stock:Series,breadth:Series,geometry:GeometryPolicy,
     label="UNKNOWN"
     if clean+failed>=p.min_episodes:
         label="LINEAR" if not failed else "CHOPPY" if not clean else "MIXED"
-    return Study(Nature(label,resolved,clean,pause,failed),tuple(out),observed,p.revision)
+    return Study(Nature(label,resolved,clean,pause,failed),tuple(out),observed,p.revision,
+                 underlying,token,stock.expected_ends[-1])
