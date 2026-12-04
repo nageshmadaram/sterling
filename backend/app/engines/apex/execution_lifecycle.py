@@ -41,6 +41,7 @@ class Campaign:
     peak: D = D(0)
     last_quote_ms: int = 0
     protection_claim: str = ""
+    protection_attempts: int = 0
     protection_requested_qty: int = 0
     protection_requested_stop: D = D(0)
     protection_order_claim: str = ""
@@ -86,7 +87,7 @@ class Campaign:
         if self.exchange!="NFO" or self.product!="MIS":
             raise ValueError("stock-option intraday campaign required")
         for name in ("quantity","revision","bought","sold","protection_qty",
-                     "exit_base_qty","exit_requested_qty","protection_requested_qty","exit_attempts","exit_started_ms","entry_deadline_ms",
+                     "exit_base_qty","exit_requested_qty","protection_requested_qty","protection_attempts","exit_attempts","exit_started_ms","entry_deadline_ms",
                      "exit_deadline_ms","last_quote_ms"):
             x=getattr(self,name)
             if type(x) is not int or x<0:
@@ -203,7 +204,8 @@ def claim_protection(c, *, claim):
             or c.protection_id or c.protection_claim or c.release_claim or c.exit_claim
             or c.state not in {"MANAGING","RECOVERY_REQUIRED"}):
         raise ValueError("protection claim requires settled owned residual")
-    return _change(c,protection_claim=claim,protection_requested_qty=c.remaining,
+    return _change(c,protection_claim=claim,protection_attempts=c.protection_attempts+1,
+                   protection_requested_qty=c.remaining,
                    protection_requested_stop=c.stop)
 
 
@@ -231,7 +233,8 @@ def observe_quote(c, *, bid, now_ms, max_age_ms, quote_ms):
         raise ValueError("fresh sequential management quote required")
     peak=max(c.peak,bid)
     if now_ms>=c.exit_deadline_ms or bid<=c.stop:
-        return _change(c,peak=peak,last_quote_ms=quote_ms), "SESSION_EXIT" if now_ms>=c.exit_deadline_ms else "STOP_CROSSED"
+        reason="SESSION_EXIT" if now_ms>=c.exit_deadline_ms else "STOP_CROSSED"
+        return _change(c,peak=peak,last_quote_ms=quote_ms,exit_reason=c.exit_reason or reason), reason
     target=max(c.target,ceil_tick(c.buy_value/c.bought+D(1)+c.cost_points,c.tick))
     stop=c.stop
     if peak>=target and not c.protection_claim:
@@ -239,7 +242,8 @@ def observe_quote(c, *, bid, now_ms, max_age_ms, quote_ms):
         stop=max(stop,proposed)
     if bid<=stop:
         # Cannot place a stop at/above the observed bid; require an owned exit.
-        return _change(c,peak=peak,last_quote_ms=quote_ms), "PROFIT_FLOOR_CROSSED"
+        return _change(c,peak=peak,last_quote_ms=quote_ms,
+                       exit_reason=c.exit_reason or "PROFIT_FLOOR_CROSSED"), "PROFIT_FLOOR_CROSSED"
     return _change(c,peak=peak,last_quote_ms=quote_ms,stop=stop), None
 
 
