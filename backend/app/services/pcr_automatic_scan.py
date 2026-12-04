@@ -108,7 +108,12 @@ async def _run(j,plans,read,check):
                     if permission(j.owner,j.account)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
                     result=await read(p,monitor_id)
-                    monitor_id=result["monitor_id"]
+                    returned_id=result["monitor_id"]
+                    if (not isinstance(returned_id,str) or len(returned_id)!=32 or
+                            any(c not in "0123456789abcdef" for c in returned_id) or
+                            (monitor_id is not None and returned_id!=monitor_id)):
+                        raise store.ResearchError("Foreground session identity changed")
+                    monitor_id=returned_id
                     await check()
                     if permission(j.owner,j.account)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
