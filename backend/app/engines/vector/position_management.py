@@ -5,7 +5,8 @@ broker orders. Partial fractions and trailing measurements require a reviewed
 experiment policy; the source does not give an exact universal fraction.
 """
 from dataclasses import dataclass,replace
-from datetime import datetime
+from datetime import datetime,date
+from zoneinfo import ZoneInfo
 from math import floor
 from . import _aware,_positive
 from .lifecycle import Expansion
@@ -64,7 +65,7 @@ class Update:
     research_only:bool=True
 
 
-def advance(s:PositionState,e:Evidence,p:Policy)->Update:
+def advance(s:PositionState,e:Evidence,p:Policy,*,last_holding_date:date|None=None)->Update:
     """No simulated fill is asserted; caller persists decisions separately.
 
     Stops have priority. A missing bid does not suppress structural exit
@@ -86,6 +87,8 @@ def advance(s:PositionState,e:Evidence,p:Policy)->Update:
             or not _positive(p.partial_fraction) or p.partial_fraction>=1
             or type(p.burst_max_sessions) is not int or not 3<=p.burst_max_sessions<=5):
         raise ValueError("invalid management state or policy")
+    if last_holding_date is not None and type(last_holding_date) is not date:
+        raise ValueError("invalid holding boundary")
     s=replace(s,last_observed_at=e.at)
     def outcome(action,reason,lots=0,bid=None,state=None):
         return Update(state or s,action,lots,bid,reason)
@@ -98,6 +101,16 @@ def advance(s:PositionState,e:Evidence,p:Policy)->Update:
         n=s.remaining_lots
         return outcome("SELL_TO_CLOSE",reason,n,e.bid if executable(n) else None,
                        replace(s,remaining_lots=0))
+    today=e.at.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    if last_holding_date is not None:
+        if today>last_holding_date:
+            # A late observation cannot reconstruct an executable exit on
+            # the missed deadline. Terminate the research reference as
+            # unresolved rather than claiming a subsequent-day fill.
+            return outcome("SELL_TO_CLOSE","HOLDING_DEADLINE_MISSED",s.remaining_lots,None,
+                           replace(s,remaining_lots=0))
+        if today==last_holding_date and e.intraday_exit_deadline is True:
+            return exit_all("LAST_HOLDING_SESSION_DEADLINE")
     sign=1 if s.side=="CE" else -1
     if e.pivot_lost is True:
         return exit_all("PIVOT_LOST")
