@@ -2,7 +2,7 @@
 import asyncio
 import logging
 import sqlite3
-from time import monotonic
+from time import monotonic, perf_counter_ns
 from uuid import uuid4
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -147,6 +147,34 @@ def status(owner):
 # while processing large drained batches. This is a scheduling bound, not
 # a claim that processing completes within a particular wall-clock limit.
 SCAN_PROCESS_QUANTUM = 64
+SCAN_PROCESS_BUDGET_NS = 10_000_000
+# Disjoint latency buckets are additive across runs; do not sum maxima or
+# percentiles when session coverage combines attempts.
+_LATENCY_BUCKETS_US = (100, 500, 1000, 5000, 10000, 50000, 100000)
+
+
+def _record_duration(diagnostics, prefix, elapsed_ns):
+    elapsed_us = max(0, elapsed_ns // 1000)
+    diagnostics[prefix + "_count"] += 1
+    diagnostics[prefix + "_total_us"] += elapsed_us
+    bucket = next((str(bound) for bound in _LATENCY_BUCKETS_US
+                   if elapsed_us <= bound), "overflow")
+    diagnostics[prefix + "_bucket_" + bucket] += 1
+
+
+def _timed_persistence(state, kind, callback, *args):
+    # Keep the existing durable acknowledgement and failure propagation.
+    # These measurements distinguish ledger I/O from feature calculation.
+    diagnostics = state["engine"].diagnostics
+    started = perf_counter_ns()
+    try:
+        return callback(*args)
+    except Exception:
+        diagnostics["persistence_" + kind + "_errors"] += 1
+        raise
+    finally:
+        _record_duration(diagnostics, "persistence_" + kind,
+                         perf_counter_ns() - started)
 
 
 async def _consume_scan_batch(owner, state, frames, health):
@@ -154,7 +182,8 @@ async def _consume_scan_batch(owner, state, frames, health):
     account, day = state["account"], state["date"]
     if frames:
         engine.diagnostics["nonempty_processing_batches"] += 1
-    for offset in range(0, len(frames), SCAN_PROCESS_QUANTUM):
+    offset = 0
+    while offset < len(frames):
         if offset:
             engine.diagnostics["cooperative_processing_yields"] += 1
             await asyncio.sleep(0)
@@ -184,7 +213,10 @@ async def _consume_scan_batch(owner, state, frames, health):
                 if type(value) is int and value >= 0:
                     engine.diagnostics["capture_" + key] = value
             engine.sync_stream(bool(health.get("connected")), health["epoch"])
-        for frame in frames[offset:offset+SCAN_PROCESS_QUANTUM]:
+        started = perf_counter_ns()
+        end = min(len(frames), offset + SCAN_PROCESS_QUANTUM)
+        while offset < end:
+            frame = frames[offset]
             now_ms = int(_now().timestamp()*1000)
             age = now_ms-frame.received_unix_ms
             if age > 1000:
@@ -193,6 +225,13 @@ async def _consume_scan_batch(owner, state, frames, health):
                 engine.diagnostics["processing_receipt_age_over_5s"] += 1
             engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
                            epoch=health["epoch"])
+            offset += 1
+            if perf_counter_ns() - started >= SCAN_PROCESS_BUDGET_NS:
+                if offset < end:
+                    engine.diagnostics["processing_time_budget_yields"] += 1
+                break
+        _record_duration(engine.diagnostics, "processing_quantum",
+                         perf_counter_ns() - started)
     return True
 
 
@@ -236,8 +275,13 @@ async def _scan(owner, state):
                 return
             raise
         scope = scope_key(owner, account)
-        state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row),min_lot=min_lot,
-            on_progress=lambda signal_id, progress: apex_signal_history.record_progress(scope,day,signal_id,progress))
+        state["engine"] = SignalEngine(
+            universe, day, min_lot=min_lot,
+            on_signal=lambda row: _timed_persistence(
+                state, "emission", apex_signal_history.record, scope, day, row),
+            on_progress=lambda signal_id, progress: _timed_persistence(
+                state, "progress", apex_signal_history.record_progress,
+                scope, day, signal_id, progress))
         state["eligible_stocks"] = universe.eligible_stocks
         state["eligible_contracts"] = universe.eligible_contracts
         state["reference_stocks"] = snap["requested_reference_stocks"]
