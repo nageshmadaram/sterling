@@ -194,6 +194,18 @@ async def signal_recent_history(response: Response,
         raise HTTPException(503, detail="Apex recent history is temporarily unavailable", headers=_PRIVATE) from exc
 
 
+@_paper_routes.get("/signals/adaptive-history")
+async def adaptive_signal_history(response: Response, session_date: date | None = None,
+                                  limit: int = Query(100,ge=1,le=100),
+                                  offset: int = Query(0,ge=0),
+                                  user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    try:
+        return await asyncio.to_thread(apex_signals.adaptive_history,owner(user),session_date,limit,offset)
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503,detail="Apex adaptive history unavailable",headers=_PRIVATE) from exc
+
+
 @_paper_routes.get("/signals/history")
 async def signals_history(response: Response, session_date: date | None = None,
                           limit: int = Query(100, ge=1, le=100),
