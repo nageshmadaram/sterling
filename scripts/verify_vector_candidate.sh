@@ -63,7 +63,7 @@ tests=("$STAGE"/backend/tests/test_vector_*.py "$STAGE"/backend/tests/test_apex_
 (( ${#tests[@]} > 0 )) || die 'No VECTOR/APEX backend tests found.'
 run_check backend "$STAGE/backend" "$PY" -m pytest -q "${tests[@]}" || failed=1
 run_check recovery "$STAGE/backend" "$PY" -m pytest -q tests/unit/test_backup_coverage.py tests/unit/test_full_backup_contents.py tests/unit/test_recovery_store.py tests/unit/test_state_paths.py tests/unit/test_snapback_recovery_coverage.py || failed=1
-run_check frontend "$STAGE/frontend" ./node_modules/.bin/vitest run src/components/kite/board/__tests__/ApexBoard.access.test.tsx src/components/kite/board/__tests__/VectorSignalCard.test.tsx || failed=1
+run_check frontend "$STAGE/frontend" ./node_modules/.bin/vitest run src/components/kite/board/__tests__/ApexBoard.access.test.tsx src/components/kite/board/__tests__/VectorSignalCard.test.tsx src/hooks/__tests__/brokerAccountQueryReset.test.ts || failed=1
 run_check typescript "$STAGE/frontend" ./node_modules/.bin/tsc --noEmit || failed=1
 echo "=== CANDIDATE SUMMARY ==="
 cat "$EVIDENCE/summary.txt"
