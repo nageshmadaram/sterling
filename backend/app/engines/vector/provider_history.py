@@ -40,12 +40,23 @@ class HistoryBuffer:
         self._rows=()
         self._as_of=None
         self.blocked=False
+        self.failure_reason=None
 
     def invalidate(self,reason):
         self._rows=()
         self._as_of=None
         self.blocked=True
+        self.failure_reason=reason
         return PollResult(False,reason)
+
+    def rebootstrap_transient(self):
+        """Only transient provider failures may retry. The next fetch is a
+        fresh bootstrap, never a reconstructed historical trigger."""
+        if self.blocked and self.failure_reason=="PROVIDER_REQUEST_FAILED":
+            self.blocked=False
+            self.failure_reason=None
+            return True
+        return False
 
     def ingest(self,s:Series)->PollResult:
         if self.blocked:
