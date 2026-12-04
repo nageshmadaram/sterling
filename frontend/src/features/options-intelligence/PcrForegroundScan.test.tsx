@@ -1,0 +1,45 @@
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {PcrForegroundScan,validForeground} from './PcrForegroundScan';
+
+const {post}=vi.hoisted(()=>({post:vi.fn()}));
+vi.mock('../../utils/api',()=>({api:{post}}));
+const scope={account:'a',underlying:'NIFTY',venue:'NFO'} as const;
+const expiry='2026-12-31',id='a'.repeat(32);
+const values:Record<string,string>={
+ 'Assumed expiry cutoff (IST)':'2026-12-31T15:30','Lots per leg':'1',
+ 'Additional round-trip cost (₹)':'10','Net target (₹)':'50','Full-debit loss budget (₹)':'2000',
+ 'Maximum combined spread (points)':'2','Assumed annual rate (decimal)':'0','Maximum source-time skew (ms)':'2000',
+ 'Upward forward shock (bps)':'100','Downward forward shock (bps)':'-100','IV shock (percentage points)':'0',
+ 'Minimum spot move (bps)':'10','Minimum OI imbalance':'.1','Scenario horizon (seconds)':'60',
+};
+function wait(now=Date.now()){
+ return {account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry,monitor_id:id,remaining:5,observations:1,
+ evaluated_ms:now,qualified:false as const,live_entry_authorized:false as const,market_wide:false as const,
+ provider_capacity_verified:false as const,retention:'transient_memory_only' as const,performance_verified:false as const,
+ result:{status:'wait' as const,reason:'Collecting three fresh observations',card:null,decision:null}};
+}
+beforeEach(()=>{post.mockReset();});
+afterEach(cleanup);
+it('requires explicit rules and stops the bounded monitor without another acquisition',async()=>{
+ post.mockImplementation(async(url)=>url.endsWith('/foreground-scan')?wait():{stopped:true});
+ render(<PcrForegroundScan scope={scope} expiry={expiry}/>);
+ const start=screen.getByRole('button',{name:'Start bounded research monitor'}) as HTMLButtonElement;
+ expect(start.disabled).toBe(true);
+ for(const [label,value] of Object.entries(values))fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ expect(start.disabled).toBe(false);
+ fireEvent.click(start);
+ await screen.findByText(/Collecting three fresh observations/);
+ expect(post.mock.calls[0][1]).toMatchObject({account_id:'a',underlying:'NIFTY',monitor_id:null,scenario_seconds:60});
+ fireEvent.click(screen.getByRole('button',{name:'Stop monitor'}));
+ expect(post.mock.calls[1][0]).toContain('/foreground-stop');
+ expect(post.mock.calls[1][1]).toEqual({account_id:'a',monitor_id:id});
+ expect(screen.queryByText(/Collecting three fresh observations/)).toBeNull();
+});
+it('rejects stale or cross-account results',()=>{
+ const now=Date.now(),x=wait(now);
+ expect(validForeground(x,scope,expiry,null,now)).toBe(true);
+ expect(validForeground(x,scope,expiry,null,now+31000)).toBe(false);
+ expect(validForeground({...x,account_id:'b'},scope,expiry,null,now)).toBe(false);
+ expect(validForeground(x,scope,expiry,'b'.repeat(32),now)).toBe(false);
+});
