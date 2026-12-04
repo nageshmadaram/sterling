@@ -129,7 +129,7 @@ async def acquire(client,underlying,exchange,plan,g):
         prev=o.get("close") if isinstance(o,dict) else None
         if symbol!=key and not engine.bounded(prev,.000001,1e12):
             raise ReplayError("Missing previous close in reviewed breadth basket")
-        values[symbol]=(stamp,price,prev)
+        values[symbol]=(stamp,price,prev if symbol!=key else None)
     vwap=quotes[key].get("average_price")
     if not engine.bounded(vwap,.000001,1e12) or not engine.bounded(quotes[key].get("volume"),1,1e15):
         raise ReplayError("Observed reference-future VWAP/volume unavailable")
