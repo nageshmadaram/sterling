@@ -126,6 +126,9 @@ def summarize_independent(result):
             "challenger":stats(values,len(admitted),sum(r["target_observed"] for r in admitted)),
             "challenger_states":dict(Counter(r["state"] for r in research["outcomes"])),
             "challenger_diagnostics":research["diagnostics"],
+            "entry_rejections":dict(Counter(r["reason"] for r in research["outcomes"]
+                                             if r["state"]=="NOT_ADMITTED")),
+            "delayed_entries_admitted":sum("entry_decision_ms" in r for r in admitted),
             "profit_protection":protection_metrics(research["outcomes"],costs),
             "execution":"NOT_MODELED",
             "inference":"UNMATCHED_DESCRIPTIVE_QUOTE_REFERENCES_ONLY",
@@ -146,13 +149,23 @@ def main():
     parser.add_argument("--profit-mode",choices=("wide_trail","net_floor","target_delayed"),
                         default="wide_trail")
     parser.add_argument("--target-exit-delay-ms",type=int,default=1000)
+    parser.add_argument("--entry-delay-ms",type=int,default=0)
+    parser.add_argument("--entry-deadline-ms",type=int,default=5000)
+    parser.add_argument("--max-entry-chase-points",type=D,default=D("0.25"))
+    parser.add_argument("--minimum-movement-to-risk",type=D,default=D("0"))
     args = parser.parse_args()
+    if args.independent_entry_score is None and (args.entry_delay_ms or args.minimum_movement_to_risk):
+        parser.error("entry sensitivity requires --independent-entry-score")
     policy = Policy(args.risk_budget_rupees,args.cost_points,
                     minimum_stop_points=args.minimum_stop_points,
                     premium_fraction=args.premium_fraction,
                     noise_multiplier=args.noise_multiplier,
                     horizon_ms=args.horizon_ms,profit_mode=args.profit_mode,
-                    target_exit_delay_ms=args.target_exit_delay_ms)
+                    target_exit_delay_ms=args.target_exit_delay_ms,
+                    entry_delay_ms=args.entry_delay_ms,
+                    entry_deadline_ms=args.entry_deadline_ms,
+                    max_entry_chase_points=args.max_entry_chase_points,
+                    minimum_movement_to_risk=args.minimum_movement_to_risk)
     result = replay(args.tape,adaptive_policy=policy,
                     independent_entry_score=args.independent_entry_score)
     report = (summarize(result) if args.independent_entry_score is None
