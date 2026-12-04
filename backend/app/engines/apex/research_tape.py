@@ -158,7 +158,7 @@ class ResearchTape:
             self.failed.set()
 
 
-def replay(path):
+def replay(path, *, adaptive_policy=None):
     """Replay recorded scanner decisions, not orders or exchange executions.
 
     Only a finalized tape with a matching footer may produce a result. Capture
@@ -193,8 +193,14 @@ def replay(path):
                           for row in data["contracts"])
         universe = Universe(contracts, data["stock_tokens"],
                             data["eligible_contracts"], data["eligible_stocks"])
-        engine = SignalEngine(universe, date.fromisoformat(header["date"]),
-                              min_lot=header["min_lot"], on_signal=signal, on_progress=update)
+        if adaptive_policy is None:
+            engine = SignalEngine(universe, date.fromisoformat(header["date"]),
+                                  min_lot=header["min_lot"], on_signal=signal, on_progress=update)
+        else:
+            from .adaptive_reference import AdaptiveReplayEngine
+            engine = AdaptiveReplayEngine(universe, date.fromisoformat(header["date"]),
+                                          policy=adaptive_policy, min_lot=header["min_lot"],
+                                          on_signal=signal, on_progress=update)
         count, footer = 0, None
         for line in source:
             event = json.loads(line)
@@ -221,6 +227,12 @@ def replay(path):
                 raise ValueError("unknown tape event")
         if footer is None or footer.get("complete") is not True or footer.get("events") != count:
             raise ValueError("incomplete research tape")
-    return {"signals": list(signals.values()), "progress": list(progress.values()), "events": count,
-            "diagnostics": dict(engine.diagnostics),
-            "execution": "NOT_MODELED", "scope": "SCANNER_DELIVERED_EVENTS"}
+    result = {"signals": list(signals.values()), "progress": list(progress.values()), "events": count,
+              "diagnostics": dict(engine.diagnostics),
+              "execution": "NOT_MODELED", "scope": "SCANNER_DELIVERED_EVENTS"}
+    if adaptive_policy is not None:
+        report = engine.research_report()
+        report["recorded_universe_min_lot"] = header["min_lot"]
+        report["unrestricted_lot_coverage"] = header["min_lot"] == 1
+        result["adaptive_reference"] = report
+    return result
