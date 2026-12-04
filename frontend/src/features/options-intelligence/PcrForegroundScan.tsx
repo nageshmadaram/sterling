@@ -78,7 +78,7 @@ export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:strin
    void step();
  }
  const fresh=reply&&clock-reply.evaluated_ms<=30000&&(!reply.result.card||clock-reply.result.card.quote_ms<=30000);
- const c=fresh?reply.result.card:null;
+ const c=reply&&fresh?reply.result.card:null;
  return <section className="pcr-coverage" aria-label="Current PCR research monitor">
   <h4>Current-market continuation research</h4>
   <p>Selected underlying only. Explicit foreground scan, at most six observations, no saved quote history or orders. Exact-expiry futures proxy required. Not qualified trading signals.</p>
