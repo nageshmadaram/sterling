@@ -46,3 +46,15 @@ def test_provider_revision_and_gap_require_rebootstrap():
     gap=replace(later,bars=later.bars[:1]+later.bars[2:],
                 expected_starts=GRID[:1]+GRID[2:5])
     assert not b.ingest(gap).accepted
+    assert not b.rebootstrap_transient()
+
+
+def test_transient_request_failure_rebootstraps_without_retroactive_trigger():
+    b=HistoryBuffer(BINDING,M,GRID)
+    assert b.ingest(series(4,T+4*M)).accepted
+    b.invalidate("PROVIDER_REQUEST_FAILED")
+    assert b.rebootstrap_transient()
+    assert b.ingest(series(6,T+6*M)).accepted
+    assert b.latest_trigger_window(3) is None
+    assert b.ingest(series(7,T+7*M)).accepted
+    assert b.latest_trigger_window(3) is not None
