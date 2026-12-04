@@ -147,9 +147,12 @@ _PROGRESS_FIELDS = frozenset({
     "last_observed_option_ltp", "outcome_at_ms", "exit_reference",
     "target_first_observed_ms", "min_observed_bid", "max_observed_bid",
     "coverage_end_reason", "trailing_reference", "entry_latency_reference",
+    "active_stop", "net_points", "net_rupees",
 })
 _TERMINAL_STATES = frozenset({
     "STOP_OBSERVED", "FINAL_TARGET_OBSERVED", "WINDOW_ENDED", "COVERAGE_INTERRUPTED",
+    "TRAIL_OBSERVED", "STRUCTURE_EXIT_OBSERVED", "HORIZON_EXIT_OBSERVED",
+    "TARGET_DELAYED_EXIT_OBSERVED",
 })
 
 
