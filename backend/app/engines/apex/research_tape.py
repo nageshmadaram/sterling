@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 import gzip
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -96,8 +97,12 @@ class ResearchTape:
         except Full:
             self.dropped += len(events)
             # Once a gap occurs the tape is not eligible for exact replay.
-            self.failed.set()
             self.failure = "QUEUE_OVERFLOW"
+            self.failed.set()
+
+    def abort(self, reason):
+        self.failure = self.failure or reason
+        self.failed.set()
 
     def close(self, timeout=5):
         self.closing.set()
@@ -153,29 +158,29 @@ class ResearchTape:
             self.failed.set()
 
 
-def replay(path, *, on_signal=None, on_progress=None):
+def replay(path):
     """Replay recorded scanner decisions, not orders or exchange executions.
 
     Only a finalized tape with a matching footer may produce a result. Capture
     losses and stale ticks remain explicit events and retain original behavior.
-    Callbacks are intentionally unsupported: replay cannot write live history.
+    Uses the currently imported engine; a changed policy is a challenger,
+    not proof of parity with the original release. No live-history callbacks.
     """
-    if on_signal is not None or on_progress is not None:
-        raise ValueError("replay callbacks are not allowed")
     from .live_signals import SignalEngine
 
     path = Path(path)
     if path.name.endswith(".part"):
         raise ValueError("partial research tape")
-    signals, progress = [], []
+    signals, progress = {}, {}
 
     def signal(row):
-        sid = str(len(signals) + 1)
-        signals.append({"signal_id": sid, **row})
+        payload = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        sid = sha256(payload.encode()).hexdigest()
+        signals[sid] = {**row, "signal_id": sid}
         return sid
 
     def update(sid, row):
-        progress.append({"signal_id": sid, **row})
+        progress[sid] = {"signal_id": sid, **row}
 
     with gzip.open(path, "rt", encoding="utf-8") as source:
         header = json.loads(next(source))
@@ -216,6 +221,6 @@ def replay(path, *, on_signal=None, on_progress=None):
                 raise ValueError("unknown tape event")
         if footer is None or footer.get("complete") is not True or footer.get("events") != count:
             raise ValueError("incomplete research tape")
-    return {"signals": signals, "progress": progress, "events": count,
+    return {"signals": list(signals.values()), "progress": list(progress.values()), "events": count,
             "diagnostics": dict(engine.diagnostics),
             "execution": "NOT_MODELED", "scope": "SCANNER_DELIVERED_EVENTS"}
