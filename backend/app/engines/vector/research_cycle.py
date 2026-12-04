@@ -18,6 +18,7 @@ from .index_pipeline import IndexContext,consider_index_structure
 from .index_research import IndexProfile
 from .option_reference import Policy as OptionPolicy
 from .position_management import Policy as ManagementPolicy,Evidence
+from .playbook_pipeline import MeasuredEntry,consider as consider_measured
 from .managed import observe
 
 
@@ -43,6 +44,12 @@ class StockEvidence:
     avwap_anchor:datetime
     coverage_verified:bool
     no_overhead_supply_verified:bool
+
+
+@dataclass(frozen=True)
+class MeasuredSetup:
+    context:Context
+    measurement:MeasuredEntry
 
 
 @dataclass(frozen=True)
@@ -74,7 +81,8 @@ def _valid_plan(p):
         return False
     if isinstance(p,StockPlan):
         return p.buffer.binding.asset=="STOCK" and all(
-            x in (Play.MID_VCP,Play.BURST,Play.SWING) for x in p.playbooks)
+            x in (Play.MID_VCP,Play.BURST,Play.SWING,Play.ORB,Play.EARLY_FLAG,
+                  Play.FOLLOW_FLAG,Play.FADE,Play.SIP,Play.SWING_EP,Play.IPO) for x in p.playbooks)
     if isinstance(p,IndexPlan):
         return (p.buffer.binding.asset=="INDEX" and
                 all(x in ("INDEX_ORB","INDEX_VCP","INDEX_BURST","INDEX_SWING")
@@ -135,7 +143,8 @@ class Cycle:
             for play in plan.playbooks:
                 opt=_option_policy(plan,play)
                 d=opt.last_holding_date
-                intraday=play in (Play.MID_VCP,"INDEX_ORB","INDEX_VCP")
+                intraday=play in (Play.MID_VCP,Play.ORB,Play.EARLY_FLAG,Play.FOLLOW_FLAG,
+                    Play.FADE,Play.SIP,Play.IPO,"INDEX_ORB","INDEX_VCP")
                 if (type(d) is not date or (d!=today if intraday else d<=today)
                         or special(d) is not None or trading_day(d,"NFO") is not True):
                     raise ValueError("playbook holding policy does not match verified session")
@@ -271,7 +280,23 @@ class Cycle:
                         or getattr(feed,"discontinuities",None)!=generation):
                     self.pending.clear()
                     return
-                if isinstance(p,StockPlan) and p.location_policy is not None:
+                measured=None
+                structural=play in (Play.MID_VCP,Play.BURST,Play.SWING)
+                if isinstance(p,StockPlan) and not structural:
+                    if not isinstance(c,MeasuredSetup):
+                        self.counts["MEASURED_PLAYBOOK_UNAVAILABLE"]+=1
+                        complete=False
+                        continue
+                    measured=c.measurement
+                    window=b.latest_trigger_window(p.base_bars)
+                    if (window is None or measured.token!=token or measured.play is not play
+                            or measured.underlying!=b.binding.symbol
+                            or measured.observed_at!=trigger_at
+                            or measured.market_bar_start!=window[1].bar.start):
+                        self.counts["MEASURED_PLAYBOOK_TRIGGER_MISMATCH"]+=1
+                        continue
+                    c=c.context
+                if isinstance(p,StockPlan) and structural and p.location_policy is not None:
                     if not isinstance(c,StockEvidence):
                         self.counts["LOCATION_INPUTS_UNAVAILABLE"]+=1
                         complete=False
@@ -312,6 +337,8 @@ class Cycle:
                     r=consider_index_structure(b,s,c,play,p.geometry,p.base_bars,
                         spot,books,option_policy,p.profile,at,
                         opening_minutes=p.opening_minutes if play=="INDEX_ORB" else None)
+                elif measured is not None:
+                    r=consider_measured(measured,c,s,spot,books,option_policy,at)
                 else:
                     r=consider_stock_structure(b,s,c,play,p.geometry,p.base_bars,
                                                spot,books,option_policy,at)
