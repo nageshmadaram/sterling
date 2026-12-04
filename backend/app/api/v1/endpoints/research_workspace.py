@@ -737,6 +737,7 @@ def pcr_opportunity_detail(identity:str,account_id:str=Query(min_length=1,max_le
 class PcrForegroundScan(Scope):
     monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
     expiry: str = Field(min_length=10,max_length=10)
+    forward_method: Literal["futures","parity"] = "futures"
     lots: int = Field(ge=1,le=20)
     cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
     target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
@@ -793,14 +794,14 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
             frames=(s.frames+[frame])[-3:]
             curve=None
-            if len(frames)==3:
+            if len(frames)==3 and body.forward_method=="futures":
                 curve,_=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
                                                      exchange=body.exchange,kind="curve"),user)
             now=int(time.time()*1000)
             # Reject a slow acquisition even if earlier timestamps were fresh.
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
             result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
-                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed))
+                now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method))
             owned(user,body.account_id)
             active=accounts.get_active(user.user_id)
             if active is None or active.id!=body.account_id:
