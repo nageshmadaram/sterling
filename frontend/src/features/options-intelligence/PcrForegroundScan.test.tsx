@@ -43,3 +43,20 @@ it('rejects stale or cross-account results',()=>{
  expect(validForeground({...x,account_id:'b'},scope,expiry,null,now)).toBe(false);
  expect(validForeground(x,scope,expiry,'b'.repeat(32),now)).toBe(false);
 });
+
+
+it('enrolls a distinct stock or index scope without reusing the primary expiry implicitly',async()=>{
+ post.mockImplementation(async(url)=>url.endsWith('/foreground-scan')?{...wait(),enrolled_scopes:2,cycle:1}:{stopped:true});
+ render(<PcrForegroundScan scope={scope} expiry={expiry}/>);
+ const start=screen.getByRole('button',{name:'Start bounded research monitor'}) as HTMLButtonElement;
+ for(const [label,value] of Object.entries(values))fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ fireEvent.change(screen.getByLabelText('Second underlying (optional)'),{target:{value:'AXISBANK'}});
+ expect(start.disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText('Second assumed expiry cutoff (IST)'),{target:{value:'2026-12-31T15:30'}});
+ expect(start.disabled).toBe(false);
+ fireEvent.click(start);
+ await screen.findByText(/Collecting three fresh observations/);
+ expect(post.mock.calls[0][1]).toMatchObject({account_id:'a',secondary:{underlying:'AXISBANK',exchange:'NFO',expiry:'2026-12-31',expiry_ms:Date.parse('2026-12-31T15:30:00+05:30')}});
+ fireEvent.click(screen.getByRole('button',{name:'Stop monitor'}));
+ expect(post.mock.calls[1][1]).toEqual({account_id:'a',monitor_id:id});
+});
