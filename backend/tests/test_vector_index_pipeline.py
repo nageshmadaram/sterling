@@ -17,20 +17,21 @@ from app.engines.vector.journal import Journal
 
 T=datetime(2026,12,3,9,15,tzinfo=ZoneInfo("Asia/Kolkata"))
 M=timedelta(minutes=1)
-GRID=tuple(T+i*M for i in range(8))
 GEOMETRY=GeometryPolicy("fixture",1,3,1,0.5,0.8,6,0.5,2)
 
-def fixture(direction):
+def fixture(direction,orb=False):
     def transform(b):
         if direction=="UP":
             return b
         return Bar(b.start,200-b.open,200-b.low,200-b.high,200-b.close,None)
-    prices=(98,100,90,100.1,96,100.2,99.5)
-    pre=tuple(Closed(transform(Bar(t,p,p+0.2,p-0.2,p,None)),T+7*M)
+    prices=(101,95,100,90,100.1,96,100.2,99.5) if orb else (98,100,90,100.1,96,100.2,99.5)
+    GRID=tuple(T+i*M for i in range(len(prices)+1))
+    known=T+len(prices)*M
+    pre=tuple(Closed(transform(Bar(t,p,p+0.2,p-0.2,p,None)),known)
               for t,p in zip(GRID,prices))
     b=HistoryBuffer(Underlying("IDX",1,"IDX","INDEX"),M,GRID)
-    assert b.ingest(Series(pre,M,T+7*M,GRID[:7])).accepted
-    at=T+8*M
+    assert b.ingest(Series(pre,M,known,GRID[:-1])).accepted
+    at=known+M
     trigger=Closed(transform(Bar(GRID[-1],99.5,102.5,99.4,102,None)),at)
     assert b.ingest(Series(pre+(trigger,),M,at,GRID)).accepted
     keys=("index_identity_verified","causal_data","regime_confirmed",
@@ -68,10 +69,10 @@ def test_index_structure_admission_and_alias_dedup(tmp_path,direction,side):
 
 @pytest.mark.parametrize("direction",["UP","DOWN"])
 def test_index_orb_uses_opening_range_reference(tmp_path,direction):
-    b,c,spot,q,at=fixture(direction)
+    b,c,spot,q,at=fixture(direction,orb=True)
     s=Scanner(Journal(tmp_path/"orb.sqlite3"),"owner","account",
               ScanPolicy("fixture",5,2,5,3,reduced_risk_max_premium_cost=1000))
     profile=IndexProfile("fixture",("INDEX_ORB",),True,5)
-    r=consider_index_structure(b,s,c,"INDEX_ORB",GEOMETRY,7,spot,(q,),
+    r=consider_index_structure(b,s,c,"INDEX_ORB",GEOMETRY,8,spot,(q,),
         Policy("fixture",5,5,1000,5,at.date(),1),profile,at,opening_minutes=3)
     assert r.new, r.reasons
