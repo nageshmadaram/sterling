@@ -40,8 +40,27 @@ if [[ ! -f "$E/validated-sha" || "$(cat "$E/validated-sha")" != "$TARGET" ]]; th
   mkdir -p "$STAGE/source" "$STAGE/home" "$STAGE/tmp" "$STAGE/state"
   git archive "$TARGET" | tar -xf - -C "$STAGE/source"
   [[ ! -e "$STAGE/source/backend/.env" && ! -L "$STAGE/source/backend/.env" ]] || fail "unexpected tracked backend environment"
-  echo "=== Backend APEX regression ==="
-  (cd "$STAGE/source/backend"; env -i HOME="$STAGE/home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$STAGE/tmp" PYTHONPATH="$STAGE/source/backend:$STAGE/source" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STERLING_ROOT="$STAGE/source" STERLING_STATE_ROOT="$STAGE/state" STERLING_APEX_ADAPTIVE_PREVIEW=0 STERLING_APEX_DURABLE_WRITER=0 STERLING_APEX_RESEARCH_TAPE=0 timeout -k 10s 600s "$PY" -m pytest -q tests/test_apex*.py) 2>&1 | tee "$E/backend.log"
+  # The preceding candidate completed the entire APEX backend suite before
+  # failing frontend parsing. Reuse that result only for identical backend
+  # and supporting source trees; never treat a partial test run as passing.
+  PRIOR=20fcd078370053db96f693a390d7c300c40418df
+  PRIOR_LOG="$MEDIA/apex-usable-release-$PRIOR/backend.log"
+  if git cat-file -e "$PRIOR^{commit}" 2>/dev/null &&
+     git merge-base --is-ancestor "$PRIOR" "$TARGET" &&
+     git diff --quiet "$PRIOR" "$TARGET" -- . ':!frontend' ':!scripts/apex_usable_release.sh' &&
+     [[ -f "$PRIOR_LOG" && ! -L "$PRIOR_LOG" ]] &&
+     grep -Eq '^351 passed, 1 warning in [0-9.]+s' "$PRIOR_LOG" &&
+     ! grep -Eq '(^FAILED |^ERROR |^=+ FAILURES =+|[0-9]+ failed,)' "$PRIOR_LOG"
+  then
+    cp -- "$PRIOR_LOG" "$E/backend.log"
+    printf '%s\n' "$PRIOR" > "$E/backend-evidence-source"
+    echo "BACKEND_SOURCE_PARITY: PASS"
+    echo "REUSED_BACKEND_REGRESSION: 351 passed (source $PRIOR)"
+  else
+    echo "=== Backend APEX regression ==="
+    (cd "$STAGE/source/backend"; env -i HOME="$STAGE/home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$STAGE/tmp" PYTHONPATH="$STAGE/source/backend:$STAGE/source" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STERLING_ROOT="$STAGE/source" STERLING_STATE_ROOT="$STAGE/state" STERLING_APEX_ADAPTIVE_PREVIEW=0 STERLING_APEX_DURABLE_WRITER=0 STERLING_APEX_RESEARCH_TAPE=0 timeout -k 10s 600s "$PY" -m pytest -q tests/test_apex*.py) 2>&1 | tee "$E/backend.log"
+    printf '%s\n' "$TARGET" > "$E/backend-evidence-source"
+  fi
   echo "=== Isolated frontend dependencies ==="
   (cd "$STAGE/source/frontend"; env -i HOME="$STAGE/home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$STAGE/tmp" npm_config_cache="$HOME/.npm" timeout -k 10s 600s npm ci --prefer-offline --no-audit --no-fund) 2>&1 | tee "$E/npm.log"
   echo "=== Signal-card regression ==="
