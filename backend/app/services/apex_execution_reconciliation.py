@@ -109,6 +109,8 @@ async def reconcile_entry(c,client):
         return c
     intent=_intent(c,"BUY",c.signal_id,c.quantity,c.entry_claim)
     if intent is None:
+        if c.entry_order_id:
+            raise RuntimeError("known entry lost canonical journal identity")
         return c  # absence cannot prove an earlier transport never sent
     if not intent.order_id:
         if intent.state=="REJECTED" and not intent.filled_quantity and not intent.reconciliation_required:
@@ -128,6 +130,8 @@ async def reconcile_protection(c,client):
     signal=c.signal_id+":protect:"+claim
     intent=_intent(c,"SELL",signal,qty,claim)
     if intent is None or not intent.order_id:
+        if c.protection_id:
+            raise RuntimeError("known protective order lost canonical identity")
         return c
     if c.protection_id and c.protection_id!=intent.order_id:
         raise RuntimeError("owned protective order changed")
@@ -171,6 +175,8 @@ async def reconcile_exit(c,client):
     signal=c.signal_id+(":protect:" if protective else ":exit:")+claim
     intent=_intent(c,"SELL",signal,c.exit_requested_qty,claim)
     if intent is None or not intent.order_id:
+        if c.exit_order_id:
+            raise RuntimeError("known exit lost canonical identity")
         return c
     intent,_=await _observe(c,client,intent,protective=protective)
     if not c.exit_order_id:
