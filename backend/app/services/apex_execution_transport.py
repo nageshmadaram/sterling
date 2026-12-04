@@ -57,11 +57,12 @@ def protection_request(c, *, limit_price):
     """
     limit=_sell_price(c,limit_price)
     if (not c.protection_claim or c.protection_id or c.release_claim
-            or c.exit_claim or c.remaining<=0 or not 0<limit<=c.stop):
+            or c.exit_claim or not 0<c.protection_requested_qty<=c.remaining
+            or not 0<limit<=c.protection_requested_stop):
         raise ValueError("exclusive protection placement claim required")
-    return _base(c,c.signal_id+":protect:"+c.protection_claim,"SELL",c.remaining,
+    return _base(c,c.signal_id+":protect:"+c.protection_claim,"SELL",c.protection_requested_qty,
         exposure_effect=ExposureEffect.REDUCE_EXPOSURE,order_type="SL",
-        price=float(limit),trigger_price=float(c.stop),
+        price=float(limit),trigger_price=float(c.protection_requested_stop),
         payload={"product":c.product,"intent_type":"APEX_PROTECTION",
                  "apex_claim":c.protection_claim})
 
