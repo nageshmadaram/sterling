@@ -72,12 +72,14 @@ def measured_entry(token:int,underlying:str,market_bar_start:datetime,
     elif isinstance(pattern,Fade):
         play,trigger,stop=Play.FADE,pattern.trigger,pattern.invalidation
         numeric={}
-        derived=(("earnings_reaction",True),("upward_reaction",True),("major_resistance",True),("bearish_structure_near_or_below_vwap",True))
+        # The Fade value alone does not carry its verified event/resistance
+        # provenance. Keep those source facts mandatory in the context.
+        derived=()
     elif isinstance(pattern,EPEntry):
         if pattern.setup not in ("SIP","SWING_EP"):
             return None
         play,trigger,stop=Play(pattern.setup),pattern.trigger,pattern.invalidation
-        derived=(("earnings_reaction",True),("valid_ep_entry",True),("valid_ep_stop",True),
+        derived=(("valid_ep_entry",True),("valid_ep_stop",True),
                  ("sip_classified" if play is Play.SIP else "swing_ep_classified",True))
         if pattern.stop_source=="MIDMARKET_VCP_STRUCTURE":
             if play is not Play.SIP:
