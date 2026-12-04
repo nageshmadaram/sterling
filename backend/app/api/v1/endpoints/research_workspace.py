@@ -791,7 +791,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         if len({v[:3] for v in scopes})!=len(scopes):
             raise ReplayError("Distinct enrolled underlying/venue/expiry scopes required")
         for underlying,exchange,expiry,cutoff in scopes:
-            store.symbol(underlying)
+            safe(lambda:store.symbol(underlying))
             validate(replace(rules,expiry_ms=cutoff),expiry)
             if not allowed(now,exchange):
                 raise ReplayError("Regular verified market session unavailable")
