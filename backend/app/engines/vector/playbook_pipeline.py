@@ -123,9 +123,10 @@ def consider(measurement:MeasuredEntry,context:Context,scanner:Scanner,
         return reject("STRUCTURAL_STOP_DIRECTION")
     if m.play is Play.SIP:
         fact=context.facts.get("midmarket_vcp_entry")
-        mid=bool(fact is not None and fact.value is True)
+        measured_mid=dict(m.derived_facts).get("midmarket_vcp_entry",False)
+        mid=measured_mid if fact is None else fact.value is True
         if (m.entry_route not in ("MIDMARKET_VCP","EP_ORB")
-                or mid!=(m.entry_route=="MIDMARKET_VCP")):
+                or mid!=(m.entry_route=="MIDMARKET_VCP") or mid!=measured_mid):
             return reject("SIP_ENTRY_ROUTE_MISMATCH")
         if m.entry_route=="MIDMARKET_VCP" and context.numeric.get("opening_range_minutes") is not None:
             return reject("SIP_ENTRY_ROUTE_MISMATCH")
