@@ -797,20 +797,22 @@ def test_frozen_study_dataset_bound_refuses_truncation(isolated):
         studies._dataset("owner","a",plan,studies.ranges(plan))
 
 
-@pytest.mark.parametrize("dual,track",[(False,False),(True,False),(False,True)])
-def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual,track):
+@pytest.mark.parametrize("dual,track,btst_mode",[(False,False,False),(True,False,False),(False,True,False),(False,False,True)])
+def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual,track,btst_mode):
     from app.services import pcr_foreground_monitor as monitor
     from app.services.kite_engine import market_hours
     from app.engines.pcr.recorder import Receipt
     client,user=api_client
-    clock=[NOW]
+    def stamp(x):
+        return int(datetime.fromisoformat(x+"+05:30").timestamp()*1000)
+    clock=[stamp("2026-11-17T15:20:00") if btst_mode else NOW]
     calls=[]
     reads=[]
     monkeypatch.setattr(monitor,"_sessions",{})
     monkeypatch.setattr(monitor.time,"monotonic_ns",lambda:clock[0]*1000000)
     monkeypatch.setattr(endpoint.time,"time",lambda:clock[0]/1000)
     monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
-    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a"))
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
     async def read(body,user):
         assert body.account_id=="a" and body.underlying in ("NIFTY","AXISBANK")
         t=clock[0]-100
@@ -823,6 +825,7 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
         i=reads.count((body.underlying,"chain"))-1
         frame={"kind":"chain","provider":"kite","quote_evidence_version":1,"underlying":body.underlying,"exchange":"NFO",
                "asof_ms":t,"spot":98+i*2,"spot_asof_ms":t,"expiries":[{"expiry":"2026-11-26","rows":[{"strike":100}]}]}
+        if btst_mode:frame["spot_ohlc"]={"open":97,"high":103,"low":95,"close":98}
         row=frame["expiries"][0]["rows"][0]
         for j,side in enumerate(("call","put")):
             bid=10.0 if track and i>=4 and side=="call" else 8.0
@@ -841,6 +844,33 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
           "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
           "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
           "min_spot_bps":10.0,"min_imbalance":.1}
+    if btst_mode:
+        import json
+        from app.services import pcr_foreground_btst as btst
+        plan={"entry_start_ms":stamp("2026-11-17T15:10:00"),"entry_cutoff_ms":stamp("2026-11-17T15:25:00"),
+              "exit_start_ms":stamp("2026-11-18T09:15:00"),"exit_cutoff_ms":stamp("2026-11-18T09:20:00"),
+              "min_close_location":.8,"min_breadth":.6,"max_calendar_nights":1,"allow_nonconsecutive_dates":False}
+        g={"owner":"owner","account":"a","underlying":"NIFTY","exchange":"NFO","extended_allowed":True,
+           "transient_allowed":True,"reviewed_ms":clock[0]-1000,"valid_until_ms":clock[0]+300000,
+           "event_status":"clear","event_coverage_through_ms":plan["exit_cutoff_ms"],
+           "event_evidence_id":"review-fixture","membership_evidence_id":"basket-fixture",
+           "market_members":{"NSE:A":11,"NSE:B":12},"sector_members":["NSE:A","NSE:B"]}
+        monkeypatch.setenv(btst.ENV,json.dumps([g]))
+        monkeypatch.setattr(btst,"next_session",lambda d,e:"2026-11-18")
+        async def acquire(client,underlying,exchange,p,grant):
+            assert grant==g and underlying=="NIFTY" and exchange=="NFO"
+            return {"asof_ms":clock[0]-100,"oldest_ms":clock[0]-100,"available_ms":clock[0],
+                    "future":"NFO:FUT","future_price":104,"vwap":103,"market_breadth":.75,"sector_breadth":.7,
+                    "market_count":2,"sector_count":2,"event_status":"clear",
+                    "event_coverage_through_ms":p.exit_cutoff_ms,"event_evidence_id":"review-fixture",
+                    "membership_evidence_id":"basket-fixture","source_id":"a"*64}
+        async def run(user,fn,*,expected_account_id):
+            assert expected_account_id=="a"
+            return await fn(None)
+        monkeypatch.setattr(btst,"acquire",acquire)
+        monkeypatch.setattr(kite,"_run",run)
+        body.update(mode="btst",btst=plan)
+        del body["scenario_seconds"]
     if track:
         body["lifecycle"]={"min_entry_delay_ms":1000,"max_entry_delay_ms":50000,"max_gap_ms":90000,
                            "max_hold_ms":120000,"stop_rupees":100.0,"trail_activation_rupees":100.0,
@@ -877,6 +907,10 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
             assert x["result"]["card"]["max_entry"]>=8.2
             assert x["qualified"] is False and x["live_entry_authorized"] is False
             assert x["retention"]=="transient_memory_only"
+            if btst_mode:
+                assert x["remaining"]==0 and x["lifecycle"] is None
+                assert x["result"]["card"]["btst_evidence"]["next_session"]=="2026-11-18"
+                assert x["result"]["card"]["btst_evidence"]["overnight_outcome"] is None
     if track:
         assert x["lifecycle"]["state"]=="watching" and x["lifecycle"]["entry_ms"] is None
         clock[0]+=35000
