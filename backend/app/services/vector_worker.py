@@ -96,7 +96,15 @@ class Worker:
                 and not self.entry_gate(now,exchange="NFO",cash_signal=True))
 
     def entry_allowed(self,now):
-        return self._same_account() and self._eligible_time(now)
+        if not self._same_account() or not self._eligible_time(now):
+            return False
+        # Re-read actual capture state after each awaited provider/context
+        # operation. Cached feed generation cannot reflect frames that have
+        # not been drained yet, especially during transport reconnects.
+        status=self.ticker.vector_capture_status(self.plan.owner,self.plan.account)
+        return (status.get("started") is True and status.get("connected") is True
+                and status.get("epoch")==self._capture_epoch
+                and status.get("dropped")==self._capture_dropped)
 
     def invalidate(self):
         self.feed.invalidate()
