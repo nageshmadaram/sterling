@@ -757,6 +757,12 @@ class CanonicalExecutionService:
             except Exception:
                 return ExecutionResult(success=False, status="REJECTED_RELEASE_AUTHORITY", error="Server strategy identity unavailable")
 
+        if is_exposure_increasing and str(request.strategy_id).strip().lower() == "apex":
+            from app.services.apex_execution_runtime import canonical_entry_refusal
+            refusal = await run_blocking(canonical_entry_refusal, request)
+            if refusal:
+                return ExecutionResult(success=False, status="REJECTED_APEX", error=refusal)
+
         if is_exposure_increasing and str(request.strategy_id).strip().lower() == "price_rules" and getattr(broker_client, "_is_paper", None) is False:
             from app.services.price_rules import canonical_entry_refusal
             try:
@@ -1077,6 +1083,11 @@ class CanonicalExecutionService:
                     from app.services.release_entry_authority import entry_scope
                     if entry_scope(request) != approved_release_scope:
                         raise PermissionError("Strategy configuration or source changed before broker send")
+                if str(request.strategy_id).strip().lower() == "apex":
+                    from app.services.apex_execution_runtime import canonical_entry_refusal
+                    refusal = canonical_entry_refusal(request)
+                    if refusal:
+                        raise PermissionError(refusal)
                 if str(request.strategy_id).strip().lower() == "price_rules" and getattr(broker_client, "_is_paper", None) is False:
                     from app.services.price_rules import canonical_entry_refusal
                     refusal = canonical_entry_refusal(request)
