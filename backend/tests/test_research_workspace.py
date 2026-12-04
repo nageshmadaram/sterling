@@ -978,3 +978,36 @@ def test_transient_scalp_requires_server_grant_and_owned_active_account(api_clie
     assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
     user.view="simulation"
     assert client.post(url,json=body).status_code==403
+
+
+def test_btst_foreground_rejects_unreviewed_events_before_broker_acquisition(api_client,monkeypatch):
+    from app.services import pcr_foreground_btst as btst
+    from app.services.kite_engine import market_hours
+    client,user=api_client
+    def stamp(x):
+        return int(datetime.fromisoformat(x+"+05:30").timestamp()*1000)
+    now=stamp("2026-11-17T15:20:00")
+    monkeypatch.setattr(endpoint.time,"time",lambda:now/1000)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(btst,"next_session",lambda d,e:"2026-11-18")
+    monkeypatch.delenv(btst.ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Missing reviewed BTST evidence must prevent broker acquisition")
+    monkeypatch.setattr(endpoint,"_read_capture",unexpected)
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","mode":"btst","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":stamp("2026-11-26T15:30:00"),
+          "max_skew_ms":2000,"up_bps":1000.0,"down_bps":-1000.0,"iv_shift_pp":0.0,"min_spot_bps":10.0,"min_imbalance":.1,
+          "btst":{"entry_start_ms":stamp("2026-11-17T15:10:00"),"entry_cutoff_ms":stamp("2026-11-17T15:25:00"),
+                  "exit_start_ms":stamp("2026-11-18T09:15:00"),"exit_cutoff_ms":stamp("2026-11-18T09:20:00"),
+                  "min_close_location":.8,"min_breadth":.6,"max_calendar_nights":1,"allow_nonconsecutive_dates":False}}
+    url="/api/v1/kite/research-workspace/pcr/foreground-scan"
+    response=client.post(url,json=body)
+    assert response.status_code==422 and "reviewed BTST" in response.text.lower().replace("btst","BTST"),response.text
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"btst":{**body["btst"],"event_status":"clear"}}).status_code==422
+    assert client.post(url,json={**body,"underlying":"AXISBANK"}).status_code==422
+    assert client.post(url,json={**body,"btst":None}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
