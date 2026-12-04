@@ -62,10 +62,10 @@ def follow_flag(pre:Series,expansion:Closed,flag:Series,trigger:Closed,
             or e.start!=pre.bars[-1].bar.start+dt
             or flag.bars[0].bar.start!=e.start+dt
             or t.start!=flag.bars[-1].bar.start+dt
-            or not pre.as_of<=expansion.known_at<=flag.bars[0].known_at
+            or not pre.as_of<expansion.known_at<flag.bars[0].known_at
             or not e.start+dt<=expansion.known_at
             or not t.start+dt<=trigger.known_at
-            or not flag.as_of<=trigger.known_at
+            or not flag.as_of<trigger.known_at
             or any(b.bar.start-a.bar.start!=dt for a,b in zip(flag.bars,flag.bars[1:]))):
         return None
     recent=pre.bars[-min(len(pre.bars),p.ema_period):]
