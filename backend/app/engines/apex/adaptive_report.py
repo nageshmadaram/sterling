@@ -75,6 +75,44 @@ def summarize(result):
             "warning":"Censoring, selected entries and shared market shocks prevent a profitability claim."}
 
 
+def summarize_independent(result):
+    research = result["adaptive_reference"]
+    if research["entry_scope"] != "INDEPENDENT_RECORDED_UNIVERSE":
+        raise ValueError("not an independent entry replay")
+    costs = D(research["parameters"]["cost_points"])
+    signals = {r["signal_id"]:r for r in result["signals"]}
+    progress = {r["signal_id"]:r for r in result["progress"]}
+    def stats(values, admitted, target_hits):
+        return {"admitted":admitted,"exits_observed":len(values),
+                "unresolved":admitted-len(values),
+                "observed_target_hits":target_hits,
+                "resolved_mean_net_points":str(sum(values,D(0))/len(values)) if values else None,
+                "resolved_positive":sum(v>0 for v in values),
+                "resolved_negative":sum(v<0 for v in values)}
+    base_values, base_hits = [], 0
+    for sid,row in signals.items():
+        p = progress.get(sid,{})
+        peak = p.get("max_observed_bid")
+        base_hits += int(peak is not None and D(peak)-D(row["entry"])-costs >= 1)
+        trail = p.get("trailing_reference",{})
+        if trail.get("state") in {"INITIAL_STOP_OBSERVED","TRAIL_STOP_OBSERVED","T4_CAP_OBSERVED"}:
+            base_values.append(D(trail["exit_reference"])-D(row["entry"])-costs)
+    admitted = [r for r in research["outcomes"] if r["state"]!="NOT_ADMITTED"]
+    values = [D(r["net_points"]) for r in admitted if "net_points" in r]
+    return {"mode":"INDEPENDENT_ENTRY_QUOTE_RESEARCH","events":result["events"],
+            "parameters":research["parameters"],"minimum_score":research["minimum_score"],
+            "score_semantics":research["score_semantics"],
+            "recorded_universe_min_lot":research["recorded_universe_min_lot"],
+            "unrestricted_lot_coverage":research["unrestricted_lot_coverage"],
+            "baseline":stats(base_values,len(signals),base_hits),
+            "challenger":stats(values,len(admitted),sum(r["target_observed"] for r in admitted)),
+            "challenger_states":dict(Counter(r["state"] for r in research["outcomes"])),
+            "challenger_diagnostics":research["diagnostics"],
+            "execution":"NOT_MODELED",
+            "inference":"UNMATCHED_DESCRIPTIVE_QUOTE_REFERENCES_ONLY",
+            "warning":"Different entries, censoring, no fill model or shared capital budget; do not interpret as portfolio returns."}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tape")
@@ -84,13 +122,19 @@ def main():
     parser.add_argument("--premium-fraction",type=D,default=D("0.02"))
     parser.add_argument("--noise-multiplier",type=D,default=D("3"))
     parser.add_argument("--horizon-ms",type=int,default=900_000)
+    parser.add_argument("--independent-entry-score",type=D,default=None,
+                        help="Opt in to independent entry discovery at the given research score")
     args = parser.parse_args()
     policy = Policy(args.risk_budget_rupees,args.cost_points,
                     minimum_stop_points=args.minimum_stop_points,
                     premium_fraction=args.premium_fraction,
                     noise_multiplier=args.noise_multiplier,
                     horizon_ms=args.horizon_ms)
-    print(json.dumps(summarize(replay(args.tape,adaptive_policy=policy)),indent=2))
+    result = replay(args.tape,adaptive_policy=policy,
+                    independent_entry_score=args.independent_entry_score)
+    report = (summarize(result) if args.independent_entry_score is None
+              else summarize_independent(result))
+    print(json.dumps(report,indent=2))
 
 
 if __name__ == "__main__":
