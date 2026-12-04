@@ -519,7 +519,7 @@ async def subscribe(user_id: str, tokens: List[int], mode: str = K.MODE_QUOTE,
 
 
 async def start_pcr_capture(user_id: str, account_id: str, tokens: List[int],
-                            *, capacity=2048, duration_ms=300000) -> dict:
+                            *, capacity=2048, duration_ms=300000, transient=False) -> dict:
     """Internal opt-in only: reuse an existing feed without changing its modes.
 
     The caller must establish entitlement and verified instrument metadata
@@ -534,7 +534,7 @@ async def start_pcr_capture(user_id: str, account_id: str, tokens: List[int],
         if ticker is None or not ticker.is_active or not ticker.connected:
             raise ValueError("Existing connected ticker required")
         return _pcr_stream.start(user_id,account_id,tokens,ticker.status().get("subscribed",[]),
-                                 connected=ticker.connected,capacity=capacity,duration_ms=duration_ms)
+                                 connected=ticker.connected,capacity=capacity,duration_ms=duration_ms,transient=transient)
 
 
 def pcr_capture_status(user_id: str, account_id: str) -> dict:
@@ -554,6 +554,8 @@ async def flush_pcr_capture(user_id: str, account_id: str) -> dict:
         raise ValueError("owned real account required")
     from app.services import pcr_stream_archive
     t=_pcr_stream.binding(user_id,account_id)
+    if t.transient:
+        raise ValueError("Transient capture cannot be persisted")
     if t.flushing:
         raise ValueError("Capture persistence already in progress")
     t.flushing=True
@@ -573,7 +575,9 @@ async def stop_pcr_capture(user_id: str, account_id: str) -> dict:
     """Stop accepting frames, then durably flush before removing the tap."""
     if _sim_identity.is_sim_uid(user_id) or not _accounts.get(user_id,account_id):
         raise ValueError("owned real account required")
-    _pcr_stream.binding(user_id,account_id)
+    t=_pcr_stream.binding(user_id,account_id)
+    if t.transient:
+        raise ValueError("Transient capture requires identity-fenced cleanup")
     _pcr_stream.invalidate(user_id)
     saved=0
     while True:
