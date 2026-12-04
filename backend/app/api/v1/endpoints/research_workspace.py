@@ -843,8 +843,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             if (any(x is None for x in cutoffs) or not cutoffs[0]<cutoffs[1]<=cutoffs[2]
                     or (now>=cutoffs[0] and not (exit_rules is not None and body.monitor_id is not None))):
                 raise ReplayError("Explicit future expiry entry and liquidation windows required")
+            if exit_rules is not None and exit_rules.stop_rupees!=body.expiry_stop_rupees:
+                raise ReplayError("Expiry decision and sampled lifecycle must share the same stop assumption")
             expiry_rules=expiry_research.Rules(body.lots,body.cost_rupees,body.target_rupees,
-                body.expiry_stop_rupees,body.loss_budget,body.max_spread_points,30000,180000,1000,30000,
+                body.expiry_stop_rupees,body.loss_budget,body.max_spread_points,30000,
+                exit_rules.max_gap_ms if exit_rules else 180000,
+                exit_rules.min_entry_delay_ms if exit_rules else 1000,
+                exit_rules.max_entry_delay_ms if exit_rules else 30000,
                 body.expiry_min_minutes,body.expiry_max_minutes,body.min_spot_bps,body.min_imbalance,
                 body.expiry_min_wall_reduction,body.expiry_min_gamma,body.expiry_max_theta_cost,
                 body.expiry_max_hero_premium,("up","down") if body.mode=="dual" else ("up",))
