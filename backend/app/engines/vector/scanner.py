@@ -76,7 +76,7 @@ class Scanner:
     def consider(self,c: Candidate | IndexCandidate,spot: Spot,
                  quotes: tuple[ContractQuote,...],option_policy: Policy,*,
                  episode: str,trigger_at: datetime,now: datetime,
-                 index_profile: IndexProfile | None=None) -> Result:
+                 index_profile: IndexProfile | None=None,source_revision:str|None=None) -> Result:
         """Admit only a recent qualified episode and a fresh paired quote.
 
         Episode ID must be generated from causal frozen structure by the
@@ -143,6 +143,17 @@ class Scanner:
             return reject("EXPIRED_CONTRACT")
         if asset=="STOCK" and option_policy.last_holding_date>=q.expiry:
             return reject("STOCK_EXPIRY_SETTLEMENT_RISK")
+        from . import Fact
+        evidence={"as_of":c.as_of.isoformat(),"trigger_at":trigger_at.isoformat(),
+                  "regime":c.regime.value,"facts":{
+                      key:{"value":f.value,"observed_at":f.observed_at.isoformat(),"provenance":f.provenance}
+                      for key,f in c.facts.items() if isinstance(key,str) and isinstance(f,Fact)
+                      and _aware(f.observed_at) and f.observed_at<=c.as_of
+                      and isinstance(f.provenance,str) and type(f.value) is bool}}
+        if isinstance(c,Candidate):
+            evidence["numeric"]={k:getattr(c,k) for k in ("gain_pct","rvol20","rvol30",
+                "base_minutes","opening_range_minutes","flag_minutes","weekly_bases_reviewed")
+                if getattr(c,k) is not None and type(getattr(c,k)) in (int,float) and isfinite(getattr(c,k))}
         end=now+timedelta(seconds=self.policy.entry_window_seconds)
         entry=Entry(episode,c.underlying,asset,setup,d.horizon,d.option_side,
                     q.token,q.symbol,q.strike,q.expiry.isoformat(),_clock_ms(now),
@@ -150,7 +161,8 @@ class Scanner:
                     self.policy.revision+":"+ref.policy_revision+
                     (":"+index_profile.revision if asset=="INDEX" else ""),
                     lot_size=q.lot_size,underlying_token=spot.token,
-                    last_holding_date=option_policy.last_holding_date.isoformat())
+                    last_holding_date=option_policy.last_holding_date.isoformat(),
+                    trigger_level=level,source_revision=source_revision,source_evidence=evidence)
         try:
             sid,new=self.journal.admit(self.owner,self.account,entry)
         except ValueError:
