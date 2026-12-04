@@ -7,7 +7,7 @@ automatically, publishes actionable signals, or places broker orders.
 """
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime,timedelta
+from datetime import datetime,timedelta,date
 from . import Play,_aware,_positive
 from .provider_history import HistoryBuffer,poll
 from .structure import GeometryPolicy
@@ -99,6 +99,24 @@ class Cycle:
     def _due(now,last,seconds):
         return last is None or now-last>=timedelta(seconds=seconds)
 
+    def _coverage(self,feed,entries):
+        """Verify the exact durable reference identity is subscribed.
+
+        Tokens can be reused by exchanges. Matching a token alone does not
+        prove that the original option contract is still being observed.
+        """
+        missing=[]
+        for sid,e in entries:
+            u=feed.underlyings.get(e.underlying_token)
+            q=getattr(feed,"contracts",{}).get(e.token)
+            if (u is None or u.symbol!=e.underlying or u.asset!=e.asset
+                    or q is None or q.underlying!=e.underlying
+                    or q.symbol!=e.contract or q.side!=e.side
+                    or q.strike!=e.strike or q.expiry.isoformat()!=e.expiry
+                    or q.lot_size!=e.lot_size or e.last_holding_date is None):
+                missing.append(sid)
+        return tuple(missing)
+
     async def __call__(self,feed,now:datetime,entry_allowed,same_account):
         if not _aware(now) or not same_account():
             return
@@ -116,7 +134,13 @@ class Cycle:
                 rows=s.journal.open_entries(s.owner,s.account,limit=self.active_limit)
                 if len(rows)>=self.active_limit:
                     self.counts["ACTIVE_REFERENCE_CAP_REACHED"]+=1
+                uncovered=set(self._coverage(feed,rows))
+                self.counts["UNCOVERED_ACTIVE_REFERENCES"]=len(uncovered)
                 for sid,e in rows:
+                    # Never evaluate a stop or a price using a different
+                    # contract. Keep other references under supervision.
+                    if sid in uncovered:
+                        continue
                     if not same_account():
                         return
                     at=self.clock()
@@ -140,10 +164,13 @@ class Cycle:
             return
         # Admission budget is distinct from the database read limit. Never
         # admit a new reference when it cannot be supervised in this worker.
-        if s.journal.path.exists() and len(s.journal.open_entries(
-                s.owner,s.account,limit=self.active_limit))>=self.active_limit:
-            self.pending.clear()
-            return
+        if s.journal.path.exists():
+            active=s.journal.open_entries(s.owner,s.account,limit=self.active_limit)
+            uncovered=self._coverage(feed,active)
+            self.counts["UNCOVERED_ACTIVE_REFERENCES"]=len(uncovered)
+            if uncovered or len(active)>=self.active_limit:
+                self.pending.clear()
+                return
         # Process observations from earlier polls AFTER the outer worker has
         # drained newer socket frames. The poll receipt is the causal trigger
         # clock; pre-poll books can never satisfy post-trigger quote admission.
@@ -168,7 +195,8 @@ class Cycle:
             for play in p.playbooks:
                 c=await self.context_provider(b,play,now)
                 at=self.clock()
-                if not same_account() or not entry_allowed(at):
+                if (not same_account() or not entry_allowed(at)
+                        or getattr(feed,"discontinuities",None)!=generation):
                     self.pending.clear()
                     return
                 if not isinstance(c,IndexContext if isinstance(p,IndexPlan) else Context):
@@ -220,7 +248,8 @@ class Cycle:
         result=await poll(self.client,b,p.interval_name,clock=self.clock,
                           settle_seconds=self.settle_seconds)
         now=self.clock()
-        if not same_account() or not entry_allowed(now):
+        if (not same_account() or not entry_allowed(now)
+                or getattr(feed,"discontinuities",None)!=generation):
             self.pending.clear()
             return
         if not result.accepted or not result.new_bars:
