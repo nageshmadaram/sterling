@@ -1,0 +1,108 @@
+import {useEffect,useRef,useState} from 'react';
+import {api} from '../../utils/api';
+import type {ReplayScope} from './PcrReplay';
+import {explicitNumber} from './pcrReplaySelection';
+import {strikeFields,continuationFields,istInstant} from './PcrStrikeComparison';
+
+const base='/api/v1/kite/research-workspace/pcr';
+const fields=[...strikeFields,...continuationFields,['scenario_seconds','Scenario horizon (seconds)',1,600,true] as const];
+type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put';symbol:string;
+ signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
+ max_entry:number;quantity:number;debit:number;full_loss_reference:number};
+type Response={account_id:string;underlying:string;exchange:string;expiry:string;monitor_id:string;remaining:number;observations:number;
+ evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
+ retention:'transient_memory_only';performance_verified:false;
+ result:{status:'candidate'|'wait';reason:string|null;card:Card|null;decision:unknown}};
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+const positive=(v:unknown):v is number=>finite(v)&&v>0;
+const integer=(v:unknown):v is number=>positive(v)&&Number.isSafeInteger(v);
+const id=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+const fmt=(v:number)=>v.toLocaleString('en-IN',{maximumFractionDigits:2});
+export function validForeground(x:Response,scope:ReplayScope,expiry:string,previous:string|null,now:number){
+ try{
+  if(x.account_id!==scope.account||x.underlying!==scope.underlying||x.exchange!==scope.venue||x.expiry!==expiry||
+    !id(x.monitor_id)||(previous!==null&&x.monitor_id!==previous)||!Number.isSafeInteger(x.remaining)||x.remaining<0||x.remaining>5||
+    !integer(x.observations)||x.observations>3||!integer(x.evaluated_ms)||now-x.evaluated_ms>30000||x.evaluated_ms-now>5000||
+    x.qualified!==false||x.live_entry_authorized!==false||x.market_wide!==false||x.provider_capacity_verified!==false||
+    x.performance_verified!==false||x.retention!=='transient_memory_only')return false;
+  const r=x.result,c=r.card;
+  if(r.status==='wait')return c===null&&typeof r.reason==='string';
+  return r.status==='candidate'&&r.reason===null&&x.observations===3&&!!c&&c.underlying===scope.underlying&&c.exchange===scope.venue&&
+    c.expiry===expiry&&['call','put'].includes(c.side)&&typeof c.symbol==='string'&&!!c.symbol&&
+    [c.strike,c.spot,c.ltp,c.bid,c.ask,c.entry_reference,c.max_entry,c.debit,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
+    integer(c.signal_ms)&&integer(c.quote_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=x.evaluated_ms&&
+    now-c.quote_ms<=30000&&c.bid<=c.ask&&c.entry_reference<=c.max_entry&&c.full_loss_reference>=c.debit;
+ }catch{return false;}
+}
+export function PcrForegroundScan({scope,expiry}:{scope:ReplayScope;expiry:string}){
+ const [values,setValues]=useState<Record<string,string>>({}),[cutoff,setCutoff]=useState(''),[active,setActive]=useState(false),
+ [busy,setBusy]=useState(false),[reply,setReply]=useState<Response|null>(null),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
+ const generation=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null),session=useRef<string|null>(null),inflight=useRef(false);
+ const params=Object.fromEntries(fields.map(([k,,min,max,isInt])=>[k,explicitNumber(values[k]??'',min,max,isInt)]));
+ const expiryMs=istInstant(cutoff);
+ const valid=expiryMs!==null&&cutoff.slice(0,10)===expiry&&fields.every(([k])=>params[k]!==null);
+ function release(identity:string|null){if(identity)void api.post(base+'/foreground-stop',{account_id:scope.account,monitor_id:identity}).catch(()=>{});}
+ function cancel(update=true){
+   generation.current++;
+   if(timer.current!==null){clearTimeout(timer.current);timer.current=null;}
+   const current=session.current;session.current=null;release(current);
+   if(update){setActive(false);setReply(null);}
+ }
+ useEffect(()=>()=>cancel(false),[scope.account,scope.underlying,scope.venue,expiry]);
+ useEffect(()=>{if(!reply)return;const interval=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(interval);},[reply]);
+ function start(){
+   if(!valid||inflight.current||active)return;
+   const req:Record<string,unknown>={...params,account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,expiry,expiry_ms:expiryMs};
+   const run=++generation.current;setActive(true);setError('');setReply(null);
+   async function step(){
+     if(run!==generation.current)return;
+     inflight.current=true;setBusy(true);
+     try{
+       const previous=session.current;
+       const x=await api.post<Response>(base+'/foreground-scan',{...req,monitor_id:previous});
+       if(run!==generation.current){if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);return;}
+       const now=Date.now();
+       if(!validForeground(x,scope,expiry,previous,now)){
+         if(id(x?.monitor_id)&&x.account_id===scope.account)release(x.monitor_id);
+         throw new Error('Current research response could not be verified');
+       }
+       session.current=x.remaining?x.monitor_id:null;setClock(now);setReply(x);
+       if(x.remaining)timer.current=setTimeout(()=>void step(),35000);
+       else setActive(false);
+     }catch(e){
+       if(run===generation.current){cancel();setError(e instanceof Error?e.message:'Foreground scan stopped');}
+     }finally{
+       inflight.current=false;setBusy(false);
+     }
+   }
+   void step();
+ }
+ const fresh=reply&&clock-reply.evaluated_ms<=30000&&(!reply.result.card||clock-reply.result.card.quote_ms<=30000);
+ const c=fresh?reply.result.card:null;
+ return <section className="pcr-coverage" aria-label="Current PCR research monitor">
+  <h4>Current-market continuation research</h4>
+  <p>Selected underlying only. Explicit foreground scan, at most six observations, no saved quote history or orders. Exact-expiry futures proxy required. Not qualified trading signals.</p>
+  <details open={!active&&!reply}><summary>Monitor assumptions</summary>
+   <fieldset disabled={active||busy} className="pcr-replay-form">
+    <label>Assumed expiry cutoff (IST)<input type="datetime-local" value={cutoff} onChange={e=>{setCutoff(e.target.value);setReply(null);}}/></label>
+    {fields.map(([k,label,min,max,isInt])=><label key={k}>{label}<input type="number" min={min} max={max} step={isInt?'1':'any'}
+      value={values[k]??''} onChange={e=>{setValues(v=>({...v,[k]:e.target.value}));setReply(null);}}/></label>)}
+   </fieldset>
+  </details>
+  <button type="button" disabled={!valid||active||busy} onClick={start}>Start bounded research monitor</button>
+  <button type="button" disabled={!active} onClick={()=>cancel()}>Stop monitor</button>
+  {busy&&<p role="status">Reading broker observations…</p>}
+  {error&&<p role="alert">{error}</p>}
+  {reply&&<p role="status">{reply.observations}/3 decision observations · {reply.remaining} acquisitions remaining · {fresh?reply.result.reason??'Unqualified research candidate':'Quote expired'}</p>}
+  {c&&<details className="pcr-radar-card"><summary>
+    <div className="pcr-radar-top"><strong>{c.underlying} <small>{fmt(c.spot)}</small></strong><time>{new Date(c.signal_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time></div>
+    <div className="pcr-radar-main"><div><strong>{c.strike} {c.side==='call'?'CE':'PE'}</strong><small>{c.expiry} · Continuation</small></div>
+     <div><strong>{fmt(c.ltp)}</strong><small>Observed premium</small></div></div>
+    <small>Current research candidate · Unqualified</small></summary>
+    <dl><div><dt>Entry reference / cap</dt><dd>{fmt(c.entry_reference)} / {fmt(c.max_entry)}</dd></div>
+    <div><dt>Bid / ask</dt><dd>{fmt(c.bid)} / {fmt(c.ask)}</dd></div><div><dt>Quantity</dt><dd>{c.quantity}</dd></div>
+    <div><dt>Full debit risk (₹)</dt><dd>{fmt(c.full_loss_reference)}</dd></div></dl>
+    <p>Conditional model cap only; no verified stop, target fill, performance or entry authorization.</p>
+  </details>}
+ </section>;
+}
