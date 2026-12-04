@@ -312,10 +312,13 @@ describe('Apex signals-first view',()=>{
     const row={...signal,spot_ltp:'999',last_observed_option_ltp:'12.34',last_quote_ms:1796028001000};
     mockData({...fixture,phase:'STOPPED'},[row]);
     const client=board();
-    await screen.findByText('Stock LTP');
-    expect(screen.getByText('Stock LTP').nextElementSibling?.textContent).toBe('—');
-    expect(screen.getByText('Option LTP').nextElementSibling).toHaveTextContent(/^—/);
-    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
+    await screen.findByText('Last recorded LTP');
+    expect(screen.getByText('Stock at signal').nextElementSibling?.textContent).toBe('100.1');
+    expect(screen.getByText('Last recorded LTP').nextElementSibling).toHaveTextContent('12.34');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+1.84 pts from entry');
+    expect(screen.queryByText('Stock LTP')).toBeNull();
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
     expect(screen.queryByRole('img',{name:/Option price ladder/})).toBeNull();
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).not.toBeVisible();
     fireEvent.click(screen.getByText('Details').closest('summary')!);
@@ -324,6 +327,25 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('T1 ?').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
     expect(screen.queryByText('999')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('shows signal-time prices when a completed signal has no later recorded quote',async()=>{
+    mockData({...fixture,phase:'STOPPED'},[signal]);
+    const client=board();
+    await screen.findByText('Signal LTP');
+    expect(screen.getByText('Signal LTP').nextElementSibling).toHaveTextContent('10.45');
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('-0.05 pts from entry');
+    expect(screen.getByRole('article',{name:'TEST CE'})).toHaveAttribute('data-entry-window','false');
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    client.clear();
+  });
+  it('does not substitute an invalid recorded quote for a valid signal price',async()=>{
+    mockData({...fixture,phase:'STOPPED'},[{...signal,last_observed_option_ltp:''} as typeof signal]);
+    const client=board();
+    await screen.findByText('Signal LTP');
+    expect(screen.getByText('Signal LTP').nextElementSibling).toHaveTextContent('10.45');
+    expect(screen.queryByText('Last recorded LTP')).toBeNull();
     client.clear();
   });
   it.each([['11.80','+1.30','up'],['9.80','-0.70','down'],['10.50','0.00','flat'],['10.499','0.00','flat']])('shows current LTP %s as signed entry-relative points',async(ltp,expected,tone)=>{
