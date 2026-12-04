@@ -5,7 +5,7 @@ import {explicitNumber,type ReplayIndexRow} from './pcrReplaySelection';
 import {PcrLifecycle} from './PcrLifecycle';
 
 const base='/api/v1/kite/research-workspace/pcr';
-const fields=[
+export const strikeFields=[
   ['lots','Lots per leg',1,20,true],
   ['cost_rupees','Additional round-trip cost (₹)',0,1e9,false],
   ['target_rupees','Net target (₹)',.000001,1e9,false],
@@ -17,7 +17,7 @@ const fields=[
   ['down_bps','Downward forward shock (bps)',-5000,-.000001,false],
   ['iv_shift_pp','IV shock (percentage points)',-100,100,false],
 ] as const;
-const gateFields=[
+export const continuationFields=[
   ['min_spot_bps','Minimum spot move (bps)',.000001,1000,false],
   ['min_imbalance','Minimum OI imbalance',0,1,false],
 ] as const;
@@ -58,7 +58,7 @@ function validComparison(c:Comparison,req:Req,mode:string){
 export function validReply(x:Reply,req:Req):boolean{
   if(!x||x.account_id!==req.account_id||x.underlying!==req.underlying||x.exchange!==req.exchange||
       x.chain_id!==req.chain_id||x.curve_id!==req.curve_id||x.expiry!==req.expiry||!x.rules||
-      ![...fields,...(req.mode==='continuation'?gateFields:[])].every(f=>x.rules[f[0]]===req[f[0]])||
+      ![...strikeFields,...(req.mode==='continuation'?continuationFields:[])].every(f=>x.rules[f[0]]===req[f[0]])||
       x.rules.expiry_ms!==req.expiry_ms||x.rules.scenario_ms!==req.scenario_ms)return false;
   if(req.mode!=='continuation')return validComparison(x.result as Comparison,req,req.mode);
   const g=x.result as Gated;
@@ -85,7 +85,7 @@ export function PcrStrikeComparison({scope}:{scope:ReplayScope}){
   const [values,setValues]=useState<Record<string,string>>({});
   const [reply,setReply]=useState<Reply|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const lock=useRef(false);
-  const activeFields=mode==='continuation'?[...fields,...gateFields]:fields;
+  const activeFields=mode==='continuation'?[...strikeFields,...continuationFields]:strikeFields;
   const params=Object.fromEntries(activeFields.map(([key,,min,max,integer])=>[key,explicitNumber(values[key]??'',min,max,integer)]));
   const expiryMs=istInstant(cutoff),scenarioMs=istInstant(scenario);
   const i=index?.chain.findIndex(r=>r.id===chain)??-1;
