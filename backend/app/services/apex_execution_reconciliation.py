@@ -79,6 +79,30 @@ def _projected(intent):
             raise RuntimeError("canonical projection version changed")
 
 
+def _project(c,intent,transition):
+    def apply(prior):
+        updated=transition(prior)
+        if intent.projection_pending:
+            updated=flow.with_projection_receipt(prior,updated,intent_key=intent.intent_key,
+                                                 projection_version=intent.projection_version)
+        return updated
+    c=_change(c,apply)
+    _projected(intent)
+    return c
+
+
+def replay_projection_receipts(c):
+    """ACK only an exact already-persisted journal version, never a newer fact."""
+    for key,version in c.projection_receipts:
+        intent=order_journal.get(key)
+        if (intent is not None and intent.uid==c.uid and intent.account_id==c.account_id
+                and intent.strategy_id==transport.STRATEGY_ID and intent.symbol==c.symbol
+                and intent.generation_id==c.generation_id and not intent.reconciliation_required
+                and intent.projection_pending and intent.projection_version==version):
+            _projected(intent)
+    return c
+
+
 async def reconcile_entry(c,client):
     if not c.entry_claim or c.entry_settled:
         return c
@@ -90,10 +114,9 @@ async def reconcile_entry(c,client):
             return _change(c,lambda row:flow.refuse_unsent(row,claim=c.entry_claim))
         return c
     intent,_=await _observe(c,client,intent)
-    c=_change(c,lambda row:transport.entry_from_intent(row,intent))
-    c=_change(c,lambda row:transport.entry_from_intent(row,intent))
-    _projected(intent)
-    return c
+    if not c.entry_order_id:
+        c=_change(c,lambda row:transport.entry_from_intent(row,intent))
+    return _project(c,intent,lambda row:transport.entry_from_intent(row,intent))
 
 
 async def reconcile_protection(c,client):
@@ -110,23 +133,20 @@ async def reconcile_protection(c,client):
     intent,status=await _observe(c,client,intent,protective=True)
     if status=="TRIGGER PENDING" and intent.filled_quantity==0:
         if c.protection_claim:
-            c=_change(c,lambda row:flow.protection_fact(row,claim=claim,
+            return _project(c,intent,lambda row:flow.protection_fact(row,claim=claim,
                 protection_id=intent.order_id,quantity=qty,
                 stop=_decimal(intent.payload["apex_trigger"])))
-        _projected(intent)
-        return c
+        return _project(c,intent,lambda row:row)
     if intent.state in {"CANCELLED","REJECTED"} and intent.filled_quantity==0:
         if c.protection_claim:
-            c=_change(c,lambda row:flow.protection_cancelled_before_active(row,claim=claim))
+            return _project(c,intent,lambda row:flow.protection_cancelled_before_active(row,claim=claim))
         elif c.release_claim:
-            c=_change(c,lambda row:flow.release_protection_fact(row,claim=c.release_claim,
+            return _project(c,intent,lambda row:flow.release_protection_fact(row,claim=c.release_claim,
                 protection_id=intent.order_id))
         else:
             # An external cancellation is not an authorized cancellation claim.
             # Keep ownership fenced until explicitly reconciled.
             return _change(c,lambda row:flow.uncertain(row,"protective order cancelled outside owned release"))
-        _projected(intent)
-        return c
     if status in {"OPEN","COMPLETE","CANCELLED"} or intent.filled_quantity:
         if c.protection_claim:
             c=_change(c,lambda row:flow.protection_fired_before_active(row,claim=claim,
@@ -134,9 +154,7 @@ async def reconcile_protection(c,client):
         else:
             c=_change(c,lambda row:flow.triggered_exit_fact(row,
                 protection_id=intent.order_id,child_order_id=intent.order_id,quantity=qty))
-        c=_change(c,lambda row:transport.exit_from_intent(row,intent))
-        _projected(intent)
-        return c
+        return _project(c,intent,lambda row:transport.exit_from_intent(row,intent))
     return c  # other broker transitional statuses cannot prove protection
 
 
@@ -152,6 +170,4 @@ async def reconcile_exit(c,client):
     intent,_=await _observe(c,client,intent,protective=protective)
     if not c.exit_order_id:
         c=_change(c,lambda row:transport.exit_from_intent(row,intent))
-    c=_change(c,lambda row:transport.exit_from_intent(row,intent))
-    _projected(intent)
-    return c
+    return _project(c,intent,lambda row:transport.exit_from_intent(row,intent))
