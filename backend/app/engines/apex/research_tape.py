@@ -22,8 +22,11 @@ from .universe import Universe
 
 VERSION = 1
 DEFAULT_MAX_BYTES = 256 * 1024 * 1024
+MAX_CONFIGURED_BYTES = 2 * 1024 * 1024 * 1024
 MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 FOOTER_RESERVE = 4096
+DEFAULT_QUEUE_BATCHES = 512
+MAX_WRITE_BATCHES = 16
 # Capture already owns a deepcopy of decoded ticks. Restrict the tape to fields
 # used by the scanner so unrelated account or broker fields cannot leak.
 TICK_FIELDS = ("instrument_token", "mode", "tradable", "exchange_timestamp",
@@ -59,14 +62,36 @@ def _event(record):
         "received_ms": snapshot.received_ms, "epoch": snapshot.epoch, "tick": tick}}
 
 
+def configured_max_bytes():
+    """Explicit bounded per-run quota; never consume the disk reserve."""
+    raw = os.environ.get("STERLING_APEX_RESEARCH_TAPE_MAX_MIB")
+    if raw is None:
+        return DEFAULT_MAX_BYTES
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 4:
+        raise ValueError("invalid research tape quota")
+    size = int(raw)*1024*1024
+    if not DEFAULT_MAX_BYTES <= size <= MAX_CONFIGURED_BYTES:
+        raise ValueError("research tape quota outside allowed range")
+    return size
+
+
+class TapeByteLimit(OverflowError):
+    pass
+
+
+class TapeFreeSpaceLimit(OSError):
+    pass
+
+
 class ResearchTape:
     """Single producer, bounded batch queue, single writer; partial stays partial."""
 
     def __init__(self, path, universe, day, min_lot, *, max_bytes=DEFAULT_MAX_BYTES,
-                 min_free_bytes=MIN_FREE_BYTES, queue_batches=128):
+                 min_free_bytes=MIN_FREE_BYTES, queue_batches=DEFAULT_QUEUE_BATCHES):
         if (type(max_bytes) is not int or max_bytes < 2 * FOOTER_RESERVE
+                or max_bytes > MAX_CONFIGURED_BYTES
                 or type(min_free_bytes) is not int or min_free_bytes < 0
-                or type(queue_batches) is not int or not 1 <= queue_batches <= 128):
+                or type(queue_batches) is not int or not 1 <= queue_batches <= DEFAULT_QUEUE_BATCHES):
             raise ValueError("invalid tape limits")
         self.path = Path(path)
         self.partial = self.path.with_suffix(self.path.suffix + ".part")
@@ -77,6 +102,8 @@ class ResearchTape:
         self.closing = Event()
         self.failed = Event()
         self.offered = self.dropped = self.written = 0
+        self.compressed_bytes = 0
+        self.queue_high_water = 0
         self.failure = None
         self.finished = False
         self.thread = Thread(target=self._write, daemon=True, name="apex-research-tape")
@@ -94,6 +121,7 @@ class ResearchTape:
             return
         try:
             self.queue.put_nowait(tuple(events))
+            self.queue_high_water = max(self.queue_high_water,self.queue.qsize())
         except Full:
             self.dropped += len(events)
             # Once a gap occurs the tape is not eligible for exact replay.
@@ -113,7 +141,13 @@ class ResearchTape:
         return {"offered": self.offered, "written": self.written,
                 "dropped": self.dropped, "finished": self.finished,
                 "failure": self.failure,
-                "writer_alive": self.thread.is_alive()}
+                "writer_alive": self.thread.is_alive(),
+                "compressed_bytes_written":self.compressed_bytes,
+                "max_bytes":self.max_bytes,"min_free_bytes":self.min_free_bytes,
+                "queued_batches":self.queue.qsize(),
+                "queue_high_water_batches":self.queue_high_water,
+                "queue_capacity_batches":self.queue.maxsize,
+                "unwritten_events":max(0,self.offered-self.written)}
 
     def _write(self):
         try:
@@ -129,22 +163,32 @@ class ResearchTape:
                     chunk = gzip.compress(b"".join(_line(r) for r in records),
                                           compresslevel=1, mtime=0)
                     if size + len(chunk) + reserve > self.max_bytes:
-                        raise OverflowError("tape byte limit")
+                        raise TapeByteLimit("tape byte limit")
                     if disk_usage(self.path.parent).free < self.min_free_bytes + len(chunk) + reserve:
-                        raise OSError("tape free-space reserve")
+                        raise TapeFreeSpaceLimit("tape free-space reserve")
                     out.write(chunk)
                     size += len(chunk)
+                    self.compressed_bytes = size
 
                 write([self.header], FOOTER_RESERVE)
-                while True:
+                while not self.failed.is_set():
                     try:
                         batch = self.queue.get(timeout=.1)
                     except Empty:
                         if self.closing.is_set():
                             break
                         continue
-                    write([_event(event) for event in batch], FOOTER_RESERVE)
-                    self.written += len(batch)
+                    # Amortize gzip headers, compression setup and filesystem
+                    # reserve checks over a bounded group of already queued
+                    # batches. No waiting for a group to fill, no reordering.
+                    group = list(batch)
+                    for _ in range(MAX_WRITE_BATCHES-1):
+                        try:
+                            group.extend(self.queue.get_nowait())
+                        except Empty:
+                            break
+                    write([_event(event) for event in group], FOOTER_RESERVE)
+                    self.written += len(group)
                 if self.failed.is_set() or self.written != self.offered:
                     return
                 write([{"kind": "footer", "events": self.written,
@@ -153,9 +197,23 @@ class ResearchTape:
                 os.fsync(out.fileno())
             os.replace(self.partial, self.path)
             self.finished = True
-        except (OSError, OverflowError, ValueError, TypeError, ArithmeticError, KeyError):
-            self.failure = self.failure or "WRITER_UNAVAILABLE_OR_LIMIT"
-            self.failed.set()
+        except TapeByteLimit:
+            self.abort("BYTE_CAP_REACHED")
+        except TapeFreeSpaceLimit:
+            self.abort("FREE_SPACE_RESERVE_REACHED")
+        except OSError:
+            self.abort("WRITER_IO_FAILURE")
+        except (OverflowError, ValueError, TypeError, ArithmeticError, KeyError):
+            self.abort("WRITER_SERIALIZATION_FAILURE")
+        finally:
+            # Failed evidence is already ineligible. Release retained frames
+            # and stop the writer rather than polling until scanner shutdown.
+            if self.failed.is_set():
+                while True:
+                    try:
+                        self.queue.get_nowait()
+                    except Empty:
+                        break
 
 
 def replay(path):
