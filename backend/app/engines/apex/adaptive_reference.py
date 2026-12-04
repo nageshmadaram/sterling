@@ -131,6 +131,7 @@ class AdaptiveReplayEngine(SignalEngine):
         self.shadow_active[token] = {
             **result, "signal_id":sid, "entry":entry, "side":c.option_type,
             "lot_size":c.lot_size, "tick":c.tick, "timestamp_ms":stamp,
+            "days_to_expiry":(c.expiry-self.session_date).days,
             "last_quote_ms":stamp, "peak_bid":D(row["option_bid"]),
             "stop":result["initial_stop"], "target_observed":False,
             "state":"OBSERVING"}
@@ -186,6 +187,16 @@ class AdaptiveReplayEngine(SignalEngine):
     def _observe_outcome(self, token, candidate, frame, now_ms):
         super()._observe_outcome(token,candidate,frame,now_ms)
         stamp, bid = frame.received_unix_ms, candidate.depth.worst_sell
+        row = self.shadow_active.get(token)
+        if row is not None:
+            if not 0 <= stamp-row["last_quote_ms"] <= MAX_AGE_MS:
+                self._close(token,"COVERAGE_INTERRUPTED",reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
+            elif bid <= row["stop"]:
+                # A valid hard-stop bid is independent of a paired stock quote.
+                # Use the observed bid, never an assumed fill at the stop level.
+                row["last_quote_ms"] = stamp
+                self._close(token,"TRAIL_OBSERVED" if row["stop"] > row["initial_stop"]
+                            else "STOP_OBSERVED",bid=bid,stamp=stamp)
         spot = self._spot(candidate,frame,now_ms)
         if spot is None:
             self.samples.pop(token,None)
@@ -195,17 +206,10 @@ class AdaptiveReplayEngine(SignalEngine):
         row = self.shadow_active.get(token)
         if row is None:
             return
-        if not 0 <= stamp-row["last_quote_ms"] <= MAX_AGE_MS:
-            self._close(token,"COVERAGE_INTERRUPTED",reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
-            return
         row["last_quote_ms"] = stamp
         row["peak_bid"] = max(row["peak_bid"],bid)
         row["target_observed"] |= bid >= row["net_target"]
-        # Observe the bid at the exit; no claim the stop price was fillable.
-        if bid <= row["stop"]:
-            self._close(token,"TRAIL_OBSERVED" if row["stop"] > row["initial_stop"]
-                        else "STOP_OBSERVED",bid=bid,stamp=stamp)
-        elif (row["side"] == "CE" and spot < row["structure_level"] or
+        if (row["side"] == "CE" and spot < row["structure_level"] or
               row["side"] == "PE" and spot > row["structure_level"]):
             self._close(token,"STRUCTURE_EXIT_OBSERVED",bid=bid,stamp=stamp)
         elif stamp-row["timestamp_ms"] >= self.policy.horizon_ms:
