@@ -797,28 +797,31 @@ def test_frozen_study_dataset_bound_refuses_truncation(isolated):
         studies._dataset("owner","a",plan,studies.ranges(plan))
 
 
-def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch):
+@pytest.mark.parametrize("dual",[False,True])
+def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual):
     from app.services import pcr_foreground_monitor as monitor
     from app.services.kite_engine import market_hours
     from app.engines.pcr.recorder import Receipt
     client,user=api_client
     clock=[NOW]
     calls=[]
+    reads=[]
     monkeypatch.setattr(monitor,"_sessions",{})
     monkeypatch.setattr(monitor.time,"monotonic_ns",lambda:clock[0]*1000000)
     monkeypatch.setattr(endpoint.time,"time",lambda:clock[0]/1000)
     monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
     monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a"))
     async def read(body,user):
-        assert body.account_id=="a" and body.underlying=="NIFTY"
+        assert body.account_id=="a" and body.underlying in ("NIFTY","AXISBANK")
         t=clock[0]-100
         calls.append(body.kind)
+        reads.append((body.underlying,body.kind))
         if body.kind=="curve":
-            return {"kind":"curve","source":"authenticated_broker_master_and_quotes","underlying":"NIFTY",
+            return {"kind":"curve","source":"authenticated_broker_master_and_quotes","underlying":body.underlying,
                     "exchange":"NFO","asof_ms":t,"spot":{"price":102,"asof_ms":t},
                     "contracts":[{"contract":"FUT","expiry":"2026-11-26","price":100,"asof_ms":t}]},None
-        i=calls.count("chain")-1
-        frame={"kind":"chain","provider":"kite","quote_evidence_version":1,"underlying":"NIFTY","exchange":"NFO",
+        i=reads.count((body.underlying,"chain"))-1
+        frame={"kind":"chain","provider":"kite","quote_evidence_version":1,"underlying":body.underlying,"exchange":"NFO",
                "asof_ms":t,"spot":98+i*2,"spot_asof_ms":t,"expiries":[{"expiry":"2026-11-26","rows":[{"strike":100}]}]}
         row=frame["expiries"][0]["rows"][0]
         for j,side in enumerate(("call","put")):
@@ -836,6 +839,10 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
           "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
           "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
           "min_spot_bps":10.0,"min_imbalance":.1}
+    if dual:
+        body["secondary"]={"underlying":"AXISBANK","exchange":"NFO","expiry":body["expiry"],"expiry_ms":body["expiry_ms"]}
+        duplicate={**body,"secondary":{**body["secondary"],"underlying":"NIFTY"}}
+        assert client.post(base+"/foreground-scan",json=duplicate).status_code==422
     first=client.post(base+"/foreground-scan",json=body)
     assert first.status_code==200,first.text
     first=first.json()
@@ -844,22 +851,29 @@ def test_foreground_monitor_collects_current_candidates_without_quote_archive(ap
     req={**body,"monitor_id":identity}
     assert client.post(base+"/foreground-scan",json=req).status_code==422
     assert calls==["chain"]
-    clock[0]+=35000
-    assert client.post(base+"/foreground-scan",json={**req,"loss_budget":1000.0}).status_code==422
-    second=client.post(base+"/foreground-scan",json=req)
-    assert second.status_code==200,second.text
-    assert second.json()["observations"]==2
-    clock[0]+=35000
-    third=client.post(base+"/foreground-scan",json=req)
-    assert third.status_code==200,third.text
-    x=third.json()
-    assert x["result"]["status"]=="candidate",x
-    assert x["result"]["card"]["strike"]==100 and x["result"]["card"]["side"]=="call"
-    assert x["result"]["card"]["max_entry"]>=8.2
-    assert x["qualified"] is False and x["live_entry_authorized"] is False
-    assert x["retention"]=="transient_memory_only"
-    assert calls==["chain","chain","chain","curve"]
+    count=2 if dual else 1
+    for i in range(1,3*count):
+        clock[0]+=35000
+        if i==1:
+            assert client.post(base+"/foreground-scan",json={**req,"loss_budget":1000.0}).status_code==422
+        response=client.post(base+"/foreground-scan",json=req)
+        assert response.status_code==200,response.text
+        x=response.json()
+        expected="AXISBANK" if dual and i%2 else "NIFTY"
+        assert x["underlying"]==expected
+        assert x["observations"]==i//count+1
+        assert x["enrolled_scopes"]==count and x["cycle"]==i+1
+        if x["observations"]<3:
+            assert x["result"]["status"]=="wait"
+        else:
+            assert x["result"]["status"]=="candidate",x
+            assert x["result"]["card"]["strike"]==100 and x["result"]["card"]["side"]=="call"
+            assert x["result"]["card"]["max_entry"]>=8.2
+            assert x["qualified"] is False and x["live_entry_authorized"] is False
+            assert x["retention"]=="transient_memory_only"
+    assert calls==(["chain"]*5+["curve","chain","curve"] if dual else ["chain","chain","chain","curve"])
     assert store.read("owner","a","NIFTY")["snapshot_count"]==0
+    assert store.read("owner","a","AXISBANK")["snapshot_count"]==0
     assert not store.recording_status("owner","a")["active"]
     assert client.post(base+"/foreground-stop",json={"account_id":"a","monitor_id":identity}).status_code==200
     clock[0]+=35000
