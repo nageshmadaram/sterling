@@ -270,8 +270,9 @@ async def _scan(owner, state):
             state.update(phase="BLOCKED",reason="CONNECT_MARKET_DATA_ACCOUNT")
             return
         client = await accounts.acquire_client(acct)
-        prefs = state.get("preferences", {"enabled":False,"minimum":1000})
-        min_lot = prefs["minimum"] if prefs["enabled"] else MIN_LOT
+        # Lot quantity remains execution/depth metadata, not a selection
+        # preference. Preserve old stored settings for migration compatibility.
+        min_lot = MIN_LOT
         # TimeoutError is an OSError subclass. Classify only preparation
         # timeouts here so storage/capture timeouts still fail closed.
         try:
@@ -553,7 +554,7 @@ def settings(owner):
     if not scope:
         return {"account_scope":None,"preferences":None,"effective":None}
     prefs = apex_signal_history.read_preferences(scope)
-    return {"account_scope":scope,"preferences":prefs,"effective":None}
+    return {"account_scope":scope,"preferences":prefs,"effective":{"enabled":False,"minimum":MIN_LOT}}
 
 
 async def update_settings(owner, expected_scope, enabled, minimum):
@@ -561,20 +562,13 @@ async def update_settings(owner, expected_scope, enabled, minimum):
         scope = _settings_scope(owner)
         if not scope or expected_scope != scope:
             raise ValueError("Apex account changed")
-        previous = await asyncio.to_thread(apex_signal_history.read_preferences,scope)
         prefs = await asyncio.to_thread(apex_signal_history.write_preferences,scope,enabled,minimum)
         # Never apply settings to a different account or unpause a stopped scanner.
         if _settings_scope(owner) != scope:
             raise ValueError("Apex account changed")
-        state = _states.get(owner)
-        changed = (previous["enabled"] != enabled or
-                   (enabled and previous["minimum"] != minimum))
-        if changed and state and not state["task"].done() and scope_key(owner,state["account"]) == scope:
-            state["stop"].set()
-            await asyncio.shield(state["task"])
-            if state.get("reason") not in {"CAPTURE_CLEANUP_REQUIRED","SIGNAL_STORAGE_OR_IO_UNAVAILABLE"}:
-                await _start_locked(owner,automatic=state.get("automatic",False),expected_scope=scope)
-        return {"account_scope":scope,"preferences":prefs,"effective":None}
+        # Legacy clients may save preferences, but the scanner always uses
+        # the unrestricted universe. Do not restart a run for a no-op setting.
+        return {"account_scope":scope,"preferences":prefs,"effective":{"enabled":False,"minimum":MIN_LOT}}
 
 
 async def start(owner, *, automatic=False):
