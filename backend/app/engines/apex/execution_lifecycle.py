@@ -56,6 +56,7 @@ class Campaign:
     exit_base_value: D = D(0)
     exit_requested_qty: int = 0
     error: str = ""
+    projection_receipts: tuple = ()
 
     @property
     def remaining(self):
@@ -69,6 +70,12 @@ class Campaign:
                 and not self.protection_claim and not self.release_claim and not self.exit_claim)
 
     def __post_init__(self):
+        receipts=tuple(tuple(r) for r in self.projection_receipts)
+        if (any(len(r)!=2 or not isinstance(r[0],str) or not r[0]
+                or type(r[1]) is not int or r[1]<=0 for r in receipts)
+                or len({r[0] for r in receipts})!=len(receipts)):
+            raise ValueError("invalid projection receipts")
+        object.__setattr__(self,"projection_receipts",receipts)
         if not all(isinstance(v,str) and v.strip() and v==v.strip() for v in
                    (self.uid,self.account_id,self.signal_id,self.generation_id,self.symbol)):
             raise ValueError("owned campaign identity required")
@@ -319,3 +326,17 @@ def exit_fact(c, *, order_id, cumulative_qty, cumulative_value, settled):
         fields.update(exit_claim="",state=("CLOSED" if sold==c.bought else "MANAGING")
                       if c.entry_settled else "RECOVERY_REQUIRED",error="")
     return _change(c,**fields)
+
+
+def with_projection_receipt(old,new,*,intent_key,projection_version):
+    """Atomically persist the proof needed to replay a journal projection ACK."""
+    if not intent_key or type(projection_version) is not int or projection_version<=0:
+        raise ValueError("invalid projection identity")
+    receipts=dict(new.projection_receipts)
+    if receipts.get(intent_key,0)>projection_version:
+        raise ValueError("projection version regression")
+    if receipts.get(intent_key)==projection_version:
+        return new
+    receipts[intent_key]=projection_version
+    return replace(new,revision=old.revision+1,
+                   projection_receipts=tuple(sorted(receipts.items())))
