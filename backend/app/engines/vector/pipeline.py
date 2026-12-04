@@ -14,6 +14,7 @@ from . import Play,Regime,Fact,_aware
 from .evidence import measured,stock_candidate
 from .provider_history import HistoryBuffer
 from .structure import GeometryPolicy,breakout
+from .entry_context import structural_facts,merge_facts
 from .scanner import Scanner,Spot,Result
 from .option_reference import ContractQuote,Policy
 
@@ -73,7 +74,13 @@ def consider_stock_structure(buffer:HistoryBuffer,scanner:Scanner,context:Contex
         if "base_minutes" in numeric and numeric["base_minutes"]!=duration:
             return reject("BASE_DURATION_EVIDENCE_CONFLICT")
         numeric["base_minutes"]=duration
-    c=stock_candidate(ev,context.regime,context.as_of,context.facts,**numeric)
+    derived=structural_facts(pre,trigger,pattern,context.as_of,scanner.policy.max_chase_pct)
+    if derived is None:
+        return reject("CAUSAL_STRUCTURE_UNAVAILABLE")
+    facts=merge_facts(context.facts,derived,context.as_of)
+    if facts is None:
+        return reject("STRUCTURAL_FACT_CONFLICT")
+    c=stock_candidate(ev,context.regime,context.as_of,facts,**numeric)
     if c is None:
         return reject("SOURCE_EVIDENCE_UNAVAILABLE")
     return scanner.consider(c,spot,quotes,option_policy,episode=anchor,
