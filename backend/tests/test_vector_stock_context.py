@@ -56,11 +56,11 @@ def test_weekly_study_repeated_disjoint_breakouts_and_incomplete_outcome():
     breadth=weekly(tuple(200+i for i in range(20)))
     geometry=GeometryPolicy("fixture",1,3,1,0.5,.8,6,.5,2)
     policy=StudyPolicy("fixture",7,2,2,5,.5,.1)
-    result=weekly_study(s,breadth,geometry,policy,coverage_verified=True)
+    result=weekly_study(s,breadth,geometry,policy,coverage_verified=True,underlying="A",token=1)
     assert result and result.nature.classification=="LINEAR",result
     assert result.nature.reviewed==2 and result.observed_at==T
-    assert weekly_study(s,breadth,geometry,policy,coverage_verified=False) is None
+    assert weekly_study(s,breadth,geometry,policy,coverage_verified=False,underlying="A",token=1) is None
     incomplete=weekly_study(weekly((one+two)[:-1]),weekly(tuple(200+i for i in range(19))),
-                            geometry,policy,coverage_verified=True)
+                            geometry,policy,coverage_verified=True,underlying="A",token=1)
     assert incomplete and incomplete.nature.classification=="UNKNOWN"
     assert incomplete.episodes[-1].classification=="UNRESOLVED"
