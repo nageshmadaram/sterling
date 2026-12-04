@@ -181,3 +181,96 @@ async def test_scalp_publication_all_enrolled_replay_dedup_and_atomic_quota(monk
     with pytest.raises(store.ResearchError,match="changed"):
         await publish(authorize_publish=revoked)
     assert ledger.index("u","a")==idx
+
+
+@pytest.mark.asyncio
+async def test_transient_scalp_is_exact_stream_only_and_never_persists(monkeypatch):
+    import json
+    from app.services import pcr_transient_scalp as scalp
+    g={"owner":"u","account":"a","evidence_id":"test","valid_until_ms":T+60000,
+       "extended_allowed":True,"transient_allowed":True}
+    monkeypatch.setenv(scalp.GRANT_ENV,json.dumps([g]))
+    monkeypatch.setattr(scalp,"now_ms",lambda:T+5000)
+    async def receive(delay):
+        assert delay==5
+        assert tap.binding("u","a").transient
+        with pytest.raises(ValueError,match="cannot be persisted"):
+            await manager.flush_pcr_capture("u","a")
+        with pytest.raises(ValueError,match="identity-fenced"):
+            await manager.stop_pcr_capture("u","a")
+        push((10,10.5,11.5,11.5,13.5))
+    monkeypatch.setattr(scalp.asyncio,"sleep",receive)
+    result=await scalp.capture("u","a",C,456,100,rules=R,duration_ms=5000,
+                               session_allowed=lambda *a:True,grant=g)
+    assert result["status"]=="candidate",result
+    assert result["replay"]["net_points"]==1.8
+    assert result["replay"]["net_pnl"]==2160
+    assert result["actual_net_pnl"] is None and not result["qualified"]
+    assert result["new_subscriptions"]==0 and result["retention"]=="transient_memory_only"
+    assert archive.read_capture("u","a",result["capture_id"])==[]
+    assert not tap._taps
+
+
+@pytest.mark.asyncio
+async def test_transient_capture_revocation_disconnection_and_cancel_clean_only_own_tap(monkeypatch):
+    import json
+    from app.services import pcr_transient_scalp as scalp
+    g={"owner":"u","account":"a","evidence_id":"test","valid_until_ms":T+60000,
+       "extended_allowed":True,"transient_allowed":True}
+    monkeypatch.setenv(scalp.GRANT_ENV,json.dumps([g]))
+    monkeypatch.setattr(scalp,"now_ms",lambda:T)
+    async def revoke(delay):
+        push()
+        monkeypatch.delenv(scalp.GRANT_ENV)
+    args=dict(rules=R,duration_ms=3000,session_allowed=lambda *a:True,grant=g)
+    monkeypatch.setattr(scalp.asyncio,"sleep",revoke)
+    with pytest.raises(store.ResearchError,match="grant"):
+        await scalp.capture("u","a",C,456,100,**args)
+    assert not tap._taps
+    monkeypatch.setenv(scalp.GRANT_ENV,json.dumps([g]))
+    async def disconnected(delay):
+        push()
+        tap.transition("u","a",False)
+        tap.transition("u","a",True)
+    monkeypatch.setattr(scalp.asyncio,"sleep",disconnected)
+    with pytest.raises(store.ResearchError,match="continuity"):
+        await scalp.capture("u","a",C,456,100,**args)
+    assert not tap._taps
+    async def cancelled(delay):
+        raise scalp.asyncio.CancelledError()
+    monkeypatch.setattr(scalp.asyncio,"sleep",cancelled)
+    with pytest.raises(scalp.asyncio.CancelledError):
+        await scalp.capture("u","a",C,456,100,**args)
+    assert not tap._taps
+    existing=tap.start("u","a",[123,456],[123,456],connected=True)
+    with pytest.raises(store.ResearchError):
+        await scalp.capture("u","a",C,456,100,**args)
+    assert tap.binding("u","a").identity==existing["capture_id"]
+
+
+def test_transient_grant_scope_expiry_and_explicit_authority(monkeypatch):
+    import json
+    from app.services import pcr_transient_scalp as scalp
+    g={"owner":"u","account":"a","evidence_id":"test","valid_until_ms":T+60000,
+       "extended_allowed":True,"transient_allowed":True}
+    monkeypatch.setenv(scalp.GRANT_ENV,json.dumps([g]))
+    assert scalp.permission("u","a",T)==g
+    for owner,account,until in [("other","a",T),("u","other",T),("u","a",T+60001)]:
+        with pytest.raises(store.ResearchError):scalp.permission(owner,account,until)
+    for entries in ([g,g],[{**g,"extended_allowed":False}],[{**g,"transient_allowed":False}],[]):
+        monkeypatch.setenv(scalp.GRANT_ENV,json.dumps(entries))
+        with pytest.raises(store.ResearchError):scalp.permission("u","a",T)
+
+
+@pytest.mark.asyncio
+async def test_transient_enrollment_uses_exact_broker_master_identity():
+    from app.services import pcr_transient_scalp as scalp
+    cash={"tradingsymbol":"AXISBANK","exchange":"NSE","segment":"NSE","instrument_type":"EQ","instrument_token":456}
+    option={"tradingsymbol":"TESTCE","name":"AXISBANK","exchange":"NFO","segment":"NFO-OPT","instrument_type":"CE",
+            "instrument_token":123,"expiry":C.expiry,"lot_size":1200,"tick_size":.05,"strike":100}
+    async def master(venue):
+        return [cash] if venue=="NSE" else [option]
+    client=SimpleNamespace(get_apex_instrument_master=master)
+    assert await scalp.enroll(client,"a","AXISBANK",C.expiry,C.symbol)==(C,456,100)
+    with pytest.raises(scalp.EconomicsError):await scalp.enroll(client,"a","NIFTY",C.expiry,C.symbol)
+    with pytest.raises(scalp.EconomicsError):await scalp.enroll(client,"a","AXISBANK","2026-12-31",C.symbol)
