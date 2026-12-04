@@ -755,10 +755,23 @@ class PcrForegroundLifecycleRules(BaseModel):
     structure_exit: bool
 
 
+class PcrBtstSettings(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    entry_start_ms: int = Field(gt=0,le=4102444800000)
+    entry_cutoff_ms: int = Field(gt=0,le=4102444800000)
+    exit_start_ms: int = Field(gt=0,le=4102444800000)
+    exit_cutoff_ms: int = Field(gt=0,le=4102444800000)
+    min_close_location: float = Field(ge=.5,le=1,allow_inf_nan=False)
+    min_breadth: float = Field(ge=.5,le=1,allow_inf_nan=False)
+    max_calendar_nights: int = Field(ge=1,le=7)
+    allow_nonconsecutive_dates: bool
+
+
 class PcrForegroundScan(Scope):
     secondary: PcrForegroundSecondary | None = None
+    btst: PcrBtstSettings | None = None
     lifecycle: PcrForegroundLifecycleRules | None = None
-    mode: Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero"] = "continuation"
+    mode: Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"] = "continuation"
     context_min_relative_volume: float | None = Field(default=None,gt=0,le=1000,allow_inf_nan=False)
     context_min_directional_breadth: float | None = Field(default=None,ge=.5,le=1,allow_inf_nan=False)
     context_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
@@ -783,7 +796,7 @@ class PcrForegroundScan(Scope):
     max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
     annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
     expiry_ms: int = Field(gt=0,le=4102444800000)
-    scenario_seconds: int = Field(ge=1,le=600)
+    scenario_seconds: int | None = Field(default=None,ge=1,le=600)
     max_skew_ms: int = Field(ge=1,le=30000)
     up_bps: float = Field(gt=0,le=5000,allow_inf_nan=False)
     down_bps: float = Field(ge=-5000,lt=0,allow_inf_nan=False)
@@ -801,11 +814,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.engines.pcr import intraday_research
     from app.services import pcr_kite_context, pcr_foreground_expiry, pcr_foreground_lifecycle as tracking
     from app.engines.pcr import opportunity_lifecycle
-    from app.engines.pcr import expiry_research
+    from app.engines.pcr import expiry_research, btst_research
+    from app.services import pcr_foreground_btst
     from app.engines.pcr.btst_research import SCOPES
     from app.engines.pcr.sampled_replay import day
     contextual=body.mode in ("context_continuation","breakout","reversal")
     expiry_mode=body.mode in ("directional","dual","hero_zero")
+    btst_mode=body.mode=="btst"
     from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
     owned(user,body.account_id)
     def allowed(stamp,exchange):
@@ -815,7 +830,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
         except LookupError:
             return False
     def rules_at(stamp):
-        return Rules(**{f.name:(body.expiry_exit_start_ms+body.scenario_seconds*1000 if expiry_mode else stamp+body.scenario_seconds*1000) if f.name=="scenario_ms" else
+        return Rules(**{f.name:(body.expiry_exit_start_ms+body.scenario_seconds*1000 if expiry_mode else body.btst.exit_start_ms if btst_mode else stamp+body.scenario_seconds*1000) if f.name=="scenario_ms" else
                         getattr(body,f.name) for f in fields(Rules)})
     now=int(time.time()*1000)
     scopes=[(body.underlying,body.exchange,body.expiry,body.expiry_ms)]
@@ -825,7 +840,24 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     context_rules=None
     expiry_rules=None
     exit_rules=None
+    btst_plan=btst_rules=btst_grant=None
     try:
+        if btst_mode:
+            if body.btst is None or body.secondary is not None or body.lifecycle is not None or (body.underlying,body.exchange) not in SCOPES:
+                raise ReplayError("BTST requires explicit overnight windows and one admitted index; no intraday lifecycle")
+            b=body.btst
+            btst_plan=btst_research.SessionPlan(day(b.entry_start_ms),day(b.exit_start_ms),b.entry_start_ms,
+                b.entry_cutoff_ms,b.exit_start_ms,b.exit_cutoff_ms,body.expiry_ms,POLICY_VERSION)
+            # Decision adapter converts the explicit rupee target to points
+            # using the selected contract's actual lot quantity.
+            btst_rules=btst_research.Rules(body.lots,body.cost_rupees,body.target_rupees,body.loss_budget,
+                body.max_spread_points,body.min_spot_bps,body.min_imbalance,b.min_close_location,b.min_breadth,
+                30000,30000,30000,b.max_calendar_nights,b.allow_nonconsecutive_dates,"up")
+            btst_research.validate_rules(btst_rules)
+            pcr_foreground_btst.check_windows(btst_plan,body.expiry,body.exchange,btst_rules,now,allowed)
+            btst_grant=pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,btst_plan,now)
+        elif body.btst is not None or body.scenario_seconds is None:
+            raise ReplayError("Explicit strategy-specific assumptions required")
         if body.lifecycle is not None:
             if body.secondary is not None:
                 raise ReplayError("Lifecycle observation requires one enrolled scope within six-cycle limit")
@@ -893,6 +925,15 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                         # Preserve an expected missing-evidence WAIT without retry.
                         return None,str(exc)
                 market_context,context_error=await _run(user,read_context,expected_account_id=body.account_id)
+            btst_evidence=None
+            if btst_mode and len(s.scope_frames.get(enrolled,[]))>=2:
+                from app.api.v1.endpoints.kite import _run
+                async def read_btst(client):
+                    try:
+                        return await pcr_foreground_btst.acquire(client,body.underlying,body.exchange,btst_plan,btst_grant),None
+                    except (ReplayError,store.ResearchError,LookupError) as exc:
+                        return None,str(exc)
+                btst_evidence,context_error=await _run(user,read_btst,expected_account_id=body.account_id)
             frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
                                                       exchange=body.exchange,kind="chain"),user)
             now=int(time.time()*1000)
@@ -908,6 +949,11 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             if lifecycle is not None:
                 lifecycle=await run_in_threadpool(lambda:tracking.advance(lifecycle,frame,receipt,now=now,allowed=allowed))
                 result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
+            elif btst_mode:
+                receipts=(s.scope_receipts.get(enrolled,[])+[receipt])[-3:]
+                result=await run_in_threadpool(lambda:pcr_foreground_btst.evaluate(frames,receipts,curve,
+                    expiry=body.expiry,rules=rules_at(now),btst_rules=btst_rules,plan=btst_plan,evidence=btst_evidence,
+                    now=now,session_allowed=allowed,forward_method=body.forward_method))
             elif expiry_mode:
                 plan=expiry_research.Plan(body.expiry,body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,
                     body.expiry_exit_cutoff_ms,body.expiry_ms,rules_at(now).scenario_ms,POLICY_VERSION,"cash")
@@ -925,6 +971,9 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             active=accounts.get_active(user.user_id)
             if active is None or active.id!=body.account_id:
                 raise HTTPException(409,"Active research account changed")
+            if btst_mode and pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
+                    btst_plan,int(time.time()*1000))!=btst_grant:
+                raise ReplayError("Reviewed overnight evidence changed during acquisition")
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
@@ -944,7 +993,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             if lifecycle is not None and s.cycles+1>=monitor.MAX_CYCLES and lifecycle["state"] not in tracking.TERMINAL:
                 lifecycle=tracking.finish(lifecycle,"incomplete","Bounded monitor ended before observed entry or exit",now)
                 result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
-            terminal=lifecycle is not None and lifecycle["state"] in tracking.TERMINAL
+            terminal=(lifecycle is not None and lifecycle["state"] in tracking.TERMINAL) or (btst_mode and result["status"]=="candidate")
             remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled,receipt,lifecycle=lifecycle,terminal=terminal))
             completed=True
             return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
