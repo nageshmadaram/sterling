@@ -10,6 +10,7 @@ import {PcrPositioning} from './PcrPositioning';
 import {PcrReplay,type ReplayScope} from './PcrReplay';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrForegroundScan} from './PcrForegroundScan';
+import {PcrOperationalReadiness} from './PcrOperationalReadiness';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -74,7 +75,7 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
     <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button><button type="button" aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>Replay</button></nav>
-    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
+    {tab==='coverage'?<><PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>{archiveScope&&<PcrOperationalReadiness key={archiveScope.account} account={archiveScope.account}/>}</>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     {eligible&&replayScope&&(mode==='All'||mode==='Intraday')&&<PcrForegroundScan key={JSON.stringify([replayScope,expiry])} scope={replayScope} expiry={expiry}/>}
     {archiveScope&&<PcrSavedOpportunities key={archiveScope.account} account={archiveScope.account} strategy={mode}/>}
