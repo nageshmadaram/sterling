@@ -157,7 +157,8 @@ def consider(measurement:MeasuredEntry,context:Context,scanner:Scanner,
     candidate=Candidate(m.underlying,"STOCK",m.play,context.as_of,context.regime,
                         facts,m.trigger,m.stop,**numeric)
     return scanner.consider(candidate,spot,quotes,option_policy,
-                            episode=episode,trigger_at=m.observed_at,now=now)
+                            episode=episode,trigger_at=m.observed_at,now=now,
+                            source_revision=context.revision+":"+m.revision)
 
 
 def early_flag_measurement(buffer:HistoryBuffer,pre30:Series,prior_day_mover:bool,
