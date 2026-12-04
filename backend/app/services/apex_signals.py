@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
 from app.engines.apex.market_data import prepare
-from app.engines.apex.research_tape import ResearchTape
+from app.engines.apex.research_tape import ResearchTape, configured_max_bytes
 from app.core.state_paths import state_path
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
@@ -261,6 +261,7 @@ async def _consume_scan_batch(owner, state, frames, health):
 async def _scan(owner, state):
     account = state["account"]
     captured = False
+    writer = None
     day = state["date"]
     try:
         await _persist_run(owner,state)
@@ -298,13 +299,16 @@ async def _scan(owner, state):
                 return
             raise
         scope = scope_key(owner, account)
+        if os.environ.get("STERLING_APEX_DURABLE_WRITER") == "1":
+            writer = apex_signal_history.DurableSignalWriter(scope,day)
+        emit = writer.record if writer is not None else lambda row: apex_signal_history.record(scope,day,row)
+        progress_write = (writer.record_progress if writer is not None else
+                          lambda sid,row: apex_signal_history.record_progress(scope,day,sid,row))
         state["engine"] = SignalEngine(
             universe, day, min_lot=min_lot,
-            on_signal=lambda row: _timed_persistence(
-                state, "emission", apex_signal_history.record, scope, day, row),
+            on_signal=lambda row: _timed_persistence(state,"emission",emit,row),
             on_progress=lambda signal_id, progress: _timed_persistence(
-                state, "progress", apex_signal_history.record_progress,
-                scope, day, signal_id, progress))
+                state,"progress",progress_write,signal_id,progress))
         state["eligible_stocks"] = universe.eligible_stocks
         state["eligible_contracts"] = universe.eligible_contracts
         state["reference_stocks"] = snap["requested_reference_stocks"]
@@ -344,7 +348,8 @@ async def _scan(owner, state):
         if os.environ.get("STERLING_APEX_RESEARCH_TAPE") == "1":
             try:
                 path = state_path("data/apex-research") / scope / (state["run_id"] + ".jsonl.gz")
-                state["research_tape"] = ResearchTape(path, universe, day, min_lot)
+                state["research_tape"] = ResearchTape(path, universe, day, min_lot,
+                                                     max_bytes=configured_max_bytes())
             except (OSError, ValueError, RuntimeError):
                 state["engine"].diagnostics["research_tape_start_failed"] += 1
         await _persist_run(owner,state)
@@ -445,6 +450,12 @@ async def _scan(owner, state):
                 # Cleanup must still run even when an invariant fails in reset.
                 state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
                 _log.error("Apex outcome finalization failed during shutdown")
+        if writer is not None:
+            try:
+                writer.close()
+            except (sqlite3.Error,OSError):
+                state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+                _log.warning("Apex durable writer close failed")
         if captured:
             try:
                 await ticker.stop_apex_capture(owner,account)
