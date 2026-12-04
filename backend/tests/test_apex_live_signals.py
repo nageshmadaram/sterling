@@ -822,6 +822,7 @@ def test_cooperative_capture_processing_rechecks_epoch_and_records_lag(monkeypat
     monkeypatch.setattr(scanner,"_usable",lambda acct:True)
     monkeypatch.setattr(scanner,"session_phase",lambda *a,**kw:"continuous")
     monkeypatch.setattr(scanner,"SCAN_PROCESS_QUANTUM",2)
+    monkeypatch.setattr(scanner,"perf_counter_ns",lambda:0)
     monkeypatch.setattr(scanner.ticker,"apex_capture_status",
                         lambda *a:{"started":True,"connected":True,"epoch":3,"dropped":4096})
     state = {"engine":e,"account":"a","date":now.date(),"login_stamp":1,"stop":asyncio.Event()}
@@ -847,9 +848,71 @@ def test_cooperative_capture_processing_stops_on_account_transition(monkeypatch)
     monkeypatch.setattr(scanner,"_usable",lambda acct:True)
     monkeypatch.setattr(scanner,"session_phase",lambda *a,**kw:"continuous")
     monkeypatch.setattr(scanner,"SCAN_PROCESS_QUANTUM",2)
+    monkeypatch.setattr(scanner,"perf_counter_ns",lambda:0)
     state = {"engine":e,"account":"a","date":now.date(),"login_stamp":1,"stop":asyncio.Event()}
     frames = tuple(NS(sequence=i,received_unix_ms=ms) for i in range(5))
     assert not asyncio.run(scanner._consume_scan_batch("u",state,frames,{"connected":True,"epoch":2}))
     assert seen == [0,1]
     assert state["reason"] == "ACCOUNT_CHANGED"
     assert e.diagnostics["abandoned_drained_frames"] == 3
+
+
+def test_time_budget_yields_before_frame_limit_and_revalidates_account(monkeypatch):
+    import asyncio
+    from collections import Counter
+
+    now = datetime(2026,12,3,10,0,tzinfo=ZoneInfo("Asia/Kolkata"))
+    ms = int(now.timestamp()*1000)
+    elapsed = [0]
+    seen = []
+
+    def consume(frame, **kwargs):
+        seen.append(frame.sequence)
+        elapsed[0] += 11_000_000
+
+    e = NS(diagnostics=Counter(), consume=consume)
+    monkeypatch.setattr(scanner, "_now", lambda:now)
+    monkeypatch.setattr(scanner, "_account", lambda owner:NS(id="other",last_login_at_ms=1))
+    monkeypatch.setattr(scanner, "_usable", lambda acct:True)
+    monkeypatch.setattr(scanner, "session_phase", lambda *a,**kw:"continuous")
+    monkeypatch.setattr(scanner, "SCAN_PROCESS_QUANTUM", 64)
+    monkeypatch.setattr(scanner, "SCAN_PROCESS_BUDGET_NS", 10_000_000)
+    monkeypatch.setattr(scanner, "perf_counter_ns", lambda:elapsed[0])
+    state = {"engine":e,"account":"a","date":now.date(),"login_stamp":1,"stop":asyncio.Event()}
+    frames = tuple(NS(sequence=i,received_unix_ms=ms) for i in range(5))
+
+    assert not asyncio.run(scanner._consume_scan_batch("u",state,frames,{"connected":True,"epoch":2}))
+    assert seen == [0]
+    assert state["reason"] == "ACCOUNT_CHANGED"
+    assert e.diagnostics["processing_time_budget_yields"] == 1
+    assert e.diagnostics["cooperative_processing_yields"] == 1
+    assert e.diagnostics["abandoned_drained_frames"] == 4
+    assert e.diagnostics["processing_quantum_count"] == 1
+    assert e.diagnostics["processing_quantum_total_us"] == 11000
+    assert e.diagnostics["processing_quantum_bucket_50000"] == 1
+
+
+def test_timed_persistence_preserves_ack_and_failure(monkeypatch):
+    import sqlite3
+    from collections import Counter
+
+    clock = iter([0, 2_000_000, 3_000_000, 8_000_000])
+    monkeypatch.setattr(scanner, "perf_counter_ns", lambda:next(clock))
+    d = Counter()
+    state = {"engine":NS(diagnostics=d)}
+    assert scanner._timed_persistence(state, "emission", lambda row: row["id"], {"id":"saved"}) == "saved"
+
+    def fail():
+        raise sqlite3.OperationalError("disk I/O error")
+
+    import pytest
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        scanner._timed_persistence(state, "progress", fail)
+
+    assert d["persistence_emission_count"] == 1
+    assert d["persistence_emission_total_us"] == 2000
+    assert d["persistence_emission_bucket_5000"] == 1
+    assert d["persistence_progress_count"] == 1
+    assert d["persistence_progress_total_us"] == 5000
+    assert d["persistence_progress_bucket_5000"] == 1
+    assert d["persistence_progress_errors"] == 1
