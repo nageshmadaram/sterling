@@ -1120,8 +1120,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "title": "VECTOR source-faithful buyer-side signals",
   "branch": "feature/vector-signal-research-20261203",
   "goal": "Provide real-time CE/PE entry and sell-to-close signal cards for equity and index options, preserving all documented setup rules.",
-  "scope": "VECTOR research engine, bounded broker master discovery, account-scoped worker provisioning, durable management, recovery registration and research-history UI. Live publication and order execution remain disabled.",
-  "blocker": "Live To-do, code-review-graph and production runtime unavailable. Cloud execution wallet empty; actual broker data, source context, full tests, production build and activation remain unverified.",
+  "scope": "VECTOR source gates, measured stock/index setup routing and context composition, automatic bar-based management, scoped journal, account-bound worker, approval-gated signal projection and existing APEX card presentation. Publication code is wired; no approved production runtime is active.",
+  "blocker": "Live To-do, code-review-graph and production host unavailable; cloud execution wallet empty. Verified upstream breadth-volume, sector and actual event providers, approved research thresholds, trusted startup/session provisioning, full QA/build/replay and release approval remain outstanding. BTST/PEAD exact rules absent from supplied material.",
   "plan": [
     "Implement explicit source gates and fail-closed rule contracts.",
     "Integrate causal market data and validated option selection.",
@@ -1138,7 +1138,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "validation": [
     "Read repository README, AGENTS, Apex signal service, engine and board via GitHub.",
     "Source specification committed at 2ec09d69e274d61983d36c6c368d20a8fd14a3e3. No host tests, live data or deployment verified.",
-    "2026-12-04: isolated exact-blob discovery, Kite identity resolver, SQLite journal and history projection tests passed 8/8 with synthetic broker inputs and fixture dependencies. Full regression and runtime not run."
+    "2026-12-04: isolated exact-blob discovery, Kite identity resolver, SQLite journal and history projection tests passed 8/8 with synthetic broker inputs and fixture dependencies. Full regression and runtime not run.",
+    "2026-12-04: isolated publication tests 12/12 passed in 0.09s with synthetic quotes and real SQLite transactions; exact publication blob a50cfed1e3fc97421aa395d2f4ab1dd6c750c9a3, journal 45bc41d8f7b8f4a3c2c6357f17f1f5431005cbc5, history_view cdfdbb76bbac3869d99fe904d533940e330bcc3c. Fixture dependencies for package helpers and clock; not a full repository test. Candidate QA script now includes frontend build, not executed on host."
   ],
   "reconciliation": "Create or update matching Arc To-do when runtime accessible, read back saved real ID and reconcile this pending record."
 }
