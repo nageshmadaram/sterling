@@ -115,6 +115,9 @@ class AdaptiveReplayEngine(SignalEngine):
 
     def _register(self, row):
         sid = self._baseline_signal(row)
+        return self._admit(sid, row)
+
+    def _admit(self, sid, row):
         token, stamp = row["token"], row["timestamp_ms"]
         if token in self.shadow_active:
             self._skip(sid, "OVERLAPPING_SHADOW")
@@ -135,6 +138,9 @@ class AdaptiveReplayEngine(SignalEngine):
             "last_quote_ms":stamp, "peak_bid":D(row["option_bid"]),
             "stop":result["initial_stop"], "target_observed":False,
             "state":"OBSERVING"}
+        # Extra metadata is shadow-only, never part of baseline signal identity.
+        if "entry_features" in row:
+            self.shadow_active[token]["entry_features"] = row["entry_features"]
         self.shadow_diagnostics["admitted"] += 1
         return sid
 
