@@ -12,7 +12,8 @@ import json
 
 from app.engines.pcr.continuation import context
 from app.engines.pcr.continuation_selection import select
-from app.engines.pcr.strike_comparison import validate
+from app.engines.pcr.strike_comparison import validate, compare
+from app.engines.pcr import intraday_research
 from app.engines.pcr.sampled_replay import ReplayError
 from app.services import research_workspace as store
 
@@ -97,23 +98,39 @@ def check_frame(frame,receipt,scope,expiry,now,session_allowed):
     return c
 
 
-def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_allowed,forward_method="futures"):
+def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_allowed,forward_method="futures",mode="continuation",market_context=None,context_rules=None):
     validate(rules,expiry)
     out={"status":"wait","reason":"Collecting three fresh observations","card":None,"decision":None}
     if len(frames)<3:
         return out
     try:
-        d=select(frames,curve,expiry=expiry,rules=rules,min_spot_bps=min_spot_bps,
-                 min_imbalance=min_imbalance,session_allowed=session_allowed,forward_method=forward_method)
-        out.update(status=d["status"],reason=d["reason"],decision=d["atm_baseline"])
-        if d["status"]!="candidate":
-            return out
-        comp=d["comparison"]
+        if mode=="continuation":
+            d=select(frames,curve,expiry=expiry,rules=rules,min_spot_bps=min_spot_bps,
+                     min_imbalance=min_imbalance,session_allowed=session_allowed,forward_method=forward_method)
+            out.update(status=d["status"],reason=d["reason"],decision=d["atm_baseline"])
+            if d["status"]!="candidate":
+                return out
+            comp=d["comparison"]
+            side=d["atm_baseline"]["side"]
+            k=d["selected_strike"]
+        else:
+            if mode not in ("context_continuation","breakout","reversal"):
+                raise ReplayError("Unsupported current contextual hypothesis")
+            d=intraday_research.discover(frames,mode="continuation" if mode=="context_continuation" else mode,
+                expiry=expiry,rules=context_rules,market_context=market_context,session_allowed=session_allowed)
+            out.update(status=d["status"],reason=d["reason"],decision=d)
+            if d["status"]!="candidate":
+                return out
+            # Preserve fixed-ATM context hypothesis. Apply existing explicit
+            # strike economics to that contract, without changing the hypothesis.
+            side,k=d["side"],d["strike"]
+            comp=compare(frames[-1],curve,expiry=expiry,mode=side,rules=rules,
+                         session_allowed=session_allowed,forward_method=forward_method)
+            if not any(x["strike"]==k and x["status"]=="candidate" for x in comp["rows"]):
+                raise ReplayError("Contextual ATM candidate failed economic gates")
         stamp=comp["decision_source_ms"]
         if not 0<=now-stamp<=30000 or any(not 0<=now-t<=30000 for t in comp["aligned_context"]["source_times_ms"]):
             raise ReplayError("Aligned quotes expired during evaluation")
-        side=d["atm_baseline"]["side"]
-        k=d["selected_strike"]
         item=next(x for x in comp["rows"] if x["strike"]==k)
         leg=item["legs"][0]
         f=frames[-1]
@@ -123,6 +140,7 @@ def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_
                      "spot":f["spot"],"ltp":row[side+"_price"],"bid":row[side+"_bid"],"ask":row[side+"_ask"],
                      "entry_reference":leg["entry_vwap"],"max_entry":item["max_single_leg_price"],
                      "quantity":item["quantity"],"debit":item["entry_debit"],"full_loss_reference":item["full_loss_reference"],
+                     "mode":mode,"context_source_id":market_context.source_id if mode!="continuation" and market_context is not None else None,
                      "forward_method":forward_method,"forward_proxy":comp["aligned_context"].get("forward_proxy",comp["aligned_context"].get("future")),
                      "forward_low":comp["aligned_context"].get("forward_low"),"forward_high":comp["aligned_context"].get("forward_high")}
     except ReplayError as exc:
