@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
+import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlanningReferences';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
- strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number};
+ strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number;planning?:PlanningLevels};
 type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
  state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};
 type UniverseCoverage={universe_id:string;market_date:string;listed_families:number;eligible_families:number;
@@ -48,7 +49,7 @@ export function validAutomaticJob(j:Job,account:string){
    return r.observations===3&&stamp(r.evaluated_ms)&&!!c&&c.underlying===r.underlying&&c.exchange===r.exchange&&c.expiry===r.expiry&&c.mode===r.mode&&
     (r.mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&c.symbol.length>0&&
     [c.strike,c.spot,c.ltp,c.max_entry,c.entry_reference,c.quantity,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
-    c.entry_reference<=c.max_entry&&stamp(c.quote_ms)&&stamp(c.signal_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=r.evaluated_ms;
+    c.entry_reference<=c.max_entry&&stamp(c.quote_ms)&&stamp(c.signal_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=r.evaluated_ms&&validPlanning(c.planning,c.entry_reference,c.quantity,c.mode);
   });
  }catch{return false;}
 }
@@ -126,6 +127,7 @@ export function PcrAutomaticScan({account}:{account:string}){
        <small>{clock-r.card.quote_ms>30000?'Expired observation':'Unqualified research candidate'}</small></summary>
        <dl><div><dt>Entry reference / cap</dt><dd>{fmt(r.card.entry_reference)} / {fmt(r.card.max_entry)}</dd></div>
         <div><dt>Quantity</dt><dd>{r.card.quantity}</dd></div><div><dt>Full debit risk (₹)</dt><dd>{fmt(r.card.full_loss_reference)}</dd></div></dl>
+       {r.card.planning&&<PlanningReferences planning={r.card.planning} dual={r.card.side==='dual'}/>}
        <p>Historical observation, not an actual fill or qualified entry.</p>
       </details>}
     </div>)}

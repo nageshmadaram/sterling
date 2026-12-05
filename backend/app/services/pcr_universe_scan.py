@@ -47,7 +47,7 @@ def permission(owner,account):
                 or not isinstance(g["classes"],list) or not 1<=len(g["classes"])<=2
                 or not all(c in ("index","stock") for c in g["classes"]) or len(set(g["classes"]))!=len(g["classes"])
                 or type(g["page_size"]) is not int or not 1<=g["page_size"]<=32
-                or not isinstance(g["assumptions"],dict) or set(g["assumptions"])!=ASSUMPTIONS):
+                or not isinstance(g["assumptions"],dict) or set(g["assumptions"])-{"planning_stop_rupees"}!=ASSUMPTIONS):
             raise ValueError()
         return g
     except (TypeError,ValueError,KeyError):

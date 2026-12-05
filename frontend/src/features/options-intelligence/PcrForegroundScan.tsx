@@ -4,6 +4,7 @@ import type {ReplayScope} from './PcrReplay';
 import {explicitNumber} from './pcrReplaySelection';
 import {strikeFields,continuationFields,istInstant} from './PcrStrikeComparison';
 import {CurrentLifecycleCard,validCurrentLifecycle,type CurrentLifecycle} from './PcrCurrentLifecycle';
+import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlanningReferences';
 
 const base='/api/v1/kite/research-workspace/pcr';
 const fields=[...strikeFields,...continuationFields,['scenario_seconds','Scenario horizon (seconds)',1,600,true] as const];
@@ -46,7 +47,7 @@ type BtstEvidence={next_session:string;exit_start_ms:number;exit_cutoff_ms:numbe
 const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal',directional:'Expiry directional',dual:'Expiry dual premium',hero_zero:'Hero Zero',btst:'BTST'};
 type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put'|'dual';symbol:string;
  signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
- max_entry:number;quantity:number;debit:number;full_loss_reference:number;
+ max_entry:number;quantity:number;debit:number;full_loss_reference:number;planning?:PlanningLevels;
  mode?:Mode;context_source_id?:string|null;valuation_source_id?:string;btst_evidence?:BtstEvidence;forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
 type Response={account_id:string;underlying:string;exchange:string;expiry:string;monitor_id:string;remaining:number;observations:number;
  mode?:Mode;enrolled_scopes?:number;cycle?:number;evaluated_ms:number;qualified:false;live_entry_authorized:false;market_wide:false;provider_capacity_verified:false;
@@ -83,7 +84,7 @@ export function validForeground(x:Response,scope:ReplayScope,expiry:string,previ
     (method==='futures'?c.forward_low===null&&c.forward_high===null:positive(c.forward_low)&&positive(c.forward_high)&&c.forward_low<=c.forward_proxy&&c.forward_proxy<=c.forward_high)&&(mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&!!c.symbol&&
     [c.strike,c.spot,c.ltp,c.bid,c.ask,c.entry_reference,c.max_entry,c.debit,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
     integer(c.signal_ms)&&integer(c.quote_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=x.evaluated_ms&&
-    now-c.quote_ms<=30000&&c.bid<=c.ask&&c.entry_reference<=c.max_entry&&c.full_loss_reference>=c.debit;
+    now-c.quote_ms<=30000&&c.bid<=c.ask&&c.entry_reference<=c.max_entry&&c.full_loss_reference>=c.debit&&validPlanning(c.planning,c.entry_reference,c.quantity,mode);
  }catch{return false;}
 }
 export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{scope:ReplayScope;expiry:string;initialMode?:Mode}){
@@ -111,7 +112,11 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const expiryMs=istInstant(cutoff);
  const lifeValid=!track||(!secondarySymbol&&lifecycleFields.every(([k])=>exitParams[k]!==null)&&Number(exitParams.min_entry_delay_ms)<=Number(exitParams.max_entry_delay_ms)&&Number(exitParams.max_entry_delay_ms)<=Number(exitParams.max_gap_ms)&&Number(exitParams.trail_activation_rupees)>=Number(params.target_rupees));
  const btstValid=mode!=='btst'||(!track&&!secondarySymbol&&((scope.venue==='NFO'&&['NIFTY','NIFTY 50'].includes(scope.underlying))||(scope.venue==='BFO'&&scope.underlying==='SENSEX'))&&btstFields.every(([k])=>btstParams[k]!==null)&&entryStartMs!==null&&entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&expiryMs!==null&&entryStartMs<entryMs&&entryMs<exitStartMs&&exitStartMs<exitCutoffMs&&exitCutoffMs<expiryMs);
- const valid=btstValid&&lifeValid&&secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
+ const rawPlanningStop=values.planning_stop_rupees??'';
+ const planningStop=explicitNumber(rawPlanningStop,.000001,1e9,false);
+ const usePlanningStop=!track&&!expiryMode(mode)&&mode!=='btst'&&rawPlanningStop.trim()!=='';
+ const planningStopValid=!usePlanningStop||(planningStop!==null&&planningStop>Number(params.cost_rupees)&&planningStop<=Number(params.loss_budget));
+ const valid=planningStopValid&&btstValid&&lifeValid&&secondaryValid&&expiryMs!==null&&cutoff.slice(0,10)===expiry&&activeFields.every(([k])=>params[k]!==null)&&(!contextual(mode)||scope.venue==='NFO'&&(!secondarySymbol||secondaryVenue==='NFO'))&&(!expiryMode(mode)||(entryMs!==null&&exitStartMs!==null&&exitCutoffMs!==null&&entryMs<exitStartMs&&exitStartMs<=exitCutoffMs&&expiryMs>exitCutoffMs&&(!secondarySymbol||secondaryExpiry===expiry&&secondaryExpiryMs!==null&&secondaryExpiryMs>exitCutoffMs)));
  function release(identity:string|null){if(identity)void api.post(base+'/foreground-stop',{account_id:scope.account,monitor_id:identity}).catch(()=>{});}
  function cancel(update=true){
    generation.current++;
@@ -126,6 +131,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
    const req:Record<string,unknown>={...params,account_id:scope.account,underlying:scope.underlying,exchange:scope.venue,expiry,expiry_ms:expiryMs,forward_method:method,mode};
    const enrolled=[{scope,expiry},...(secondarySymbol?[{scope:{account:scope.account,underlying:secondarySymbol,venue:secondaryVenue},expiry:secondaryExpiry}]:[])];
    if(secondarySymbol)req.secondary={underlying:secondarySymbol,exchange:secondaryVenue,expiry:secondaryExpiry,expiry_ms:secondaryExpiryMs};
+   if(usePlanningStop)req.planning_stop_rupees=planningStop;
    if(track)req.lifecycle={...exitParams,exit_mode:exitMode,structure_exit:structure};
    if(mode==='btst')req.btst={...btstParams,entry_start_ms:entryStartMs,entry_cutoff_ms:entryMs,exit_start_ms:exitStartMs,exit_cutoff_ms:exitCutoffMs,allow_nonconsecutive_dates:nonconsecutive};
    if(expiryMode(mode))Object.assign(req,{expiry_entry_cutoff_ms:entryMs,expiry_exit_start_ms:exitStartMs,expiry_exit_cutoff_ms:exitCutoffMs});
@@ -186,6 +192,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
     {mode!=='btst'&&<><label>Second underlying (optional)<input value={secondary} maxLength={50} onChange={e=>{setSecondary(e.target.value);setReply(null);setCoverage([]);}}/></label>
     {secondary.trim()&&<><label>Second venue<select value={secondaryVenue} onChange={e=>{setSecondaryVenue(e.target.value==='BFO'?'BFO':'NFO');setReply(null);setCoverage([]);}}><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
       <label>Second assumed expiry cutoff (IST)<input type="datetime-local" value={secondaryCutoff} onChange={e=>{setSecondaryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label></>}
+    {!track&&!expiryMode(mode)&&mode!=='btst'&&<label>Optional planned net stop (₹)<input type="number" min={0.000001} max={1e9} step="any" value={rawPlanningStop} onChange={e=>{setValues(v=>({...v,planning_stop_rupees:e.target.value}));setReply(null);setCoverage([]);}}/></label>}
     <label><input type="checkbox" checked={track} onChange={e=>{setTrack(e.target.checked);setReply(null);setCoverage([]);}}/> Track one frozen candidate (sampled research)</label>
     {track&&<><p>One scope only. Subsequent acquisitions track the frozen contract; stop/target and trailing outcomes are observed, not guaranteed. At six acquisitions unresolved states are incomplete.</p>
       <label>Sampled exit mode<select value={exitMode} onChange={e=>{setExitMode(e.target.value==='trailing'?'trailing':'target');setReply(null);setCoverage([]);}}><option value="target">Fixed target</option><option value="trailing">Trailing protection</option></select></label>
@@ -216,6 +223,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
     <div><dt>{c.side==='dual'?'Combined entry reference / cap':'Entry reference / cap'}</dt><dd>{fmt(c.entry_reference)} / {fmt(c.max_entry)}</dd></div>
     <div><dt>Bid / ask</dt><dd>{fmt(c.bid)} / {fmt(c.ask)}</dd></div><div><dt>{c.side==='dual'?'Quantity per leg':'Quantity'}</dt><dd>{c.quantity}</dd></div>
     <div><dt>Full debit risk (₹)</dt><dd>{fmt(c.full_loss_reference)}</dd></div></dl>
+    {c.planning&&<PlanningReferences planning={c.planning} dual={c.side==='dual'}/>}
     {c.context_source_id&&<p>Context evidence: {c.context_source_id.slice(0,12)}</p>}
     {c.valuation_source_id&&<p>Conditional valuation evidence: {c.valuation_source_id.slice(0,12)}</p>}
     {c.btst_evidence&&<dl><div><dt>Next admitted session</dt><dd>{c.btst_evidence.next_session}</dd></div><div><dt>Reference future / price / VWAP</dt><dd>{c.btst_evidence.reference_future} · {fmt(c.btst_evidence.reference_price)} / {fmt(c.btst_evidence.reference_vwap)}</dd></div><div><dt>Reviewed market / sector basket size</dt><dd>{c.btst_evidence.market_count} / {c.btst_evidence.sector_count}</dd></div><div><dt>Operator event evidence</dt><dd>{c.btst_evidence.event_evidence_id}</dd></div><div><dt>Overnight outcome</dt><dd>Unavailable; no guaranteed stop</dd></div></dl>}

@@ -795,6 +795,7 @@ class PcrForegroundScan(Scope):
     cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
     target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
     loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    planning_stop_rupees: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
     max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
     annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
     expiry_ms: int = Field(gt=0,le=4102444800000)
@@ -816,6 +817,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.engines.pcr import intraday_research
     from app.services import pcr_kite_context, pcr_foreground_expiry, pcr_foreground_lifecycle as tracking
     from app.engines.pcr import opportunity_lifecycle
+    from app.engines.pcr.execution_economics import planning_levels, EconomicsError
     from app.engines.pcr import expiry_research, btst_research
     from app.services import pcr_foreground_btst
     from app.engines.pcr.btst_research import SCOPES
@@ -844,6 +846,10 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     exit_rules=None
     btst_plan=btst_rules=btst_grant=None
     try:
+        if body.planning_stop_rupees is not None and (
+                btst_mode or expiry_mode or body.lifecycle is not None or
+                not body.cost_rupees < body.planning_stop_rupees <= body.loss_budget):
+            raise ReplayError("Planning stop requires intraday decision-only mode and costs < stop <= loss budget")
         if btst_mode:
             if body.btst is None or body.secondary is not None or body.lifecycle is not None or (body.underlying,body.exchange) not in SCOPES:
                 raise ReplayError("BTST requires explicit overnight windows and one admitted index; no intraday lifecycle")
@@ -983,6 +989,19 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
+            if result["status"]=="candidate":
+                card=result["card"]
+                stop=(body.expiry_stop_rupees if expiry_mode else
+                      body.lifecycle.stop_rupees if body.lifecycle is not None else body.planning_stop_rupees)
+                try:
+                    levels=planning_levels(debit=card["debit"],size=card["quantity"],
+                        round_trip_cost=body.cost_rupees,target_rupees=body.target_rupees,
+                        stop_rupees=stop,overnight=btst_mode)
+                    if body.planning_stop_rupees is not None and levels["stop_reference"] is None:
+                        raise EconomicsError("Configured stop has no positive below-entry reference for selected contract")
+                    card["planning"]=levels
+                except EconomicsError as error:
+                    result={"status":"wait","reason":str(error),"card":None,"decision":None}
             if exit_rules is not None and lifecycle is None and result["status"]=="candidate":
                 try:
                     policy=tracking.Policy(exit_rules,body.target_rupees,body.cost_rupees,body.loss_budget,
