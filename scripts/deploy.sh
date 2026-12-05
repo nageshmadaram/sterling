@@ -3,7 +3,7 @@
 # or full recovery jobs. The normal runtime trading safeguards remain active.
 set -Eeuo pipefail
 umask 077
-export GIT_TERMINAL_PROMPT=0 SYSTEMD_PAGER=cat GIT_PAGER=cat
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 SYSTEMD_PAGER=cat GIT_PAGER=cat
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 ROOT="$(pwd -P)"
@@ -17,6 +17,7 @@ mode="${1:-}"
 if [[ "$mode" == --status ]]; then
   [[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: status describes the configured host'
   printf 'CHECKOUT=%s\nLAST_FETCHED_MAIN=%s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)"
+  findmnt -T "$ROOT" -o SOURCE,FSTYPE,OPTIONS || true
   systemctl --user show sterling-routine-deploy.service \
     -p ActiveState -p SubState -p Result -p MainPID || true
   systemctl --user show sterling-routine-deploy.timer \
@@ -338,7 +339,7 @@ CHECKPOINT
       schedule_cleanup
       exit 0
     fi
-    fail 'PUBLIC_VERIFICATION_PENDING: local release retained; automatic retry'
+    fail 'VERIFICATION_DEFERRED: local release retained; see exact verifier error above; automatic retry'
   fi
   python3 scripts/sterling_release.py verify --sha "$target"
 else
