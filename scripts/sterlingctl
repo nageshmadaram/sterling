@@ -109,7 +109,8 @@ Usage: sterlingctl <command>
   start            the ordered start; refuses at the first blocking step that is not a pass
   stop [--force]   the five-step stop; refuses to abandon open exposure
   safe on|off      block or allow new trades (off needs --ack)
-  restart-ready    read-only fresh broker and durable halt check for routine backend restart
+  restart-ready    strict fresh broker inventory and durable halt check
+  restart-ready-dev  private-development restart; local exposure and HALT only
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
   recovery-import BACKUP REPO SCRATCH PASSWORD_FILE   deduplicate and verify an existing backup
@@ -502,8 +503,9 @@ print(render_digest(build_digest()))
 PY
     ;;
 
-  restart-ready)
+  restart-ready|restart-ready-dev)
     run_py <<'PY'
+import os
 import sys
 from app.services import db
 from app.services.exchanges.kite import accounts
@@ -511,8 +513,10 @@ from app.services.exposure_snapshot import exposure_snapshot
 from app.services.live_runtime import _safe_mode_service
 
 db.begin_maintenance_inspection()
-accounts.bootstrap()
-snapshot = exposure_snapshot(include_broker=True)
+development = os.environ.get("STERLING_CTL_OPERATION") == "restart-ready-dev"
+if not development:
+    accounts.bootstrap()
+snapshot = exposure_snapshot(include_broker=not development)
 external = snapshot.external
 control = db.get_execution_control(uid="default", account_id="default")
 reasons = []
@@ -520,29 +524,38 @@ if snapshot.open_positions != 0:
     reasons.append("MANAGED_POSITIONS_UNKNOWN_OR_PRESENT")
 if snapshot.unresolved_intents != 0:
     reasons.append("UNRESOLVED_INTENTS_UNKNOWN_OR_PRESENT")
-if external is None or external.readable is not True or not external.accounts:
-    detail = (snapshot.external_detail or "").lower()
-    if any(marker in detail for marker in ("kitetokenerror", "session missing or expired", "no access_token")):
-        reasons.append("BROKER_AUTH_REQUIRED: reconnect expired broker session in Broker Connections")
-    else:
-        reasons.append("BROKER_INVENTORY_UNREADABLE: inspect broker connectivity and account configuration")
-elif snapshot.external_positions != 0:
-    reasons.append("BROKER_EXPOSURE_UNKNOWN_OR_PRESENT")
-if external is not None and (external.automation or external.owned_automation):
-    reasons.append("BROKER_AUTOMATION_PRESENT")
+if not development:
+    if external is None or external.readable is not True or not external.accounts:
+        detail = (snapshot.external_detail or "").lower()
+        if any(marker in detail for marker in ("kitetokenerror", "session missing or expired", "no access_token")):
+            reasons.append("BROKER_AUTH_REQUIRED: reconnect expired broker session in Broker Connections")
+        else:
+            reasons.append("BROKER_INVENTORY_UNREADABLE: inspect broker connectivity and account configuration")
+    elif snapshot.external_positions != 0:
+        reasons.append("BROKER_EXPOSURE_UNKNOWN_OR_PRESENT")
+    if external is not None and (external.automation or external.owned_automation):
+        reasons.append("BROKER_AUTOMATION_PRESENT")
 if control.get("initialized") != 1 or control.get("operator_state") != "HALTED":
     reasons.append("DURABLE_HALT_REQUIRED")
 if _safe_mode_service().read().active is not True:
     reasons.append("SAFE_MODE_REQUIRED")
-# Keep the original aggregate predicate as the final fail-closed boundary.
-if (snapshot.total != 0 or external is None or external.readable is not True
-        or not external.accounts or external.automation or external.owned_automation
-        or control.get("initialized") != 1 or control.get("operator_state") != "HALTED"
-        or _safe_mode_service().read().active is not True):
+# Local managed exposure and durable HALT remain mandatory in both modes.
+# The private-development decision is not broker flatness or release certification.
+local_blocked = (snapshot.open_positions != 0 or snapshot.unresolved_intents != 0
+                 or control.get("initialized") != 1 or control.get("operator_state") != "HALTED"
+                 or _safe_mode_service().read().active is not True)
+broker_blocked = not development and (snapshot.total != 0 or external is None
+        or external.readable is not True or not external.accounts
+        or external.automation or external.owned_automation)
+if local_blocked or broker_blocked:
     for reason in reasons or ["RESTART_SAFETY_UNKNOWN"]:
         print("RESTART_BLOCKER=" + reason, file=sys.stderr)
     sys.exit("Backend restart deferred; automatic deployment can retry after remediation")
-print("Backend restart safety confirmed; no live-entry authorization granted.")
+if development:
+    print("PRIVATE_DEVELOPMENT: fresh broker inventory not checked; broker exposure unknown.")
+    print("Local restart requirements satisfied; no live-entry authorization granted.")
+else:
+    print("Backend restart safety confirmed; no live-entry authorization granted.")
 PY
     ;;
   exposure)
