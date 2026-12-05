@@ -27,6 +27,7 @@ class Tap:
     invalidated: bool = False
     flushing: bool = False
     transient: bool = False
+    invalidation_reason: str | None = None
 
 
 _taps = {}
@@ -65,10 +66,11 @@ def transition(owner,account,connected):
         t.capture.transition(connected)
 
 
-def invalidate(owner):
+def invalidate(owner, reason="external"):
     t=_taps.get(owner)
-    if t is not None:
+    if t is not None and not t.invalidated:
         t.invalidated=True
+        t.invalidation_reason=reason
         t.capture.transition(False)
 
 
@@ -83,7 +85,7 @@ def push(owner,account,ticks,*,received_ms,unix_ms):
     if t is None or t.account!=account or t.invalidated:
         return
     if received_ms>=t.deadline_ms:
-        invalidate(owner)
+        invalidate(owner,"deadline")
         return
     try:
         t.capture.push(ticks,received_ms=received_ms,unix_ms=unix_ms)
@@ -94,9 +96,9 @@ def push(owner,account,ticks,*,received_ms,unix_ms):
 def status(owner,account):
     t=binding(owner,account)
     if time.monotonic_ns()//1_000_000>=t.deadline_ms:
-        invalidate(owner)
+        invalidate(owner,"deadline")
     return {"capture_id":t.identity,"account_id":account,**t.capture.status(),
-            "invalidated":t.invalidated,"pending_persistence":len(t.pending),"transient":t.transient,
+            "invalidated":t.invalidated,"invalidation_reason":t.invalidation_reason,"pending_persistence":len(t.pending),"transient":t.transient,
             "new_subscriptions":0,"provider_capacity_verified":False,
             "wire_arrival_verified":False,"exchange_sequence_verified":False}
 
