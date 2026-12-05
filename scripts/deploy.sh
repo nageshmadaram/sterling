@@ -13,7 +13,20 @@ report() { printf 'DEPLOY_STATUS=%s PHASE=%s TARGET=%s ACTION=%s\n' "$1" "$phase
 fail() { report blocked "$*"; exit 2; }
 trap 'rc=$?; report failed "exit=$rc; inspect journalctl --user -u sterling-routine-deploy.service"; exit "$rc"' ERR
 mode="${1:-}"
-[[ $# -le 1 && ( -z "$mode" || "$mode" == --install || "$mode" == --poll ) ]] || fail 'Usage: bash scripts/deploy.sh [--install|--poll]'
+[[ $# -le 1 && ( -z "$mode" || "$mode" == --install || "$mode" == --poll || "$mode" == --status ) ]] || fail 'Usage: bash scripts/deploy.sh [--install|--poll|--status]'
+if [[ "$mode" == --status ]]; then
+  [[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: status describes the configured host'
+  printf 'CHECKOUT=%s\nLAST_FETCHED_MAIN=%s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)"
+  systemctl --user show sterling-routine-deploy.service \
+    -p ActiveState -p SubState -p Result -p MainPID || true
+  systemctl --user show sterling-routine-deploy.timer \
+    -p ActiveState -p NextElapseUSecMonotonic || true
+  systemctl --user show sterling-branch-cleanup.service \
+    -p ActiveState -p SubState -p Result || true
+  journalctl --user -u sterling-routine-deploy.service -n 15 --no-pager -o cat || true
+  printf 'STATUS_ONLY: no deployment, restart, backup or verification requested\n'
+  exit 0
+fi
 if [[ "$mode" == --install ]]; then
   # The installed timer invokes the same checked-out deployment command.
   # No additional repository clone, backup job, or CI runner is created.
