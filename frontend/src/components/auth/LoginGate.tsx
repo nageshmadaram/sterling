@@ -99,7 +99,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberDevice,setRememberDevice] = useState(()=>{
-    try{return localStorage.getItem('sterling.auth.remember')==='1';}catch{return false;}
+    try{return localStorage.getItem('sterling.auth.remember')!=='0';}catch{return false;}
   });
   function chooseRememberDevice(checked:boolean) {
     try{
@@ -413,6 +413,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setSubmitting(true);
     setError('');
     try {
+      try { localStorage.setItem('sterling.auth.remember', rememberDevice ? '1' : '0'); }
+      catch { /* Same-tab sign-in remains available. */ }
       const result = await loginSterling(username.trim(), password);
       setPassword('');
       await acceptChallenge(result);
