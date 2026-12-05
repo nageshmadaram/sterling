@@ -118,3 +118,18 @@ def test_atomic_journal_error_rolls_back_observation(monkeypatch,tmp_path):
         rec._save("u","a",j["job_id"],g,p,frame(p),Receipt(T-100,T-50,T),lease)
     assert store.recording_status("u","a")["snapshot_count"]==0
     assert rec.status("u","a")["captured"]==0
+
+
+def test_persisted_session_revocation_rolls_back_snapshot_and_job_progress(monkeypatch,tmp_path):
+    g=grant(tmp_path,monkeypatch)
+    j=rec._open("u","a",g)
+    p=g["scopes"][0]
+    lease=store.begin_record("u","a")
+    calls=[0]
+    def check(conn):
+        calls[0]+=1
+        if calls[0]==2:raise store.ResearchError("Session revoked")
+    with pytest.raises(store.ResearchError,match="revoked"):
+        rec._save("u","a",j["job_id"],g,p,frame(p),Receipt(T-100,T-50,T),lease,write_check=check)
+    assert rec.status("u","a")["captured"]==0
+    assert store.recording_status("u","a")["snapshot_count"]==0
