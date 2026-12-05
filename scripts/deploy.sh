@@ -47,11 +47,15 @@ fi
 exec 9>"${XDG_RUNTIME_DIR:?}/sterling-routine-deploy.lock"
 if ! flock -n 9; then
   report in_progress 'Existing deployment owns lock; inspect sterling-routine-deploy.service; do not restart or remove lock'
-  exit 0
+  [[ "$mode" == --poll ]] && exit 0
+  exit 75
 fi
 phase=source
+[[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: deploy only from the configured production checkout'
 [[ "$(git branch --show-current)" == main ]] || fail 'Production checkout must be on main'
 git diff --quiet HEAD -- && git diff --cached --quiet || fail 'DIRTY_PRODUCTION: preserve changes in a separate development worktree; no automatic stash or overwrite'
+[[ -z "$(git ls-files --others --exclude-standard -- backend/app backend/main.py frontend/src scripts)" ]] ||
+  fail 'UNTRACKED_RUNTIME_SOURCE: relocate development-only source to a worktree; no automatic deletion'
 phase=fetch
 report running "Following canonical main"
 timeout 60s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
@@ -79,6 +83,7 @@ done
 git merge-base --is-ancestor "$running" "$target" || fail 'Running backend is not an ancestor of main'
 if ! git diff --quiet "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd; then
   phase=technical_procedure
+  git diff --name-status "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd >&2
   fail 'TECHNICAL_PROCEDURE_REQUIRED: dependency, explicit schema migration or unit change; inspect git diff running..target; execute applicable installation/migration procedure separately'
 fi
 restart=false
@@ -150,6 +155,28 @@ then
     # No rebuild/restart for an already serving release. Cleanup verifies public
     # identity itself and does nothing when no safely merged candidates exist.
     phase=verified_local
+    # Checkpoints are observations, never restart or trading authorization.
+    # A previously verified release with current exact local identity is not
+    # a new release. Avoid re-running expensive publication verification each
+    # poll; the independent cleanup job still checks fresh public identity.
+    if python3 - "$target" "$running" <<'CHECKPOINT'
+import json, pathlib, sys
+try:
+    target, backend = sys.argv[1:]
+    path = pathlib.Path(".runtime/stack/release-checkpoints") / (target + ".json")
+    d = json.loads(path.read_text())
+    assert d.get("schema") == 1 and d.get("target") == target
+    assert d.get("backend") == backend and d.get("phase") == "verified"
+    assert d.get("authorizes_new_entries") is False
+except Exception:
+    sys.exit(1)
+CHECKPOINT
+    then
+      phase=already_published
+      report current 'Current local identity matches previously verified release; no new build or public probe'
+      schedule_cleanup
+      exit 0
+    fi
     # A previous public probe may have failed after local promotion. Reuse
     # the exact release verifier, never rebuild an already installed build.
     if python3 scripts/sterling_release.py verify --sha "$target"; then
