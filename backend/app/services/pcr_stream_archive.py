@@ -26,7 +26,7 @@ def _schema(conn):
         ON pcr_stream_batches(owner,account,capture_id,last_seq)""")
 
 
-def persist(owner,account,capture_id,frames):
+def persist(owner,account,capture_id,frames,*,guard=None):
     if (not all(isinstance(x,str) and 0<len(x)<=128 for x in (owner,account))
             or not isinstance(capture_id,str) or not re.fullmatch(r"[a-f0-9]{32}",capture_id)
             or not isinstance(frames,tuple) or not 1<=len(frames)<=2048):
@@ -64,6 +64,7 @@ def persist(owner,account,capture_id,frames):
     digest=hashlib.sha256(raw.encode("utf-8")).hexdigest()
     first,last=rows[0]["sequence"],rows[-1]["sequence"]
     with store.connection() as conn:
+        if guard is not None:guard(conn)
         _schema(conn)
         existing=conn.execute("""SELECT last_seq,digest FROM pcr_stream_batches
             WHERE owner=? AND account=? AND capture_id=? AND first_seq=?""",
