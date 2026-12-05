@@ -1391,6 +1391,7 @@ async def pcr_stream_job_stop(body:PcrAutomaticStop,user:UserContext=Depends(get
 
 
 class PcrUniverseStart(PcrAutomaticStart):
+    scan_all: bool = False
     page_index: int = Field(default=0,ge=0,le=1023)
     expected_universe_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{64}$")
 
@@ -1403,6 +1404,8 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
     from app.services.kite_engine.market_hours import is_market_open
     owned(user,body.account_id)
     g=safe(lambda:universe.permission(user.user_id,body.account_id))
+    if body.scan_all and (g.get("allow_full_sweep") is not True or body.page_index!=0 or body.expected_universe_id is not None):
+        raise HTTPException(422,"Full sweep requires explicit grant and fresh discovery")
     safe(lambda:scan.check_start(user.user_id))
     check=_background_research_check(request,user,body.account_id)
     await check()
@@ -1420,7 +1423,10 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
                     raise HTTPException(422,str(exc)) from None
             catalog=await _run(user,discover,expected_account_id=body.account_id)
         await check()
-        raw,coverage=safe(lambda:universe.page(catalog,g,body.page_index,body.expected_universe_id))
+        if body.scan_all:
+            raw,coverage=safe(lambda:universe.sweep(catalog,g))
+        else:
+            raw,coverage=safe(lambda:universe.page(catalog,g,body.page_index,body.expected_universe_id))
         try:
             plans=[PcrForegroundScan.model_validate(p) for p in raw]
         except ValidationError:
@@ -1430,7 +1436,8 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
         # Master acquisition consumed the shared lease. Wait the ordinary
         # acquisition interval before starting the first scope; no bypass.
         return safe(lambda:scan.start(user.user_id,body.account_id,g,plans,read,check,
-            permission_check=universe.permission,universe_coverage=coverage,initial_delay=35))
+            permission_check=universe.permission,universe_coverage=None if body.scan_all else coverage,
+            sweep_coverage=coverage if body.scan_all else None,initial_delay=35))
     except TimeoutError:
         raise HTTPException(503,"Broker universe discovery timed out; no automatic retry") from None
     finally:

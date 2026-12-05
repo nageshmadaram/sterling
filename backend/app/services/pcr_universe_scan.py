@@ -38,9 +38,10 @@ def permission(owner,account):
         match=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(match)!=1:raise ValueError()
         g=match[0]
-        if (set(g)-{"include_all_listed_stocks"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
+        if (set(g)-{"include_all_listed_stocks","allow_full_sweep"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
                      "classes","page_size","assumptions"}
                 or type(g.get("include_all_listed_stocks",False)) is not bool
+                or type(g.get("allow_full_sweep",False)) is not bool
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
@@ -179,4 +180,25 @@ def page(discovered,g,index,expected_id):
     coverage.update(page_index=index,page_count=pages,page_size=n,selected_families=len(selected),
                     not_enrolled_this_job=len(eligible)-len(selected),
                     excluded=[{k:r[k] for k in ("underlying","exchange","instrument_class","reason")} for r in discovered["rows"] if r["status"]!="eligible"])
+    return plans,coverage
+
+
+def sweep(discovered,g):
+    """Freeze all eligible scopes into one serial session plan, without truncation."""
+    if g.get("allow_full_sweep") is not True:
+        raise store.ResearchError("Explicit full-sweep research authorization required")
+    n=discovered["eligible_families"]
+    if type(n) is not int or not 1<=n<=MAX_FAMILIES:
+        raise store.ResearchError("No bounded eligible universe available")
+    plans=[]
+    pages=(n+g["page_size"]-1)//g["page_size"]
+    for index in range(pages):
+        batch,_=page(discovered,g,index,discovered["universe_id"])
+        plans.extend(batch)
+    if len(plans)!=n or len({(p["underlying"],p["exchange"],p["expiry"]) for p in plans})!=n:
+        raise store.ResearchError("Universe sweep identity or coverage mismatch")
+    coverage={k:v for k,v in discovered.items() if k!="rows"}
+    coverage.update(selected_families=n,
+                    excluded=[{k:r[k] for k in ("underlying","exchange","instrument_class","reason")}
+                              for r in discovered["rows"] if r["status"]!="eligible"])
     return plans,coverage

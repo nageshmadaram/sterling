@@ -11,9 +11,10 @@ type UniverseCoverage={universe_id:string;market_date:string;listed_families:num
  excluded_families:number;unidentified_option_rows:number;page_index:number;page_count:number;page_size:number;
  selected_families:number;not_enrolled_this_job:number;market_wide:false;provider_capacity_verified:false;
  excluded:{underlying:string;exchange:string;instrument_class:string;reason:string}[]};
+type SweepCoverage=Omit<UniverseCoverage,'page_index'|'page_count'|'page_size'|'not_enrolled_this_job'>;
 type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
- provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;universe_coverage?:UniverseCoverage|null};
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
 const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
@@ -23,10 +24,18 @@ export function validAutomaticJob(j:Job,account:string){
   if(j.version!=='pcr-automatic-scan-v1'||j.account_id!==account||!/^[a-f0-9]{32}$/.test(j.job_id)||
    !['running','completed','interrupted','stopped'].includes(j.state)||!stamp(j.started_ms)||
    (j.state==='running'?j.ended_ms!==null:!stamp(j.ended_ms)||j.ended_ms<j.started_ms)||
-   !integer(j.enrolled)||j.enrolled<1||j.enrolled>32||!Array.isArray(j.rows)||j.rows.length!==j.enrolled||
+   !integer(j.enrolled)||j.enrolled<1||j.enrolled>(j.sweep_coverage?1024:32)||!Array.isArray(j.rows)||j.rows.length!==j.enrolled||
    j.market_wide!==false||j.qualified!==false||j.live_entry_authorized!==false||j.provider_capacity_verified!==false||
    j.performance_verified!==false||j.retention!=='transient_memory_only'||j.automatic_restart!==false||
    new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
+  const sw=j.sweep_coverage;
+  if(sw!=null&&(j.universe_coverage!=null||!(/^[a-f0-9]{64}$/.test(sw.universe_id))||!/^\d{4}-\d{2}-\d{2}$/.test(sw.market_date)||
+   ![sw.listed_families,sw.eligible_families,sw.excluded_families,sw.unidentified_option_rows,sw.selected_families].every(v=>integer(v)&&v>=0)||
+   sw.eligible_families!==j.enrolled||sw.selected_families!==j.enrolled||sw.eligible_families>sw.listed_families||
+   sw.eligible_families+sw.excluded_families>1024||sw.market_wide!==false||sw.provider_capacity_verified!==false||
+   !Array.isArray(sw.excluded)||sw.excluded.length!==sw.excluded_families||
+   !sw.excluded.every(r=>typeof r.underlying==='string'&&['NFO','BFO'].includes(r.exchange)&&['stock','index','unknown'].includes(r.instrument_class)&&typeof r.reason==='string')||
+   j.rows.some(r=>r.mode!=='continuation')||(j.state==='completed'&&j.rows.some(r=>!['candidate','wait'].includes(r.state)||r.observations!==3))))return false;
   const u=j.universe_coverage;
   if(u!=null&&(!/^[a-f0-9]{64}$/.test(u.universe_id)||!/^\d{4}-\d{2}-\d{2}$/.test(u.market_date)||
     ![u.listed_families,u.eligible_families,u.excluded_families,u.unidentified_option_rows,u.page_index,u.page_count,
@@ -61,12 +70,13 @@ export function PcrAutomaticScan({account}:{account:string}){
  const remainingCooldown=job?.ended_ms==null?0:Math.max(0,job.ended_ms+cooldownMs-clock);
  const canNext=job?.state==='completed'&&!!job.universe_coverage&&job.universe_coverage.page_index+1<job.universe_coverage.page_count;
  const canStart=!busy&&job?.state!=='running'&&remainingCooldown===0;
- async function action(kind:'start'|'refresh'|'stop'|'discover'|'next'){
+ async function action(kind:'start'|'refresh'|'stop'|'discover'|'next'|'sweep'){
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
   try{
    let x:Job|null;
    if(kind==='start')x=await api.post<Job>(base+'/automatic-scan',{account_id:account});
+   else if(kind==='sweep'){setAutoPages(false);x=await api.post<Job>(base+'/universe-scan',{account_id:account,scan_all:true});}
    else if(kind==='discover'||kind==='next'){
     const u=job?.universe_coverage;
     if(kind==='next'&&(!u||!canNext||Date.now()<(job?.ended_ms??0)+cooldownMs))return;
@@ -99,11 +109,14 @@ export function PcrAutomaticScan({account}:{account:string}){
   const timer=setTimeout(()=>void action('next'),0);
   return()=>clearTimeout(timer);
  },[autoPages,busy,canNext,remainingCooldown,job?.job_id,account]);
+ const evaluated=job?.rows.filter(r=>['candidate','wait'].includes(r.state)).length??0;
+ const current=job?.rows.filter(r=>r.card&&clock-r.card.quote_ms<=30000).length??0;
  const fmt=(n:number)=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
  return <section className="pcr-coverage" aria-label="Automatic enrolled research scanner">
   <h4>Automatic enrolled research scanner</h4>
-  <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 distinct scope/strategy plans, three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
+  <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 plans per ordinary job; an explicitly authorized full sweep can enroll the discovered universe. Three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
   <button type="button" disabled={!canStart||autoPages} onClick={()=>void action('start')}>Start approved scan</button>
+  <button type="button" disabled={!canStart||autoPages} onClick={()=>void action('sweep')}>Scan all eligible scopes on server</button>
   <button type="button" disabled={!canStart} onClick={()=>void action('discover')}>Discover and scan first approved page</button>
   <button type="button" disabled={!canStart||!canNext||autoPages} onClick={()=>void action('next')}>Scan next discovered page</button>
   <label><input type="checkbox" checked={autoPages} disabled={busy&&!autoPages} onChange={e=>setAutoPages(e.target.checked)}/> Continue discovered pages automatically while this panel stays open</label>
@@ -113,6 +126,9 @@ export function PcrAutomaticScan({account}:{account:string}){
   {error&&<p role="alert">{error}</p>}
   {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
     {job.reason&&<p>{job.reason}</p>}
+    {job.sweep_coverage&&<><p>Evaluated {evaluated}/{job.enrolled} eligible scopes · {current} fresh candidates · {job.sweep_coverage.excluded_families} excluded</p>
+     <p>One serial sweep of the frozen discovered universe, up to six hours or until the regular session ends. Earlier results expire; this is not simultaneous live coverage. Closing the panel does not stop the job. Refresh to reconnect.</p>
+     <details><summary>Excluded scopes ({job.sweep_coverage.excluded_families})</summary><p>Unidentified option rows: {job.sweep_coverage.unidentified_option_rows}</p>{job.sweep_coverage.excluded.map(r=><p key={r.exchange+':'+r.underlying}>{r.underlying} · {r.exchange} · {r.reason}</p>)}</details></>}
     {job.universe_coverage&&<><p>Broker-listed families: {job.universe_coverage.listed_families} · eligible: {job.universe_coverage.eligible_families} · outside this page: {job.universe_coverage.not_enrolled_this_job} · page {job.universe_coverage.page_index+1}/{job.universe_coverage.page_count}</p>
      <p>Nearest later paired expiry; operator-authorized stock scope and verified calendar only. Earlier pages are not retained by this job. Automatic paging requires this panel to stay open and stops on any error.</p>
      <details><summary>Excluded scopes ({job.universe_coverage.excluded_families})</summary><p>Unidentified option rows: {job.universe_coverage.unidentified_option_rows}</p>{job.universe_coverage.excluded.map(r=><p key={r.exchange+':'+r.underlying}>{r.underlying} · {r.exchange} · {r.reason}</p>)}</details></>}
