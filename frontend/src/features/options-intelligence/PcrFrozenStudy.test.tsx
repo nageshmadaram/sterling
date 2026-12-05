@@ -113,3 +113,16 @@ it('rejects a completed response that alters the registered rules',async()=>{
   await screen.findByRole('alert');
   expect(screen.queryByText('Completed — unqualified research')).toBeNull();
 });
+
+it('requires both explicit cost bounds and freezes them in the study plan',async()=>{
+ const button=fill({'Low round-trip cost sensitivity (optional, ₹)':'5'});
+ expect(button.disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText('High round-trip cost sensitivity (optional, ₹)'),{target:{value:'9'}});
+ expect(button.disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText('High round-trip cost sensitivity (optional, ₹)'),{target:{value:'20'}});
+ expect(button.disabled).toBe(false);
+ post.mockImplementation(async(_url,body)=>registered(body));
+ fireEvent.click(button);
+ await screen.findByText('Registered — not evaluated');
+ expect(post.mock.calls[0][1]).toMatchObject({cost_low_rupees:5,cost_rupees:10,cost_high_rupees:20});
+});
