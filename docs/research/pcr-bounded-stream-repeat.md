@@ -15,3 +15,11 @@ process fails, reconcile stored captures; never infer missing outcomes. This
 is not a continuous market-wide scanner, execution service, or empirical
 qualification. The UI exposes start, refresh, and cooperative stop. Source
 tests added; integrated validation and production operation remain pending.
+
+## Isolated verification
+
+Exact committed Python blobs `a560eee0944ec319eb4ad55bb44ba06d3893ab64` and
+`5a4bf0d5dd86244061c54e85bb7b69c2c37f960f` verified by git hash-object and
+executed with mocked provider/store dependencies: 2 passed. This verifies
+repeat orchestration, not the actual storage transaction or broker adapter.
+UI regression fixtures added; not executed. No production deployment.
