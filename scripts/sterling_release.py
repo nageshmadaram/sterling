@@ -59,6 +59,10 @@ class Blocked(RuntimeError):
     pass
 
 
+class PublicOriginPending(Blocked):
+    """A known tunnel mode has not yet reported an origin; not a trust failure."""
+
+
 def require(condition: bool, reason: str) -> None:
     if not condition:
         raise Blocked(reason)
@@ -92,6 +96,8 @@ def ref_allowed(ref: str) -> bool:
 def approved_origin(state: dict) -> str:
     """Use only the supervisor-observed Cloudflare origin; no arbitrary URLs."""
     raw = state.get("cloudflare_url")
+    if raw in (None, "") and state.get("mode") in ("named", "quick"):
+        raise PublicOriginPending("PUBLIC_ORIGIN_PENDING: tunnel has not reported its origin")
     if not isinstance(raw, str):
         raise Blocked("Public origin missing from running supervisor")
     try:
@@ -112,6 +118,21 @@ def status() -> dict:
     value = json.loads(shell("./sterling.sh", "status", timeout=12))
     require(isinstance(value, dict), "Runtime status invalid")
     return value
+
+
+def status_with_origin(attempts: int = 3) -> tuple[dict, str]:
+    """Bounded retry for origin discovery only; never retry an untrusted URL."""
+    for attempt in range(attempts):
+        state = status()
+        try:
+            return state, approved_origin(state)
+        except PublicOriginPending:
+            if attempt + 1 == attempts:
+                raise
+            print(f"PUBLIC_ORIGIN_PENDING: observation {attempt + 1}/{attempts}; "
+                  "local release unchanged", flush=True)
+            time.sleep(3)
+    raise Blocked("Public origin observation unavailable")
 
 
 def backend_identity() -> str:
@@ -155,7 +176,7 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
             "Running release state unavailable")
     backend_pid = service_pid("sterling-backend.service")
     service_pid("sterling-web.service")
-    s = status()
+    s, origin = status_with_origin()
     require(s.get("manager_running") is True and
             s.get("gateway_running") is True and s.get("backend_ready") is True and
             s.get("backend_process_verified") is True,
@@ -163,7 +184,6 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     require(s.get("manager_script_kind") in ("pinned", "canonical") and
             ref_allowed(str(s.get("release_ref") or "")),
             "Unrecognized publisher process or configured release ref")
-    origin = approved_origin(s)
     backend = backend_identity()
     require(s.get("backend_runtime_sha") == backend,
             f"Fresh status/live backend identities disagree: status={s.get('backend_runtime_sha') or 'UNKNOWN'} live={backend}")

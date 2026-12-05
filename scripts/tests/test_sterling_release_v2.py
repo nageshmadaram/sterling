@@ -48,6 +48,33 @@ class ReleaseWorkflowTests(unittest.TestCase):
             with self.assertRaises(M.Blocked):
                 M.approved_origin({"mode":mode,"cloudflare_url":origin})
 
+    def test_pending_cloudflare_origin_retries_observation_only(self):
+        pending = {"mode": "named", "cloudflare_url": ""}
+        ready = {"mode": "named", "cloudflare_url": M.EXPECTED_HOST}
+        with mock.patch.object(M, "status", side_effect=[pending, ready]) as status, \
+             mock.patch.object(M.time, "sleep") as sleep:
+            self.assertEqual(M.status_with_origin(), (ready, M.EXPECTED_HOST))
+            self.assertEqual(status.call_count, 2)
+            sleep.assert_called_once_with(3)
+
+    def test_pending_origin_stays_blocked_after_bounded_attempts(self):
+        pending = {"mode": "quick", "cloudflare_url": ""}
+        with mock.patch.object(M, "status", return_value=pending) as status, \
+             mock.patch.object(M.time, "sleep") as sleep:
+            with self.assertRaises(M.PublicOriginPending):
+                M.status_with_origin()
+            self.assertEqual(status.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+
+    def test_untrusted_origin_never_retried_or_normalized(self):
+        untrusted = {"mode": "named", "cloudflare_url": "https://evil.example"}
+        with mock.patch.object(M, "status", return_value=untrusted) as status, \
+             mock.patch.object(M.time, "sleep") as sleep:
+            with self.assertRaisesRegex(M.Blocked, "Untrusted Cloudflare"):
+                M.status_with_origin()
+            status.assert_called_once()
+            sleep.assert_not_called()
+
     def test_notification_and_tracking_are_atomic_explicit_overrides(self):
         with tempfile.TemporaryDirectory() as dirname:
             old = Path(dirname)/"backend.env"

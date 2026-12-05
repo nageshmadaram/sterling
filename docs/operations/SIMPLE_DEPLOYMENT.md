@@ -30,6 +30,9 @@ The existing host timer follows canonical main automatically. Manual deployment 
 | --- | --- |
 | Another deployment owns the lock | Poll exits without competing; manual command reports in_progress (exit 75) |
 | Health endpoint times out or returns malformed JSON | Up to three bounded observations; no JSON traceback or blind restart |
+| Runtime filesystem read-only or durable temporary write fails | Block before fetch/build/restart; report storage error; do not repair or remount automatically |
+| Failed managed web service | Start only if configured source matches an immutable Git blob and backend identity remains verified; never start an intentionally stopped unit |
+| Known Cloudflare mode with no discovered origin | Retry read-only observation at most three times; reject untrusted origins immediately |
 | Broker session expires | Explicit BROKER_AUTH_REQUIRED; next poll retries after reconnection |
 | Broker exposure unknown/present, working automation, HALT or SAFE MODE missing | Report specific blocker; never waive restart safety |
 | Tracked changes or untracked runtime source in production | Preserve source; move development work to a separate worktree |
