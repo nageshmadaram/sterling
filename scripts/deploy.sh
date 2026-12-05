@@ -69,6 +69,37 @@ phase=source
 git diff --quiet HEAD -- && git diff --cached --quiet || fail 'DIRTY_PRODUCTION: preserve changes in a separate development worktree; no automatic stash or overwrite'
 [[ -z "$(git ls-files --others --exclude-standard -- backend/app backend/main.py frontend/src scripts)" ]] ||
   fail 'UNTRACKED_RUNTIME_SOURCE: relocate development-only source to a worktree; no automatic deletion'
+phase=storage
+# Check the actual runtime filesystem, not just the block device RO flag.
+# A tiny durable probe catches an aborted journal that still appears mounted
+# rw. This is a write-availability observation, not a filesystem health test.
+# Never attempt repair, remount or disk migration from a deployment.
+if ! timeout 15s python3 - <<'PYSTORAGE'
+import errno, os, pathlib, tempfile, sys
+root = pathlib.Path.cwd()
+paths = (root, root / "backend", root / ".runtime" / "stack")
+try:
+    for path in paths:
+        if path.is_symlink() or not path.is_dir():
+            print("STORAGE_PATH_UNAVAILABLE=" + str(path.relative_to(root)), file=sys.stderr)
+            sys.exit(1)
+        if os.statvfs(path).f_flag & os.ST_RDONLY:
+            print("STORAGE_READ_ONLY=" + str(path.relative_to(root)), file=sys.stderr)
+            sys.exit(1)
+    # The runtime checkpoint directory is the actual observed failure path.
+    # No production database, application state or credentials are modified.
+    with tempfile.NamedTemporaryFile(prefix=".deploy-write-probe-", dir=paths[-1]) as probe:
+        probe.write(b"sterling deployment write check\n")
+        probe.flush()
+        os.fsync(probe.fileno())
+except OSError as exc:
+    print("STORAGE_ERRNO=" + str(exc.errno) + " CODE=" +
+          errno.errorcode.get(exc.errno, "UNKNOWN"), file=sys.stderr)
+    sys.exit(1)
+PYSTORAGE
+then
+  fail 'STORAGE_UNAVAILABLE: do not restart, build, repair or remount; restore healthy writable storage before resuming'
+fi
 phase=fetch
 report running "Following canonical main"
 timeout 60s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
@@ -132,6 +163,7 @@ if [[ "$restart" == true ]]; then
     (( SECONDS < deadline )) || fail 'Backend did not report target identity; inspect service journal'
     sleep 3
   done
+  running="$target"
 fi
 # Cleanup is independent of release completion and runs in a separate unit.
 # Throttle scheduling on healthy polls; leases and exact-public checks remain
@@ -154,6 +186,67 @@ schedule_cleanup() {
 # Compare the active pin's immutable blob, not merely the release SHA.
 # For a canonical process, if the target changes the manager source relative
 # to the pre-update checkout/backend, activate the committed reviewed pin.
+phase=web_recovery
+# Only recover a failed managed web unit, not an intentionally stopped unit.
+# Never reset-failed, kill processes, or restart the trading backend.
+web_state="$(timeout 10s systemctl --user show sterling-web.service -p ActiveState --value)"
+if [[ "$web_state" == failed ]]; then
+  if ! timeout 20s python3 - "$target" <<'PYWEB'
+import pathlib, re, subprocess, sys
+from scripts.web_entrypoint import parse_execstart, reviewed_argv
+root = pathlib.Path.cwd()
+target = sys.argv[1]
+def show(prop):
+    return subprocess.check_output(
+        ["systemctl", "--user", "show", "sterling-web.service", "-p", prop, "--value"],
+        text=True, timeout=5).strip()
+try:
+    if show("ActiveState") != "failed" or show("MainPID") != "0":
+        sys.exit(1)
+    if pathlib.Path(show("WorkingDirectory")).resolve() != root:
+        sys.exit(1)
+    argv = parse_execstart(show("ExecStart"))
+    source = pathlib.Path(argv[1])
+    pin = root / "scripts" / (".sterling-web-" + target + ".py")
+    reviewed_argv(argv, root, pin)
+    if not source.is_file() or source.is_symlink():
+        sys.exit(1)
+    if source.name == "sterling_stack.py":
+        revision = target
+    else:
+        match = re.fullmatch(r"\.sterling-web-([a-f0-9]{40})\.py", source.name)
+        if not match:
+            sys.exit(1)
+        revision = match.group(1)
+    expected = subprocess.check_output(["git", "rev-parse", "--verify",
+        revision + ":scripts/sterling_stack.py"], text=True, timeout=5).strip()
+    actual = subprocess.check_output(["git", "hash-object", str(source)],
+        text=True, timeout=5).strip()
+    if expected != actual:
+        sys.exit(1)
+except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+    sys.exit(1)
+PYWEB
+  then
+    fail 'WEB_RECOVERY_UNVERIFIED: failed unit does not match trusted managed source; preserve existing services'
+  fi
+  [[ "$(backend_sha)" == "$running" ]] || fail 'BACKEND_IDENTITY_CHANGED: no web recovery'
+  report running 'Starting failed verified web service; trading backend preserved'
+  timeout 20s systemctl --user start --no-block sterling-web.service ||
+    fail 'WEB_START_FAILED: inspect sterling-web.service; no forced reset'
+  ready=false
+  for attempt in 1 2 3 4 5 6; do
+    if timeout 15s ./sterling.sh status | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("manager_running") is True and d.get("gateway_running") is True and d.get("backend_ready") is True and d.get("backend_process_verified") is True else 1)' 2>/dev/null; then
+      ready=true
+      break
+    fi
+    report retrying "Web recovery observation $attempt/6"
+    sleep 3
+  done
+  [[ "$ready" == true ]] || fail 'WEB_RECOVERY_PENDING: no backend restart; next poll observes service state'
+elif [[ "$web_state" != active ]]; then
+  fail "WEB_SERVICE_NOT_ACTIVE: $web_state; preserve intentionally stopped or transitioning service"
+fi
 phase=web_manager
 manager_transition="$(python3 - "$target" "$head" "$running" <<'PYMANAGER'
 import json, pathlib, re, subprocess, sys
