@@ -1261,7 +1261,7 @@ async def pcr_durable_start(body:PcrAutomaticStart,request:Request,user:UserCont
     async def read(scope):
         return await _read_capture(Capture(account_id=body.account_id,kind="chain",recording=True,**scope),user)
     try:
-        return await durable.start(user.user_id,body.account_id,grant,read,check,allowed)
+        return await durable.start(user.user_id,body.account_id,grant,read,check,allowed,write_check=check.write_guard)
     except store.ResearchUnavailable as exc:
         raise HTTPException(503,str(exc)) from None
     except store.ResearchError as exc:
