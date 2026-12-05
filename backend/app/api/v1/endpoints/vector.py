@@ -46,6 +46,8 @@ async def status(response: Response,user: UserContext=Depends(get_current_user),
     result["universe_missing_count"]=runtime.get("universe_missing_count")
     result["approval_configured"]=runtime.get("approval_configured",False)
     result["cleanup_required"]=runtime.get("cleanup_required",False)
+    result["supervision_configured"]=runtime.get("supervision_configured",False)
+    result["supervision_reason"]=runtime.get("supervision_reason")
     ledger=vector_runtime.journal()
     rows=None
     try:
