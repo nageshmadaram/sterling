@@ -14,6 +14,28 @@ Do not enable live entries from a clean HTTP health check, matching frontend
 and backend SHA, or an offline test run alone. Complete the operator checks
 and record acceptance against the EXACT running release SHA.
 
+
+## Owner-directed pre-public-release restoration TODO — 5 December 2026
+
+Routine development delivery intentionally does not require the following certification
+gates. Restore and validate them before public launch or real-money execution
+authorization. This checklist is not evidence that any gate has passed.
+
+- [ ] Fresh broker inventory, account authentication, flatness and open-order/GTT/automation reconciliation.
+- [ ] Local managed positions and unresolved order-intent checks before backend restart.
+- [ ] Durable global HALT and SAFE MODE proof before backend restart.
+- [ ] Writable storage and durable write probe, capacity and recovery checks.
+- [ ] Explicit deployment concurrency lock and contention/resume validation.
+- [ ] Dependency and schema compatibility, migration and systemd unit-change preflight.
+- [ ] Source identity, canonical ancestry, clean tracked checkout and untracked runtime-source checks.
+- [ ] Exact backend/frontend/local/public release identity and health verification.
+- [ ] Restore formal CI, regression tests, review, release evidence, backup and restore drills.
+- [ ] Restore an owner-approved release window and complete public/live acceptance.
+
+The development path does not activate live trading or alter runtime authorization.
+Git conflict handling, systemd job serialization, atomic publisher operations and
+normal command failures remain inherent execution mechanics, not certification.
+
 ## Pinned release receipt — 1 November 2026
 
 GitHub independently resolves `sterling-rc-20261101-dc8afe1a` to
