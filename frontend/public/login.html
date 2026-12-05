@@ -777,7 +777,7 @@ async function restoreRememberedSession(){
 }
 byId('retry-session').addEventListener('click',()=>void restoreRememberedSession());
 byId('signin-instead').addEventListener('click',()=>byId('start-over').click());
-try{byId('remember').checked=localStorage.getItem('sterling.auth.remember')==='1';}catch{}
+try{byId('remember').checked=localStorage.getItem('sterling.auth.remember')!=='0';}catch{byId('remember').checked=false;}
 function resumePendingMfa(){
  if(state.challenge||state.busy)return false;
  const saved=readPendingMfa();if(!saved)return false;
