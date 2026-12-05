@@ -1196,7 +1196,7 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
-  { id: 'featureVersions', label: 'Feature Versions', eyebrow: 'KITE or Sterling Enhanced per feature', group: 'Platform', pageDescription: 'Choose which independently implemented version appears for each supported research feature; no broker execution changes.' },
+  { id: 'featureVersions', label: 'Feature Versions', eyebrow: 'PCR version', group: 'Platform', pageDescription: 'Choose Default PCR or Extended PCR.' },
   { id: 'dataLake', label: 'Offline Data', eyebrow: 'Where history is stored', group: 'Platform',
     pageDescription: 'Where downloaded market history is stored, and how to fetch more.' },
 ];

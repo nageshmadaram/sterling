@@ -325,7 +325,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const preferredHome=useKiteSettings(state=>state.defaultSection);
   const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,mobileNavOptions)
     && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
-  const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id) && (id!=='options-intelligence'||mobileNavOptions.extendedVersionEnabled));
+  const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id));
   const terminalIndex=visibleMobileBar.indexOf('terminal');
   const statusIndex=terminalIndex>=0?terminalIndex+1:visibleMobileBar.length;
   const mobileBarWithFooter: Array<MobileBarId|'footer'>=[

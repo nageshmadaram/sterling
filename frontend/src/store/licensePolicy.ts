@@ -1,5 +1,3 @@
-import type {ResearchFeature,ResearchVersion} from './useExperienceOptions';
-
 /**
  * Sterling's capability-level licence inventory. This is a runtime restriction,
  * NOT a substitute for a legal, dependency, market-data or backend audit.
@@ -36,11 +34,6 @@ export const LICENSE_CAPABILITIES={
 } as const satisfies Record<string,LicenseCapability>;
 
 export type LicenseCapabilityId=keyof typeof LICENSE_CAPABILITIES;
-export const RESEARCH_LICENSE_IDS:Record<ResearchFeature,Record<ResearchVersion,LicenseCapabilityId>>={
-  pcr:{kite:'kite-pcr',enhanced:'sterling-pcr'},
-  chain:{kite:'kite-oi',enhanced:'sterling-oi'},
-  fno:{kite:'kite-search',enhanced:'sterling-fno'},
-};
 
 /** Default-deny unknown, unshipped, unverified and unlicensed third-party code. */
 export function permittedByLicensePolicy(capability:LicenseCapability|undefined,commercialUse:boolean):boolean {
@@ -54,15 +47,4 @@ export function permittedByLicensePolicy(capability:LicenseCapability|undefined,
 export function capabilityAllowed(id:string,commercialUse:boolean):boolean {
   if(!Object.prototype.hasOwnProperty.call(LICENSE_CAPABILITIES,id))return false;
   return permittedByLicensePolicy(LICENSE_CAPABILITIES[id as LicenseCapabilityId],commercialUse);
-}
-export function effectiveLicensedResearchVersion(
-  feature:ResearchFeature,requested:ResearchVersion,commercialUse:boolean,
-  extendedVersionEnabled=true,
-):ResearchVersion|null {
-  // Classic Sterling never admits an Enhanced research implementation, even
-  // if that implementation was selected before Extended Version was disabled.
-  if(!extendedVersionEnabled)return capabilityAllowed(RESEARCH_LICENSE_IDS[feature].kite,commercialUse)?'kite':null;
-  if(capabilityAllowed(RESEARCH_LICENSE_IDS[feature][requested],commercialUse))return requested;
-  const fallback=requested==='kite'?'enhanced':'kite';
-  return capabilityAllowed(RESEARCH_LICENSE_IDS[feature][fallback],commercialUse)?fallback:null;
 }

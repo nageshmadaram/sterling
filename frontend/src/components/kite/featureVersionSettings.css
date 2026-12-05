@@ -1,52 +1,6 @@
-.feature-version-settings{min-width:0;color:var(--k-text);padding:18px;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);background:var(--k-bg);margin-bottom:16px}
-.feature-version-settings *{box-sizing:border-box}
-.feature-version-settings>header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
-.feature-version-settings>header>div{flex:1;min-width:220px}
-.feature-version-settings h3{font-size:var(--sdl-type-callout-size);margin:0 0 8px;font-weight:750}
-.feature-version-settings p{font-size:var(--sdl-type-footnote-size);color:var(--k-ink-5);line-height:1.55;margin:0}
-.feature-version-reset{background:var(--k-surface-2);border:1px solid var(--k-border);padding:9px 13px;border-radius:var(--sdl-radius-md);color:var(--k-text);font:inherit;font-size:var(--sdl-type-footnote-size);cursor:pointer;min-height:38px}
-.feature-version-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
-.feature-version-card{border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:12px;min-width:0;margin:0;background:var(--k-surface)}
-.feature-version-card legend{padding:0 5px;font-size:var(--sdl-type-body-size);font-weight:700;color:var(--k-text)}
-.feature-version-choices{display:grid;gap:8px;margin:8px 0 12px}
-.feature-version-choices label{min-width:0;display:flex;align-items:flex-start;gap:10px;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:12px;cursor:pointer;background:var(--k-bg)}
-.feature-version-choices label[data-selected=true]{border-color:var(--k-brand);background:var(--k-surface-warm,color-mix(in srgb,var(--k-brand) 7%,transparent))}
-.feature-version-choices label[aria-disabled=true]{opacity:.65;cursor:not-allowed}
-.feature-version-choices input{flex-shrink:0;margin:2px 0 0;accent-color:var(--k-brand)}
-.feature-version-choices span{display:flex;flex-direction:column;gap:5px;min-width:0}
-.feature-version-choices strong{font-size:var(--sdl-type-footnote-size)}
-.feature-version-choices small{color:var(--k-ink-5);font-size:var(--sdl-type-caption-size);line-height:1.45}
-.feature-version-card .feature-version-description{font-size:var(--sdl-type-caption-size);min-height:34px}
-.feature-version-card .feature-version-recommendation{border-top:1px solid var(--k-border);margin-top:10px;padding-top:10px;font-weight:600;font-size:var(--sdl-type-caption-size)}
-.feature-version-settings .feature-version-legal{margin-top:15px;border-top:1px solid var(--k-border);padding-top:12px;font-size:var(--sdl-type-caption-size)}
-.feature-version-settings button:focus-visible,.feature-version-settings input:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
-@media(max-width:580px){.feature-version-settings{padding:12px}.feature-version-grid{grid-template-columns:minmax(0,1fr)}}
-
-.feature-version-sync{border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:10px 12px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:var(--sdl-type-caption-size);color:var(--k-ink-5)}
-.feature-version-sync button{padding:5px 10px;border-radius:var(--sdl-radius-md);border:1px solid var(--k-border);background:var(--k-bg);color:var(--k-text);cursor:pointer;font:inherit}
-
-
-.feature-version-commercial{border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:14px;background:var(--k-surface);margin:0 0 14px}
-.feature-version-commercial-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.feature-version-commercial h4{margin:0;font-size:var(--sdl-type-body-size);font-weight:700;color:var(--k-text)}
-.feature-version-commercial-toggle{display:flex;gap:9px;align-items:center;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:11px 12px;cursor:pointer;min-height:44px;color:var(--k-text);font-size:var(--sdl-type-footnote-size);font-weight:650}
-.feature-version-commercial-toggle input{accent-color:var(--k-brand);width:17px;height:17px}
-.feature-version-commercial .feature-version-commercial-status{margin:10px 0;font-weight:650}
-.feature-version-commercial p+p{margin-top:8px}
-
-.feature-version-commercial .feature-version-commercial-inventory{margin:8px 0 10px;font-size:var(--sdl-type-caption-size)}
-.feature-version-commercial-inventory strong{color:var(--k-text)}
-.feature-version-commercial-details{border:1px solid var(--k-border);padding:10px 12px;border-radius:var(--sdl-radius-md);font-size:var(--sdl-type-caption-size);color:var(--k-ink-5)}
-.feature-version-commercial-details summary{cursor:pointer;color:var(--k-text);font-weight:700;min-height:22px}
-.feature-version-commercial-details ul{margin:12px 0;padding-left:20px}
-.feature-version-commercial-details li{margin:6px 0;line-height:1.5}
-.feature-version-commercial-details li strong{color:var(--k-text)}
-.feature-version-commercial-details summary:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
-
-/* Extended Version is the parent gate: commercial and variant controls
-   mount only in the extended React branch, never through CSS hiding. */
-.feature-version-extended{border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:14px;background:var(--k-surface);margin:0 0 14px}
-.feature-version-extended h4{margin:0;font-size:var(--sdl-type-body-size);font-weight:700;color:var(--k-text)}
-.feature-version-extended p{margin:0;color:var(--k-ink-5);font-size:var(--sdl-type-footnote-size);line-height:1.55}
-.feature-version-extended .feature-version-commercial-head{margin-bottom:10px}
-.feature-version-extended input:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
+.feature-version-settings{padding:16px;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);background:var(--k-bg);margin-bottom:16px}
+.pcr-version-selector{min-width:0;color:var(--k-text);padding:8px 0}
+.pcr-version-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pcr-version-row label{font-weight:700}
+.pcr-version-row select{font:inherit;color:var(--k-text);background:var(--k-bg);border:1px solid var(--k-border);border-radius:6px;padding:7px 10px;max-width:100%}
+.pcr-version-selector p{font-size:12px;line-height:1.5;color:var(--k-ink-5);margin:8px 0 0}

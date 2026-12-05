@@ -38,8 +38,7 @@ export function MobileWorkspaceNavigation({
     && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
   const workbenchView=useStellarPreferences(s=>s.view);
   const selected = options.mobileBarOrder.filter(id=>
-    !options.mobileBarHidden.includes(id) &&
-    (id!=='options-intelligence'||options.extendedVersionEnabled));
+    !options.mobileBarHidden.includes(id));
   const targets:MobileBarId[]=selected.length?selected:['dashboard'];
   useEffect(()=>{
     // Keep pending deep links scoped to the KITE workspace, not to another
