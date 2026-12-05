@@ -4,6 +4,7 @@ import {api} from '../../utils/api';
 import {validAutomaticJob,type Job,type Card} from './PcrAutomaticScan';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {useKiteExchanges} from '../../hooks/useKiteExchanges';
+import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
@@ -16,15 +17,22 @@ const isFresh=(c:Card,now:number)=>c.quote_ms<=now&&now-c.quote_ms<=30000;
 export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;historical?:boolean}){
  const fresh=!historical&&isFresh(c,now);
  const side=c.side==='call'?'CE':c.side==='put'?'PE':'CE + PE';
+ const month=new Date(c.expiry+'T00:00:00Z').toLocaleString('en-GB',{month:'short',timeZone:'UTC'}).toUpperCase();
+ const mode=category(c.mode),short=mode==='Intraday'?'IN':mode==='Expiry'?'EX':mode==='Dual'?'DU':mode==='Scalp'?'SC':'BTST';
+ const stop=c.planning?.stop_reference,target=c.planning?.target_reference,entry=c.entry_reference;
+ const levels=typeof stop==='number'&&typeof target==='number'&&stop<entry&&entry<target;
+ const delta=Number((c.ltp-entry).toFixed(2)),price=(v:number)=>v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const position=(v:number)=>levels?Math.min(100,Math.max(0,(v-stop!)/(target!-stop!)*100)):0;
  return <details className="pcr-signal-card">
   <summary>
-   <div className="pcr-signal-line"><strong>{c.underlying} <small>₹{fmt(c.spot)}</small></strong><time>{new Date(c.signal_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})}</time></div>
-   <div className="pcr-signal-line"><div><strong className="pcr-signal-contract" data-side={c.side}>BUY {c.strike} {side}</strong><small>{c.expiry} · {category(c.mode)}</small></div><div className="pcr-signal-price"><strong>₹{fmt(c.ltp)}</strong><small>{fresh?'Observed premium':'At signal'}</small></div></div>
+   <div className="pcr-intel-head pcr-intel-contract-head"><strong title={c.expiry}>{c.underlying} {month} {fmt(c.strike)} <span data-tone={c.side==='call'?'up':c.side==='put'?'down':'neutral'}>{side}</span></strong><span>{short} · <time>{new Date(c.signal_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time></span></div>
+   <div className="pcr-intel-head"><div className="pcr-intel-value"><span className="pcr-intel-quote">{price(c.ltp)}</span><span data-tone={delta>0?'up':delta<0?'down':'neutral'} title="Observed premium minus entry reference">{delta>0?'+':delta<0?'−':''}{price(Math.abs(delta))}</span></div><svg className="pcr-intel-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.65"/></svg></div>
    <small>{fresh?'Research candidate':'Expired candidate'} · not a confirmed trade</small>
   </summary>
-  <dl className="pcr-signal-levels"><div><dt>Entry</dt><dd>₹{fmt(c.entry_reference)}</dd></div><div><dt>SL</dt><dd>{c.planning?.stop_reference==null?'—':'₹'+fmt(c.planning.stop_reference)}</dd></div><div><dt>Target</dt><dd>{c.planning?.target_reference==null?'—':'₹'+fmt(c.planning.target_reference)}</dd></div></dl>
-  <small>Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}</small>
-  <p>Conditional price references; no actual fills or guaranteed stops. Missing levels are not invented.</p>
+  <div className="pcr-intel-levels"><span>SL <span data-tone="down">{stop==null?'—':price(stop)}</span></span><span>Entry <span data-tone="entry">{price(entry)}</span></span><span>Target <span data-tone="up">{target==null?'—':price(target)}</span></span></div>
+  {levels&&<div className="pcr-intel-track" role="img" aria-label="Conditional stop, entry and target scale; marker is observed premium"><div className="pcr-intel-bar"><i data-tone="down" style={{width:position(entry)+'%'}}/><i data-tone="up" style={{width:100-position(entry)+'%'}}/></div><span className="pcr-intel-tick" data-tone="entry" style={{left:position(entry)+'%'}}/><span className="pcr-intel-marker" style={{left:position(c.ltp)+'%'}} title={price(c.ltp)}/></div>}
+  <PcrSignalIntelligence card={c}/>
+  <p className="pcr-intel-foot">Expiry {c.expiry} · Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional references, not actual fills or guaranteed stops.</p>
  </details>;
 }
 export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalysis:()=>void}){

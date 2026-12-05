@@ -5,7 +5,7 @@ import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlannin
 
 const base='/api/v1/kite/research-workspace/pcr';
 export type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
- strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number;planning?:PlanningLevels};
+ strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number;planning?:PlanningLevels;intelligence?:unknown};
 type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
  state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};
 type UniverseCoverage={universe_id:string;market_date:string;listed_families:number;eligible_families:number;
