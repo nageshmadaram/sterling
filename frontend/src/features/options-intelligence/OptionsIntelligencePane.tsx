@@ -43,8 +43,12 @@ function KiteResearchPane(props:PaneProps={}) {
 function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:Screen;researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
   const versions=useExperienceOptions(s=>s.options.featureVersions);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
-  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
-  const effectiveChainVersion=effectiveResearchVersion(researchSurface,versions,commercialUseEnabled,extendedVersionEnabled);
+  const globalExtendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
+  // PCR is explicitly selected by its own workspace, not the global preference.
+  const extendedVersionEnabled=researchSurface==='pcr'||globalExtendedVersionEnabled;
+  const effectiveChainVersion=researchSurface==='pcr'
+    ? (capabilityAllowed('sterling-pcr',commercialUseEnabled)?'enhanced':null)
+    : effectiveResearchVersion(researchSurface,versions,commercialUseEnabled,extendedVersionEnabled);
   const effectiveFnoVersion=effectiveLicensedResearchVersion('fno',versions.fno,commercialUseEnabled,extendedVersionEnabled);
   const book = useView();
   const brokerResearch = book === 'live';
@@ -164,7 +168,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
         <Glyph name="chart" size={16}/> Chain &amp; OI</button>
       <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
       <button type="button" aria-current={screen==='workspace'?'page':undefined} onClick={()=>{setHistoryOpened(true);setScreen('workspace');}}>Research history</button>
-      <button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>
+      {researchSurface!=='pcr'&&<button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>}
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
     {historyOpened&&<div hidden={screen!=='workspace'}><Suspense fallback={<p role="status">Loading research history…</p>}><ResearchHistory accountId={brokerAccountId}/></Suspense></div>}
