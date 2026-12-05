@@ -6,9 +6,13 @@ type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'cal
  strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number};
 type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
  state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};
+type UniverseCoverage={universe_id:string;market_date:string;listed_families:number;eligible_families:number;
+ excluded_families:number;unidentified_option_rows:number;page_index:number;page_count:number;page_size:number;
+ selected_families:number;not_enrolled_this_job:number;market_wide:false;provider_capacity_verified:false;
+ excluded:{underlying:string;exchange:string;instrument_class:string;reason:string}[]};
 type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
- provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false};
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;universe_coverage?:UniverseCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
 const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
@@ -22,6 +26,18 @@ export function validAutomaticJob(j:Job,account:string){
    j.market_wide!==false||j.qualified!==false||j.live_entry_authorized!==false||j.provider_capacity_verified!==false||
    j.performance_verified!==false||j.retention!=='transient_memory_only'||j.automatic_restart!==false||
    new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
+  const u=j.universe_coverage;
+  if(u!=null&&(!/^[a-f0-9]{64}$/.test(u.universe_id)||!/^\d{4}-\d{2}-\d{2}$/.test(u.market_date)||
+    ![u.listed_families,u.eligible_families,u.excluded_families,u.unidentified_option_rows,u.page_index,u.page_count,
+      u.page_size,u.selected_families,u.not_enrolled_this_job].every(v=>integer(v)&&v>=0)||
+    u.eligible_families>u.listed_families||u.eligible_families+u.excluded_families>1024||
+    u.page_size<1||u.page_size>32||u.page_count!==Math.ceil(u.eligible_families/u.page_size)||u.page_index>=u.page_count||
+    u.selected_families!==j.enrolled||u.selected_families!==Math.min(u.page_size,u.eligible_families-u.page_index*u.page_size)||
+    u.not_enrolled_this_job!==u.eligible_families-j.enrolled||u.market_wide!==false||u.provider_capacity_verified!==false||
+    !Array.isArray(u.excluded)||u.excluded.length!==u.excluded_families||
+    !u.excluded.every(r=>typeof r.underlying==='string'&&['NFO','BFO'].includes(r.exchange)&&
+       ['stock','index','unknown'].includes(r.instrument_class)&&typeof r.reason==='string')||
+    j.rows.some(r=>r.mode!=='continuation')))return false;
   return j.rows.every(r=>{
    if(typeof r.underlying!=='string'||!r.underlying||!['NFO','BFO'].includes(r.exchange)||!/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)||
     !modes.includes(r.mode)||!integer(r.observations)||r.observations<0||r.observations>3||
@@ -39,13 +55,18 @@ export function validAutomaticJob(j:Job,account:string){
 export function PcrAutomaticScan({account}:{account:string}){
  const [job,setJob]=useState<Job|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const lock=useRef(false);
- async function action(kind:'start'|'refresh'|'stop'){
+ async function action(kind:'start'|'refresh'|'stop'|'discover'|'next'){
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
   try{
    let x:Job|null;
    if(kind==='start')x=await api.post<Job>(base+'/automatic-scan',{account_id:account});
-   else if(kind==='stop'){
+   else if(kind==='discover'||kind==='next'){
+    const u=job?.universe_coverage;
+    if(kind==='next'&&(!u||job?.state!=='completed'||u.page_index+1>=u.page_count))return;
+    x=await api.post<Job>(base+'/universe-scan',{account_id:account,page_index:kind==='discover'?0:u!.page_index+1,
+      expected_universe_id:kind==='discover'?null:u!.universe_id});
+   }else if(kind==='stop'){
     if(!job)return;
     await api.post(base+'/automatic-stop',{account_id:account,job_id:job.job_id});
     const r=await api.get<{account_id:string;job:Job|null}>(base+'/automatic-scan?'+new URLSearchParams({account_id:account}));
@@ -70,11 +91,16 @@ export function PcrAutomaticScan({account}:{account:string}){
   <h4>Automatic enrolled research scanner</h4>
   <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 distinct scope/strategy plans, three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
   <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('start')}>Start approved scan</button>
+  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('discover')}>Discover and scan first approved page</button>
+  <button type="button" disabled={busy||job?.state!=='completed'||!job.universe_coverage||job.universe_coverage.page_index+1>=job.universe_coverage.page_count} onClick={()=>void action('next')}>Scan next discovered page</button>
   <button type="button" disabled={busy} onClick={()=>void action('refresh')}>Refresh scan status</button>
   <button type="button" disabled={busy||job?.state!=='running'} onClick={()=>void action('stop')}>Stop approved scan</button>
   {error&&<p role="alert">{error}</p>}
   {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
     {job.reason&&<p>{job.reason}</p>}
+    {job.universe_coverage&&<><p>Broker-listed families: {job.universe_coverage.listed_families} · eligible: {job.universe_coverage.eligible_families} · outside this page: {job.universe_coverage.not_enrolled_this_job} · page {job.universe_coverage.page_index+1}/{job.universe_coverage.page_count}</p>
+     <p>Nearest later paired expiry; approved liquidity registry and verified calendar only. Other pages are not proven scanned by this job.</p>
+     <details><summary>Excluded scopes ({job.universe_coverage.excluded_families})</summary><p>Unidentified option rows: {job.universe_coverage.unidentified_option_rows}</p>{job.universe_coverage.excluded.map(r=><p key={r.exchange+':'+r.underlying}>{r.underlying} · {r.exchange} · {r.reason}</p>)}</details></>}
     {job.rows.map(r=><div key={JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode])}>
       <p><strong>{r.underlying}</strong> · {r.mode.replaceAll('_',' ')} · {r.expiry} · {r.observations}/3 · {r.state}</p>
       {r.reason&&<small>{r.reason}</small>}
