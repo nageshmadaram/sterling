@@ -20,11 +20,11 @@ export function validStreamCycle(x:Reply,account:string){
    x.exchange_sequence_verified===false&&x.automatic_restart===false;
  }catch{return false;}
 }
-export function PcrDurableStream({account,onSaved}:{account:string;onSaved:()=>void}){
+export function PcrDurableStream({account,onSaved,canStart=true,canRepeat=true}:{account:string;onSaved:()=>void;canStart?:boolean;canRepeat?:boolean}){
  const [busy,setBusy]=useState(false),[reply,setReply]=useState<Reply|null>(null),[error,setError]=useState('');
  const lock=useRef(false);
  async function run(){
-  if(lock.current)return;
+  if(lock.current||!canStart)return;
   lock.current=true;setBusy(true);setReply(null);setError('');
   try{
    const x=await api.post<Reply>('/api/v1/kite/research-workspace/pcr/durable-stream-cycle',{account_id:account});
@@ -36,11 +36,11 @@ export function PcrDurableStream({account,onSaved}:{account:string;onSaved:()=>v
  return <section className="pcr-coverage" aria-label="Durable stock stream research">
   <h4>Record and evaluate approved stock streams</h4>
   <p>One bounded capture of up to 32 approved contracts already present on the existing ticker. Requires reviewed retention, storage and publication authority. Results are historical sampled research, not fills or qualified entries. No retry or new subscriptions.</p>
-  <button type="button" disabled={busy} onClick={()=>void run()}>{busy?'Recording and evaluating…':'Run approved durable stream cycle'}</button>
+  <button type="button" disabled={busy||!canStart} onClick={()=>void run()}>{busy?'Recording and evaluating…':'Run approved durable stream cycle'}</button>
   {error&&<p role="alert">{error}</p>}
   {reply&&<><p role="status">{reply.saved}/{reply.enrolled} saved research results · {reply.results.filter(r=>r.status==='candidate').length} candidates · 0 qualified</p>
    <p>Capture {reply.capture_id.slice(0,12)} · Saved historical opportunities contains the candidate and WAIT cards.</p></>}
-  <PcrStreamRepeat key={account} account={account} onSaved={onSaved}/>
+  <PcrStreamRepeat key={account} account={account} onSaved={onSaved} canStart={canStart&&canRepeat&&!busy}/>
  </section>;
 }
 
@@ -57,12 +57,12 @@ export function validStreamJob(x:StreamJob,account:string){
  typeof x.stop_requested==='boolean'&&x.qualified===false&&x.live_entry_authorized===false&&x.market_wide===false&&
  x.automatic_restart===false&&x.status_retention==='process_local';}catch{return false;}
 }
-function PcrStreamRepeat({account,onSaved}:{account:string;onSaved:()=>void}){
+function PcrStreamRepeat({account,onSaved,canStart}:{account:string;onSaved:()=>void;canStart:boolean}){
  const [job,setJob]=useState<StreamJob|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),alive=useRef(true),seen=useRef(new Set<string>());
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function act(kind:'start'|'stop'|'refresh'){
-  if(lock.current)return;
+  if(lock.current||(kind==='start'&&!canStart))return;
   lock.current=true;setBusy(true);setError('');
   try{
    let x:StreamJob|null;
@@ -90,7 +90,7 @@ function PcrStreamRepeat({account,onSaved}:{account:string;onSaved:()=>void}){
   <h5>Bounded server-side stream repeat</h5>
   <PcrJobMetadata key={account} account={account} kind="stream_repeat"/>
   <p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; refresh to reconnect. Saved cards survive process restarts; job progress does not.</p>
-  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void act('start')}>Start approved stream repeat</button>
+  <button type="button" disabled={!canStart||busy||job?.state==='running'} onClick={()=>void act('start')}>Start approved stream repeat</button>
   <button type="button" disabled={busy} onClick={()=>void act('refresh')}>Refresh stream repeat</button>
   <button type="button" disabled={busy||job?.state!=='running'||job.stop_requested} onClick={()=>void act('stop')}>Stop after current capture</button>
   {error&&<p role="alert">{error}</p>}

@@ -1182,8 +1182,12 @@ class PcrAutomaticStop(PcrAutomaticStart):
     job_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
+class PcrApprovedAutomaticStart(PcrAutomaticStart):
+    modes: list[Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"]] | None = Field(default=None,min_length=1,max_length=8)
+
+
 @router.post("/pcr/automatic-scan")
-async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
     from pydantic import ValidationError
     from app.services import pcr_automatic_scan as scan
     owned(user,body.account_id)
@@ -1200,6 +1204,11 @@ async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserCo
         plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
         if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
             raise ValueError()
+        if body.modes is not None:
+            selected=set(body.modes)
+            if len(selected)!=len(body.modes) or not selected.issubset({p.mode for p in plans}):
+                raise ValueError()
+            plans=[p for p in plans if p.mode in selected]
     except (ValidationError,ValueError):
         raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
     async def read(plan,identity):
@@ -1247,8 +1256,29 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
         configured=g.get("allow_full_sweep") is True
     except store.ResearchError:
         pass
+    from app.services import pcr_automatic_scan as automatic, pcr_stream_pipeline as pipeline
+    from pydantic import ValidationError
+    approved=[]
+    scalp=False
+    scalp_repeat=False
+    if connected:
+        try:
+            grant=automatic.permission(user.user_id,account_id)
+            plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+            if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
+                approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
+        except (store.ResearchError,ValidationError,ValueError):
+            pass
+        try:
+            stream_grant=pipeline.permission(user.user_id,account_id)
+            scalp=True
+            scalp_repeat="repeat" in stream_grant
+        except store.ResearchError:
+            pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"live_entry_authorized":False}
+            "scanner_configured":configured,"approved_scopes":approved,
+            "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
+            "live_entry_authorized":False}
 
 
 @router.get("/pcr/automatic-scan")

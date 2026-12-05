@@ -3,12 +3,18 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {validAutomaticJob,type Job,type Card} from './PcrAutomaticScan';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
+import {PcrDurableStream} from './PcrDurableStream';
 import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
-type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;live_entry_authorized:false};
+type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
+type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];scalp_configured?:boolean;scalp_repeat_configured?:boolean;live_entry_authorized:false};
+const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
+export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
+ return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
+}
 type Horizon='All'|'Scalp'|'Intraday'|'BTST'|'Expiry'|'Dual';
 const horizons:Horizon[]=['All','Scalp','Intraday','BTST','Expiry','Dual'];
 const category=(mode:string):Horizon=>mode==='btst'?'BTST':mode==='dual'?'Dual':['directional','hero_zero'].includes(mode)?'Expiry':'Intraday';
@@ -37,6 +43,7 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
 }
 export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalysis:()=>void}){
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
+ const [archiveRevision,setArchiveRevision]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false),alive=useRef(true);
  const exchanges=useKiteExchanges();
  const both=exchanges.includes('NFO')&&exchanges.includes('BFO');
@@ -44,6 +51,7 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
  const status=useQuery({queryKey:['pcr-signal-status',account],queryFn:async()=>{
   const x=await api.get<Status>(base+'/signal-status?'+new URLSearchParams({account_id:account}));
   if(x.account_id!==account||!['open','closed','unknown'].includes(x.market)||typeof x.connected!=='boolean'||typeof x.scanner_configured!=='boolean'||x.live_entry_authorized!==false)throw Error('Scanner status unavailable');
+  if((x.approved_scopes!==undefined&&!validApprovedScopes(x.approved_scopes))||(x.scalp_configured!==undefined&&typeof x.scalp_configured!=='boolean')||(x.scalp_repeat_configured!==undefined&&typeof x.scalp_repeat_configured!=='boolean')||(x.scalp_repeat_configured===true&&x.scalp_configured!==true))throw Error('Scanner authorization status unavailable');
   return x;
  },refetchInterval:30000,retry:false});
  const jobs=useQuery({queryKey:['pcr-signal-job',account],queryFn:async()=>{
@@ -52,30 +60,39 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
   return x.job;
  },refetchInterval:5000,retry:false});
  const job=jobs.isError?null:jobs.data;
- const ready=!status.isError&&status.data?.market==='open'&&status.data.connected&&status.data.scanner_configured&&both;
+ const sessionReady=!status.isError&&status.data?.market==='open'&&status.data.connected===true;
+ const ready=sessionReady&&status.data?.scanner_configured===true&&both;
+ const approved=(status.isError?[]:status.data?.approved_scopes??[]).filter(s=>horizon==='All'||category(s.mode)===horizon);
+ // A mode may cover both venues: do not send it if one enrolled venue is disabled.
+ const selectedModes=[...new Set(approved.map(s=>s.mode))].filter(mode=>approved.filter(s=>s.mode===mode).every(s=>exchanges.includes(s.exchange)));
+ const approvedReady=sessionReady&&selectedModes.length>0;
+ const scalpReady=sessionReady&&status.data?.scalp_configured===true&&exchanges.includes('NFO');
  const cooling=job?.ended_ms!=null&&clock-job.ended_ms<35000;
  const cards=(job?.rows??[]).flatMap(r=>r.card&&exchanges.includes(r.card.exchange as 'NFO'|'BFO')?[r.card]:[]).sort((a,b)=>b.signal_ms-a.signal_ms);
  const fresh=status.data?.market==='open'&&status.data.connected&&!status.isError?cards.filter(c=>isFresh(c,clock)):[]; 
  const visible=fresh.filter(c=>horizon==='All'||category(c.mode)===horizon);
  const evaluated=job?.rows.filter(r=>r.state==='candidate'||r.state==='wait').length??0;
- async function act(stop:boolean){
+ async function act(kind:'sweep'|'approved'|'stop'){
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
   try{
-   if(stop&&job){await api.post(base+'/automatic-stop',{account_id:account,job_id:job.job_id});}
-   else {if(!ready||jobs.isError||jobs.isPending||job?.state==='running'||cooling)return;const x=await api.post<Job>(base+'/universe-scan',{account_id:account,scan_all:true});if(!validAutomaticJob(x,account))throw Error('Scanner response unavailable');}
+   if(kind==='stop'){if(!job)return;await api.post(base+'/automatic-stop',{account_id:account,job_id:job.job_id});}
+   else {if(!(kind==='sweep'?ready:approvedReady)||jobs.isError||jobs.isPending||job?.state==='running'||cooling)return;
+    const x=kind==='sweep'?await api.post<Job>(base+'/universe-scan',{account_id:account,scan_all:true}):await api.post<Job>(base+'/automatic-scan',{account_id:account,modes:selectedModes});
+    if(!validAutomaticJob(x,account)||(kind==='approved'&&x.rows.some(r=>!selectedModes.includes(r.mode)||!exchanges.includes(r.exchange as 'NFO'|'BFO'))))throw Error('Scanner response unavailable');}
    if(alive.current)await jobs.refetch();
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Scanner request failed');}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
- const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':!status.data.scanner_configured?'Scanner configuration required.':!both?'Enable NFO and BFO for the full scan.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':'Ready to scan.';
+ const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No configured research scope for this view.';
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
-  <header className="pcr-signal-line"><div><h2>PCR Signals</h2><small>Zerodha Kite · continuation candidates</small></div><button type="button" onClick={onAnalysis}>Analysis</button></header>
-  <div className="pcr-signal-status"><p role="status">{message}</p><div className="pcr-signal-line"><span>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</span>{job?.state==='running'?<button type="button" disabled={busy} onClick={()=>void act(true)}>Stop scan</button>:<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act(false)}>Start scan</button>}</div></div>
+  <header className="pcr-signal-line"><div><h2>PCR Signals</h2><small>Zerodha Kite · scoped research candidates</small></div><button type="button" onClick={onAnalysis}>Analysis</button></header>
+  <div className="pcr-signal-status"><p role="status">{message}</p><div className="pcr-signal-line"><span>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</span>{job?.state==='running'?<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>:<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}</div>}</div></div>
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
   <nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
-  {visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{horizon==='Scalp'?'Scalp feed not connected to this scanner. Saved stock stream results appear in History.':'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>}
-  <details onToggle={e=>setHistory(e.currentTarget.open)}><summary>History</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
-  <PcrSavedOpportunities key={account} account={account} strategy={horizon} autoLoad/></>}</details>
+  {horizon==='Scalp'&&<><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true}/><PcrSavedOpportunities key={account+':scalp'} account={account} strategy="Scalp" autoLoad refreshRevision={archiveRevision}/></>}
+  {horizon!=='Scalp'&&(visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>)}
+  {horizon!=='Scalp'&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>History</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
+  <PcrSavedOpportunities key={account} account={account} strategy={horizon} autoLoad refreshRevision={archiveRevision}/></>}</details>}
  </section>;
 }
