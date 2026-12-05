@@ -1,0 +1,56 @@
+from datetime import date
+import pytest
+from app.services import pcr_universe_scan as u, research_workspace as store
+
+TODAY=date(2026,11,17)
+EXP="2026-11-26"
+
+def cash(ex,name,token,segment):
+    return {"exchange":ex,"tradingsymbol":name,"instrument_token":token,
+            "segment":segment,"instrument_type":"EQ" if segment!="INDICES" else "INDEX"}
+
+def options(ex,name,start,expiry=EXP):
+    return [{"exchange":ex,"segment":ex+"-OPT","instrument_type":side,"name":name,
+             "tradingsymbol":name+str(k)+side,"instrument_token":start+i*2+j,
+             "expiry":expiry,"strike":k,"lot_size":50,"tick_size":.05}
+            for i,k in enumerate((100,110)) for j,side in enumerate(("CE","PE"))]
+
+def fixture():
+    masters={"NSE":[cash("NSE","AXISBANK",1,"NSE"),cash("NSE","OTHER",2,"NSE"),
+                    cash("NSE","NIFTY 50",3,"INDICES")],
+             "BSE":[cash("BSE","SENSEX",4,"INDICES")],
+             "NFO":options("NFO","AXISBANK",100)+options("NFO","OTHER",200)+options("NFO","NIFTY",300),
+             "BFO":options("BFO","SENSEX",400)}
+    cfg={"indices":[{"option_exchange":"NFO","option_name":"NIFTY","spot_symbol":"NIFTY 50","spot_token":3},
+                    {"option_exchange":"BFO","option_name":"SENSEX","spot_symbol":"SENSEX","spot_token":4}]}
+    return masters,cfg
+
+def discover(masters,cfg):
+    return u.catalog(masters,today=TODAY,classes=["stock","index"],cfg=cfg,approved_stocks=["AXISBANK"])
+
+def test_discovery_preserves_registry_and_paginates_exact_identity():
+    masters,cfg=fixture()
+    x=discover(masters,cfg)
+    assert x["listed_families"]==4 and x["eligible_families"]==3 and x["excluded_families"]==1
+    assert x["market_wide"] is False
+    assert [r["underlying"] for r in x["rows"] if r["status"]=="eligible"]==["SENSEX","AXISBANK","NIFTY"]
+    g={"account":"a","page_size":2,"assumptions":{}}
+    plans,cov=u.page(x,g,0,None)
+    assert [p["underlying"] for p in plans]==["SENSEX","AXISBANK"]
+    assert cov["page_count"]==2 and cov["not_enrolled_this_job"]==1 and cov["excluded"][0]["underlying"]=="OTHER"
+    plans,cov=u.page(x,g,1,x["universe_id"])
+    assert [p["underlying"] for p in plans]==["NIFTY"]
+    with pytest.raises(store.ResearchError):u.page(x,g,1,None)
+    with pytest.raises(store.ResearchError):u.page(x,g,1,"0"*64)
+    masters["NFO"][0]["lot_size"]=100
+    y=discover(masters,cfg)
+    assert y["universe_id"]!=x["universe_id"] and y["eligible_families"]==2
+
+def test_discovery_refuses_expiry_day_and_ambiguous_master_tokens():
+    masters,cfg=fixture()
+    for r in masters["NFO"]:
+        if r["name"]=="AXISBANK":r["expiry"]=TODAY.isoformat()
+    masters["BSE"].append(dict(masters["BSE"][0]))
+    x=discover(masters,cfg)
+    assert x["eligible_families"]==1
+    assert all(r["status"]=="excluded" for r in x["rows"] if r["underlying"] in ("AXISBANK","SENSEX"))

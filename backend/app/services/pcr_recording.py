@@ -81,11 +81,12 @@ def _schema(conn):
         PRIMARY KEY(owner,account,capture_id))""")
 
 
-def _open(g,cid,deadline):
+def _open(g,cid,deadline,*,guard=None):
     raw=json.dumps(asdict(g),sort_keys=True,separators=(",",":"),allow_nan=False)
     if len(raw.encode())>MAX_MANIFEST_BYTES:
         raise store.ResearchError("Recorder manifest too large")
     with store.connection() as conn:
+        if guard is not None:guard(conn)
         _schema(conn)
         if conn.execute("SELECT COUNT(*) FROM pcr_recording_sessions").fetchone()[0]>=MAX_SESSIONS:
             raise store.ResearchError("Recorder manifest quota reached")
@@ -133,7 +134,7 @@ def recover_expired(owner,account,*,exclusive_writer_verified=False):
             (now_ms(),owner,account,now_ms()-60000)).rowcount
 
 
-async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,capacity=2048):
+async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,capacity=2048,storage_guard=None):
     """Await one bounded recording. No autonomous retries or new subscriptions.
 
     authorize is a trusted async server callback, not an HTTP request field.
@@ -151,8 +152,14 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
     started=await ticker.start_pcr_capture(owner,account,tokens,capacity=capacity,duration_ms=duration_ms)
     cid=started["capture_id"]
     opened=False
+    def guard(conn):
+        if storage_guard is not None:storage_guard(conn)
+        row=conn.execute("SELECT state FROM pcr_recording_sessions WHERE owner=? AND account=? AND capture_id=?",(owner,account,cid)).fetchone()
+        if row is None or row[0]!="recording" or now_ms()>deadline+5000:
+            raise store.ResearchError("Durable capture write fence expired")
+    write_kwargs={"guard":guard} if storage_guard is not None else {}
     try:
-        await asyncio.to_thread(_open,grant,cid,deadline)
+        await asyncio.to_thread(_open,grant,cid,deadline,**({"guard":storage_guard} if storage_guard is not None else {}))
         opened=True
         while True:
             await asyncio.sleep(flush_interval_ms/1000)
@@ -164,9 +171,11 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
                 raise store.ResearchError("Recording authorization or metadata changed")
             state=ticker.pcr_capture_status(owner,account)
             if (state["dropped"] or state["invalid"] or
-                    state["epoch"]!=started["epoch"] and not state["invalidated"]):
+                    (state["invalidated"] and state["invalidation_reason"]!="deadline") or
+                    state["epoch"]!=started["epoch"]+(1 if state["invalidated"] else 0) or
+                    (not state["invalidated"] and not state["connected"])):
                 raise store.ResearchError("Stream continuity or full-mode evidence failed")
-            await ticker.flush_pcr_capture(owner,account)
+            await ticker.flush_pcr_capture(owner,account,**write_kwargs)
             if state["invalidated"] or monotonic_ms()-started_mono>=duration_ms:
                 break
         # Recheck before final flush, including account and retention permission.
@@ -175,12 +184,15 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
         if current!=grant:
             raise store.ResearchError("Recording authorization changed")
         final=ticker.pcr_capture_status(owner,account)
-        if final["dropped"] or final["invalid"]:
+        if (final["dropped"] or final["invalid"] or
+                (final["invalidated"] and final["invalidation_reason"]!="deadline") or
+                final["epoch"]!=started["epoch"]+(1 if final["invalidated"] else 0) or
+                (not final["invalidated"] and not final["connected"])):
             raise store.ResearchError("Stream discontinuity during persistence")
         # Freeze ingress before final drain. A deadline or invalidation is
         # never evidence that all expected exchange packets arrived.
         tap.invalidate(owner)
-        await ticker.stop_pcr_capture(owner,account)
+        await ticker.stop_pcr_capture(owner,account,**write_kwargs)
         interrupted=monotonic_ms()-started_mono<duration_ms or final["epoch"]>started["epoch"]+1
         await asyncio.to_thread(_finish,owner,account,cid,"interrupted" if interrupted else "stopped",
                                 "bounded ingress ended; completeness unverified")

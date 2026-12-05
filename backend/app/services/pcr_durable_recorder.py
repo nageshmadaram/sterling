@@ -78,6 +78,8 @@ def _storage(conn,g):
         root=Path(g["storage_root"]).resolve(strict=True)
         if not root.is_dir() or not path.is_file() or not path.is_relative_to(root) or path.stat().st_dev!=root.stat().st_dev:
             raise ValueError()
+        if os.statvfs(path.parent).f_flag & os.ST_RDONLY:
+            raise ValueError("Archive filesystem is read-only")
         free=shutil.disk_usage(path.parent).free
         size=sum(p.stat().st_size for p in (path,Path(str(path)+"-wal"),Path(str(path)+"-shm"),Path(str(path)+"-journal")) if p.exists())
         # Reserve worst supported snapshot plus SQLite/manifest overhead.
@@ -155,7 +157,7 @@ def status(owner,account):
         return _status(conn,owner,account)
 
 
-def _open(owner,account,g):
+def _open(owner,account,g,*,write_check=None):
     now=now_ms()
     if permission(owner,account)!=g:raise store.ResearchError("Recording grant changed")
     deadline=min(g["valid_until_ms"],now+g["duration_ms"])
@@ -164,6 +166,7 @@ def _open(owner,account,g):
     with store.connection() as conn:
         _schema(conn)
         _recover(conn,now)
+        if write_check is not None:write_check(conn)
         _storage(conn,g)
         if (conn.execute("SELECT 1 FROM pcr_durable_jobs WHERE owner=? AND state='running'",(owner,)).fetchone()
                 or conn.execute("SELECT COUNT(*) FROM pcr_durable_jobs WHERE state='running'").fetchone()[0]>=4):
@@ -193,21 +196,24 @@ def stop(owner,account,jid):
     return {"account_id":account,"job_id":jid,"stopped":True}
 
 
-def _renew(owner,account,jid,g):
+def _renew(owner,account,jid,g,*,write_check=None):
     now=now_ms()
     with store.connection() as conn:
         _assert(conn,owner,account,jid,g,now)
+        if write_check is not None:write_check(conn)
         conn.execute("""UPDATE pcr_durable_jobs SET lease_until_ms=MIN(deadline_ms,?),updated_ms=?
             WHERE owner=? AND account=? AND id=?""",(now+LEASE_MS,now,owner,account,jid))
 
 
-def _save(owner,account,jid,g,p,snapshot,receipt,lease):
+def _save(owner,account,jid,g,p,snapshot,receipt,lease,*,write_check=None):
     if receipt is None or (snapshot.get("kind"),snapshot.get("underlying"),snapshot.get("exchange"))!=("chain",p["underlying"],p["exchange"]):
         raise store.ResearchError("Recorder snapshot scope or receipt unavailable")
     def guard(conn):
         _assert(conn,owner,account,jid,g,now_ms())
+        if write_check is not None:write_check(conn)
     def on_saved(conn,result,now):
         count=_assert(conn,owner,account,jid,g,now)
+        if write_check is not None:write_check(conn)
         conn.execute("""INSERT INTO pcr_durable_events VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (owner,account,jid,count+1,p["underlying"],p["exchange"],result["id"],
              receipt.ready_ms,now,int(result["deduplicated"])))
@@ -216,7 +222,7 @@ def _save(owner,account,jid,g,p,snapshot,receipt,lease):
     return store.archive(owner,account,snapshot,receipt=receipt,lease=lease,guard=guard,on_saved=on_saved)
 
 
-async def _run(owner,account,jid,g,deadline,read,check,allowed):
+async def _run(owner,account,jid,g,deadline,read,check,allowed,write_check=None):
     state,reason="completed","Capture budget reached"
     try:
         for i in range(g["capture_limit"]):
@@ -226,7 +232,7 @@ async def _run(owner,account,jid,g,deadline,read,check,allowed):
             if not allowed(now_ms(),p["exchange"]):
                 reason="Regular session ended or unavailable";break
             await check()
-            await asyncio.to_thread(_renew,owner,account,jid,g)
+            await asyncio.to_thread(_renew,owner,account,jid,g,write_check=write_check)
             lease=await asyncio.to_thread(store.begin_record,owner,account)
             try:
                 async with asyncio.timeout(25):
@@ -234,7 +240,7 @@ async def _run(owner,account,jid,g,deadline,read,check,allowed):
                     await check()
                     if not allowed(now_ms(),p["exchange"]):
                         raise store.ResearchError("Session changed during acquisition")
-                    await asyncio.to_thread(_save,owner,account,jid,g,p,snapshot,receipt,lease)
+                    await asyncio.to_thread(_save,owner,account,jid,g,p,snapshot,receipt,lease,write_check=write_check)
             finally:
                 await asyncio.to_thread(store.cancel_record,owner,account,lease)
             if i+1<g["capture_limit"]:
@@ -253,9 +259,9 @@ async def _run(owner,account,jid,g,deadline,read,check,allowed):
             _tasks.pop(jid,None)
 
 
-async def start(owner,account,g,read,check,allowed):
+async def start(owner,account,g,read,check,allowed,*,write_check=None):
     await check()
-    job=await asyncio.to_thread(_open,owner,account,g)
+    job=await asyncio.to_thread(_open,owner,account,g,write_check=write_check)
     jid=job["job_id"]
-    _tasks[jid]=asyncio.create_task(_run(owner,account,jid,g,job["deadline_ms"],read,check,allowed))
+    _tasks[jid]=asyncio.create_task(_run(owner,account,jid,g,job["deadline_ms"],read,check,allowed,write_check))
     return job

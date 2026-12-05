@@ -1063,3 +1063,31 @@ def test_automatic_scan_requires_operator_plan_and_real_owned_account(api_client
     assert not scan._jobs
     user.view="simulation"
     assert client.post(base+"/automatic-scan",json={"account_id":"a"}).status_code==403
+
+
+def test_durable_stream_cycle_rejects_browser_grant_and_unowned_account(api_client,monkeypatch):
+    from app.services import pcr_stream_pipeline as pipeline
+    client,user=api_client
+    monkeypatch.delenv(pipeline.ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Unapproved durable stream must not contact broker")
+    monkeypatch.setattr(kite,"_run",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/durable-stream-cycle"
+    r=client.post(url,json={"account_id":"a"})
+    assert r.status_code==422 and "retention" in r.text,r.text
+    assert client.post(url,json={"account_id":"b"}).status_code==403
+    assert client.post(url,json={"account_id":"a","publish_allowed":True}).status_code==422
+
+
+def test_universe_scan_rejects_unreviewed_grant_before_broker_acquisition(api_client,monkeypatch):
+    from app.services import pcr_universe_scan as universe
+    client,user=api_client
+    monkeypatch.delenv(universe.ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Unapproved discovery must not contact broker")
+    monkeypatch.setattr(kite,"_run",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/universe-scan"
+    r=client.post(url,json={"account_id":"a","page_index":0})
+    assert r.status_code==422 and "grant" in r.text,r.text
+    assert client.post(url,json={"account_id":"b"}).status_code==403
+    assert client.post(url,json={"account_id":"a","classes":["stock"]}).status_code==422

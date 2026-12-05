@@ -571,6 +571,17 @@ class KiteClient(TradingExchangeAdapter):
             raise ValueError("empty Apex instrument master")
         return rows
 
+    async def get_pcr_instrument_master(self, exchange: str) -> list[dict]:
+        """Fresh authenticated Indian cash/derivative master for PCR discovery."""
+        from .instruments import _parse_instruments_csv_async
+        self._require_session()
+        if exchange not in ("NSE","NFO","BSE","BFO"):
+            raise ValueError("Unsupported PCR instrument-master exchange")
+        rows=await _parse_instruments_csv_async(await self._fetch_instruments_csv(exchange))
+        if not rows:
+            raise ValueError("PCR instrument master unavailable")
+        return rows
+
     async def search_instruments(self, query: str, exchange: str = "", limit: int = 50) -> List[dict]:
         """exchange="" → universal search across the full instruments dump."""
         return await self._instruments.search(query, exchange, limit)

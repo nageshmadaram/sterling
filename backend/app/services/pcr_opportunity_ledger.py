@@ -67,7 +67,7 @@ def _persist(conn,owner,account,payload):
     return _decode(conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone())
 
 
-def publish_scalp_batch(owner,account,results):
+def publish_scalp_batch(owner,account,results,*,guard=None):
     """Internal only. Atomic publication of all enrolled results, including WAIT."""
     if not isinstance(results,list) or not 1<=len(results)<=32:
         raise store.ResearchError("Bounded enrolled scalp results required")
@@ -93,6 +93,7 @@ def publish_scalp_batch(owner,account,results):
                          "underlying":c["underlying"],"exchange":"NFO","expiry":c["expiry"],
                          "status":r["status"],"qualified":False,"live":False,"reply":reply})
     with store.connection() as conn:
+        if guard is not None:guard(conn)
         _schema(conn)
         return [_persist(conn,owner,account,p) for p in payloads]
 

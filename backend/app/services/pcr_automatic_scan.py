@@ -64,6 +64,9 @@ class Job:
     rows:list=field(default_factory=list)
     task:asyncio.Task|None=None
     ended_ms:int|None=None
+    permission_check:object=None
+    universe_coverage:dict|None=None
+    initial_delay:int=0
 
 
 _jobs={}
@@ -79,10 +82,14 @@ def prune():
 def public(j):
     return {"version":"pcr-automatic-scan-v1","account_id":j.account,"job_id":j.identity,
             "state":j.state,"reason":j.reason,"started_ms":j.started_ms,"ended_ms":j.ended_ms,
-            "enrolled":len(j.grant["plans"]),"rows":deepcopy(j.rows),
+            "enrolled":len(j.rows),"rows":deepcopy(j.rows),"universe_coverage":deepcopy(j.universe_coverage),
             "market_wide":False,"qualified":False,"live_entry_authorized":False,
             "provider_capacity_verified":False,"performance_verified":False,
             "retention":"transient_memory_only","automatic_restart":False}
+
+
+def _current_grant(j):
+    return (j.permission_check or permission)(j.owner,j.account)
 
 
 def get(owner,account):
@@ -91,7 +98,7 @@ def get(owner,account):
     if j is None or j.account!=account:
         return None
     # Never disclose a previously captured result after permission expires.
-    if permission(owner,account)!=j.grant:
+    if _current_grant(j)!=j.grant:
         raise store.ResearchError("Automatic research authorization changed")
     return public(j)
 
@@ -100,12 +107,13 @@ async def _run(j,plans,read,check):
     monitor_id=None
     try:
         async with asyncio.timeout(MAX_JOB_SECONDS):
+            if j.initial_delay:await asyncio.sleep(j.initial_delay)
             for p,row in zip(plans,j.rows):
                 monitor_id=None
                 row["state"]="collecting"
                 for i in range(3):
                     await check()
-                    if permission(j.owner,j.account)!=j.grant:
+                    if _current_grant(j)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
                     result=await read(p,monitor_id)
                     returned_id=result["monitor_id"]
@@ -115,7 +123,7 @@ async def _run(j,plans,read,check):
                         raise store.ResearchError("Foreground session identity changed")
                     monitor_id=returned_id
                     await check()
-                    if permission(j.owner,j.account)!=j.grant:
+                    if _current_grant(j)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
                     if (result.get("account_id")!=j.account or
                             tuple(result.get(k) for k in ("underlying","exchange","expiry","mode"))!=(p.underlying,p.exchange,p.expiry,p.mode)
@@ -160,9 +168,10 @@ async def _run(j,plans,read,check):
         j.ended_ms=now_ms()
 
 
-def start(owner,account,grant,plans,read,check):
+def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0):
     prune()
-    if permission(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS:
+    if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS
+            or type(initial_delay) is not int or not 0<=initial_delay<=60):
         raise store.ResearchError("Automatic research authorization changed")
     old=_jobs.get(owner)
     if old is not None and old.ended_ms is None:
@@ -171,7 +180,8 @@ def start(owner,account,grant,plans,read,check):
         raise store.ResearchError("Automatic research scan cooldown active")
     if old is None and len(_jobs)>=MAX_JOBS:
         raise store.ResearchError("Automatic research job capacity reached")
-    j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms())
+    j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
+          universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay)
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
              "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
     _jobs[owner]=j

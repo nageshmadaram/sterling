@@ -68,7 +68,7 @@ async def scan(owner,account,capture_id,*,authorize_read,rules_by_token,session_
     return out
 
 
-async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authorize_publish,rules_by_token,session_allowed):
+async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authorize_publish,rules_by_token,session_allowed,publication_guard=None):
     """Trusted internal archived research entry point, never an HTTP grant.
 
     Evaluate each enrolled contract once, using the FIRST three option ticks
@@ -152,6 +152,6 @@ async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authori
     if (await asyncio.wait_for(authorize_read(owner,account,capture_id),5) is not True
             or await asyncio.wait_for(authorize_publish(owner,account,capture_id),5) is not True):
         raise store.ResearchError("Research publication authorization changed")
-    saved=await asyncio.to_thread(ledger.publish_scalp_batch,owner,account,replies)
+    saved=await asyncio.to_thread(ledger.publish_scalp_batch,owner,account,replies,**({"guard":publication_guard} if publication_guard is not None else {}))
     return {"account_id":account,"capture_id":capture_id,"qualified":False,"market_wide":False,
             "enrolled":len(contracts),"saved":saved}
