@@ -132,13 +132,20 @@ class Provider:
     All supported measured playbooks can be delegated to their existing
     causal detectors through the optional internal measured supplier.
     """
-    def __init__(self,supplier,policy:Policy,measured_supplier=None,index_supplier=None):
+    def __init__(self,supplier,policy:Policy,measured_supplier=None,index_supplier=None,
+                 *,breadth_source=None,clock=None):
         if not callable(supplier) or not isinstance(policy,Policy):
             raise ValueError("reviewed source provider required")
         self.supplier=supplier
         self.policy=policy
         self.measured_supplier=measured_supplier
         self.index_supplier=index_supplier
+        if breadth_source is not None:
+            from .breadth_provider import Source
+            if not isinstance(breadth_source,Source) or not callable(clock):
+                raise ValueError("verified breadth source and receipt clock required")
+        self.breadth_source=breadth_source
+        self.clock=clock
 
     async def __call__(self,buffer,play,now):
         if buffer.binding.asset=="INDEX":
@@ -146,4 +153,23 @@ class Provider:
         if play not in (Play.MID_VCP,Play.BURST,Play.SWING):
             return await self.measured_supplier(buffer,play,now) if self.measured_supplier else None
         raw=await self.supplier(buffer.binding,now)
-        return compose(buffer,play,raw,self.policy,now) if raw is not None else None
+        if raw is None:
+            return None
+        if self.breadth_source is not None:
+            from .breadth_provider import Snapshot
+            snap=await self.breadth_source()
+            at=self.clock()
+            if (not isinstance(raw,Inputs) or not isinstance(snap,Snapshot)
+                    or not _aware(at) or at<now or not _aware(raw.observed_at)
+                    or not _aware(raw.valid_until)
+                    or not raw.observed_at<=at<raw.valid_until
+                    or snap.series.as_of>at
+                    or snap.index_identity!=self.policy.expected_breadth_identity
+                    or raw.breadth_identity!=snap.index_identity):
+                return None
+            raw=replace(raw,breadth=snap.series,breadth_breaks=snap.breaks,
+                        observed_at=max(raw.observed_at,snap.series.as_of),
+                        volume_source_verified=True,
+                        provenance=raw.provenance+":"+snap.volume_source_id)
+            now=at
+        return compose(buffer,play,raw,self.policy,now)
