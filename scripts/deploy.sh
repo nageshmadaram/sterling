@@ -7,9 +7,26 @@ export GIT_TERMINAL_PROMPT=0 SYSTEMD_PAGER=cat GIT_PAGER=cat
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 ROOT="$(pwd -P)"
-fail() { printf 'DEPLOY NOT COMPLETE: %s\n' "$*" >&2; exit 2; }
+phase=initializing
+target=unknown
+report() { printf 'DEPLOY_STATUS=%s PHASE=%s TARGET=%s ACTION=%s\n' "$1" "$phase" "$target" "$2" >&2; }
+fail() { report blocked "$*"; exit 2; }
+trap 'rc=$?; report failed "exit=$rc; inspect journalctl --user -u sterling-routine-deploy.service"; exit "$rc"' ERR
 mode="${1:-}"
-[[ $# -le 1 && ( -z "$mode" || "$mode" == --install || "$mode" == --poll ) ]] || fail 'Usage: bash scripts/deploy.sh [--install|--poll]'
+[[ $# -le 1 && ( -z "$mode" || "$mode" == --install || "$mode" == --poll || "$mode" == --status ) ]] || fail 'Usage: bash scripts/deploy.sh [--install|--poll|--status]'
+if [[ "$mode" == --status ]]; then
+  [[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: status describes the configured host'
+  printf 'CHECKOUT=%s\nLAST_FETCHED_MAIN=%s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)"
+  systemctl --user show sterling-routine-deploy.service \
+    -p ActiveState -p SubState -p Result -p MainPID || true
+  systemctl --user show sterling-routine-deploy.timer \
+    -p ActiveState -p NextElapseUSecMonotonic || true
+  systemctl --user show sterling-branch-cleanup.service \
+    -p ActiveState -p SubState -p Result || true
+  journalctl --user -u sterling-routine-deploy.service -n 15 --no-pager -o cat || true
+  printf 'STATUS_ONLY: no deployment, restart, backup or verification requested\n'
+  exit 0
+fi
 if [[ "$mode" == --install ]]; then
   # The installed timer invokes the same checked-out deployment command.
   # No additional repository clone, backup job, or CI runner is created.
@@ -42,23 +59,45 @@ UNIT
 fi
 exec 9>"${XDG_RUNTIME_DIR:?}/sterling-routine-deploy.lock"
 if ! flock -n 9; then
+  report in_progress 'Existing deployment owns lock; inspect sterling-routine-deploy.service; do not restart or remove lock'
   [[ "$mode" == --poll ]] && exit 0
-  fail 'A deployment is already running'
+  exit 75
 fi
+phase=source
+[[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: deploy only from the configured production checkout'
 [[ "$(git branch --show-current)" == main ]] || fail 'Production checkout must be on main'
-git diff --quiet HEAD -- && git diff --cached --quiet || fail 'Preserving local tracked changes; commit them first'
-git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+git diff --quiet HEAD -- && git diff --cached --quiet || fail 'DIRTY_PRODUCTION: preserve changes in a separate development worktree; no automatic stash or overwrite'
+[[ -z "$(git ls-files --others --exclude-standard -- backend/app backend/main.py frontend/src scripts)" ]] ||
+  fail 'UNTRACKED_RUNTIME_SOURCE: relocate development-only source to a worktree; no automatic deletion'
+phase=fetch
+report running "Following canonical main"
+timeout 60s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 target="$(git rev-parse 'origin/main^{commit}')"
 head="$(git rev-parse HEAD)"
 git merge-base --is-ancestor "$head" "$target" || fail 'Local main has diverged; no forced overwrite'
 backend_sha() {
-  curl -fsS --max-time 8 http://127.0.0.1:8000/api/v1/health/live |
-    python3 -c 'import json,re,sys; d=json.load(sys.stdin); s=d.get("backend_sha",""); assert d.get("alive") is True and re.fullmatch("[0-9a-f]{40}",s); print(s)'
+  local body
+  body="$(curl -fsS --noproxy '*' --max-time 8 http://127.0.0.1:8000/api/v1/health/live)" || return 1
+  python3 -c 'import json,re,sys
+try:
+    d=json.load(sys.stdin); s=d.get("backend_sha","")
+    if d.get("alive") is True and re.fullmatch("[0-9a-f]{40}",s): print(s)
+    else: sys.exit(1)
+except (ValueError, TypeError, AttributeError): sys.exit(1)' <<<"$body"
 }
-running="$(backend_sha)" || fail 'Backend health unavailable; preserve current services and trading protection'
+phase=backend_health
+running=""
+for attempt in 1 2 3; do
+  if running="$(backend_sha)"; then break; fi
+  report retrying "Backend health attempt $attempt/3"
+  [[ "$attempt" == 3 ]] || sleep 2
+done
+[[ -n "$running" ]] || fail 'BACKEND_HEALTH_UNAVAILABLE: inspect sterling-backend.service; no forced restart'
 git merge-base --is-ancestor "$running" "$target" || fail 'Running backend is not an ancestor of main'
 if ! git diff --quiet "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd; then
-  fail 'Dependency, explicit database migration or service-unit change requires its installation/migration procedure; no automatic backup or restart'
+  phase=technical_procedure
+  git diff --name-status "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd >&2
+  fail 'TECHNICAL_PROCEDURE_REQUIRED: dependency, explicit schema migration or unit change; inspect git diff running..target; execute applicable installation/migration procedure separately'
 fi
 restart=false
 if ! git diff --quiet "$running" "$target" -- backend scripts/serve_frontend.mjs frontend/vite.config.ts frontend/buildBackendFingerprint.ts frontend/src/utils/api.ts frontend/src/appearance/preferences.ts; then
@@ -68,9 +107,14 @@ if [[ "$restart" == true ]]; then
   # Read safety and fresh exposure using the current on-disk backend code,
   # not a cached green dashboard or the new unstarted implementation.
   git diff --quiet "$running" "$head" -- backend || fail 'Running backend source differs from checkout; reconcile before restart'
-  STERLING_ROOT="$ROOT" bash -c "$(git show "$target:scripts/sterlingctl")" sterlingctl restart-ready
+  phase=restart_safety
+  report running 'Checking fresh exposure and durable HALT'
+  if ! STERLING_ROOT="$ROOT" bash -c "$(git show "$target:scripts/sterlingctl")" sterlingctl restart-ready; then
+    fail 'RESTART_SAFETY_DEFERRED: resolve reported broker or runtime condition; timer will retry'
+  fi
   [[ "$(backend_sha)" == "$running" ]] || fail 'Backend changed while reading restart safety'
 fi
+phase=checkout
 if [[ "$head" != "$target" ]]; then
   git merge --ff-only "$target"
 fi
@@ -80,6 +124,7 @@ if [[ "$mode" == --install ]]; then
   printf '%s\n' 'Automatic main-branch deployment timer enabled.'
 fi
 if [[ "$restart" == true ]]; then
+  phase=backend_restart
   printf 'Restarting halted backend for %s\n' "$target"
   systemctl --user restart --no-block sterling-backend.service
   deadline=$((SECONDS+180))
@@ -88,6 +133,24 @@ if [[ "$restart" == true ]]; then
     sleep 3
   done
 fi
+# Cleanup is independent of release completion and runs in a separate unit.
+# Throttle scheduling on healthy polls; leases and exact-public checks remain
+# enforced by cleanup_merged_branches.py. Never hold the deploy lock for Git push.
+schedule_cleanup() {
+  local stamp="$XDG_RUNTIME_DIR/sterling-branch-cleanup-last" now last=0
+  now="$(date +%s)"
+  if [[ -f "$stamp" ]]; then read -r last < "$stamp" || last=0; fi
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  if (( now >= last && now - last < 600 )); then return 0; fi
+  if systemd-run --user --no-block --collect --unit=sterling-branch-cleanup \
+      --property=RuntimeMaxSec=300 --property="WorkingDirectory=$ROOT" \
+      /usr/bin/python3 "$ROOT/scripts/cleanup_merged_branches.py" "$target"; then
+    printf '%s\n' "$now" > "$stamp" || true
+  else
+    report advisory 'Branch cleanup scheduling deferred; release unaffected'
+  fi
+}
+phase=publication
 # A healthy already-published build needs no repeated npm build or restart.
 # The existing publisher performs atomic build promotion and public checks.
 if python3 - "$target" <<'PY'
@@ -104,13 +167,45 @@ then
   if [[ "$mode" == --poll ]]; then
     # No rebuild/restart for an already serving release. Cleanup verifies public
     # identity itself and does nothing when no safely merged candidates exist.
-    python3 scripts/cleanup_merged_branches.py "$target" || echo 'Branch cleanup deferred; deployment unchanged' >&2
-    exit 0
+    phase=verified_local
+    # Checkpoints are observations, never restart or trading authorization.
+    # A previously verified release with current exact local identity is not
+    # a new release. Avoid re-running expensive publication verification each
+    # poll; the independent cleanup job still checks fresh public identity.
+    if python3 - "$target" "$running" <<'CHECKPOINT'
+import json, pathlib, sys
+try:
+    target, backend = sys.argv[1:]
+    path = pathlib.Path(".runtime/stack/release-checkpoints") / (target + ".json")
+    d = json.loads(path.read_text())
+    assert d.get("schema") == 1 and d.get("target") == target
+    assert d.get("backend") == backend and d.get("phase") == "verified"
+    assert d.get("authorizes_new_entries") is False
+except Exception:
+    sys.exit(1)
+CHECKPOINT
+    then
+      phase=already_published
+      report current 'Current local identity matches previously verified release; no new build or public probe'
+      schedule_cleanup
+      exit 0
+    fi
+    # A previous public probe may have failed after local promotion. Reuse
+    # the exact release verifier, never rebuild an already installed build.
+    if python3 scripts/sterling_release.py verify --sha "$target"; then
+      phase=verified
+      report complete 'Exact local/public release verified'
+      schedule_cleanup
+      exit 0
+    fi
+    fail 'PUBLIC_VERIFICATION_PENDING: local release retained; automatic retry'
   fi
   python3 scripts/sterling_release.py verify --sha "$target"
 else
   python3 scripts/sterling_release.py deploy --sha "$target" --yes --updates auto --ci advisory --public required
 fi
+phase=verified
 printf 'DEPLOYED=%s\n' "$target"
-python3 scripts/cleanup_merged_branches.py "$target" || echo 'Branch cleanup deferred; deployment unchanged' >&2
+report complete 'Exact local/public release verified'
+schedule_cleanup
 printf '%s\n' 'No full tests, CI approval, independent review, backup capture or restore drill requested by routine deploy.'
