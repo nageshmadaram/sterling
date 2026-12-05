@@ -1207,6 +1207,23 @@ async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserCo
     return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
 
 
+@router.get("/pcr/job-metadata")
+async def pcr_job_metadata(account_id:str=Query(min_length=1,max_length=128),
+                           kind:Literal["universe_sweep","stream_repeat"]=Query(...),
+                           user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_job_journal as journal,pcr_universe_scan as universe,pcr_stream_pipeline as stream
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    permission=universe.permission if kind=="universe_sweep" else stream.permission
+    grant=safe(lambda:permission(user.user_id,account_id))
+    if grant.get("retain_job_metadata") is not True:
+        return {"account_id":account_id,"kind":kind,"metadata":None}
+    metadata=await run_in_threadpool(lambda:safe(lambda:journal.latest(user.user_id,account_id,kind,grant)))
+    return {"account_id":account_id,"kind":kind,"metadata":metadata}
+
+
 @router.get("/pcr/automatic-scan")
 async def pcr_automatic_status(account_id:str=Query(min_length=1,max_length=128),
                                user:UserContext=Depends(get_current_user)):

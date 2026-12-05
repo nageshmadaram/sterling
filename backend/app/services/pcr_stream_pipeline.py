@@ -31,8 +31,9 @@ def permission(owner,account):
         matches=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(matches)!=1:raise ValueError()
         g=matches[0]
-        if (set(g)-{"repeat"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","retention_allowed",
+        if (set(g)-{"repeat","retain_job_metadata"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","retention_allowed",
                      "publish_allowed","storage_root","min_free_bytes","max_db_bytes","duration_ms","contracts"}
+                or type(g.get("retain_job_metadata",False)) is not bool
                 or any(g[k] is not True for k in ("extended_allowed","retention_allowed","publish_allowed"))
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
                 or not isinstance(g["storage_root"],str) or not Path(g["storage_root"]).is_absolute()

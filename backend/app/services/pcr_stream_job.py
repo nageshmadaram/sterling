@@ -12,6 +12,7 @@ import time
 
 from app.services import research_workspace as store
 from app.services import pcr_stream_pipeline as pipeline
+from app.services import pcr_job_journal as journal
 
 MAX_JOBS=4
 STATUS_TTL=300
@@ -32,6 +33,7 @@ class Job:
     ended_ms: int|None=None
     captures: list=field(default_factory=list)
     stop: asyncio.Event=field(default_factory=asyncio.Event)
+    journal_guard: object=None
 
 _jobs={}
 
@@ -73,6 +75,11 @@ async def _pause(j,seconds):
     except TimeoutError:
         pass
 
+def _checkpoint(j):
+    if j.journal_guard is not None:
+        journal.checkpoint(j.owner,j.account,"stream_repeat",j.identity,j.grant,len(j.captures),j.journal_guard)
+
+
 async def _run(j,cycle,check,allowed):
     state,reason="completed","Approved cycle budget reached"
     deadline=min(j.grant["valid_until_ms"],j.started_ms+MAX_SECONDS*1000)
@@ -90,6 +97,7 @@ async def _run(j,cycle,check,allowed):
             if j.stop.is_set():
                 state,reason="stopped","Explicit stop; no further capture"
                 break
+            await asyncio.to_thread(_checkpoint,j)
             result=await cycle()
             cid=result.get("capture_id")
             if (result.get("account_id")!=j.account or result.get("state")!="completed"
@@ -99,6 +107,7 @@ async def _run(j,cycle,check,allowed):
                     or result.get("qualified") is not False or result.get("live_entry_authorized") is not False):
                 raise store.ResearchError("Stream cycle completion evidence invalid")
             j.captures.append({"capture_id":cid,"saved":result["saved"]})
+            await asyncio.to_thread(_checkpoint,j)
             if i+1<j.grant["repeat"]["cycles"]:
                 await _pause(j,j.grant["repeat"]["interval_seconds"])
     except asyncio.CancelledError:
@@ -107,6 +116,11 @@ async def _run(j,cycle,check,allowed):
     except Exception:
         state,reason="interrupted","Capture, authorization or storage failure; no retry"
     finally:
+        if j.journal_guard is not None:
+            try:
+                await asyncio.to_thread(journal.finish,j.owner,j.account,"stream_repeat",j.identity,j.grant,state)
+            except store.ResearchError:
+                state,reason="interrupted","Operational metadata finalization unavailable; reconcile after lease expiry"
         j.state,j.reason,j.ended_ms=state,reason,now_ms()
 
 async def start(owner,account,g,cycle,check,allowed):
@@ -116,6 +130,9 @@ async def start(owner,account,g,cycle,check,allowed):
             or now_ms()+45000>=g["valid_until_ms"] or not allowed(now_ms(),"NFO")):
         raise store.ResearchError("Explicit repeat authorization and regular session required")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(g),now_ms())
+    if g.get("retain_job_metadata") is True:
+        j.journal_guard=getattr(check,"write_guard",None)
+        journal.open_job(owner,account,"stream_repeat",j.identity,g,g["repeat"]["cycles"],j.journal_guard)
     _jobs[owner]=j
     # Retain a strong task reference until it finishes; never auto-restart.
     task=asyncio.create_task(_run(j,cycle,check,allowed))

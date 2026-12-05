@@ -38,10 +38,11 @@ def permission(owner,account):
         match=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(match)!=1:raise ValueError()
         g=match[0]
-        if (set(g)-{"include_all_listed_stocks","allow_full_sweep"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
+        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
                      "classes","page_size","assumptions"}
                 or type(g.get("include_all_listed_stocks",False)) is not bool
                 or type(g.get("allow_full_sweep",False)) is not bool
+                or type(g.get("retain_job_metadata",False)) is not bool
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
