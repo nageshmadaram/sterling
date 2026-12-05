@@ -55,9 +55,16 @@ async def enroll(client,account,underlying,expiry,symbol):
     """Resolve exact option and NSE cash stock from fresh authenticated masters."""
     cash=await client.get_apex_instrument_master("NSE")
     deriv=await client.get_apex_instrument_master("NFO")
-    stocks=[x for x in cash if x.get("tradingsymbol")==underlying and x.get("exchange")=="NSE"
+    return resolve_contract(cash,deriv,account,underlying,expiry,symbol)
+
+
+def resolve_contract(cash,deriv,account,underlying,expiry,symbol):
+    """Exact identity from a shared authenticated master snapshot."""
+    if not isinstance(cash,list) or not isinstance(deriv,list):
+        raise EconomicsError("Authenticated instrument masters unavailable")
+    stocks=[x for x in cash if isinstance(x,dict) and x.get("tradingsymbol")==underlying and x.get("exchange")=="NSE"
             and x.get("segment")=="NSE" and x.get("instrument_type")=="EQ"]
-    options=[x for x in deriv if x.get("tradingsymbol")==symbol and x.get("exchange")=="NFO"
+    options=[x for x in deriv if isinstance(x,dict) and x.get("tradingsymbol")==symbol and x.get("exchange")=="NFO"
              and x.get("segment")=="NFO-OPT" and x.get("name")==underlying and x.get("expiry")==expiry
              and x.get("instrument_type") in ("CE","PE")]
     if len(stocks)!=1 or len(options)!=1:
