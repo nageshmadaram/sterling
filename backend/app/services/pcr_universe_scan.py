@@ -99,7 +99,7 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None):
         spot_venue="BSE" if venue=="BFO" else "NSE"
         spot_name=ix["spot_symbol"] if ix else name
         matches=[r for r in cash.get((spot_venue,spot_name),[]) if
-                 r.get("segment")=="INDICES" if ix] if ix else [
+                 r.get("segment")=="INDICES"] if ix else [
                  r for r in cash.get((spot_venue,spot_name),[]) if r.get("segment")==spot_venue and r.get("instrument_type")=="EQ"]
         asset="index" if ix else "stock" if matches else "unknown"
         row={"underlying":name,"exchange":venue,"instrument_class":asset,
