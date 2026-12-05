@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 
 type Result={id:string;underlying:string;expiry:string;status:'candidate'|'wait'};
@@ -39,5 +39,59 @@ export function PcrDurableStream({account,onSaved}:{account:string;onSaved:()=>v
   {error&&<p role="alert">{error}</p>}
   {reply&&<><p role="status">{reply.saved}/{reply.enrolled} saved research results · {reply.results.filter(r=>r.status==='candidate').length} candidates · 0 qualified</p>
    <p>Capture {reply.capture_id.slice(0,12)} · Saved historical opportunities contains the candidate and WAIT cards.</p></>}
+  <PcrStreamRepeat key={account} account={account} onSaved={onSaved}/>
  </section>;
+}
+
+type StreamJob={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';
+ reason:string|null;planned:number;completed:number;captures:{capture_id:string;saved:number}[];stop_requested:boolean;
+ qualified:false;live_entry_authorized:false;market_wide:false;automatic_restart:false;status_retention:'process_local'};
+const jobBase='/api/v1/kite/research-workspace/pcr/durable-stream-job';
+export function validStreamJob(x:StreamJob,account:string){
+ try{return x.version==='pcr-stream-job-v1'&&x.account_id===account&&/^[a-f0-9]{32}$/.test(x.job_id)&&
+ ['running','completed','interrupted','stopped'].includes(x.state)&&Number.isSafeInteger(x.planned)&&x.planned>=2&&x.planned<=32&&
+ Number.isSafeInteger(x.completed)&&x.completed>=0&&x.completed<=x.planned&&(x.state!=='completed'||x.completed===x.planned)&&
+ Array.isArray(x.captures)&&x.captures.length===x.completed&&new Set(x.captures.map(c=>c.capture_id)).size===x.completed&&
+ x.captures.every(c=>/^[a-f0-9]{32}$/.test(c.capture_id)&&Number.isSafeInteger(c.saved)&&c.saved>=1&&c.saved<=32)&&
+ typeof x.stop_requested==='boolean'&&x.qualified===false&&x.live_entry_authorized===false&&x.market_wide===false&&
+ x.automatic_restart===false&&x.status_retention==='process_local';}catch{return false;}
+}
+function PcrStreamRepeat({account,onSaved}:{account:string;onSaved:()=>void}){
+ const [job,setJob]=useState<StreamJob|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false),alive=useRef(true),seen=useRef(new Set<string>());
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ async function act(kind:'start'|'stop'|'refresh'){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setError('');
+  try{
+   let x:StreamJob|null;
+   if(kind==='start')x=await api.post<StreamJob>(jobBase,{account_id:account});
+   else if(kind==='stop'&&job)x=await api.post<StreamJob>(jobBase+'-stop',{account_id:account,job_id:job.job_id});
+   else {
+    const reply=await api.get<{account_id:string;job:StreamJob|null}>(jobBase+'?'+new URLSearchParams({account_id:account}));
+    if(reply.account_id!==account)throw new Error('Stream job account mismatch');x=reply.job;
+   }
+   if(x!==null&&!validStreamJob(x,account))throw new Error('Stream job evidence unavailable');
+   if(!alive.current)return;
+   setJob(x);
+   if(x&&x.captures.some(c=>!seen.current.has(c.capture_id))){
+    x.captures.forEach(c=>seen.current.add(c.capture_id));onSaved();
+   }
+  }catch(e){if(alive.current){setJob(null);setError(e instanceof Error?e.message:'Stream repeat status unavailable');}}
+  finally{lock.current=false;if(alive.current)setBusy(false);}
+ }
+ useEffect(()=>{
+  if(job?.state!=='running')return;
+  const t=setInterval(()=>void act('refresh'),5000);
+  return()=>clearInterval(t);
+ },[job?.job_id,job?.state,account]);
+ return <div>
+  <h5>Bounded server-side stream repeat</h5>
+  <p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; refresh to reconnect. Saved cards survive process restarts; job progress does not.</p>
+  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void act('start')}>Start approved stream repeat</button>
+  <button type="button" disabled={busy} onClick={()=>void act('refresh')}>Refresh stream repeat</button>
+  <button type="button" disabled={busy||job?.state!=='running'||job.stop_requested} onClick={()=>void act('stop')}>Stop after current capture</button>
+  {error&&<p role="alert">{error}</p>}
+  {job&&<p role="status">{job.completed}/{job.planned} cycles · {job.state}{job.stop_requested?' · stop requested':''}{job.reason?' · '+job.reason:''}</p>}
+ </div>;
 }

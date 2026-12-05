@@ -1303,35 +1303,36 @@ async def pcr_durable_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_cu
     return await run_in_threadpool(lambda:safe(lambda:durable.stop(user.user_id,body.account_id,body.job_id)))
 
 
-@router.post("/pcr/durable-stream-cycle")
-async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+def _stream_session_allowed(stamp,exchange):
+    from app.services.kite_engine.market_hours import is_market_open
+    moment=datetime.fromtimestamp(stamp/1000,store.IST)
+    try:
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    except LookupError:
+        return False
+
+
+async def _durable_stream_cycle(user,account_id,g,check):
     from app.services import pcr_stream_pipeline as pipeline
     from app.engines.pcr.execution_economics import EconomicsError
-    from app.services.kite_engine.market_hours import is_market_open
     from app.api.v1.endpoints.kite import _run
-    owned(user,body.account_id)
-    g=safe(lambda:pipeline.permission(user.user_id,body.account_id))
-    check=_background_research_check(request,user,body.account_id)
     await check()
-    def allowed(stamp,exchange):
-        moment=datetime.fromtimestamp(stamp/1000,store.IST)
-        try:
-            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
-        except LookupError:
-            return False
+    if safe(lambda:pipeline.permission(user.user_id,account_id))!=g:
+        raise HTTPException(403,"Durable stream authorization changed")
+    allowed=_stream_session_allowed
     if not allowed(int(time.time()*1000),"NFO"):
         raise HTTPException(422,"Regular stock-option session unavailable")
     lease=None
     try:
-        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,account_id)))
         async with asyncio.timeout(45):
             async def enroll(client):
                 try:
                     return await pipeline.enroll(client,g)
                 except (EconomicsError,store.ResearchError) as exc:
                     raise HTTPException(422,str(exc)) from None
-            grant,rules=await _run(user,enroll,expected_account_id=body.account_id)
-            return await pipeline.run(user.user_id,body.account_id,g,grant,rules,check=check,
+            grant,rules=await _run(user,enroll,expected_account_id=account_id)
+            return await pipeline.run(user.user_id,account_id,g,grant,rules,check=check,
                                       write_check=check.write_guard,session_allowed=allowed)
     except TimeoutError:
         raise HTTPException(503,"Durable stream cycle timed out; retained evidence may require reconciliation") from None
@@ -1342,9 +1343,51 @@ async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:U
     finally:
         if lease is not None:
             try:
-                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,account_id,lease))
             except store.ResearchUnavailable:
                 pass
+
+
+@router.post("/pcr/durable-stream-cycle")
+async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_stream_job as jobs
+    owned(user,body.account_id)
+    safe(lambda:jobs.check_idle(user.user_id))
+    g=safe(lambda:pipeline.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    return await _durable_stream_cycle(user,body.account_id,g,check)
+
+
+@router.post("/pcr/durable-stream-job")
+async def pcr_stream_job_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_stream_job as jobs
+    owned(user,body.account_id)
+    account_id=body.account_id
+    g=safe(lambda:pipeline.permission(user.user_id,account_id))
+    check=_background_research_check(request,user,account_id)
+    async def cycle():
+        return await _durable_stream_cycle(user,account_id,g,check)
+    try:
+        return await jobs.start(user.user_id,account_id,g,cycle,check,_stream_session_allowed)
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+@router.get("/pcr/durable-stream-job")
+async def pcr_stream_job_status(account_id:str=Query(min_length=1,max_length=128),user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_job as jobs
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    return {"account_id":account_id,"job":safe(lambda:jobs.status(user.user_id,account_id))}
+
+
+@router.post("/pcr/durable-stream-job-stop")
+async def pcr_stream_job_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_job as jobs
+    owned(user,body.account_id)
+    return safe(lambda:jobs.stop(user.user_id,body.account_id,body.job_id))
 
 
 class PcrUniverseStart(PcrAutomaticStart):

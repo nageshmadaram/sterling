@@ -31,7 +31,7 @@ def permission(owner,account):
         matches=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(matches)!=1:raise ValueError()
         g=matches[0]
-        if (set(g)!={"owner","account","evidence_id","valid_until_ms","extended_allowed","retention_allowed",
+        if (set(g)-{"repeat"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","retention_allowed",
                      "publish_allowed","storage_root","min_free_bytes","max_db_bytes","duration_ms","contracts"}
                 or any(g[k] is not True for k in ("extended_allowed","retention_allowed","publish_allowed"))
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
@@ -42,6 +42,12 @@ def permission(owner,account):
                 or not 3000<=g["duration_ms"]<=15000
                 or not isinstance(g["contracts"],list) or not 1<=len(g["contracts"])<=MAX_CONTRACTS):
             raise ValueError()
+        if "repeat" in g:
+            repeat=g["repeat"]
+            if (not isinstance(repeat,dict) or set(repeat)!={"cycles","interval_seconds"}
+                    or type(repeat["cycles"]) is not int or not 2<=repeat["cycles"]<=32
+                    or type(repeat["interval_seconds"]) is not int or not 35<=repeat["interval_seconds"]<=60):
+                raise ValueError()
         names=set()
         for p in g["contracts"]:
             if (not isinstance(p,dict) or set(p)!={"underlying","expiry","symbol","rules"}
