@@ -60,14 +60,16 @@ function ThemedApp() {
 
 export function App() {
   return (
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <ConfirmProvider>
-          <ThemedApp />
-          <StartupCurtain />
-          <PublishedReleaseWatcher />
-        </ConfirmProvider>
-      </QueryClientProvider>
-    </ErrorBoundary>
+    <>
+      <StartupCurtain />
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <ConfirmProvider>
+            <ThemedApp />
+            <PublishedReleaseWatcher />
+          </ConfirmProvider>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </>
   );
 }
