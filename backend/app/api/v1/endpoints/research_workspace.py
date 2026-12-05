@@ -1214,7 +1214,7 @@ def _background_research_check(request,user,account_id):
     try:
         claims=tokens.decode(auth._bearer(request),expected_typ="access")
         version,expires=claims["ver"],claims["exp"]
-        if claims["sub"]!=user.user_id or type(version) is not int or type(expires) is not int:
+        if claims["sub"]!=user.user_id or claims.get("mfa") is not True or type(version) is not int or type(expires) is not int:
             raise ValueError()
     except (tokens.TokenError,ValueError,TypeError,KeyError):
         raise HTTPException(403,"Verified real session required for unattended research") from None
@@ -1227,6 +1227,17 @@ def _background_research_check(request,user,account_id):
         if (active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False
                 or persisted is None or persisted.role!=role or not current or time.time()>=expires):
             raise HTTPException(403,"Research session, role or active account no longer valid")
+    def write_guard(conn):
+        # Use the same transaction as research persistence. No nested SQLite
+        # connection or access-token material is needed to check this fence.
+        row=conn.execute("""SELECT u.token_version,u.is_active,u.role,t.active
+            FROM users u LEFT JOIN user_totp t ON t.user_id=u.id WHERE u.id=?""",(owner,)).fetchone()
+        account=conn.execute("""SELECT is_active,is_paper,LENGTH(access_token_enc)
+            FROM kite_accounts WHERE user_id=? AND id=?""",(owner,account_id)).fetchone()
+        if (row is None or tuple(row)!=(version,1,role,1) or time.time()>=expires
+                or account is None or account[0]!=1 or account[1]!=0 or not account[2]):
+            raise store.ResearchError("Persisted research session or account authorization changed")
+    check.write_guard=write_guard
     return check
 
 
@@ -1269,3 +1280,47 @@ async def pcr_durable_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_cu
     from app.services import pcr_durable_recorder as durable
     owned(user,body.account_id)
     return await run_in_threadpool(lambda:safe(lambda:durable.stop(user.user_id,body.account_id,body.job_id)))
+
+
+@router.post("/pcr/durable-stream-cycle")
+async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline
+    from app.engines.pcr.execution_economics import EconomicsError
+    from app.services.kite_engine.market_hours import is_market_open
+    from app.api.v1.endpoints.kite import _run
+    owned(user,body.account_id)
+    g=safe(lambda:pipeline.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    if not allowed(int(time.time()*1000),"NFO"):
+        raise HTTPException(422,"Regular stock-option session unavailable")
+    lease=None
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(45):
+            async def enroll(client):
+                try:
+                    return await pipeline.enroll(client,g)
+                except (EconomicsError,store.ResearchError) as exc:
+                    raise HTTPException(422,str(exc)) from None
+            grant,rules=await _run(user,enroll,expected_account_id=body.account_id)
+            return await pipeline.run(user.user_id,body.account_id,g,grant,rules,check=check,
+                                      write_check=check.write_guard,session_allowed=allowed)
+    except TimeoutError:
+        raise HTTPException(503,"Durable stream cycle timed out; retained evidence may require reconciliation") from None
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except (ValueError,store.ResearchError) as exc:
+        raise HTTPException(422,str(exc)) from None
+    finally:
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
