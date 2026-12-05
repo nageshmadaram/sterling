@@ -116,7 +116,7 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
       ? await sterlingSessionIsValid()
       : false;
 
-    if (operatorStillValid !== true) {
+    if (operatorStillValid === false) {
       const refreshed = await refreshSterlingAccess();
       if (refreshed) resp = await send();
       else refreshDeferred = Boolean(getRefreshToken());
@@ -125,7 +125,7 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
       // the tokens rather than turning a network problem into a forced logout.
       if (
         resp.status === 401
-        && operatorStillValid !== null
+        && !(refreshed && isKitePath(path))
         && !refreshDeferred
       ) {
         notifyAuthExpired();

@@ -12,8 +12,8 @@ import { groupPrimaryNavigation } from '../components/kite/navigationDensity';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { SimpleSettingsDrawer } from '../components/SimpleSettings';
 import { KiteTab } from '../components/kite/KiteTab';
-import { TvWorkspace } from '../components/tv/TvWorkspace';
-import { RadioWorkspace } from '../components/radio/RadioWorkspace';
+
+
 import { MediaHeaderControls, type MediaTheme } from '../components/media/MediaHeaderControls';
 import type { NavItem } from '../components/kite/KiteLayout';
 import { useKiteSettings } from '../store/useKiteSettings';
@@ -34,6 +34,10 @@ import { useIcons8Experience } from '../store/useIcons8Experience';
 import { Icons8Icon } from '../components/icons8/Icons8Icon';
 
 import { notificationDestination } from '../lib/notificationDestination';
+
+const TvWorkspace = React.lazy(async () => ({ default: (await import('../components/tv/TvWorkspace')).TvWorkspace }));
+
+const RadioWorkspace = React.lazy(async () => ({ default: (await import('../components/radio/RadioWorkspace')).RadioWorkspace }));
 
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
   const enhanced=useInterfaceGuidelines();
@@ -503,12 +507,12 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       </div>}
       {spectrum === 'radio' && <div id="sterling-radio-surface" role="tabpanel"
         aria-label="Radio workspace" style={{ display:'flex', flex:1, minHeight:0, minWidth:0, overflow:'hidden' }}>
-        <RadioWorkspace onState={onRadioState} onPlayerState={setRadioPlayerExpanded} />
+        <React.Suspense fallback={<span role="status">Opening radio…</span>}><RadioWorkspace onState={onRadioState} onPlayerState={setRadioPlayerExpanded} /></React.Suspense>
       </div>}
       {spectrum === 'tv' && <div id="sterling-tv-surface" role="tabpanel"
         aria-label="TV workspace" style={{ display: 'flex', flex: 1,
           minHeight: 0, minWidth: 0, overflow: 'hidden' }}>
-        <TvWorkspace onState={onTvState} onPlayerState={setTvPlayerExpanded} />
+        <React.Suspense fallback={<span role="status">Opening TV…</span>}><TvWorkspace onState={onTvState} onPlayerState={setTvPlayerExpanded} /></React.Suspense>
       </div>}
 
       <SimpleSettingsDrawer open={showSettings} onClose={() => setShowSettings(false)} />

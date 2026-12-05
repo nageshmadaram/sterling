@@ -105,7 +105,7 @@ export function clearAuthTokens(): void {
   if (ls) {
     ls.removeItem(ACCESS_KEY);
     ls.removeItem(REFRESH_KEY);
-    ls.removeItem('sterling.auth.remember');
+    // Keep the device preference, including an explicit shared-device opt-out.
   }
 }
 

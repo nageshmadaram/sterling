@@ -139,15 +139,16 @@ if ! systemctl --user is-active --quiet sterling-web.service; then
   systemctl --user start sterling-web.service
 fi
 phase=web_manager
-manager_transition="$(python3 - "$target" "$head" "$baseline" <<'PYMANAGER'
-import json, pathlib, re, subprocess, sys
+manager_status="$(timeout 20s ./sterling.sh status 2>/dev/null || true)"
+manager_transition="$(STERLING_MANAGER_STATUS="$manager_status" python3 - "$target" "$head" "$baseline" <<'PYMANAGER'
+import json, os, pathlib, re, subprocess, sys
 target, head, running = sys.argv[1:]
 def blob(revision):
     return subprocess.check_output(
         ["git", "rev-parse", "--verify", revision + ":scripts/sterling_stack.py"],
         text=True, timeout=10).strip()
 try:
-    s = json.loads(subprocess.check_output(["./sterling.sh", "status"], timeout=20))
+    s = json.loads(os.environ["STERLING_MANAGER_STATUS"])
     if not s.get("manager_running"):
         print("unavailable")
     elif s.get("manager_script_kind") == "pinned":
@@ -185,10 +186,13 @@ phase=publication
 # Observe publisher enrollment, not health or exact release parity.
 # The normal supervisor compiles and promotes its own immutable builds.
 # Do not repeatedly restart an enrolled publisher on a missing health response.
-enrollment="$(python3 - <<'PYENROLL'
-import json, subprocess
+if [[ "$manager_transition" != current ]]; then
+  manager_status="$(timeout 12s ./sterling.sh status 2>/dev/null || true)"
+fi
+enrollment="$(STERLING_MANAGER_STATUS="$manager_status" python3 - <<'PYENROLL'
+import json, os, subprocess
 try:
-    s = json.loads(subprocess.check_output(["./sterling.sh", "status"], timeout=12))
+    s = json.loads(os.environ["STERLING_MANAGER_STATUS"])
     if s.get("release_ref") and isinstance(s.get("release_auto_fetch"), bool):
         print("auto" if s["release_ref"] == "origin/main" and s["release_auto_fetch"] else "manual")
     else:

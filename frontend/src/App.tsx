@@ -13,11 +13,15 @@ import './styles/control.css';
 import './styles/sterlingExperienceV3.css';
 import './styles/sterlingExperienceV3Phase2.css';
 import './styles/sterlingExperienceV3Workspaces.css';
-import {SterlingInformationPage} from './pages/SterlingInformationPage';
+
 import { SkipToContent } from './components/SkipToContent';
 import {useAppearance,applyAppearance,useInterfaceGuidelines} from './appearance/store';
 import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
+
+const SterlingInformationPage = lazy(async () => ({
+  default: (await import('./pages/SterlingInformationPage')).SterlingInformationPage,
+}));
 
 const WorkspaceRouter = lazy(async () => {
   const module = await import('./pages/WorkspaceRouter');
@@ -46,7 +50,7 @@ function ThemedApp() {
 
   const informationPath=window.location.pathname;
   return <>{enhanced && <SkipToContent />}{informationPath === '/about' || informationPath === '/help'
-    ? <SterlingInformationPage page={informationPath === '/about' ? 'about' : 'help'}/>
+    ? <Suspense fallback={<StartupPending />}><SterlingInformationPage page={informationPath === '/about' ? 'about' : 'help'}/></Suspense>
     : <LoginGate>
         <Suspense fallback={<StartupPending />}>
           <WorkspaceRouter />
