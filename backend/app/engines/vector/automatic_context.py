@@ -165,7 +165,8 @@ class Provider:
                     or not raw.observed_at<=at<raw.valid_until
                     or snap.series.as_of>at
                     or snap.index_identity!=self.policy.expected_breadth_identity
-                    or raw.breadth_identity!=snap.index_identity):
+                    or raw.breadth_identity!=snap.index_identity
+                    or not isinstance(raw.provenance,str) or not raw.provenance.strip()):
                 return None
             raw=replace(raw,breadth=snap.series,breadth_breaks=snap.breaks,
                         observed_at=max(raw.observed_at,snap.series.as_of),
