@@ -572,7 +572,7 @@ def pcr_capture_status(user_id: str, account_id: str) -> dict:
     return _pcr_stream.status(user_id,account_id)
 
 
-async def flush_pcr_capture(user_id: str, account_id: str) -> dict:
+async def flush_pcr_capture(user_id: str, account_id: str, *, guard=None) -> dict:
     """Persist a staged immutable batch away from the ticker reader.
 
     Caller must revalidate account ownership and entitlement. Previously
@@ -592,14 +592,14 @@ async def flush_pcr_capture(user_id: str, account_id: str) -> dict:
         if not frames:
             return {"saved":0,"capture_id":capture_id}
         # Cancellation leaves the staged batch available for idempotent retry.
-        result=await asyncio.to_thread(pcr_stream_archive.persist,user_id,account_id,capture_id,frames)
+        result=await asyncio.to_thread(pcr_stream_archive.persist,user_id,account_id,capture_id,frames,**({"guard":guard} if guard is not None else {}))
         _pcr_stream.acknowledge(user_id,account_id,capture_id,frames)
         return result
     finally:
         t.flushing=False
 
 
-async def stop_pcr_capture(user_id: str, account_id: str) -> dict:
+async def stop_pcr_capture(user_id: str, account_id: str, *, guard=None) -> dict:
     """Stop accepting frames, then durably flush before removing the tap."""
     if _sim_identity.is_sim_uid(user_id) or not _accounts.get(user_id,account_id):
         raise ValueError("owned real account required")
@@ -609,7 +609,7 @@ async def stop_pcr_capture(user_id: str, account_id: str) -> dict:
     _pcr_stream.invalidate(user_id)
     saved=0
     while True:
-        result=await flush_pcr_capture(user_id,account_id)
+        result=await flush_pcr_capture(user_id,account_id,**({"guard":guard} if guard is not None else {}))
         saved+=0 if result.get("deduplicated") else result["saved"]
         if not result["saved"]:
             break
