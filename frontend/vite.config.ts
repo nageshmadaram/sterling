@@ -125,6 +125,7 @@ export default defineConfig({
   // Preserve hashed assets still referenced by open tabs during local rebuilds.
   build: {
     emptyOutDir: false,
+    reportCompressedSize: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
