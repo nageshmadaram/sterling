@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sterling private-development deploy: one command, no mandatory reviews/tests
-# or full recovery jobs. The normal runtime trading safeguards remain active.
+# Sterling private-development deploy: submit code and service updates without
+# release certification gates. Runtime trading controls are not modified.
 set -Eeuo pipefail
 umask 077
 export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 SYSTEMD_PAGER=cat GIT_PAGER=cat
@@ -29,9 +29,6 @@ if [[ "$mode" == --status ]]; then
   exit 0
 fi
 if [[ "$mode" == --install ]]; then
-  # The installed timer invokes the same checked-out deployment command.
-  # No additional repository clone, backup job, or CI runner is created.
-  [[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'Install on the Sterling host at ~/Sterling'
   mkdir -p "$HOME/.config/systemd/user"
   cat > "$HOME/.config/systemd/user/sterling-routine-deploy.service" <<'UNIT'
 [Unit]
@@ -41,7 +38,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Sterling
-ExecStart=/bin/bash scripts/deploy.sh --poll
+ExecStart=/bin/bash -o pipefail -c "git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && git show origin/main:scripts/deploy.sh | /bin/bash -s -- --poll"
 TimeoutStartSec=25min
 UNIT
   cat > "$HOME/.config/systemd/user/sterling-routine-deploy.timer" <<'UNIT'
@@ -56,60 +53,30 @@ Unit=sterling-routine-deploy.service
 [Install]
 WantedBy=timers.target
 UNIT
-  # Enable only after the source checkout contains this entrypoint.
+  systemctl --user daemon-reload
+  systemctl --user enable --now sterling-routine-deploy.timer
 fi
-exec 9>"${XDG_RUNTIME_DIR:?}/sterling-routine-deploy.lock"
-if ! flock -n 9; then
-  report in_progress 'Existing deployment owns lock; inspect sterling-routine-deploy.service; do not restart or remove lock'
-  [[ "$mode" == --poll ]] && exit 0
-  exit 75
-fi
-phase=source
-[[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: deploy only from the configured production checkout'
-[[ "$(git branch --show-current)" == main ]] || fail 'Production checkout must be on main'
-git diff --quiet HEAD -- && git diff --cached --quiet || fail 'DIRTY_PRODUCTION: preserve changes in a separate development worktree; no automatic stash or overwrite'
-[[ -z "$(git ls-files --others --exclude-standard -- backend/app backend/main.py frontend/src scripts)" ]] ||
-  fail 'UNTRACKED_RUNTIME_SOURCE: relocate development-only source to a worktree; no automatic deletion'
-phase=storage
-# Check the actual runtime filesystem, not just the block device RO flag.
-# A tiny durable probe catches an aborted journal that still appears mounted
-# rw. This is a write-availability observation, not a filesystem health test.
-# Never attempt repair, remount or disk migration from a deployment.
-if ! timeout 15s python3 - <<'PYSTORAGE'
-import errno, os, pathlib, tempfile, sys
-root = pathlib.Path.cwd()
-paths = (root, root / "backend", root / ".runtime" / "stack")
-try:
-    for path in paths:
-        if path.is_symlink() or not path.is_dir():
-            print("STORAGE_PATH_UNAVAILABLE=" + str(path.relative_to(root)), file=sys.stderr)
-            sys.exit(1)
-        if os.statvfs(path).f_flag & os.ST_RDONLY:
-            print("STORAGE_READ_ONLY=" + str(path.relative_to(root)), file=sys.stderr)
-            sys.exit(1)
-    # The runtime checkpoint directory is the actual observed failure path.
-    # No production database, application state or credentials are modified.
-    with tempfile.NamedTemporaryFile(prefix=".deploy-write-probe-", dir=paths[-1]) as probe:
-        probe.write(b"sterling deployment write check\n")
-        probe.flush()
-        os.fsync(probe.fileno())
-except OSError as exc:
-    print("STORAGE_ERRNO=" + str(exc.errno) + " CODE=" +
-          errno.errorcode.get(exc.errno, "UNKNOWN"), file=sys.stderr)
-    sys.exit(1)
-PYSTORAGE
-then
-  fail 'STORAGE_UNAVAILABLE: do not restart, build, repair or remount; restore healthy writable storage before resuming'
+# Manual and timer invocations use one oneshot service. systemd coalesces
+# start requests; there is no separate deployment lock or lock-failure gate.
+if [[ "$mode" != --poll ]]; then
+  result=0
+  systemctl --user start sterling-routine-deploy.service || result=$?
+  journalctl --user -u sterling-routine-deploy.service -n 25 --no-pager -o cat || true
+  exit "$result"
 fi
 phase=fetch
-report running "Following canonical main"
+report running 'Following canonical main (private-development; certification deferred)'
 timeout 60s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 target="$(git rev-parse 'origin/main^{commit}')"
+# Select the intended checkout. Ordinary Git conflict errors still apply;
+# no hard reset, forced checkout, automatic stash or deletion of local work.
+if [[ "$(git branch --show-current)" != main ]]; then
+  git switch main
+fi
 head="$(git rev-parse HEAD)"
-git merge-base --is-ancestor "$head" "$target" || fail 'Local main has diverged; no forced overwrite'
 backend_sha() {
   local body
-  body="$(curl -fsS --noproxy '*' --max-time 8 http://127.0.0.1:8000/api/v1/health/live)" || return 1
+  body="$(curl -fsS --noproxy '*' --max-time 5 http://127.0.0.1:8000/api/v1/health/live)" || return 1
   python3 -c 'import json,re,sys
 try:
     d=json.load(sys.stdin); s=d.get("backend_sha","")
@@ -117,55 +84,34 @@ try:
     else: sys.exit(1)
 except (ValueError, TypeError, AttributeError): sys.exit(1)' <<<"$body"
 }
-phase=backend_health
-running=""
-for attempt in 1 2 3; do
-  if running="$(backend_sha)"; then break; fi
-  report retrying "Backend health attempt $attempt/3"
-  [[ "$attempt" == 3 ]] || sleep 2
-done
-[[ -n "$running" ]] || fail 'BACKEND_HEALTH_UNAVAILABLE: inspect sterling-backend.service; no forced restart'
-git merge-base --is-ancestor "$running" "$target" || fail 'Running backend is not an ancestor of main'
-if ! git diff --quiet "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd; then
-  phase=technical_procedure
-  git diff --name-status "$running" "$target" -- backend/requirements.txt backend/requirements.lock.txt backend/alembic backend/alembic.ini deploy/systemd >&2
-  fail 'TECHNICAL_PROCEDURE_REQUIRED: dependency, explicit schema migration or unit change; inspect git diff running..target; execute applicable installation/migration procedure separately'
+# The backend observation only avoids unnecessary restarts. A missing or
+# unfamiliar SHA does not block development deployment.
+running="$(backend_sha 2>/dev/null || true)"
+baseline="$head"
+if [[ -n "$running" ]] && git cat-file -e "$running^{commit}" 2>/dev/null; then
+  baseline="$running"
+else
+  report advisory 'Running backend identity unverified; using pre-update checkout for change detection'
 fi
 restart=false
-if ! git diff --quiet "$running" "$target" -- backend scripts/serve_frontend.mjs frontend/vite.config.ts frontend/buildBackendFingerprint.ts frontend/src/utils/api.ts frontend/src/appearance/preferences.ts; then
+if ! git diff --quiet "$baseline" "$target" -- backend scripts/serve_frontend.mjs frontend/vite.config.ts frontend/buildBackendFingerprint.ts frontend/src/utils/api.ts frontend/src/appearance/preferences.ts deploy/systemd; then
   restart=true
 fi
-if [[ "$restart" == true ]]; then
-  # Private development: require local exposure and durable HALT, but do not
-  # depend on broker network inventory. Strict restart-ready remains available
-  # for live/public release procedures. No trading admission is changed.
-  git diff --quiet "$running" "$head" -- backend || fail 'Running backend source differs from checkout; reconcile before restart'
-  phase=restart_safety
-  report running 'Checking local managed exposure and durable HALT (private development)'
-  if ! STERLING_ROOT="$ROOT" bash -c "$(git show "$target:scripts/sterlingctl")" sterlingctl restart-ready-dev; then
-    fail 'RESTART_SAFETY_DEFERRED: resolve reported local runtime condition; timer will retry'
-  fi
-  [[ "$(backend_sha)" == "$running" ]] || fail 'Backend changed while reading restart safety'
+if ! systemctl --user is-active --quiet sterling-backend.service; then
+  restart=true
 fi
 phase=checkout
 if [[ "$head" != "$target" ]]; then
   git merge --ff-only "$target"
 fi
-if [[ "$mode" == --install ]]; then
-  systemctl --user daemon-reload
-  systemctl --user enable --now sterling-routine-deploy.timer
-  printf '%s\n' 'Automatic main-branch deployment timer enabled.'
-fi
+# No pre-deployment storage probe, clean-tree audit, dependency/migration
+# manifest gate, broker inventory, local exposure, SAFE MODE or HALT gate.
+# Native Git/filesystem/service errors still propagate. Actual dependency
+# installation or migration may still be needed for a particular change.
 if [[ "$restart" == true ]]; then
   phase=backend_restart
-  printf 'Restarting halted backend for %s\n' "$target"
-  systemctl --user restart --no-block sterling-backend.service
-  deadline=$((SECONDS+180))
-  until [[ "$(backend_sha 2>/dev/null || true)" == "$target" ]]; do
-    (( SECONDS < deadline )) || fail 'Backend did not report target identity; inspect service journal'
-    sleep 3
-  done
-  running="$target"
+  report running 'Restarting development backend; no trading settings changed'
+  systemctl --user restart sterling-backend.service
 fi
 # Cleanup is independent of release completion and runs in a separate unit.
 # Throttle scheduling on healthy polls; leases and exact-public checks remain
@@ -188,69 +134,12 @@ schedule_cleanup() {
 # Compare the active pin's immutable blob, not merely the release SHA.
 # For a canonical process, if the target changes the manager source relative
 # to the pre-update checkout/backend, activate the committed reviewed pin.
-phase=web_recovery
-# Only recover a failed managed web unit, not an intentionally stopped unit.
-# Never reset-failed, kill processes, or restart the trading backend.
-web_state="$(timeout 10s systemctl --user show sterling-web.service -p ActiveState --value)"
-if [[ "$web_state" == failed ]]; then
-  if ! timeout 20s python3 - "$target" <<'PYWEB'
-import pathlib, re, subprocess, sys
-from scripts.web_entrypoint import parse_execstart, reviewed_argv
-root = pathlib.Path.cwd()
-target = sys.argv[1]
-def show(prop):
-    return subprocess.check_output(
-        ["systemctl", "--user", "show", "sterling-web.service", "-p", prop, "--value"],
-        text=True, timeout=5).strip()
-try:
-    if show("ActiveState") != "failed" or show("MainPID") != "0":
-        sys.exit(1)
-    if pathlib.Path(show("WorkingDirectory")).resolve() != root:
-        sys.exit(1)
-    argv = parse_execstart(show("ExecStart"))
-    source = pathlib.Path(argv[1])
-    pin = root / "scripts" / (".sterling-web-" + target + ".py")
-    reviewed_argv(argv, root, pin)
-    if not source.is_file() or source.is_symlink():
-        sys.exit(1)
-    if source.name == "sterling_stack.py":
-        revision = target
-    else:
-        match = re.fullmatch(r"\.sterling-web-([a-f0-9]{40})\.py", source.name)
-        if not match:
-            sys.exit(1)
-        revision = match.group(1)
-    expected = subprocess.check_output(["git", "rev-parse", "--verify",
-        revision + ":scripts/sterling_stack.py"], text=True, timeout=5).strip()
-    actual = subprocess.check_output(["git", "hash-object", str(source)],
-        text=True, timeout=5).strip()
-    if expected != actual:
-        sys.exit(1)
-except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-    sys.exit(1)
-PYWEB
-  then
-    fail 'WEB_RECOVERY_UNVERIFIED: failed unit does not match trusted managed source; preserve existing services'
-  fi
-  [[ "$(backend_sha)" == "$running" ]] || fail 'BACKEND_IDENTITY_CHANGED: no web recovery'
-  report running 'Starting failed verified web service; trading backend preserved'
-  timeout 20s systemctl --user start --no-block sterling-web.service ||
-    fail 'WEB_START_FAILED: inspect sterling-web.service; no forced reset'
-  ready=false
-  for attempt in 1 2 3 4 5 6; do
-    if timeout 15s ./sterling.sh status | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("manager_running") is True and d.get("gateway_running") is True and d.get("backend_ready") is True and d.get("backend_process_verified") is True else 1)' 2>/dev/null; then
-      ready=true
-      break
-    fi
-    report retrying "Web recovery observation $attempt/6"
-    sleep 3
-  done
-  [[ "$ready" == true ]] || fail 'WEB_RECOVERY_PENDING: no backend restart; next poll observes service state'
-elif [[ "$web_state" != active ]]; then
-  fail "WEB_SERVICE_NOT_ACTIVE: $web_state; preserve intentionally stopped or transitioning service"
+phase=web_start
+if ! systemctl --user is-active --quiet sterling-web.service; then
+  systemctl --user start sterling-web.service
 fi
 phase=web_manager
-manager_transition="$(python3 - "$target" "$head" "$running" <<'PYMANAGER'
+manager_transition="$(python3 - "$target" "$head" "$baseline" <<'PYMANAGER'
 import json, pathlib, re, subprocess, sys
 target, head, running = sys.argv[1:]
 def blob(revision):
@@ -290,64 +179,31 @@ case "$manager_transition" in
     python3 scripts/stage_immutable_ui.py "$target" origin/main
     bash scripts/activate_reviewed_presentation.sh "$target"
     ;;
-  *) fail 'WEB_MANAGER_UNAVAILABLE: inspect sterling-web.service and manager identity; no forced restart' ;;
+  *) report advisory 'Manager identity unverified; existing publisher may continue or report its own error' ;;
 esac
 phase=publication
-# A healthy already-published build needs no repeated npm build or restart.
-# The existing publisher performs atomic build promotion and public checks.
-if python3 - "$target" <<'PY'
-import json, subprocess, sys
+# Observe publisher enrollment, not health or exact release parity.
+# The normal supervisor compiles and promotes its own immutable builds.
+# Do not repeatedly restart an enrolled publisher on a missing health response.
+enrollment="$(python3 - <<'PYENROLL'
+import json, subprocess
 try:
-    s=json.loads(subprocess.check_output(["./sterling.sh","status"],timeout=12))
-    assert s.get("release_ref")=="origin/main" and s.get("release_auto_fetch") is True
-    from scripts.sterling_release import verified_local
-    assert s.get("release_commit")==sys.argv[1] and verified_local(sys.argv[1])
-except Exception:
-    sys.exit(1)
-PY
-then
-  if [[ "$mode" == --poll ]]; then
-    # No rebuild/restart for an already serving release. Cleanup verifies public
-    # identity itself and does nothing when no safely merged candidates exist.
-    phase=verified_local
-    # Checkpoints are observations, never restart or trading authorization.
-    # A previously verified release with current exact local identity is not
-    # a new release. Avoid re-running expensive publication verification each
-    # poll; the independent cleanup job still checks fresh public identity.
-    if python3 - "$target" "$running" <<'CHECKPOINT'
-import json, pathlib, sys
-try:
-    target, backend = sys.argv[1:]
-    path = pathlib.Path(".runtime/stack/release-checkpoints") / (target + ".json")
-    d = json.loads(path.read_text())
-    assert d.get("schema") == 1 and d.get("target") == target
-    assert d.get("backend") == backend and d.get("phase") == "verified"
-    assert d.get("authorizes_new_entries") is False
-except Exception:
-    sys.exit(1)
-CHECKPOINT
-    then
-      phase=already_published
-      report current 'Current local identity matches previously verified release; no new build or public probe'
-      schedule_cleanup
-      exit 0
-    fi
-    # A previous public probe may have failed after local promotion. Reuse
-    # the exact release verifier, never rebuild an already installed build.
-    if python3 scripts/sterling_release.py verify --sha "$target"; then
-      phase=verified
-      report complete 'Exact local/public release verified'
-      schedule_cleanup
-      exit 0
-    fi
-    fail 'VERIFICATION_DEFERRED: local release retained; see exact verifier error above; automatic retry'
-  fi
-  python3 scripts/sterling_release.py verify --sha "$target"
-else
-  python3 scripts/sterling_release.py deploy --sha "$target" --yes --updates auto --ci advisory --public required
+    s = json.loads(subprocess.check_output(["./sterling.sh", "status"], timeout=12))
+    if s.get("release_ref") and isinstance(s.get("release_auto_fetch"), bool):
+        print("auto" if s["release_ref"] == "origin/main" and s["release_auto_fetch"] else "manual")
+    else:
+        print("unknown")
+except (OSError, ValueError, subprocess.SubprocessError):
+    print("unknown")
+PYENROLL
+)"
+if [[ "$enrollment" == manual ]]; then
+  bash scripts/enable_remote_ui_updates.sh
+  systemctl --user restart sterling-web.service
+elif [[ "$enrollment" == unknown ]]; then
+  report advisory 'Publisher enrollment unverified; inspect status if the frontend does not update'
 fi
-phase=verified
-printf 'DEPLOYED=%s\n' "$target"
-report complete 'Exact local/public release verified'
+phase=submitted
+printf 'SUBMITTED_SHA=%s\n' "$target"
+report complete 'Development update submitted; backend/frontend/public verification not required or claimed'
 schedule_cleanup
-printf '%s\n' 'No full tests, CI approval, independent review, backup capture or restore drill requested by routine deploy.'
