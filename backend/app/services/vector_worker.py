@@ -36,6 +36,7 @@ class Plan:
     poll_seconds:float
     capacity:int=4096
     exit_buffer_seconds:float|None=None
+    expected_login_stamp:int|None=None
 
 
 class Worker:
@@ -51,7 +52,9 @@ class Worker:
                 or not all(_positive(x) for x in (plan.max_quote_age_seconds,
                     plan.max_frame_idle_seconds,plan.poll_seconds))
                 or not 0.05<=plan.poll_seconds<=5
-                or type(plan.capacity) is not int or not 1<=plan.capacity<=16384):
+                or type(plan.capacity) is not int or not 1<=plan.capacity<=16384
+                or (plan.expected_login_stamp is not None and
+                    (type(plan.expected_login_stamp) is not int or plan.expected_login_stamp<=0))):
             raise ValueError("invalid research worker plan")
         if cycle is not None:
             scanner=getattr(cycle,"scanner",None)
@@ -89,7 +92,8 @@ class Worker:
 
     def _account(self):
         a=self.accounts.get_active(self.plan.owner)
-        if (a is None or str(a.id)!=self.plan.account or a.is_paper
+        if (a is None or getattr(a,"user_id",None)!=self.plan.owner
+                or str(a.id)!=self.plan.account or a.is_paper
                 or self.accounts.is_sim_account(a) or not a.connected
                 or getattr(a,"token_is_live",None) is not True):
             return None
@@ -149,10 +153,19 @@ class Worker:
                 self.state="BLOCKED"
                 self.reason="ACCOUNT_LOGIN_IDENTITY_UNVERIFIED"
                 return
+            if (p.expected_login_stamp is not None
+                    and self._login_stamp!=p.expected_login_stamp):
+                self.state="BLOCKED"
+                self.reason="ACCOUNT_LOGIN_CHANGED_BEFORE_CAPTURE"
+                return
             tokens=sorted(set(self.feed.underlyings)|set(self.feed.contracts))
             self.state="STARTING"
             await self.ticker.start_vector_capture(p.owner,p.account,tokens,p.capacity)
             started=True
+            if not self._same_account():
+                self.state="BLOCKED"
+                self.reason="ACCOUNT_LOGIN_CHANGED_DURING_CAPTURE"
+                return
             self.state="RUNNING"
             loop=asyncio.get_running_loop()
             last_valid=loop.time()
