@@ -1,11 +1,9 @@
 import { SimpleTerminal } from './SimpleTerminal';
-import { lazy, Suspense } from 'react';
+import { Terminal } from './Terminal';
 import {useAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
 import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import { useAppMode } from '../store/useStore';
-
-const Terminal = lazy(async () => ({ default: (await import('./Terminal')).Terminal }));
 
 /**
  * Sterling is an Indian-markets application. The basic workspace hosts the
@@ -17,8 +15,5 @@ export function Dashboard() {
   const preset = useAppearance(state => state.settings.preset);
   const theme = useTheme();
   if (isActiveWorkbenchAppearance(preset, theme)) return <SimpleTerminal kiteOnly/>;
-  if (appMode === 'pro') {
-    return <Suspense fallback={<main role="status">Opening terminal…</main>}><Terminal /></Suspense>;
-  }
-  return <SimpleTerminal kiteOnly />;
+  return appMode === 'pro' ? <Terminal /> : <SimpleTerminal kiteOnly />;
 }
