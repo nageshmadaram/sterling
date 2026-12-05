@@ -4,7 +4,7 @@ import {PcrJobMetadata} from './PcrJobMetadata';
 import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlanningReferences';
 
 const base='/api/v1/kite/research-workspace/pcr';
-type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
+export type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
  strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number;planning?:PlanningLevels};
 type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
  state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};
@@ -13,7 +13,7 @@ type UniverseCoverage={universe_id:string;market_date:string;listed_families:num
  selected_families:number;not_enrolled_this_job:number;market_wide:false;provider_capacity_verified:false;
  excluded:{underlying:string;exchange:string;instrument_class:string;reason:string}[]};
 type SweepCoverage=Omit<UniverseCoverage,'page_index'|'page_count'|'page_size'|'not_enrolled_this_job'>;
-type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
+export type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
  provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);

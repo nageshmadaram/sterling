@@ -11,6 +11,7 @@ import {FuturesFlowPane} from './FuturesFlowPane';
 type ResearchSurface = 'pcr'|'chain-oi'|'instrument-oi';
 import {indiaMarketDate, isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
+import {PcrSignalWorkspace} from './PcrSignalWorkspace';
 import {PcrResearchRadar} from './PcrResearchRadar';
 import {ResearchSourceShell} from '../brokers/ResearchSourceShell';
 
@@ -28,7 +29,21 @@ async function getContracts(exchange: DerivativesExchange,accountId:string): Pro
 }
 
 type PaneProps={initialScreen?:Screen;researchSurface?:ResearchSurface;initialSymbol?:string};
-export function OptionsIntelligencePane(props:PaneProps={}) {return <ResearchSourceShell><KiteResearchPane {...props}/></ResearchSourceShell>;}
+export function OptionsIntelligencePane(props:PaneProps={}) {
+  return props.researchSurface==='pcr'?<ExtendedPcrLanding {...props}/>:<ResearchSourceShell><KiteResearchPane {...props}/></ResearchSourceShell>;
+}
+
+function ExtendedPcrLanding(props:PaneProps){
+  const broker=useKiteStatus();
+  const book=useView();
+  const account=broker.data?.account_id??'';
+  return <ExtendedPcrAccount key={book+':'+account} {...props} account={account} connected={book==='live'&&broker.data?.connected===true&&!!account}/>;
+}
+function ExtendedPcrAccount({account,connected,...props}:PaneProps&{account:string;connected:boolean}){
+  const [analysis,setAnalysis]=useState(false);
+  if(!connected)return <section className="pcr-signal-workspace"><h2>PCR Signals</h2><p role="status">Connect an authorized Zerodha Kite account in the Broker book.</p></section>;
+  return analysis?<><div className="pcr-signal-workspace"><button type="button" onClick={()=>setAnalysis(false)}>Back to PCR signals</button></div><KiteResearchPane {...props} initialScreen="chain"/></>:<PcrSignalWorkspace account={account} onAnalysis={()=>setAnalysis(true)}/>;
+}
 
 function KiteResearchPane(props:PaneProps={}) {
   const broker=useKiteStatus();

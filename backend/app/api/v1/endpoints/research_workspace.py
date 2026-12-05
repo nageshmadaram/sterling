@@ -1224,6 +1224,33 @@ async def pcr_job_metadata(account_id:str=Query(min_length=1,max_length=128),
     return {"account_id":account_id,"kind":kind,"metadata":metadata}
 
 
+@router.get("/pcr/signal-status")
+async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
+                            user:UserContext=Depends(get_current_user)):
+    """Read-only landing status; does not request broker quotes."""
+    from app.services import pcr_universe_scan as universe
+    from app.services.kite_engine.market_hours import is_market_open
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    connected=bool(active is not None and active.id==account_id
+                   and active.connected is True and active.is_paper is False)
+    now=datetime.now(store.IST)
+    try:
+        market_open=now.hour*60+now.minute<930 and all(
+            is_market_open(now,exchange=v,include_special=False) for v in ("NFO","BFO"))
+        market="open" if market_open else "closed"
+    except LookupError:
+        market="unknown"
+    configured=False
+    try:
+        g=universe.permission(user.user_id,account_id)
+        configured=g.get("allow_full_sweep") is True
+    except store.ResearchError:
+        pass
+    return {"account_id":account_id,"market":market,"connected":connected,
+            "scanner_configured":configured,"live_entry_authorized":False}
+
+
 @router.get("/pcr/automatic-scan")
 async def pcr_automatic_status(account_id:str=Query(min_length=1,max_length=128),
                                user:UserContext=Depends(get_current_user)):
