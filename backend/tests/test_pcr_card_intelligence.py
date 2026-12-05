@@ -4,7 +4,7 @@ import pytest
 from app.services.pcr_card_intelligence import build
 from app.engines.pcr.sampled_replay import ReplayError
 
-# Monday, 09:45 IST; three aligned snapshots, not a provider replay.
+# Tuesday, 09:45 IST; three aligned snapshots, not a provider replay.
 T=1796098500000
 EXP="2026-12-29"
 
@@ -32,6 +32,8 @@ def test_compact_evidence():
     frames,card=fixture()
     e=build(frames,card,session_allowed=lambda *_:True)
     assert e["qualified"] is False
+    assert e["scope"] == {k:card[k] for k in ("underlying","exchange","expiry","symbol","strike","side")}
+
     assert e["premium_change"]==.5 and e["spot_change"]==3
     assert e["oi"]==10520 and e["oi_change"]==520
     assert e["totals"]=={"call":10520,"put":11782}

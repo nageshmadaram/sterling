@@ -5,7 +5,7 @@ import {readIntelligence,PcrSignalIntelligence,type Intelligence} from './PcrSig
 import type {Card} from './PcrAutomaticScan';
 afterEach(cleanup);
 const now=1794889800000;
-const e:Intelligence={version:'pcr-card-intelligence-v1',qualified:false,source_ms:now-500,prior_ms:now-35500,strike_count:3,
+const e:Intelligence={version:'pcr-card-intelligence-v1',qualified:false,scope:{underlying:'AXISBANK',exchange:'NFO',expiry:'2026-11-26',symbol:'AXISBANKTESTCE',strike:1400,side:'call'},source_ms:now-500,prior_ms:now-35500,strike_count:3,
  premium_change:.59,oi:10520,oi_change:520,spot_change:2.8,additions:{call:8000,put:14400},reductions:{call:4200,put:1800},
  totals:{call:123000,put:137760},prior_totals:{call:119200,put:125160},atm_strike:1400,
  call_iv:21.2,put_iv:22.4,call_iv_change:.4,put_iv_change:.8,call_walls:[1410],put_walls:[1390],max_pain:[1400]};
@@ -40,7 +40,7 @@ it('does not present previous candidates as fresh even when their timestamp is r
  expect(screen.queryByText('Research candidate · not a confirmed trade')).toBeNull();
 });
 it('rejects inconsistent totals, chronology and invalid IV without generating fallback numbers',()=>{
- for(const invalid of [{...e,totals:{call:1,put:1}},{...e,source_ms:now+1},{...e,call_iv:501}]){
+ for(const invalid of [{...e,totals:{call:1,put:1}},{...e,source_ms:now+1},{...e,call_iv:501},{...e,scope:{...e.scope,symbol:'OTHER'}},{...e,oi_change:9000}]){
   expect(readIntelligence({...card,intelligence:invalid})).toBeNull();
  }
  render(<PcrSignalIntelligence card={{...card,intelligence:undefined}}/>);
@@ -48,7 +48,7 @@ it('rejects inconsistent totals, chronology and invalid IV without generating fa
  expect(screen.getAllByText('ND')).toHaveLength(7);
 });
 it('preserves PE direction, ties, and missing IV',()=>{
- const evidence={...e,spot_change:-2.8,call_iv:null,call_iv_change:null,put_walls:[1380,1390]};
+ const evidence={...e,scope:{...e.scope,side:'put' as const},spot_change:-2.8,call_iv:null,call_iv_change:null,put_walls:[1380,1390]};
  render(<PcrSignalIntelligence card={{...card,side:'put',intelligence:evidence}}/>);
  expect(section('Market Intelligence').getByText('PE')).toBeTruthy();
  expect(section('Stock Movement').getByText('PE')).toBeTruthy();

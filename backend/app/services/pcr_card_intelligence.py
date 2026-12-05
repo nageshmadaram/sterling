@@ -24,6 +24,7 @@ def build(frames, card, *, session_allowed):
     fresh, dynamics, iv = (report[k] for k in ("fresh_oi", "oi_dynamics", "pcr_iv"))
     result = {
         "version": VERSION, "qualified": False,
+        "scope": {k: card[k] for k in ("underlying", "exchange", "expiry", "symbol", "strike", "side")},
         "source_ms": current["time"], "prior_ms": prior["time"],
         "strike_count": report["strike_count"],
         "premium_change": new["price"] - old["price"],
