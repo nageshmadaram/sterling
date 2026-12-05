@@ -141,7 +141,8 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
             return None
         worker=Worker(Plan(owner,account,scan_policy.revision,universe.bindings,
             universe.contracts,session,quote_age_seconds,idle_seconds,
-            worker_poll_seconds,exit_buffer_seconds=exit_buffer_seconds),
+            worker_poll_seconds,exit_buffer_seconds=exit_buffer_seconds,
+            expected_login_stamp=stamp),
             sampled,clock=clock,cycle=cycle)
         reads.current()
         if not session.start<=clock()<session.end:
@@ -169,6 +170,11 @@ def status(owner,account):
     cycle=s.worker.cycle
     out["counts"]={**out.get("counts",{}),**dict(cycle.counts)}
     out["universe_missing_count"]=len(s.missing)
+    # READY from a task cancelled before first execution is not an active worker.
+    if s.task.done() and out["phase"] in ("READY","STARTING","RUNNING"):
+        out["phase"]="STOPPED"
+        out["reason"]="RESEARCH_TASK_ENDED"
+    out["approval_configured"]=s.approval is not None
     return out
 
 
