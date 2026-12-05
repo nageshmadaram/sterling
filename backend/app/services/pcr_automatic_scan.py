@@ -136,7 +136,7 @@ async def _run(j,plans,read,check):
                     await check()
                     if _current_grant(j)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
-                    await asyncio.to_thread(_checkpoint,j)
+                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
                     result=await read(p,monitor_id)
                     returned_id=result["monitor_id"]
                     if (not isinstance(returned_id,str) or len(returned_id)!=32 or
@@ -166,7 +166,7 @@ async def _run(j,plans,read,check):
                                    card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
                     elif not result["remaining"]:
                         raise store.ResearchError("Monitor ended before three observations")
-                    await asyncio.to_thread(_checkpoint,j)
+                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
                     if i<2:
                         await asyncio.sleep(INTERVAL_SECONDS)
                 monitor.close(j.owner,j.account,monitor_id)
@@ -191,7 +191,7 @@ async def _run(j,plans,read,check):
         for row in j.rows:
             if row["state"] in ("pending","collecting"):
                 row.update(state="incomplete",reason=j.reason or "Incomplete observation window")
-        await asyncio.to_thread(_finish_metadata,j)
+        if j.journal_guard is not None:await asyncio.to_thread(_finish_metadata,j)
         j.ended_ms=now_ms()
 
 
@@ -248,5 +248,5 @@ async def stop(owner,account,identity):
             j.reason="Stopped before acquisition"
             j.ended_ms=now_ms()
             for row in j.rows:row.update(state="incomplete",reason=j.reason)
-            await asyncio.to_thread(_finish_metadata,j)
+            if j.journal_guard is not None:await asyncio.to_thread(_finish_metadata,j)
     return {"account_id":account,"job_id":identity,"stopped":True}

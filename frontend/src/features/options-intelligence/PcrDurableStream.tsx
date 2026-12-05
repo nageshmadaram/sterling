@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
+import {PcrJobMetadata} from './PcrJobMetadata';
 
 type Result={id:string;underlying:string;expiry:string;status:'candidate'|'wait'};
 type Reply={version:string;account_id:string;capture_id:string;state:'completed';enrolled:number;saved:number;
@@ -87,6 +88,7 @@ function PcrStreamRepeat({account,onSaved}:{account:string;onSaved:()=>void}){
  },[job?.job_id,job?.state,account]);
  return <div>
   <h5>Bounded server-side stream repeat</h5>
+  <PcrJobMetadata key={account} account={account} kind="stream_repeat"/>
   <p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; refresh to reconnect. Saved cards survive process restarts; job progress does not.</p>
   <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void act('start')}>Start approved stream repeat</button>
   <button type="button" disabled={busy} onClick={()=>void act('refresh')}>Refresh stream repeat</button>

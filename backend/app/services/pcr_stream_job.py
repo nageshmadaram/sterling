@@ -97,7 +97,7 @@ async def _run(j,cycle,check,allowed):
             if j.stop.is_set():
                 state,reason="stopped","Explicit stop; no further capture"
                 break
-            await asyncio.to_thread(_checkpoint,j)
+            if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
             result=await cycle()
             cid=result.get("capture_id")
             if (result.get("account_id")!=j.account or result.get("state")!="completed"
@@ -107,7 +107,7 @@ async def _run(j,cycle,check,allowed):
                     or result.get("qualified") is not False or result.get("live_entry_authorized") is not False):
                 raise store.ResearchError("Stream cycle completion evidence invalid")
             j.captures.append({"capture_id":cid,"saved":result["saved"]})
-            await asyncio.to_thread(_checkpoint,j)
+            if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
             if i+1<j.grant["repeat"]["cycles"]:
                 await _pause(j,j.grant["repeat"]["interval_seconds"])
     except asyncio.CancelledError:

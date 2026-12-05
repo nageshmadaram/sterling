@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
+import {PcrJobMetadata} from './PcrJobMetadata';
 import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlanningReferences';
 
 const base='/api/v1/kite/research-workspace/pcr';
@@ -123,6 +124,7 @@ export function PcrAutomaticScan({account}:{account:string}){
   {remainingCooldown>0&&<p>Next scan available in {Math.ceil(remainingCooldown/1000)} seconds.</p>}
   <button type="button" disabled={busy} onClick={()=>void action('refresh')}>Refresh scan status</button>
   <button type="button" disabled={busy||job?.state!=='running'} onClick={()=>void action('stop')}>Stop approved scan</button>
+  <PcrJobMetadata key={account} account={account} kind="universe_sweep"/>
   {error&&<p role="alert">{error}</p>}
   {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
     {job.reason&&<p>{job.reason}</p>}
