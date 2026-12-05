@@ -248,15 +248,30 @@ async def available_dates(
     resolution: str = "5m",
     _user: UserContext = Depends(get_current_user),
 ):
-    # Both the store read and the day walk run in a worker thread. They used to
-    # run inline on the event loop, and the store read was a GROUP BY across all
-    # ~20M candle rows (~7s). For those 7s the loop served nothing: POST /start
-    # from the replay dock's play button sat in the queue, so pressing play
-    # looked like nothing happened at all.
-    return await run_in_threadpool(_available_dates_sync, instrument, resolution)
+    from pathlib import Path
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.core import replay_cache
+    from app.persistence.replay_calendar import coverage
+    from app.services import ohlcv_store
+
+    name = replay_cache.key(Path(ohlcv_store._DB_PATH).resolve(), instrument, resolution)
+    cached = await replay_cache.read(name, AvailableDatesResponse)
+    if cached is not None:
+        return cached
+    try:
+        bounds = await coverage(instrument, resolution)
+    except (ImportError, SQLAlchemyError):
+        # The original store remains available before migration and on read errors.
+        bounds = _LOOKUP_BOUNDS
+    result = await run_in_threadpool(_available_dates_sync, instrument, resolution, bounds)
+    await replay_cache.write(name, result)
+    return result
 
 
-def _available_dates_sync(instrument: str, resolution: str) -> AvailableDatesResponse:
+_LOOKUP_BOUNDS = object()
+
+
+def _available_dates_sync(instrument: str, resolution: str, entry=_LOOKUP_BOUNDS) -> AvailableDatesResponse:
     from app.services.ohlcv_store import get_symbol_coverage, get_session_dates
     from datetime import datetime, timezone, timedelta
     from app.services.daily_sessions import is_session_day
@@ -273,10 +288,11 @@ def _available_dates_sync(instrument: str, resolution: str) -> AvailableDatesRes
     except ImportError:
         ist_tz = timezone(timedelta(hours=5, minutes=30))
 
-    entry = get_symbol_coverage(instrument.upper(), resolution)
-    if not entry and resolution != "5m":
-        # Check if 5m coverage exists in local store as source of truth for available market dates
-        entry = get_symbol_coverage(instrument.upper(), "5m")
+    if entry is _LOOKUP_BOUNDS:
+        entry = get_symbol_coverage(instrument.upper(), resolution)
+        if not entry and resolution != "5m":
+            # Check if 5m coverage exists in local store as source of truth for available market dates
+            entry = get_symbol_coverage(instrument.upper(), "5m")
 
     if entry and entry["earliest"] and entry["latest"]:
         current = datetime.fromtimestamp(entry["earliest"], tz=ist_tz)
