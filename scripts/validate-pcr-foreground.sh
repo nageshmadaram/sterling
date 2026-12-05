@@ -49,7 +49,7 @@ clean_env ./node_modules/.bin/tsc --noEmit 2>&1 | tee "$EVIDENCE/typescript.log"
 clean_env npm run test -- --run --maxWorkers=2 src/features/options-intelligence 2>&1 | tee "$EVIDENCE/frontend.log"
 cd "$WORK/backend"
 clean_env "$PY" -B -m pytest -q --tb=short --disable-warnings --basetemp="$EVIDENCE/tmp/pytest" --junitxml="$EVIDENCE/backend.xml" \
-    tests/test_research_workspace.py tests/test_pcr_card_intelligence.py tests/unit/test_pcr_*.py 2>&1 | tee "$EVIDENCE/backend.log"
+    tests/test_research_workspace.py tests/test_pcr_card_intelligence.py tests/test_pcr_plan_selection.py tests/unit/test_pcr_*.py 2>&1 | tee "$EVIDENCE/backend.log"
 test "$(git -C "$WORK" rev-parse HEAD)" = "$TARGET"
 test -z "$(git -C "$WORK" status --porcelain)"
 echo "TARGET=$TARGET"

@@ -1211,14 +1211,8 @@ async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,use
     await check()
     try:
         plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
-        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
-            raise ValueError()
-        requested=getattr(body,"modes",None)
-        if requested is not None:
-            selected=set(requested)
-            if len(selected)!=len(requested) or not selected.issubset({p.mode for p in plans}):
-                raise ValueError()
-            plans=[p for p in plans if p.mode in selected]
+        from app.services.pcr_plan_selection import select_plans
+        plans=select_plans(plans,getattr(body,"modes",None))
     except (ValidationError,ValueError):
         raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
     async def read(plan,identity):

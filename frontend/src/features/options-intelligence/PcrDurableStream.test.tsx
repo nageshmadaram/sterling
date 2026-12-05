@@ -50,3 +50,13 @@ it('reconnects to completed captures and rejects invalid coverage',async()=>{
  await screen.findByText(/2\/2 cycles/);
  expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+it('prevents new acquisitions when the landing scope is not authorized',()=>{
+ render(<PcrDurableStream account="a" onSaved={vi.fn()} canStart={false} canRepeat={false}/>);
+ const capture=screen.getByRole('button',{name:'Run approved durable stream cycle'});
+ const repeat=screen.getByRole('button',{name:'Start approved stream repeat'});
+ expect((capture as HTMLButtonElement).disabled).toBe(true);
+ expect((repeat as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.click(capture);fireEvent.click(repeat);
+ expect(post).not.toHaveBeenCalled();
+});
