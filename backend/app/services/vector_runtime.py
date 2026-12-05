@@ -14,7 +14,7 @@ from app.core.runtime_identity import running_sha
 from app.core.exchange_calendar import special_session
 from app.services.kite_engine.market_hours import is_trading_day,continuous_close
 from app.services.exchanges.kite import accounts
-from app.engines.vector import _positive
+from app.engines.vector import _positive,_aware
 from app.engines.vector.candles import Session
 from app.engines.vector.journal import Journal,scope_key
 from app.engines.vector.scanner import Scanner
@@ -27,6 +27,11 @@ from app.services.vector_worker import Plan,Worker
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
 _lock=asyncio.Lock()
+_supervision=None
+_supervision_reason="RESEARCH_PROVISIONING_REQUIRED"
+_attempt_key=None
+_attempts=0
+_next_attempt=None
 
 
 def journal():
@@ -157,10 +162,104 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
         return status(owner,account)
 
 
+@dataclass(frozen=True)
+class Supervision:
+    """One explicitly provisioned account; a trusted internal policy factory.
+
+    The factory receives the verified session date and returns keyword
+    arguments for start(). It is not a request body, dynamic import or env
+    expression. Automatic signal publication is not enabled by this path.
+    """
+    owner:str
+    account:str
+    factory:object
+    retry_seconds:float=60
+    max_attempts:int=3
+
+def configure_supervision(profile:Supervision):
+    global _supervision,_attempt_key,_attempts,_next_attempt,_supervision_reason
+    if (_supervision is not None or not isinstance(profile,Supervision)
+            or not all(isinstance(x,str) and x.strip() for x in (profile.owner,profile.account))
+            or not callable(profile.factory) or not _positive(profile.retry_seconds)
+            or profile.retry_seconds<30 or type(profile.max_attempts) is not int
+            or not 1<=profile.max_attempts<=5):
+        raise ValueError("single reviewed VECTOR supervision profile required")
+    _supervision=profile
+    _attempt_key=None
+    _attempts=0
+    _next_attempt=None
+    _supervision_reason="RESEARCH_WAITING_FOR_SESSION"
+
+async def supervision_step(clock=lambda:datetime.now(IST)):
+    """Attempt at most the configured number of starts per session/login."""
+    global _attempt_key,_attempts,_next_attempt,_supervision_reason
+    p=_supervision
+    if p is None:
+        return
+    if any(s.worker.cleanup_required for s in _states.values()):
+        _supervision_reason="CAPTURE_CLEANUP_REQUIRED"
+        return
+    if any(not s.task.done() for s in _states.values()):
+        return
+    now=clock()
+    if not _aware(now):
+        _supervision_reason="RESEARCH_CLOCK_UNAVAILABLE"
+        return
+    now=now.astimezone(IST)
+    day=now.date()
+    try:
+        regular=(special_session(day) is None and is_trading_day(day,"NFO") is True)
+        opened=regular and time(9,15)<=now.time()<continuous_close(day,"NFO")
+    except (ValueError,LookupError,TypeError):
+        _supervision_reason="RESEARCH_CALENDAR_UNAVAILABLE"
+        return
+    if not opened:
+        _supervision_reason="RESEARCH_WAITING_FOR_SESSION"
+        return
+    try:
+        acct=_active(p.owner,p.account)
+    except ValueError:
+        _supervision_reason="MARKET_DATA_LOGIN_REQUIRED"
+        return
+    key=(day,acct.last_login_at_ms)
+    if key!=_attempt_key:
+        _attempt_key=key
+        _attempts=0
+        _next_attempt=None
+    if _attempts>=p.max_attempts:
+        _supervision_reason="RESEARCH_RETRY_LIMIT_REACHED"
+        return
+    if _next_attempt is not None and now<_next_attempt:
+        return
+    _attempts+=1
+    _next_attempt=now+timedelta(seconds=p.retry_seconds)
+    try:
+        kwargs=p.factory(day)
+        if (not isinstance(kwargs,dict) or
+                any(x in kwargs for x in ("owner","account","clock","publication_approval"))):
+            raise ValueError("invalid trusted profile arguments")
+        await asyncio.wait_for(start(p.owner,p.account,clock=clock,**kwargs),timeout=90)
+        _supervision_reason="RESEARCH_START_REQUESTED"
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        # Do not leak provider errors containing credentials into status.
+        _supervision_reason="RESEARCH_PROVISIONING_FAILED"
+
+async def supervise():
+    """Backend lifespan worker; inert until trusted code configures a profile."""
+    while True:
+        await supervision_step()
+        await asyncio.sleep(15)
+
+
 def status(owner,account):
     s=_states.get(owner)
     if s is None or s.account!=account:
-        return {"phase":"NOT_PROVISIONED","reason":"RESEARCH_PROVISIONING_REQUIRED"}
+        configured=(_supervision is not None and _supervision.owner==owner
+                    and _supervision.account==account)
+        return {"phase":"NOT_PROVISIONED","reason":_supervision_reason if configured
+                else "RESEARCH_PROVISIONING_REQUIRED","supervision_configured":configured}
     try:
         if _active(owner,account).last_login_at_ms!=s.stamp:
             return {"phase":"BLOCKED","reason":"ACCOUNT_LOGIN_CHANGED"}
@@ -175,6 +274,10 @@ def status(owner,account):
         out["phase"]="STOPPED"
         out["reason"]="RESEARCH_TASK_ENDED"
     out["approval_configured"]=s.approval is not None
+    out["supervision_configured"]=(_supervision is not None and _supervision.owner==owner
+                                   and _supervision.account==account)
+    if s.task.done() and out["supervision_configured"]:
+        out["supervision_reason"]=_supervision_reason
     return out
 
 
