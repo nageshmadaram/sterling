@@ -24,3 +24,19 @@ it('rejects wrong account and unsafe results',()=>{
  expect(validAutomaticJob({...job,market_wide:true} as unknown as typeof job,'a')).toBe(false);
  expect(validAutomaticJob({...job,rows:[{...job.rows[0],state:'candidate'}]} as unknown as typeof job,'a')).toBe(false);
 });
+
+it('uses discovered page identity and displays unscanned coverage',async()=>{
+ const u={universe_id:'c'.repeat(64),market_date:'2026-11-17',listed_families:3,eligible_families:2,excluded_families:1,
+  unidentified_option_rows:0,page_index:0,page_count:2,page_size:1,selected_families:1,not_enrolled_this_job:1,
+  market_wide:false as const,provider_capacity_verified:false as const,
+  excluded:[{underlying:'OTHER',exchange:'NFO',instrument_class:'stock',reason:'Outside approved registry'}]};
+ const first={...job,universe_coverage:u};
+ expect(validAutomaticJob(first,'a')).toBe(true);
+ expect(validAutomaticJob({...first,universe_coverage:{...u,not_enrolled_this_job:0}},'a')).toBe(false);
+ post.mockResolvedValueOnce(first).mockResolvedValueOnce({...job,universe_coverage:{...u,page_index:1}});
+ render(<PcrAutomaticScan account="a"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Discover and scan first approved page'}));
+ await screen.findByText(/outside this page: 1/);
+ fireEvent.click(screen.getByRole('button',{name:'Scan next discovered page'}));
+ expect(post.mock.calls[1][1]).toEqual({account_id:'a',page_index:1,expected_universe_id:u.universe_id});
+});
