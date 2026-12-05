@@ -795,6 +795,7 @@ class PcrForegroundScan(Scope):
     cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
     target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
     loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    planning_stop_rupees: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
     max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
     annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
     expiry_ms: int = Field(gt=0,le=4102444800000)
@@ -816,6 +817,7 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     from app.engines.pcr import intraday_research
     from app.services import pcr_kite_context, pcr_foreground_expiry, pcr_foreground_lifecycle as tracking
     from app.engines.pcr import opportunity_lifecycle
+    from app.engines.pcr.execution_economics import planning_levels, EconomicsError
     from app.engines.pcr import expiry_research, btst_research
     from app.services import pcr_foreground_btst
     from app.engines.pcr.btst_research import SCOPES
@@ -844,6 +846,10 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
     exit_rules=None
     btst_plan=btst_rules=btst_grant=None
     try:
+        if body.planning_stop_rupees is not None and (
+                btst_mode or expiry_mode or body.lifecycle is not None or
+                not body.cost_rupees < body.planning_stop_rupees <= body.loss_budget):
+            raise ReplayError("Planning stop requires intraday decision-only mode and costs < stop <= loss budget")
         if btst_mode:
             if body.btst is None or body.secondary is not None or body.lifecycle is not None or (body.underlying,body.exchange) not in SCOPES:
                 raise ReplayError("BTST requires explicit overnight windows and one admitted index; no intraday lifecycle")
@@ -980,9 +986,31 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                     pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
                     btst_plan,int(time.time()*1000))!=btst_grant):
                 raise ReplayError("Reviewed overnight evidence or account changed during acquisition")
+            # Shared descriptive projection for every foreground candidate, including expiry pairs.
+            # Never change the hypothesis because optional display evidence is unavailable.
+            if result["status"]=="candidate":
+                from app.services.pcr_card_intelligence import build
+                try:
+                    result["card"]["intelligence"]=await run_in_threadpool(
+                        lambda:build(frames,result["card"],session_allowed=allowed))
+                except ReplayError:
+                    result["card"]["intelligence"]=None
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
+            if result["status"]=="candidate":
+                card=result["card"]
+                stop=(body.expiry_stop_rupees if expiry_mode else
+                      body.lifecycle.stop_rupees if body.lifecycle is not None else body.planning_stop_rupees)
+                try:
+                    levels=planning_levels(debit=card["debit"],size=card["quantity"],
+                        round_trip_cost=body.cost_rupees,target_rupees=body.target_rupees,
+                        stop_rupees=stop,overnight=btst_mode)
+                    if body.planning_stop_rupees is not None and levels["stop_reference"] is None:
+                        raise EconomicsError("Configured stop has no positive below-entry reference for selected contract")
+                    card["planning"]=levels
+                except EconomicsError as error:
+                    result={"status":"wait","reason":str(error),"card":None,"decision":None}
             if exit_rules is not None and lifecycle is None and result["status"]=="candidate":
                 try:
                     policy=tracking.Policy(exit_rules,body.target_rupees,body.cost_rupees,body.loss_budget,
@@ -1163,8 +1191,12 @@ class PcrAutomaticStop(PcrAutomaticStart):
     job_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
+class PcrApprovedAutomaticStart(PcrAutomaticStart):
+    modes: list[Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"]] | None = Field(default=None,min_length=1,max_length=8)
+
+
 @router.post("/pcr/automatic-scan")
-async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
     from pydantic import ValidationError
     from app.services import pcr_automatic_scan as scan
     owned(user,body.account_id)
@@ -1179,13 +1211,78 @@ async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserCo
     await check()
     try:
         plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
-        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
-            raise ValueError()
+        from app.services.pcr_plan_selection import select_plans
+        plans=select_plans(plans,getattr(body,"modes",None))
     except (ValidationError,ValueError):
         raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
     async def read(plan,identity):
         return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
     return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
+
+
+@router.get("/pcr/job-metadata")
+async def pcr_job_metadata(account_id:str=Query(min_length=1,max_length=128),
+                           kind:Literal["universe_sweep","stream_repeat"]=Query(...),
+                           user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_job_journal as journal,pcr_universe_scan as universe,pcr_stream_pipeline as stream
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    permission=universe.permission if kind=="universe_sweep" else stream.permission
+    grant=safe(lambda:permission(user.user_id,account_id))
+    if grant.get("retain_job_metadata") is not True:
+        return {"account_id":account_id,"kind":kind,"metadata":None}
+    metadata=await run_in_threadpool(lambda:safe(lambda:journal.latest(user.user_id,account_id,kind,grant)))
+    return {"account_id":account_id,"kind":kind,"metadata":metadata}
+
+
+@router.get("/pcr/signal-status")
+async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
+                            user:UserContext=Depends(get_current_user)):
+    """Read-only landing status; does not request broker quotes."""
+    from app.services import pcr_universe_scan as universe
+    from app.services.kite_engine.market_hours import is_market_open
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    connected=bool(active is not None and active.id==account_id
+                   and active.connected is True and active.is_paper is False)
+    now=datetime.now(store.IST)
+    try:
+        market_open=now.hour*60+now.minute<930 and all(
+            is_market_open(now,exchange=v,include_special=False) for v in ("NFO","BFO"))
+        market="open" if market_open else "closed"
+    except LookupError:
+        market="unknown"
+    configured=False
+    try:
+        g=universe.permission(user.user_id,account_id)
+        configured=g.get("allow_full_sweep") is True
+    except store.ResearchError:
+        pass
+    from app.services import pcr_automatic_scan as automatic, pcr_stream_pipeline as pipeline
+    from pydantic import ValidationError
+    approved=[]
+    scalp=False
+    scalp_repeat=False
+    if connected:
+        try:
+            grant=automatic.permission(user.user_id,account_id)
+            plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+            if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
+                approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
+        except (store.ResearchError,ValidationError,ValueError):
+            pass
+        try:
+            stream_grant=pipeline.permission(user.user_id,account_id)
+            scalp=True
+            scalp_repeat="repeat" in stream_grant
+        except store.ResearchError:
+            pass
+    return {"account_id":account_id,"market":market,"connected":connected,
+            "scanner_configured":configured,"approved_scopes":approved,
+            "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
+            "live_entry_authorized":False}
 
 
 @router.get("/pcr/automatic-scan")
@@ -1284,35 +1381,36 @@ async def pcr_durable_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_cu
     return await run_in_threadpool(lambda:safe(lambda:durable.stop(user.user_id,body.account_id,body.job_id)))
 
 
-@router.post("/pcr/durable-stream-cycle")
-async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+def _stream_session_allowed(stamp,exchange):
+    from app.services.kite_engine.market_hours import is_market_open
+    moment=datetime.fromtimestamp(stamp/1000,store.IST)
+    try:
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    except LookupError:
+        return False
+
+
+async def _durable_stream_cycle(user,account_id,g,check):
     from app.services import pcr_stream_pipeline as pipeline
     from app.engines.pcr.execution_economics import EconomicsError
-    from app.services.kite_engine.market_hours import is_market_open
     from app.api.v1.endpoints.kite import _run
-    owned(user,body.account_id)
-    g=safe(lambda:pipeline.permission(user.user_id,body.account_id))
-    check=_background_research_check(request,user,body.account_id)
     await check()
-    def allowed(stamp,exchange):
-        moment=datetime.fromtimestamp(stamp/1000,store.IST)
-        try:
-            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
-        except LookupError:
-            return False
+    if safe(lambda:pipeline.permission(user.user_id,account_id))!=g:
+        raise HTTPException(403,"Durable stream authorization changed")
+    allowed=_stream_session_allowed
     if not allowed(int(time.time()*1000),"NFO"):
         raise HTTPException(422,"Regular stock-option session unavailable")
     lease=None
     try:
-        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,account_id)))
         async with asyncio.timeout(45):
             async def enroll(client):
                 try:
                     return await pipeline.enroll(client,g)
                 except (EconomicsError,store.ResearchError) as exc:
                     raise HTTPException(422,str(exc)) from None
-            grant,rules=await _run(user,enroll,expected_account_id=body.account_id)
-            return await pipeline.run(user.user_id,body.account_id,g,grant,rules,check=check,
+            grant,rules=await _run(user,enroll,expected_account_id=account_id)
+            return await pipeline.run(user.user_id,account_id,g,grant,rules,check=check,
                                       write_check=check.write_guard,session_allowed=allowed)
     except TimeoutError:
         raise HTTPException(503,"Durable stream cycle timed out; retained evidence may require reconciliation") from None
@@ -1323,12 +1421,55 @@ async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:U
     finally:
         if lease is not None:
             try:
-                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,account_id,lease))
             except store.ResearchUnavailable:
                 pass
 
 
+@router.post("/pcr/durable-stream-cycle")
+async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_stream_job as jobs
+    owned(user,body.account_id)
+    safe(lambda:jobs.check_idle(user.user_id))
+    g=safe(lambda:pipeline.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    return await _durable_stream_cycle(user,body.account_id,g,check)
+
+
+@router.post("/pcr/durable-stream-job")
+async def pcr_stream_job_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_stream_job as jobs
+    owned(user,body.account_id)
+    account_id=body.account_id
+    g=safe(lambda:pipeline.permission(user.user_id,account_id))
+    check=_background_research_check(request,user,account_id)
+    async def cycle():
+        return await _durable_stream_cycle(user,account_id,g,check)
+    try:
+        return await jobs.start(user.user_id,account_id,g,cycle,check,_stream_session_allowed)
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+@router.get("/pcr/durable-stream-job")
+async def pcr_stream_job_status(account_id:str=Query(min_length=1,max_length=128),user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_job as jobs
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    return {"account_id":account_id,"job":safe(lambda:jobs.status(user.user_id,account_id))}
+
+
+@router.post("/pcr/durable-stream-job-stop")
+async def pcr_stream_job_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_job as jobs
+    owned(user,body.account_id)
+    return safe(lambda:jobs.stop(user.user_id,body.account_id,body.job_id))
+
+
 class PcrUniverseStart(PcrAutomaticStart):
+    scan_all: bool = False
     page_index: int = Field(default=0,ge=0,le=1023)
     expected_universe_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{64}$")
 
@@ -1341,6 +1482,9 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
     from app.services.kite_engine.market_hours import is_market_open
     owned(user,body.account_id)
     g=safe(lambda:universe.permission(user.user_id,body.account_id))
+    if body.scan_all and (g.get("allow_full_sweep") is not True or body.page_index!=0 or body.expected_universe_id is not None):
+        raise HTTPException(422,"Full sweep requires explicit grant and fresh discovery")
+    safe(lambda:scan.check_start(user.user_id))
     check=_background_research_check(request,user,body.account_id)
     await check()
     now=datetime.now(store.IST)
@@ -1357,7 +1501,10 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
                     raise HTTPException(422,str(exc)) from None
             catalog=await _run(user,discover,expected_account_id=body.account_id)
         await check()
-        raw,coverage=safe(lambda:universe.page(catalog,g,body.page_index,body.expected_universe_id))
+        if body.scan_all:
+            raw,coverage=safe(lambda:universe.sweep(catalog,g))
+        else:
+            raw,coverage=safe(lambda:universe.page(catalog,g,body.page_index,body.expected_universe_id))
         try:
             plans=[PcrForegroundScan.model_validate(p) for p in raw]
         except ValidationError:
@@ -1367,7 +1514,8 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
         # Master acquisition consumed the shared lease. Wait the ordinary
         # acquisition interval before starting the first scope; no bypass.
         return safe(lambda:scan.start(user.user_id,body.account_id,g,plans,read,check,
-            permission_check=universe.permission,universe_coverage=coverage,initial_delay=35))
+            permission_check=universe.permission,universe_coverage=None if body.scan_all else coverage,
+            sweep_coverage=coverage if body.scan_all else None,initial_delay=35))
     except TimeoutError:
         raise HTTPException(503,"Broker universe discovery timed out; no automatic retry") from None
     finally:

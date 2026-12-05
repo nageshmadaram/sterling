@@ -70,3 +70,35 @@ def net_points(*, debit, credit, round_trip_cost, size):
     if not isinstance(debit,Fraction) or not isinstance(credit,Fraction) or debit <= 0 or credit < 0:
         raise EconomicsError("Exact nonnegative book credits and positive debit required")
     return (credit-debit-cost)/size
+
+
+def planning_levels(*, debit, size, round_trip_cost, target_rupees, stop_rupees=None, overnight=False):
+    """Reference sell VWAPs for an explicitly assumed net outcome.
+
+    These are conditional arithmetic levels based on an observed entry debit,
+    not exchange tick prices, execution instructions or confirmed fill prices.
+    The full-debit risk remains reserved independently of any stop reference.
+    """
+    qty = quantity(size)
+    entry = scalar(debit)
+    cost = scalar(round_trip_cost, zero=True)
+    target = scalar(target_rupees)
+    reference = (entry + cost + target) / qty
+    stop = None
+    reason = "not_configured"
+    if overnight:
+        reason = "overnight_gap_risk"
+    elif stop_rupees is not None:
+        requested = scalar(stop_rupees)
+        level = (entry + cost - requested) / qty
+        if 0 < level < entry / qty:
+            stop = float(level)
+            reason = None
+        else:
+            reason = "not_a_positive_below_entry_level"
+    return {"version": "pcr-planning-levels-v1",
+            "target_reference": float(reference), "stop_reference": stop,
+            "stop_reason": reason, "round_trip_cost": float(cost),
+            "target_rupees": float(target),
+            "stop_rupees": float(scalar(stop_rupees)) if stop_rupees is not None and not overnight else None,
+            "reference_only": True, "actual_fill": False}

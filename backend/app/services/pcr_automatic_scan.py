@@ -14,11 +14,14 @@ from copy import deepcopy
 
 from app.services import research_workspace as store
 from app.services import pcr_foreground_monitor as monitor
+from app.services import pcr_job_journal as journal
 
 ENV="STERLING_PCR_AUTOMATIC_SCAN_GRANTS"
 MAX_PLANS=32
 MAX_JOBS=4
 MAX_JOB_SECONDS=7200
+MAX_SWEEP_SECONDS=6*60*60
+MAX_SWEEP_PLANS=1024
 INTERVAL_SECONDS=35
 RESULT_TTL_SECONDS=300
 
@@ -67,6 +70,8 @@ class Job:
     permission_check:object=None
     universe_coverage:dict|None=None
     initial_delay:int=0
+    sweep_coverage:dict|None=None
+    journal_guard:object=None
 
 
 _jobs={}
@@ -83,6 +88,7 @@ def public(j):
     return {"version":"pcr-automatic-scan-v1","account_id":j.account,"job_id":j.identity,
             "state":j.state,"reason":j.reason,"started_ms":j.started_ms,"ended_ms":j.ended_ms,
             "enrolled":len(j.rows),"rows":deepcopy(j.rows),"universe_coverage":deepcopy(j.universe_coverage),
+            "sweep_coverage":deepcopy(j.sweep_coverage),
             "market_wide":False,"qualified":False,"live_entry_authorized":False,
             "provider_capacity_verified":False,"performance_verified":False,
             "retention":"transient_memory_only","automatic_restart":False}
@@ -103,10 +109,25 @@ def get(owner,account):
     return public(j)
 
 
+def _checkpoint(j):
+    if j.journal_guard is not None:
+        completed=sum(r["state"] in ("candidate","wait") for r in j.rows)
+        journal.checkpoint(j.owner,j.account,"universe_sweep",j.identity,j.grant,completed,j.journal_guard)
+
+
+def _finish_metadata(j):
+    if j.journal_guard is not None:
+        try:
+            journal.finish(j.owner,j.account,"universe_sweep",j.identity,j.grant,j.state)
+        except store.ResearchError:
+            j.state="interrupted"
+            j.reason="Operational metadata finalization unavailable; reconcile after lease expiry"
+
+
 async def _run(j,plans,read,check):
     monitor_id=None
     try:
-        async with asyncio.timeout(MAX_JOB_SECONDS):
+        async with asyncio.timeout(MAX_SWEEP_SECONDS if j.sweep_coverage is not None else MAX_JOB_SECONDS):
             if j.initial_delay:await asyncio.sleep(j.initial_delay)
             for p,row in zip(plans,j.rows):
                 monitor_id=None
@@ -115,6 +136,7 @@ async def _run(j,plans,read,check):
                     await check()
                     if _current_grant(j)!=j.grant:
                         raise store.ResearchError("Automatic research authorization changed")
+                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
                     result=await read(p,monitor_id)
                     returned_id=result["monitor_id"]
                     if (not isinstance(returned_id,str) or len(returned_id)!=32 or
@@ -144,6 +166,7 @@ async def _run(j,plans,read,check):
                                    card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
                     elif not result["remaining"]:
                         raise store.ResearchError("Monitor ended before three observations")
+                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
                     if i<2:
                         await asyncio.sleep(INTERVAL_SECONDS)
                 monitor.close(j.owner,j.account,monitor_id)
@@ -151,6 +174,9 @@ async def _run(j,plans,read,check):
                 if row is not j.rows[-1]:
                     await asyncio.sleep(INTERVAL_SECONDS)
             j.state="completed"
+    except TimeoutError:
+        j.state="interrupted"
+        j.reason="Scan time budget reached; unfinished scopes incomplete"
     except asyncio.CancelledError:
         j.state="stopped"
         j.reason="Explicit stop; unfinished scopes incomplete"
@@ -165,14 +191,13 @@ async def _run(j,plans,read,check):
         for row in j.rows:
             if row["state"] in ("pending","collecting"):
                 row.update(state="incomplete",reason=j.reason or "Incomplete observation window")
+        if j.journal_guard is not None:await asyncio.to_thread(_finish_metadata,j)
         j.ended_ms=now_ms()
 
 
-def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0):
+def check_start(owner):
+    """Reject active jobs and cooldown before any expensive broker discovery."""
     prune()
-    if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS
-            or type(initial_delay) is not int or not 0<=initial_delay<=60):
-        raise store.ResearchError("Automatic research authorization changed")
     old=_jobs.get(owner)
     if old is not None and old.ended_ms is None:
         raise store.ResearchError("Automatic research scan already running")
@@ -180,10 +205,30 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
         raise store.ResearchError("Automatic research scan cooldown active")
     if old is None and len(_jobs)>=MAX_JOBS:
         raise store.ResearchError("Automatic research job capacity reached")
+
+
+def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0,sweep_coverage=None):
+    check_start(owner)
+    maximum=MAX_SWEEP_PLANS if sweep_coverage is not None else MAX_PLANS
+    if sweep_coverage is not None and (grant.get("allow_full_sweep") is not True
+            or universe_coverage is not None or permission_check is None
+            or sweep_coverage.get("selected_families")!=len(plans)
+            or sweep_coverage.get("eligible_families")!=len(plans)
+            or any(p.mode!="continuation" for p in plans)):
+        raise store.ResearchError("Invalid authorized sweep coverage")
+    if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
+        raise store.ResearchError("Duplicate research plan identity")
+    if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=maximum
+            or type(initial_delay) is not int or not 0<=initial_delay<=60):
+        raise store.ResearchError("Automatic research authorization changed")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
-          universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay)
+          universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay,
+          sweep_coverage=deepcopy(sweep_coverage))
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
              "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
+    if sweep_coverage is not None and grant.get("retain_job_metadata") is True:
+        j.journal_guard=getattr(check,"write_guard",None)
+        journal.open_job(owner,account,"universe_sweep",j.identity,grant,len(plans),j.journal_guard)
     _jobs[owner]=j
     j.task=asyncio.create_task(_run(j,plans,read,check))
     return public(j)
@@ -203,4 +248,5 @@ async def stop(owner,account,identity):
             j.reason="Stopped before acquisition"
             j.ended_ms=now_ms()
             for row in j.rows:row.update(state="incomplete",reason=j.reason)
+            if j.journal_guard is not None:await asyncio.to_thread(_finish_metadata,j)
     return {"account_id":account,"job_id":identity,"stopped":True}

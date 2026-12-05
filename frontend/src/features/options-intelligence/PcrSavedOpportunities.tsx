@@ -155,21 +155,22 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
 
-export function PcrSavedOpportunities({account,strategy,autoLoad=false}:{account:string;strategy:Strategy;autoLoad?:boolean}){
+export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
-  const lock=useRef(false);
+  const lock=useRef(false),pending=useRef(false),alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   async function load(){
-    if(lock.current)return;
+    if(lock.current){pending.current=true;return;}
     lock.current=true;setBusy(true);setIndex(null);setError('');
     try{
       const x=await api.get<Index>(base+'?'+new URLSearchParams({account_id:account}));
       if(!validOpportunityIndex(x,account))throw new Error('Saved opportunity scope or evidence not verified');
-      setIndex(x);
-    }catch(e){setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
-    finally{lock.current=false;setBusy(false);}
+      if(alive.current)setIndex(x);
+    }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
+    finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;void load();}}}
   }
-  useEffect(()=>{if(autoLoad)void load();},[account,autoLoad]);
+  useEffect(()=>{if(autoLoad)void load();},[account,autoLoad,refreshRevision]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   return <section className="pcr-coverage" aria-label="Saved historical opportunities">
     <h4>Saved historical opportunities</h4>

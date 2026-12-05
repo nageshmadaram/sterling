@@ -279,3 +279,42 @@ it('discards a pending breadth batch on visibility resume into the next India da
   fireEvent.click(screen.getByRole('button',{name:'Scan next 2'}));
   expect(state.get.mock.calls.at(-1)![0]).toContain('NIFTYDEC');
 });
+
+
+it('opens Extended PCR directly on signals without loading instrument or chain research',async()=>{
+ state.get.mockImplementation(async(path:string)=>path.includes('/signal-status?')
+  ?{account_id:'broker-a',market:'closed',connected:true,scanner_configured:false,live_entry_authorized:false}
+  :{account_id:'broker-a',job:null});
+ render(<QueryClientProvider client={client}><OptionsIntelligencePane researchSurface="pcr" initialScreen="chain"/></QueryClientProvider>);
+ expect(await screen.findByText('Market closed. No fresh signals.')).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'PCR Signals'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Scan all eligible'})).toBeDisabled();
+ expect(screen.queryByRole('button',{name:'Load All F&O'})).toBeNull();
+ expect(screen.queryByText('Options Intelligence')).toBeNull();
+ expect(screen.queryByText('0 qualified')).toBeNull();
+ expect(state.get.mock.calls.every(([path])=>path.includes('/signal-status?')||path.includes('/automatic-scan?'))).toBe(true);
+});
+
+it('exposes only configured approved horizon scans and connects Scalp to saved research',async()=>{
+ state.get.mockImplementation(async(path:string)=>path.includes('/signal-status?')
+  ?{account_id:'broker-a',market:'open',connected:true,scanner_configured:false,
+    approved_scopes:[{mode:'btst',exchange:'NFO'},{mode:'dual',exchange:'BFO'}],
+    scalp_configured:false,scalp_repeat_configured:false,live_entry_authorized:false}
+  :path.includes('/opportunities?')?{account_id:'broker-a',rows:[],truncated:false,coverage:'saved_historical_results_only',qualified_count:0,
+    connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false}
+  :{account_id:'broker-a',job:null});
+ writeKiteExchanges(['NSE','NFO','BFO']);
+ render(<QueryClientProvider client={client}><OptionsIntelligencePane researchSurface="pcr" initialScreen="chain"/></QueryClientProvider>);
+ await screen.findByText('Ready for authorized research.');
+ fireEvent.click(screen.getByRole('button',{name:'BTST'}));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Scan approved BTST'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Expiry'}));
+ expect(screen.getByRole('button',{name:'Scan approved Expiry'})).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Dual'}));
+ expect(screen.getByRole('button',{name:'Scan approved Dual'})).toBeEnabled();
+ act(()=>{writeKiteExchanges(['NSE','NFO']);});
+ expect(screen.getByRole('button',{name:'Scan approved Dual'})).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Scalp'}));
+ expect(screen.getByRole('button',{name:'Run approved durable stream cycle'})).toBeDisabled();
+ expect(await screen.findByText('No matching saved research outcomes.')).toBeTruthy();
+});

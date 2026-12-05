@@ -98,3 +98,45 @@ async def test_stop_before_start_and_running_job_cleanup(monkeypatch):
     await asyncio.sleep(0)
     await scan.stop("u","a",x["job_id"])
     assert scan.get("u","a")["state"]=="stopped"
+
+
+@pytest.mark.asyncio
+async def test_full_sweep_cumulative_coverage_over_32_and_grant_required(monkeypatch):
+    g={"allow_full_sweep":True}
+    plans=[SimpleNamespace(underlying=f"S{i}",exchange="NFO",expiry="2026-11-26",mode="continuation") for i in range(33)]
+    cov={"selected_families":33,"eligible_families":33}
+    async def check():pass
+    calls=[]
+    async def read(p,identity):
+        calls.append(p.underlying)
+        return response(p,calls.count(p.underlying))
+    with pytest.raises(store.ResearchError):
+        scan.start("u","a",{},plans,read,check,permission_check=lambda *_:{},sweep_coverage=cov)
+    with pytest.raises(store.ResearchError):
+        scan.start("u","a",g,plans,read,check,permission_check=lambda *_:g)
+    x=scan.start("u","a",g,plans,read,check,permission_check=lambda *_:g,sweep_coverage=cov)
+    assert x["enrolled"]==33 and x["sweep_coverage"]==cov
+    await scan._jobs["u"].task
+    result=scan.get("u","a")
+    assert result["state"]=="completed" and len(calls)==99
+    assert all(r["state"]=="wait" and r["observations"]==3 for r in result["rows"])
+    assert not result["market_wide"]
+
+
+@pytest.mark.asyncio
+async def test_sweep_preserves_completed_scopes_on_failure(monkeypatch):
+    g={"allow_full_sweep":True}
+    plans=[SimpleNamespace(underlying=f"S{i}",exchange="NFO",expiry="2026-11-26",mode="continuation") for i in range(3)]
+    async def check():pass
+    calls=[]
+    async def read(p,identity):
+        calls.append(p.underlying)
+        if p.underlying=="S1":raise RuntimeError("broken feed")
+        return response(p,calls.count(p.underlying))
+    scan.start("u","a",g,plans,read,check,permission_check=lambda *_:g,
+               sweep_coverage={"selected_families":3,"eligible_families":3})
+    await scan._jobs["u"].task
+    result=scan.get("u","a")
+    assert result["state"]=="interrupted"
+    assert [r["state"] for r in result["rows"]]==["wait","incomplete","incomplete"]
+    assert calls==["S0","S0","S0","S1"]

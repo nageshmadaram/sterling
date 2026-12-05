@@ -1,7 +1,8 @@
 """Discover listed PCR research scopes from authenticated Indian masters.
 
 Eligibility is the intersection of listed paired options, exact spot identity,
-the existing production-approved stock/index registry and the verified calendar.
+the approved stock/index registry (or explicitly authorized listed stock scope)
+and the verified calendar. The broader research scope does not change trading eligibility.
 A page is a deterministic subset, not a real-time market-wide signal claim.
 """
 from collections import defaultdict, Counter
@@ -37,15 +38,18 @@ def permission(owner,account):
         match=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(match)!=1:raise ValueError()
         g=match[0]
-        if (set(g)!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
+        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
                      "classes","page_size","assumptions"}
+                or type(g.get("include_all_listed_stocks",False)) is not bool
+                or type(g.get("allow_full_sweep",False)) is not bool
+                or type(g.get("retain_job_metadata",False)) is not bool
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
                 or not isinstance(g["classes"],list) or not 1<=len(g["classes"])<=2
                 or not all(c in ("index","stock") for c in g["classes"]) or len(set(g["classes"]))!=len(g["classes"])
                 or type(g["page_size"]) is not int or not 1<=g["page_size"]<=32
-                or not isinstance(g["assumptions"],dict) or set(g["assumptions"])!=ASSUMPTIONS):
+                or not isinstance(g["assumptions"],dict) or set(g["assumptions"])-{"planning_stop_rupees"}!=ASSUMPTIONS):
             raise ValueError()
         return g
     except (TypeError,ValueError,KeyError):
@@ -64,7 +68,9 @@ def _label(x):
     return isinstance(x,str) and bool(re.fullmatch(r"[A-Z0-9 .&_/-]{1,50}",x))
 
 
-def catalog(masters,*,today,classes,cfg=None,approved_stocks=None):
+def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_listed_stocks=False):
+    if type(include_all_listed_stocks) is not bool:
+        raise store.ResearchError("Explicit stock universe policy required")
     if type(today) is not date or not calendar.calendar_covers(today):
         raise store.ResearchError("Verified current calendar unavailable")
     if set(masters)!={"NSE","NFO","BSE","BFO"} or any(not isinstance(v,list) or not v for v in masters.values()):
@@ -106,7 +112,7 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None):
              "listed_contracts":len(listed),"expiry":None,"expiry_ms":None,"paired_strikes":0,
              "status":"excluded","reason":None,"contract_digest":None}
         if not listed:row["reason"]="No listed option family"
-        elif asset not in classes or (not ix and (venue!="NFO" or name not in stocks)):
+        elif asset not in classes or (not ix and (venue!="NFO" or (not include_all_listed_stocks and name not in stocks))):
             row["reason"]="Outside approved stock/index registry or selected classes"
         elif (len(matches)!=1 or not _token(matches[0].get("instrument_token")) or
               tokens[matches[0]["instrument_token"]]!=1 or
@@ -142,7 +148,7 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None):
         output.append(row)
     eligible=[r for r in output if r["status"]=="eligible"]
     canonical=json.dumps({"day":today.isoformat(),"policy":calendar.POLICY_VERSION,"classes":sorted(classes),"rows":output,
-                          "malformed":malformed},sort_keys=True,separators=(",",":"),allow_nan=False)
+                          "malformed":malformed,"include_all_listed_stocks":include_all_listed_stocks},sort_keys=True,separators=(",",":"),allow_nan=False)
     return {"universe_id":hashlib.sha256(canonical.encode()).hexdigest(),"market_date":today.isoformat(),
             "calendar_policy":calendar.POLICY_VERSION,"listed_families":len(grouped),"eligible_families":len(eligible),
             "excluded_families":len(output)-len(eligible),"unidentified_option_rows":malformed,
@@ -156,7 +162,8 @@ async def acquire(client,g):
         masters[venue]=await client.get_pcr_instrument_master(venue)
     if datetime.now(store.IST).date()!=start:
         raise store.ResearchError("Instrument discovery crossed a market date")
-    return catalog(masters,today=start,classes=g["classes"])
+    return catalog(masters,today=start,classes=g["classes"],
+                   include_all_listed_stocks=g.get("include_all_listed_stocks",False))
 
 
 def page(discovered,g,index,expected_id):
@@ -174,4 +181,25 @@ def page(discovered,g,index,expected_id):
     coverage.update(page_index=index,page_count=pages,page_size=n,selected_families=len(selected),
                     not_enrolled_this_job=len(eligible)-len(selected),
                     excluded=[{k:r[k] for k in ("underlying","exchange","instrument_class","reason")} for r in discovered["rows"] if r["status"]!="eligible"])
+    return plans,coverage
+
+
+def sweep(discovered,g):
+    """Freeze all eligible scopes into one serial session plan, without truncation."""
+    if g.get("allow_full_sweep") is not True:
+        raise store.ResearchError("Explicit full-sweep research authorization required")
+    n=discovered["eligible_families"]
+    if type(n) is not int or not 1<=n<=MAX_FAMILIES:
+        raise store.ResearchError("No bounded eligible universe available")
+    plans=[]
+    pages=(n+g["page_size"]-1)//g["page_size"]
+    for index in range(pages):
+        batch,_=page(discovered,g,index,discovered["universe_id"])
+        plans.extend(batch)
+    if len(plans)!=n or len({(p["underlying"],p["exchange"],p["expiry"]) for p in plans})!=n:
+        raise store.ResearchError("Universe sweep identity or coverage mismatch")
+    coverage={k:v for k,v in discovered.items() if k!="rows"}
+    coverage.update(selected_families=n,
+                    excluded=[{k:r[k] for k in ("underlying","exchange","instrument_class","reason")}
+                              for r in discovered["rows"] if r["status"]!="eligible"])
     return plans,coverage
