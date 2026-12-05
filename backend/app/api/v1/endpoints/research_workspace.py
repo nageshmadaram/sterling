@@ -624,6 +624,8 @@ class PcrFrozenStudy(Scope):
     min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
     lots: int = Field(ge=1,le=20)
     cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    cost_low_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
+    cost_high_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
     target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     max_gap_ms: int = Field(gt=0,le=180000)
@@ -642,7 +644,7 @@ def pcr_register_study(body:PcrFrozenStudy,user:UserContext=Depends(get_current_
     from app.services import pcr_frozen_study
     owned(user,body.account_id)
     return safe(lambda:pcr_frozen_study.register(user.user_id,body.account_id,
-                                               body.model_dump(exclude={"account_id"})))
+                                               body.model_dump(exclude={"account_id"},exclude_none=True)))
 
 
 @router.post("/pcr/studies/run")
