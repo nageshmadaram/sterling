@@ -1,10 +1,6 @@
-/**
- * A switched-off engine gets no tab.
- *
- * The dock carries the three release strategies only: SuperTrend, Gamma Unwind and
- * Snapback. A stopped one disappears from the strip; the switch that stopped it
- * already says why. UNKNOWN config is not treated as ON: a failed query must not
- * advertise a running engine or make it eligible for the shared scanner.
+/** Registered boards remain accessible for history even when scanning is off.
+ * Four scanner boards, optional Price Rules and the separate Apex research board
+ * share the dock; unknown scanner config is never treated as running.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -108,10 +104,11 @@ describe('the dock follows the running switches', () => {
 
   it('shows the registered scanners and Price Rules', () => {
     renderPane();
-    for (const name of ['SuperTrend', 'Gamma Unwind', 'Snapback']) {
+    for (const name of ['SuperTrend', 'Gamma Unwind', 'Snapback', 'EMA Trend']) {
       expect(tab(name).length, name).toBeGreaterThan(0);
     }
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
   });
 
   it('hides Price Rules while its Trading Config switch is off', () => {

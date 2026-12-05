@@ -1,28 +1,29 @@
-import {afterEach,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 vi.mock('../../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{display_name:'Tester'}})}));
 vi.mock('../../../art/clay/ClayView',()=>({ClayView:({scene}:any)=><div data-testid="workspace-model" data-scene={scene.id}/> }));
 import {StellarHub,hubIntroduction} from '../StellarHub';
-import {useIcons8Experience} from '../../../store/useIcons8Experience';
+import {DEFAULT_ICONS8_OPTIONS,useIcons8Experience} from '../../../store/useIcons8Experience';
 const initialOptions=useIcons8Experience.getState().options;
 import type {SessionPolicy} from '../../../pages/WorkspaceRouter';
+beforeEach(()=>{useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:true,illustrations:true}});});
 afterEach(()=>{cleanup();useIcons8Experience.setState({options:initialOptions});});
 const session:SessionPolicy={user_id:'test',username:'Tester',role:'user',administrator:false,features:{kite:true,radio:true,tv:true},visibility:{kite:true,radio:true,tv:true},policy_revision:1,account_type:'sterling_pro'};
 it('shows real destinations, semantic previews and readable workflow guides without ordinal counters',()=>{
  const go=vi.fn();render(<StellarHub session={session} onNavigate={go}/>);
  expect(screen.getAllByTestId('workspace-model')).toHaveLength(3);expect(screen.queryByText('AVAILABLE WORKSPACES')).toBeNull();expect(screen.queryByText('01')).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'Open Kite'}));expect(go).toHaveBeenCalledWith('kite');
- const workflow=screen.getByRole('group',{name:'Kite workflow',hidden:true});fireEvent.click(within(workflow).getByRole('button',{name:'Authorize',hidden:true}));expect(screen.getByText(/Server-side permissions, safety controls/)).toBeInTheDocument();expect(go).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('button',{name:'Open Arc'}));expect(go).toHaveBeenCalledWith('kite');
+ const workflow=screen.getByRole('group',{name:'Arc workflow',hidden:true});fireEvent.click(within(workflow).getByRole('button',{name:'Authorize',hidden:true}));expect(screen.getByText(/Server-side permissions, safety controls/)).toBeInTheDocument();expect(go).toHaveBeenCalledTimes(1);
 });
 it('does not load previews or links for denied or hidden workspaces',()=>{
- render(<StellarHub session={{...session,features:{kite:false,radio:true,tv:true},visibility:{kite:true,radio:true,tv:false}}} onNavigate={vi.fn()}/>);expect(screen.getAllByTestId('workspace-model')).toHaveLength(1);expect(screen.queryByRole('button',{name:'Open Kite'})).toBeNull();expect(screen.queryByRole('button',{name:'Open Space'})).toBeNull();expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();expect(screen.queryByRole('button',{name:'Open administration'})).toBeNull();
+ render(<StellarHub session={{...session,features:{kite:false,radio:true,tv:true},visibility:{kite:true,radio:true,tv:false}}} onNavigate={vi.fn()}/>);expect(screen.getAllByTestId('workspace-model')).toHaveLength(1);expect(screen.queryByRole('button',{name:'Open Arc'})).toBeNull();expect(screen.queryByRole('button',{name:'Open Space'})).toBeNull();expect(screen.queryByRole('button',{name:'Request access to Arc'})).toBeNull();expect(screen.queryByRole('button',{name:'Open administration'})).toBeNull();
 });
 
 it('honours the illustration master switch without hiding destination actions',()=>{
- useIcons8Experience.setState({options:{...initialOptions,enabled:false}});
+ useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:false}});
  const {container}=render(<StellarHub session={session} onNavigate={vi.fn()}/>);
- expect(screen.queryByTestId('workspace-model')).toBeNull();expect(container.querySelectorAll('.st-model-fallback')).toHaveLength(3);expect(screen.getByRole('button',{name:'Open Kite'})).toBeInTheDocument();
+ expect(screen.queryByTestId('workspace-model')).toBeNull();expect(container.querySelectorAll('.st-model-fallback')).toHaveLength(3);expect(screen.getByRole('button',{name:'Open Arc'})).toBeInTheDocument();
 });
 
 it('uses an entitlement-specific overview headline and never markets unassigned trading',()=>{
@@ -30,7 +31,7 @@ it('uses an entitlement-specific overview headline and never markets unassigned 
  const {rerender}=render(<StellarHub session={{...session,features:{kite:false,radio:true,tv:false}}} onNavigate={go}/>);
  expect(screen.getByText('Your listening room and saved stations.')).toBeInTheDocument();
  expect(screen.queryByText(/Market research/)).toBeNull();
- expect(screen.queryByRole('button',{name:'Open Kite'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Open Arc'})).toBeNull();
  rerender(<StellarHub session={{...session,features:{kite:false,radio:false,tv:true}}} onNavigate={go}/>);
  expect(screen.getByText('Your channels, programmes and viewing library.')).toBeInTheDocument();
  expect(screen.queryByText(/listening room|Market research/)).toBeNull();
@@ -52,7 +53,7 @@ it('offers administration to an administrator with no assigned media or trading 
  render(<StellarHub session={{...session,administrator:true,features:{kite:false,radio:false,tv:false}}} onNavigate={go}/>);
  expect(screen.getByRole('heading',{name:'No workspaces assigned'})).toBeVisible();
  expect(screen.getByText(/Use Administration to configure access/)).toBeInTheDocument();
- expect(screen.queryByRole('button',{name:'Open Kite'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Open Arc'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:/Open Administration/}));
  expect(go).toHaveBeenCalledWith('administration');
 });

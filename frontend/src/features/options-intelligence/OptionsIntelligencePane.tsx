@@ -13,6 +13,7 @@ import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
 import {indiaMarketDate, isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
+import {PcrResearchRadar} from './PcrResearchRadar';
 import {ResearchSourceShell} from '../brokers/ResearchSourceShell';
 
 const ResearchHistory=lazy(()=>import('../research-workspace/ResearchWorkspace').then(m=>({default:m.ResearchWorkspace})));
@@ -108,11 +109,16 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const bfoResearchExpected=expectedVenue==='BFO';
   const chainExchangeEnabled=expectedVenue==='BFO'?bfoEnabled:nfoEnabled;
   const exchangeScope=String(nfoEnabled)+':'+String(bfoEnabled);
+  const [monitorScope,setMonitorScope]=useState('');
+  const currentMonitorScope=JSON.stringify([brokerAccountId,expectedVenue,symbol,marketDate]);
+  const monitorAllowed=researchSurface==='pcr'&&screen==='chain'&&brokerVerified&&chainExchangeEnabled&&effectiveChainVersion==='enhanced'&&extendedVersionEnabled;
+  const monitorEnabled=monitorAllowed&&monitorScope===currentMonitorScope;
+  useEffect(()=>{setMonitorScope(previous=>monitorAllowed&&previous===currentMonitorScope?previous:'');},[monitorAllowed,currentMonitorScope]);
   const chainQuery=useKiteResearchOptionChain(
     symbol,
     extendedVersionEnabled && brokerVerified && screen==='chain' &&
       effectiveChainVersion==='enhanced' && chainExchangeEnabled && validSymbol(symbol),
-    brokerAccountId,
+    brokerAccountId,monitorEnabled,
   );
   const chainVenueValid=chainQuery.data?.account_id===brokerAccountId &&
     chainQuery.data?.research_adapter_version===1 &&
@@ -219,6 +225,11 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
+      {researchSurface==='pcr'&&effectiveChainVersion==='enhanced'&&chainExchangeEnabled&&<label><input type="checkbox" checked={monitorEnabled} onChange={e=>setMonitorScope(e.target.checked?currentMonitorScope:'')}/> Monitor snapshots every 30 seconds (visible tab only; not streaming)</label>}
+      {researchSurface==='pcr'&&effectiveChainVersion==='enhanced'&&
+        <PcrResearchRadar key={brokerAccountId+':'+expectedVenue+':'+symbol+':'+expiry+':'+marketDate}
+          chain={chainQuery.isFetching?undefined:chain} expiry={expiry} marketDate={marketDate} now={Math.max(Date.now(),researchClock)}
+          archiveScope={brokerVerified&&chainExchangeEnabled&&validSymbol(symbol)?{account:brokerAccountId,underlying:symbol.trim().toUpperCase().replace(/^(NSE|BSE):/,''),venue:expectedVenue}:undefined}/>}
       {!chainExchangeEnabled ? null : bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The native KITE OI view has not been verified for BFO. Select Sterling Enhanced OI to inspect an exchange-attested read-only BFO research chain without changing KITE order controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>

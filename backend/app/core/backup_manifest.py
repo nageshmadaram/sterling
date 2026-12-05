@@ -361,9 +361,10 @@ def declared_databases(root: Path | str | None = None) -> tuple[Path, ...]:
             candidates.append(snapback)
 
     # Capture existing signal history even with an explicit database list.
-    apex_history = base / "data/apex-signals.sqlite3"
-    if apex_history.exists() or apex_history.is_symlink():
-        candidates.append(apex_history)
+    for signal_file in ("apex-signals.sqlite3","vector-signals.sqlite3"):
+        signal_history = base / "data" / signal_file
+        if signal_history.exists() or signal_history.is_symlink():
+            candidates.append(signal_history)
 
     seen: dict[str, Path] = {}
     for path in candidates:

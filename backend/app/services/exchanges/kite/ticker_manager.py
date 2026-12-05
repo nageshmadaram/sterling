@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from app.core.logging import get_logger
 from app.engines.apex.capture import Capture
+from app.engines.pcr import passive_stream as _pcr_stream
 from app.services.simulation import identity as _sim_identity
 
 from . import accounts as _accounts
@@ -32,6 +33,23 @@ _lifecycle_locks: Dict[str, asyncio.Lock] = {}
 # subscriptions. Account identity is checked before every callback/drain.
 _apex_captures: Dict[str, Tuple[str, Capture]] = {}
 _APEX_OWNER = "apex-research"
+
+# Separate optional VECTOR research capture. No disk I/O on the reader.
+_vector_captures: Dict[str, Tuple[str, Capture]] = {}
+_VECTOR_OWNER = "vector-research"
+
+
+def _vector_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
+    binding = _vector_captures.get(user_id)
+    if binding is not None and account_id == binding[0]:
+        binding[1].transition(connected)
+
+
+def _vector_ingress(user_id: str, account_id: Optional[str], ticks: List[dict],
+                    received_ms: int, unix_ms: int) -> None:
+    binding = _vector_captures.get(user_id)
+    if binding is not None and account_id == binding[0]:
+        binding[1].push(ticks, received_ms=received_ms, unix_ms=unix_ms)
 
 
 def _apex_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
@@ -153,6 +171,8 @@ def _make_status_broadcaster(user_id: str, *, account_id: Optional[str] = None):
         if account_id is not None and not _stream_matches_active_account(user_id, account_id):
             return
         _apex_transition(user_id, account_id, bool(_status.get("connected")))
+        _pcr_stream.transition(user_id, account_id, bool(_status.get("connected")))
+        _vector_transition(user_id, account_id, bool(_status.get("connected")))
         await publish_stream_status(user_id)
     return _publish
 
@@ -283,6 +303,8 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
         except Exception:
             _apex_transition(user_id, account_id, False)
             log.exception("Apex capture invalidated for %s", user_id)
+        # PCR is passive; no await, broker I/O or disk writes in this hook.
+        _pcr_stream.push(user_id, account_id, ticks, received_ms=received_ms, unix_ms=unix_ms)
         # Feed the tick-driven exit monitor FIRST (C/D) — a trail breach must
         # trigger a server-side exit regardless of whether any UI is listening.
         try:
@@ -337,6 +359,15 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             log.debug("Snapback stop monitor unavailable for %s: %s", user_id, exc)
 
         _hand_to_simulation(user_id, ticks)
+
+        # VECTOR observes after existing protection handlers. It is optional,
+        # memory-bounded and isolated from all broker execution callbacks.
+        if user_id in _vector_captures:
+            try:
+                _vector_ingress(user_id, account_id, ticks, received_ms, unix_ms)
+            except Exception:
+                _vector_transition(user_id, account_id, False)
+                log.exception("VECTOR capture invalidated for %s", user_id)
 
         try:
             from app.api.v1.endpoints.stream import stream_manager
@@ -447,6 +478,8 @@ async def _ensure_unlocked(user_id: str) -> Optional[KiteTicker]:
         # its subscription set; only the credentials change.
         log.warning("KiteTicker for %s: Kite session rotated — adopting the new token", user_id)
         _apex_transition(user_id, account_id, False)
+        _pcr_stream.invalidate(user_id)
+        _vector_transition(user_id, account_id, False)
         await existing.update_credentials(acct.api_key, acct.access_token)
 
     if existing and existing.is_active:
@@ -513,6 +546,77 @@ async def subscribe(user_id: str, tokens: List[int], mode: str = K.MODE_QUOTE,
     return {"ok": True, **ticker.status()}
 
 
+async def start_pcr_capture(user_id: str, account_id: str, tokens: List[int],
+                            *, capacity=2048, duration_ms=300000, transient=False) -> dict:
+    """Internal opt-in only: reuse an existing feed without changing its modes.
+
+    The caller must establish entitlement and verified instrument metadata
+    before enrollment. This function never calls ensure/subscribe.
+    """
+    if _sim_identity.is_sim_uid(user_id):
+        raise ValueError("capture requires the real feed owner")
+    async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
+        if not _stream_matches_active_account(user_id,account_id):
+            raise ValueError("active Kite account mismatch")
+        ticker=_tickers.get(user_id)
+        if ticker is None or not ticker.is_active or not ticker.connected:
+            raise ValueError("Existing connected ticker required")
+        return _pcr_stream.start(user_id,account_id,tokens,ticker.status().get("subscribed",[]),
+                                 connected=ticker.connected,capacity=capacity,duration_ms=duration_ms,transient=transient)
+
+
+def pcr_capture_status(user_id: str, account_id: str) -> dict:
+    """Internal status; account rotation invalidates, never joins new streams."""
+    if not _stream_matches_active_account(user_id,account_id):
+        raise ValueError("active Kite account mismatch")
+    return _pcr_stream.status(user_id,account_id)
+
+
+async def flush_pcr_capture(user_id: str, account_id: str) -> dict:
+    """Persist a staged immutable batch away from the ticker reader.
+
+    Caller must revalidate account ownership and entitlement. Previously
+    captured data may be saved after disconnection, but never re-scoped.
+    """
+    if _sim_identity.is_sim_uid(user_id) or not _accounts.get(user_id,account_id):
+        raise ValueError("owned real account required")
+    from app.services import pcr_stream_archive
+    t=_pcr_stream.binding(user_id,account_id)
+    if t.transient:
+        raise ValueError("Transient capture cannot be persisted")
+    if t.flushing:
+        raise ValueError("Capture persistence already in progress")
+    t.flushing=True
+    try:
+        capture_id,frames=_pcr_stream.stage(user_id,account_id)
+        if not frames:
+            return {"saved":0,"capture_id":capture_id}
+        # Cancellation leaves the staged batch available for idempotent retry.
+        result=await asyncio.to_thread(pcr_stream_archive.persist,user_id,account_id,capture_id,frames)
+        _pcr_stream.acknowledge(user_id,account_id,capture_id,frames)
+        return result
+    finally:
+        t.flushing=False
+
+
+async def stop_pcr_capture(user_id: str, account_id: str) -> dict:
+    """Stop accepting frames, then durably flush before removing the tap."""
+    if _sim_identity.is_sim_uid(user_id) or not _accounts.get(user_id,account_id):
+        raise ValueError("owned real account required")
+    t=_pcr_stream.binding(user_id,account_id)
+    if t.transient:
+        raise ValueError("Transient capture requires identity-fenced cleanup")
+    _pcr_stream.invalidate(user_id)
+    saved=0
+    while True:
+        result=await flush_pcr_capture(user_id,account_id)
+        saved+=0 if result.get("deduplicated") else result["saved"]
+        if not result["saved"]:
+            break
+    _pcr_stream.close(user_id,account_id)
+    return {"started":False,"newly_saved_frames":saved}
+
+
 async def start_apex_capture(user_id: str, account_id: str,
                                   tokens: List[int], capacity: int = 4096, *,
                                   forward_partial_ticks: bool = False) -> dict:
@@ -574,6 +678,66 @@ async def stop_apex_capture(user_id: str, account_id: str) -> dict:
         return {"started": False, "discarded_buffered": capture.status()["buffered"]}
 
 
+async def start_vector_capture(user_id: str, account_id: str,
+                               tokens: List[int], capacity: int = 4096) -> dict:
+    """Explicit research-only capture, independent of Apex ownership."""
+    if _sim_identity.is_sim_uid(user_id):
+        raise ValueError("capture requires real feed owner")
+    capture = Capture(tokens, capacity, forward_partial_ticks=True)
+    async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
+        if user_id in _vector_captures:
+            raise ValueError("VECTOR capture already started")
+        acct = _accounts.get_active(user_id)
+        if (not acct or not acct.connected or acct.is_paper or
+                str(getattr(acct, "id", "")) != account_id):
+            raise ValueError("active Kite account mismatch")
+        ticker = await _ensure_unlocked(user_id)
+        if ticker is None or not _stream_matches_active_account(user_id, account_id):
+            raise ValueError("Kite feed unavailable")
+        capture.transition(ticker.connected)
+        _vector_captures[user_id] = (account_id, capture)
+        for t in capture.tokens:
+            _owners.setdefault((user_id, t), set()).add(_VECTOR_OWNER)
+        try:
+            await ticker.subscribe(sorted(capture.tokens), K.MODE_FULL)
+            if not _stream_matches_active_account(user_id, account_id):
+                raise ValueError("Kite account changed during VECTOR capture start")
+        except BaseException:
+            _vector_captures.pop(user_id, None)
+            capture.transition(False)
+            if _ticker_accounts.get(user_id) == account_id:
+                await release(user_id, sorted(capture.tokens), _VECTOR_OWNER)
+            raise
+        return capture.status()
+
+
+def vector_capture_status(user_id: str, account_id: str) -> dict:
+    binding = _vector_captures.get(user_id)
+    if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+        return {"started": False}
+    return {"started": True, **binding[1].status()}
+
+
+def drain_vector_capture(user_id: str, account_id: str):
+    binding = _vector_captures.get(user_id)
+    if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+        raise ValueError("VECTOR capture account mismatch or inactive")
+    return binding[1].drain()
+
+
+async def stop_vector_capture(user_id: str, account_id: str) -> dict:
+    async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
+        binding = _vector_captures.get(user_id)
+        if binding is None:
+            return {"started": False}
+        if binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
+            raise ValueError("VECTOR capture account mismatch")
+        _vector_captures.pop(user_id, None)
+        binding[1].transition(False)
+        await release(user_id, sorted(binding[1].tokens), _VECTOR_OWNER)
+        return {"started": False, "discarded_buffered": binding[1].status()["buffered"]}
+
+
 async def unsubscribe(user_id: str, tokens: List[int], *, force: bool = False) -> dict:
     """Stop streaming these tokens.
 
@@ -605,6 +769,7 @@ async def unsubscribe(user_id: str, tokens: List[int], *, force: bool = False) -
     if not ticker:
         return {"ok": True, "message": "No active ticker"}
     if drop:
+        _pcr_stream.subscription_removed(user_id,drop)
         await ticker.unsubscribe(drop)
     out = {"ok": True, **ticker.status()}
     if kept:
@@ -654,9 +819,13 @@ async def stop(user_id: str) -> dict:
 
 async def _stop_unlocked(user_id: str) -> dict:
     """Stop a ticker while its lifecycle lock is already held."""
+    _pcr_stream.invalidate(user_id)
     binding = _apex_captures.pop(user_id, None)
     if binding is not None:
         binding[1].transition(False)
+    vector_binding = _vector_captures.pop(user_id, None)
+    if vector_binding is not None:
+        vector_binding[1].transition(False)
     ticker = _tickers.pop(user_id, None)
     _ticker_accounts.pop(user_id, None)
     # The ticker's own subscription set dies with it, so the claims must go too.
@@ -807,5 +976,6 @@ def clear() -> None:
     for _, capture in _apex_captures.values():
         capture.transition(False)
     _apex_captures.clear()
+    _pcr_stream.clear()
     _owners.clear()
     _cancel_simulation_feed()

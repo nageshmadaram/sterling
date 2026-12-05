@@ -1,10 +1,10 @@
 /* Apex is embedded in the Arc strategy pane; responsive to pane width, not viewport. */
 .apex-board {
-  --apx-bg: var(--k-bg, #fff);
+  --apx-bg: var(--k-bg, var(--sdl-legacy-fff));
   --apx-panel: var(--k-surface, #f9f9f9);
   --apx-raised: var(--k-surface-3, #fbfbfc);
-  --apx-line: var(--k-border, #e0e0e0);
-  --apx-text: var(--k-ink-1, #333);
+  --apx-line: var(--k-border, var(--sdl-legacy-e0e0e0));
+  --apx-text: var(--k-ink-1, var(--sdl-legacy-333333));
   --apx-muted: var(--k-dim, #66686a);
   --apx-accent: var(--k-blue-fill, #245fdb);
   --apx-good: var(--k-green, #277d38);
@@ -13,7 +13,7 @@
   box-sizing: border-box;
   height: 100%; min-width: 0; overflow: auto;
   padding: 12px; color: var(--apx-text); background: var(--apx-bg);
-  font: inherit; font-size: 13px; line-height: 1.5;
+  font: inherit; font-size: var(--sdl-fixed-font-13); line-height: 1.5;
   container: apex / inline-size;
 }
 .apex-board *, .apex-board *::before, .apex-board *::after { box-sizing: border-box; }
@@ -21,50 +21,50 @@
 .apex-board .apx-header { display: grid; gap: 10px; padding: 4px 0 12px; border-bottom: 1px solid var(--apx-line); }
 .apex-board .apx-header-top, .apex-board .apx-section-head, .apex-board .apx-card-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .apex-board .apx-title { font-size: 22px; line-height: 1.2; letter-spacing: -.035em; font-weight: 750; }
-.apex-board .apx-eyebrow { font-size: 10px; text-transform: uppercase; letter-spacing: .13em; font-weight: 700; color: var(--apx-accent); margin-bottom: 5px; }
-.apex-board .apx-subtitle, .apex-board .apx-muted { color: var(--apx-muted); font-size: 12px; overflow-wrap: anywhere; }
-.apex-board .apx-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.apex-board .apx-eyebrow { font-size: var(--sdl-fixed-font-10); text-transform: uppercase; letter-spacing: .13em; font-weight: 700; color: var(--apx-accent); margin-bottom: 5px; }
+.apex-board .apx-subtitle, .apex-board .apx-muted { color: var(--apx-muted); font-size: var(--sdl-fixed-font-12); overflow-wrap: anywhere; }
+.apex-board .apx-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--sdl-fixed-font-11); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .apex-board .apx-status::before { content: ''; width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: currentColor; }
 .apex-board .apx-status[data-tone="good"] { color: var(--apx-good); }
 .apex-board .apx-status[data-tone="warn"] { color: var(--apx-warn); }
 .apex-board .apx-status[data-tone="neutral"] { color: var(--apx-muted); }
 .apex-board .apx-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .apex-board .apx-metric { min-width: 0; display: grid; align-content: start; gap: 3px; overflow-wrap: anywhere; }
-.apex-board .apx-metric dt, .apex-board .apx-field dt, .apex-board .apx-target-label { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
-.apex-board .apx-metric dd { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.apex-board .apx-mode-note { font-size: 11px; color: var(--apx-muted); }
+.apex-board .apx-metric dt, .apex-board .apx-field dt, .apex-board .apx-target-label { font-size: var(--sdl-fixed-font-11); color: var(--apx-muted); line-height: 1.35; }
+.apex-board .apx-metric dd { font-size: var(--sdl-fixed-font-17); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.apex-board .apx-mode-note { font-size: var(--sdl-fixed-font-11); color: var(--apx-muted); }
 .apex-board .apx-section { margin-top: 12px; display: grid; gap: 10px; min-width: 0; }
-.apex-board .apx-section-head h3 { font-size: 15px; letter-spacing: -.015em; font-weight: 700; }
+.apex-board .apx-section-head h3 { font-size: var(--sdl-fixed-font-15); letter-spacing: -.015em; font-weight: 700; }
 .apex-board .apx-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; max-width: 100%; }
-.apex-board .apx-date { display: grid; gap: 3px; color: var(--apx-muted); font-size: 11px; min-width: 0; max-width: 100%; }
-.apex-board button, .apex-board input:not([type="checkbox"]) { min-height: 44px; max-width: 100%; min-width: 0; border: 1px solid var(--apx-line); border-radius: 8px; padding: 8px 11px; background: var(--apx-bg); color: var(--apx-text); font: inherit; }
+.apex-board .apx-date { display: grid; gap: 3px; color: var(--apx-muted); font-size: var(--sdl-fixed-font-11); min-width: 0; max-width: 100%; }
+.apex-board button, .apex-board input:not([type="checkbox"]) { min-height: 44px; max-width: 100%; min-width: 0; border: 1px solid var(--apx-line); border-radius: var(--sdl-fixed-radius-8); padding: 8px 11px; background: var(--apx-bg); color: var(--apx-text); font: inherit; }
 .apex-board button { cursor: pointer; font-weight: 650; }
 .apex-board button:disabled { cursor: not-allowed; opacity: .55; }
 .apex-board button:not(:disabled):hover { background: var(--k-surface-hover); }
-.apex-board button.apx-primary { background: var(--apx-accent); color: var(--k-on-accent, #fff); border-color: var(--apx-accent); }
+.apex-board button.apx-primary { background: var(--apx-accent); color: var(--k-on-accent, var(--sdl-legacy-fff)); border-color: var(--apx-accent); }
 .apex-board button.apx-primary:not(:disabled):hover { background: var(--apx-accent); text-decoration: underline; }
 .apex-board button:focus-visible, .apex-board input:focus-visible, .apex-board summary:focus-visible { outline: 2px solid var(--apx-accent); outline-offset: 2px; }
-.apex-board .apx-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--apx-line); border-radius: 10px; background: var(--k-tint-amber); color: var(--apx-warn); overflow-wrap: anywhere; }
+.apex-board .apx-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--apx-line); border-radius: var(--sdl-fixed-radius-10); background: var(--k-tint-amber); color: var(--apx-warn); overflow-wrap: anywhere; }
 .apex-board .apx-notice[role="alert"] { background: var(--k-tint-red); color: var(--apx-danger); }
 .apex-board .apx-empty { display: grid; gap: 7px; justify-items: center; text-align: center; padding: 24px 8px; color: var(--apx-muted); overflow-wrap: anywhere; }
-.apex-board .apx-empty strong { color: var(--apx-text); font-size: 15px; }
+.apex-board .apx-empty strong { color: var(--apx-text); font-size: var(--sdl-fixed-font-15); }
 .apex-board .apx-empty-icon { display: grid; place-items: center; width: 32px; height: 32px; color: var(--apx-accent); }
 .apex-board .apx-list { display: grid; gap: 0; min-width: 0; }
 .apex-board .apx-card { padding: 16px 0; border-bottom: 1px solid var(--apx-line); display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .apex-board .apx-contract { min-width: 0; }
-.apex-board .apx-contract strong { font-size: 17px; letter-spacing: -.02em; line-height: 1.3; }
-.apex-board .apx-side { display: inline-block; color: var(--apx-accent); font-size: 12px; font-weight: 750; vertical-align: baseline; }
-.apex-board .apx-card-meta { font-size: 11px; color: var(--apx-muted); }
+.apex-board .apx-contract strong { font-size: var(--sdl-fixed-font-17); letter-spacing: -.02em; line-height: 1.3; }
+.apex-board .apx-side { display: inline-block; color: var(--apx-accent); font-size: var(--sdl-fixed-font-12); font-weight: 750; vertical-align: baseline; }
+.apex-board .apx-card-meta { font-size: var(--sdl-fixed-font-11); color: var(--apx-muted); }
 .apex-board .apx-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,78px),1fr)); gap: 8px 12px; }
 .apex-board .apx-field { min-width: 0; }
-.apex-board .apx-field dd { margin-top: 2px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.apex-board .apx-field dd { margin-top: 2px; font-size: var(--sdl-fixed-font-14); font-weight: 650; font-variant-numeric: tabular-nums; }
 .apex-board .apx-field[data-kind="entry"] { color: var(--apx-accent); }
 .apex-board .apx-field[data-kind="stop"] { color: var(--apx-danger); }
 .apex-board .apx-targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,54px),1fr)); gap: 6px 6px; }
 .apex-board .apx-target { display: grid; gap: 3px; min-width: 0; font-variant-numeric: tabular-nums; }
 .apex-board .apx-target[data-hit="true"] { color: var(--apx-good); }
 .apex-board .apx-target[data-hit="true"] .apx-target-label { color: var(--apx-good); }
-.apex-board .apx-card-footer { color: var(--apx-muted); font-size: 11px; }
+.apex-board .apx-card-footer { color: var(--apx-muted); font-size: var(--sdl-fixed-font-11); }
 .apex-board .apx-pagination, .apex-board .apx-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .apex-board .apx-disclosure { margin-top: 6px; border-bottom: 1px solid var(--apx-line); min-width: 0; }
 .apex-board .apx-disclosure summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-weight: 650; }
@@ -92,13 +92,13 @@
 }
 
 .apex-board .apx-section-content { display: grid; gap: 12px; min-width: 0; }
-.apex-board .apx-metric:last-child dd { font-size: 15px; line-height: 1.5; }
+.apex-board .apx-metric:last-child dd { font-size: var(--sdl-fixed-font-15); line-height: 1.5; }
 .apex-board .apx-targets { margin-top: 5px; }
 .apex-board .apx-header-top > div { min-width: 0; }
 
 /* Signal exploration controls and evidence are scoped to this board. */
 .apex-board .apx-filter-panel { display: grid; gap: 6px; border-bottom: 1px solid var(--apx-line); padding-bottom: 8px; }
-.apex-board .apx-search { display: grid; gap: 4px; color: var(--apx-muted); font-size: 11px; min-width: 0; }
+.apex-board .apx-search { display: grid; gap: 4px; color: var(--apx-muted); font-size: var(--sdl-fixed-font-11); min-width: 0; }
 .apex-board .apx-search input { width: 100%; }
 .apex-board .apx-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .apex-board .apx-segment { display: inline-flex; flex-wrap: wrap; gap: 2px; }
@@ -113,8 +113,8 @@
 .apex-board[data-density="compact"] .apx-card { padding-block: 10px; gap: 6px; }
 .apex-board[data-density="compact"] .apx-list { gap: 0; }
 .apex-board[data-density="compact"] .apx-field { padding: 0; }
-.apex-board[data-density="compact"] .apx-field dd { font-size: 13px; }
-.apex-board[data-density="compact"] .apx-contract strong { font-size: 15px; }
+.apex-board[data-density="compact"] .apx-field dd { font-size: var(--sdl-fixed-font-13); }
+.apex-board[data-density="compact"] .apx-contract strong { font-size: var(--sdl-fixed-font-15); }
 .apex-board[data-density="compact"] .apx-target { padding: 0; }
 @container apex (max-width: 340px) {
   .apex-board .apx-segment { display: flex; flex: 1 1 100%; }
@@ -124,23 +124,23 @@
 
 /* Signal-time versus current quotes: never use colour as the only cue. */
 .apex-board .apx-price-board { display: grid; gap: 5px; min-width: 0; }
-.apex-board .apx-price-move { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--apx-muted); overflow-wrap: anywhere; }
+.apex-board .apx-price-move { font-size: var(--sdl-fixed-font-12); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--apx-muted); overflow-wrap: anywhere; }
 .apex-board .apx-price-move[data-tone="up"] { color: var(--apx-good); }
 .apex-board .apx-price-move[data-tone="down"] { color: var(--apx-danger); }
 
 /* Entry-relative premium movement sits beside the verified option LTP. */
-.apex-board .apx-entry-delta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; font-size: 12px; line-height: 1.4; font-weight: 700; color: var(--apx-muted); font-variant-numeric: tabular-nums; max-width: 100%; }
+.apex-board .apx-entry-delta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; font-size: var(--sdl-fixed-font-12); line-height: 1.4; font-weight: 700; color: var(--apx-muted); font-variant-numeric: tabular-nums; max-width: 100%; }
 .apex-board .apx-entry-delta[data-tone="up"] { color: var(--apx-good); }
 .apex-board .apx-entry-delta[data-tone="down"] { color: var(--apx-danger); }
-.apex-board .apx-entry-delta > span { font-size: 10px; font-weight: 500; color: var(--apx-muted); }
-.apex-board[data-density="compact"] .apx-entry-delta { font-size: 11px; }
+.apex-board .apx-entry-delta > span { font-size: var(--sdl-fixed-font-10); font-weight: 500; color: var(--apx-muted); }
+.apex-board[data-density="compact"] .apx-entry-delta { font-size: var(--sdl-fixed-font-11); }
 
 /* Flat price rows with a single visual focal point and comfortable touch controls. */
 .apex-board .apx-current-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .apex-board .apx-target-line { display: grid; gap: 3px; }
 .apex-board .apx-toggle { border-color: transparent; }
 .apex-board .apx-mode-note { overflow-wrap: anywhere; }
-.apex-board .apx-card .apx-price-board > .apx-muted { font-size: 11px; }
+.apex-board .apx-card .apx-price-board > .apx-muted { font-size: var(--sdl-fixed-font-11); }
 @container apex (max-width: 250px) {
   .apex-board .apx-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
@@ -148,25 +148,25 @@
 /* LTP is the primary reading; signal-time references stay quiet and aligned. */
 .apex-board .apx-option-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 12px; align-items: start; }
 .apex-board .apx-option-hero > div { min-width: 0; }
-.apex-board .apx-option-hero dt { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
-.apex-board .apx-option-hero dd { margin-top: 3px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.apex-board .apx-option-hero dt { font-size: var(--sdl-fixed-font-11); color: var(--apx-muted); line-height: 1.35; }
+.apex-board .apx-option-hero dd { margin-top: 3px; font-size: var(--sdl-fixed-font-14); font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -.035em; }
 .apex-board .apx-hero-primary { padding-inline-start: 12px; border-inline-start: 1px solid var(--apx-line); }
 .apex-board .apx-entry-anchor dt { color: var(--apx-accent); font-weight: 650; letter-spacing: .025em; }
-.apex-board .apx-entry-anchor dd { color: var(--apx-accent); font-size: 25px; line-height: 1.15; font-weight: 750; letter-spacing: -.025em; }
-.apex-board .apx-quote-note { font-size: 11px; color: var(--apx-muted); overflow-wrap: anywhere; }
+.apex-board .apx-entry-anchor dd { color: var(--apx-accent); font-size: var(--sdl-fixed-font-25); line-height: 1.15; font-weight: 750; letter-spacing: -.025em; }
+.apex-board .apx-quote-note { font-size: var(--sdl-fixed-font-11); color: var(--apx-muted); overflow-wrap: anywhere; }
 .apex-board .apx-target-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .apex-board .apx-targets { margin-top: 2px; }
 .apex-board .apx-target-line { padding-block: 5px; border-top: 1px solid var(--apx-line); }
-.apex-board .apx-card-footer { font-size: 10px; }
-.apex-board[data-density="compact"] .apx-hero-primary .apx-current-value > span:first-child { font-size: 23px; }
+.apex-board .apx-card-footer { font-size: var(--sdl-fixed-font-10); }
+.apex-board[data-density="compact"] .apx-hero-primary .apx-current-value > span:first-child { font-size: var(--sdl-fixed-font-23); }
 @container apex (max-width: 250px) {
   .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .apex-board .apx-hero-primary { border-inline-start: 0; padding-inline-start: 0; }
 }
 
 /* Observation tracks report only recorded target hits; no estimated fill/progress. */
-.apex-board .apx-target strong { font-size: 13px; font-weight: 650; line-height: 1.3; }
+.apex-board .apx-target strong { font-size: var(--sdl-fixed-font-13); font-weight: 650; line-height: 1.3; }
 .apex-board .apx-quote-note[data-quote-state] { display: flex; align-items: baseline; gap: 5px; }
 .apex-board .apx-quote-indicator { display: inline-block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--apx-muted); align-self: center; }
 .apex-board .apx-quote-note[data-quote-state="observed"] .apx-quote-indicator { background: var(--apx-good); }
@@ -176,7 +176,7 @@
 .apex-board .apx-hero-primary .apx-current-value { gap: 2px 8px; }
 .apex-board .apx-segment button { border-radius: 4px; background: transparent; }
 .apex-board .apx-segment button[aria-pressed="true"] { border-color: transparent; border-bottom: 2px solid var(--apx-accent); background: transparent; }
-.apex-board .apx-filter-note { font-size: 11px; }
+.apex-board .apx-filter-note { font-size: var(--sdl-fixed-font-11); }
 @container apex (min-width: 620px) {
   .apex-board .apx-filter-panel { grid-template-columns: minmax(180px,1fr) minmax(0,auto); align-items: end; column-gap: 12px; }
   .apex-board .apx-filter-note { grid-column: 1 / -1; }
@@ -192,7 +192,7 @@
 .apex-board .apx-entry-delta { white-space: normal; gap: 2px 4px; }
 .apex-board .apx-entry-delta > span { white-space: nowrap; }
 .apex-board .apx-trade-levels { grid-template-columns: repeat(auto-fit,minmax(min(100%,84px),1fr)); gap: 8px 12px; }
-.apex-board .apx-trade-levels .apx-field dd { font-size: 15px; line-height: 1.3; }
+.apex-board .apx-trade-levels .apx-field dd { font-size: var(--sdl-fixed-font-15); line-height: 1.3; }
 .apex-board .apx-trade-levels .apx-field[data-kind="stop"] dt { color: var(--apx-danger); }
 .apex-board .apx-target-line { border-top: none; padding-block: 8px 3px; }
 .apex-board .apx-target[data-observation="not-observed"] strong { color: var(--apx-muted); }
@@ -202,15 +202,15 @@
 .apex-board .apx-card { gap: 8px; padding-block: 16px; }
 .apex-board .apx-card-footer { margin-top: -3px; }
 .apex-board[data-density="compact"] .apx-card { gap: 5px; padding-block: 11px; }
-.apex-board[data-density="compact"] .apx-entry-anchor dd { font-size: 21px; }
+.apex-board[data-density="compact"] .apx-entry-anchor dd { font-size: var(--sdl-fixed-font-21); }
 .apex-board[data-density="compact"] .apx-price-board { padding-block: 3px; }
-.apex-board[data-density="compact"] .apx-trade-levels .apx-field dd { font-size: 13px; }
+.apex-board[data-density="compact"] .apx-trade-levels .apx-field dd { font-size: var(--sdl-fixed-font-13); }
 .apex-board[data-density="compact"] .apx-target-line { padding-block: 3px; }
 @container apex (max-width: 340px) {
   .apex-board .apx-option-hero { gap: 8px; }
   .apex-board .apx-hero-primary { padding-inline-start: 8px; }
-  .apex-board .apx-entry-anchor dd { font-size: 23px; }
-  .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 25px; }
+  .apex-board .apx-entry-anchor dd { font-size: var(--sdl-fixed-font-23); }
+  .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: var(--sdl-fixed-font-25); }
   .apex-board .apx-trade-levels { grid-template-columns: repeat(auto-fit,minmax(min(100%,70px),1fr)); gap: 6px 8px; }
 }
 @container apex (max-width: 250px) {
@@ -219,13 +219,13 @@
 
 /* Underlying LTP belongs to the instrument identity, never the option premium row. */
 .apex-board .apx-symbol-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; min-width: 0; }
-.apex-board .apx-symbol-line > strong { font-size: 18px; font-weight: 750; line-height: 1.3; overflow-wrap: anywhere; }
+.apex-board .apx-symbol-line > strong { font-size: var(--sdl-fixed-font-18); font-weight: 750; line-height: 1.3; overflow-wrap: anywhere; }
 .apex-board .apx-symbol-quote { color: var(--apx-text); font-variant-numeric: tabular-nums; min-width: 0; }
-.apex-board .apx-symbol-quote dd { font-size: 16px; font-weight: 650; line-height: 1.3; }
-.apex-board .apx-contract-option { font-size: 13px; font-weight: 650; margin-top: 5px; }
+.apex-board .apx-symbol-quote dd { font-size: var(--sdl-fixed-font-16); font-weight: 650; line-height: 1.3; }
+.apex-board .apx-contract-option { font-size: var(--sdl-fixed-font-13); font-weight: 650; margin-top: 5px; }
 .apex-board .apx-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.apex-board[data-density="compact"] .apx-symbol-line > strong { font-size: 16px; }
-.apex-board[data-density="compact"] .apx-symbol-quote dd { font-size: 14px; }
+.apex-board[data-density="compact"] .apx-symbol-line > strong { font-size: var(--sdl-fixed-font-16); }
+.apex-board[data-density="compact"] .apx-symbol-quote dd { font-size: var(--sdl-fixed-font-14); }
 .apex-board[data-density="compact"] .apx-contract-option { margin-top: 3px; }
 
 /* Single graphical legend: exact stop and target prices appear once. */
@@ -235,7 +235,7 @@
 .apex-board .apx-target { grid-template-columns: minmax(0,1fr); text-align: center; justify-items: center; gap: 2px; }
 .apex-board .apx-target strong { grid-column: 1; font-variant-numeric: tabular-nums; }
 .apex-board .apx-stop-level, .apex-board .apx-stop-level .apx-target-label { color: var(--apx-danger); }
-.apex-board .apx-signal-details summary { font-size: 11px; padding-block: 10px; }
+.apex-board .apx-signal-details summary { font-size: var(--sdl-fixed-font-11); padding-block: 10px; }
 .apex-board .apx-card { gap: 6px; }
 .apex-board[data-density="compact"] .apx-card { gap: 4px; }
 
@@ -250,21 +250,21 @@
 /* Keep generation time fixed at the top right, independently of live quote time. */
 .apex-board .apx-card-top { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 6px 12px; }
 .apex-board .apx-card-status { display: grid; justify-items: end; text-align: end; gap: 3px; min-width: 0; }
-.apex-board .apx-signal-time { font-size: 12px; font-weight: 650; color: var(--apx-text); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.3; }
+.apex-board .apx-signal-time { font-size: var(--sdl-fixed-font-12); font-weight: 650; color: var(--apx-text); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.3; }
 .apex-board .apx-card-status .apx-status { justify-content: flex-end; }
 @container apex (max-width: 340px) {
   .apex-board .apx-card-top { gap: 6px; }
-  .apex-board .apx-signal-time { font-size: 11px; }
+  .apex-board .apx-signal-time { font-size: var(--sdl-fixed-font-11); }
   .apex-board .apx-card-status { max-width: 112px; }
 }
 
 /* Contract identity is the second reading line, not metadata. */
 .apex-board .apx-contract-option { gap: 5px 10px; margin-top: 5px; align-items: baseline; }
-.apex-board .apx-strike { font-size: 19px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apex-board .apx-strike { font-size: var(--sdl-fixed-font-19); font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apex-board .apx-strike .apx-side { font-size: inherit; font-weight: 750; }
-.apex-board .apx-contract-expiry { color: var(--apx-text); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.apex-board[data-density="compact"] .apx-strike { font-size: 17px; }
-.apex-board[data-density="compact"] .apx-contract-expiry { font-size: 12px; }
+.apex-board .apx-contract-expiry { color: var(--apx-text); font-size: var(--sdl-fixed-font-13); font-weight: 650; font-variant-numeric: tabular-nums; }
+.apex-board[data-density="compact"] .apx-strike { font-size: var(--sdl-fixed-font-17); }
+.apex-board[data-density="compact"] .apx-contract-expiry { font-size: var(--sdl-fixed-font-12); }
 
 /* Single disclosure control: quote freshness left, details affordance right. */
 .apex-board .apx-signal-details > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; list-style: none; }
@@ -276,24 +276,24 @@
 .apex-board .apx-signal-details[open] .apx-disclosure-chevron { transform: rotate(225deg); margin-top: 3px; }
 
 /* Final compact contract: one identity line, one generation time, three prices. */
-.apex-board .apx-contract-title strong { font-size: 16px; line-height: 1.35; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.apex-board .apx-contract-title strong { font-size: var(--sdl-fixed-font-16); line-height: 1.35; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
 .apex-board .apx-contract-title .apx-side { font-size: inherit; }
 .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); gap: 10px; align-items: start; }
 .apex-board .apx-hero-primary { padding-inline-start: 10px; }
 .apex-board .apx-stock-ltp { border-inline-start: 1px solid var(--apx-line); padding-inline-start: 10px; }
-.apex-board .apx-stock-ltp dd { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+.apex-board .apx-stock-ltp dd { font-size: var(--sdl-fixed-font-20); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
 .apex-board .apx-entry-delta { display: flex; }
 .apex-board .apx-hero-primary .apx-current-value { flex-direction: column; gap: 3px; }
 .apex-board .apx-summary-state { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; flex: 1; min-width: 0; }
 .apex-board .apx-summary-state .apx-status { font-weight: 500; }
-.apex-board[data-density="compact"] .apx-stock-ltp dd { font-size: 18px; }
-.apex-board[data-density="compact"] .apx-contract-title strong { font-size: 15px; }
+.apex-board[data-density="compact"] .apx-stock-ltp dd { font-size: var(--sdl-fixed-font-18); }
+.apex-board[data-density="compact"] .apx-contract-title strong { font-size: var(--sdl-fixed-font-15); }
 @container apex (max-width: 340px) {
-  .apex-board .apx-contract-title strong { font-size: 14px; }
+  .apex-board .apx-contract-title strong { font-size: var(--sdl-fixed-font-14); }
   .apex-board .apx-option-hero { gap: 6px; }
   .apex-board .apx-hero-primary, .apex-board .apx-stock-ltp { padding-inline-start: 6px; }
-  .apex-board .apx-entry-anchor dd, .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 21px; }
-  .apex-board .apx-stock-ltp dd { font-size: 17px; }
+  .apex-board .apx-entry-anchor dd, .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: var(--sdl-fixed-font-21); }
+  .apex-board .apx-stock-ltp dd { font-size: var(--sdl-fixed-font-17); }
 }
 @container apex (max-width: 250px) {
   .apex-board .apx-option-hero { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -303,11 +303,11 @@
 /* History remains immediately discoverable on narrow Arc panes. */
 .apex-board .apx-history-nav { display: grid; gap: 8px; min-width: 0; margin: 8px 0; }
 .apex-board .apx-history-all { justify-self: start; text-align: start; }
-.apex-board .apx-history-all span { color: var(--apx-muted); font-weight: 500; font-size: 11px; }
+.apex-board .apx-history-all span { color: var(--apx-muted); font-weight: 500; font-size: var(--sdl-fixed-font-11); }
 .apex-board .apx-history-dates { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
-.apex-board .apx-history-dates button { display: grid; gap: 2px; padding: 6px 3px; align-content: center; justify-items: center; text-align: center; font-size: 11px; line-height: 1.3; }
-.apex-board .apx-history-dates strong { font-size: 16px; font-variant-numeric: tabular-nums; }
-.apex-board .apx-history-coverage { font-size: 10px; color: var(--apx-muted); font-weight: 400; overflow-wrap: anywhere; }
+.apex-board .apx-history-dates button { display: grid; gap: 2px; padding: 6px 3px; align-content: center; justify-items: center; text-align: center; font-size: var(--sdl-fixed-font-11); line-height: 1.3; }
+.apex-board .apx-history-dates strong { font-size: var(--sdl-fixed-font-16); font-variant-numeric: tabular-nums; }
+.apex-board .apx-history-coverage { font-size: var(--sdl-fixed-font-10); color: var(--apx-muted); font-weight: 400; overflow-wrap: anywhere; }
 .apex-board .apx-history-nav button[aria-pressed="true"] { border-color: var(--apx-accent); color: var(--apx-accent); background: var(--apx-panel); }
 .apex-board .apx-history-coverage[data-coverage="NO_OBSERVED_FRAMES"] { color: var(--apx-warn); }
 @container apex (max-width: 360px) {

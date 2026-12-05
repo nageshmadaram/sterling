@@ -5012,7 +5012,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   let nowNav=null;
   function setExpanded(value) {
     if(!value){now.scrollTop=0;document.body.style.setProperty('--tm-now-scroll','0px');}
-    if(value)leaveTvExplore();
     if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=>{nowNav=null;setExpanded(false);})||null;
     if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
     expanded=value;sync();
@@ -5116,7 +5115,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     return {view,list:tvListView,scope:catalogScope,category:catalogCategory,language:catalogLanguage,query:searchInputEl.value,shell:shellPage,scroll:document.getElementById('main-scroll').scrollTop};
   }
   function restoreTvPlace(place){
-    leaveTvExplore();
     view=place.view;tvListView=Boolean(place.list);tvRowsKey='';catalogScope=place.scope;catalogCategory=place.category;catalogLanguage=place.language;
     searchInputEl.value=place.query;const box=document.getElementById('tm-search-input');if(box)box.value=place.query;
     if(place.shell)tvShell?.show(place.shell);else{shellPage=null;tvShell?.hide();}
@@ -5125,14 +5123,12 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     requestAnimationFrame(()=>document.getElementById('main-scroll').scrollTo({top:place.scroll,behavior:'instant'}));
   }
   function rememberTvPlace(){const place=tvPlace();tvNav?.push(()=>restoreTvPlace(place));}
-  function leaveTvExplore(){window.dispatchEvent(new Event('sterling-tv-explore-close'));}
-  function catalog(next,scope='all',category='All',list=false) {
-    leaveTvExplore();tvShell?.hide();
-    rememberTvPlace();tvListView=list;
+  function catalog(next,scope='all',category='All') {
+    rememberTvPlace();tvListView=false;
     view=next;expanded=false;catalogScope=scope;catalogCategory=category;catalogLanguage='All';
     searchInputEl.value='';document.getElementById('tm-search-input').value='';
     renderCatalogControls();renderViewport();sync();
-    const heading=document.createElement('h2');heading.className='tm-feed-heading';heading.textContent=list?'All channels':next==='library'?'Your Library':next==='search'?'Search':next==='history'?'Recently watched':category!=='All'?category:'Browse';
+    const heading=document.createElement('h2');heading.className='tm-feed-heading';heading.textContent=next==='library'?'Your Library':next==='search'?'Search':next==='history'?'Recently watched':category!=='All'?category:'Browse';
     document.querySelector('.tm-feed-heading')?.remove();if(next!=='home')document.getElementById('catalog-section').prepend(heading);
     document.getElementById('main-scroll').scrollTo({top:0,behavior:'instant'});
   }
@@ -5240,24 +5236,9 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     create:()=>openSourceManagerModal(),createLabel:'Add a TV playlist source',
     onShow:page=>{shellPage=page;markShellNav();}
   });
-  // Explicit section routing: no synthetic clicks on hidden mobile controls.
-  window.addEventListener('sterling-tv-section',event=>{
-    const route=event.detail;
-    if(route==='prepare-explore'){
-      if(expanded)setExpanded(false);
-      closeSheet();
-      rememberTvPlace();
-      tvShell?.hide();
-      view='home';tvListView=false;catalogScope='all';catalogCategory='All';catalogLanguage='All';
-      clearSelectionSearch();renderCatalogControls();renderViewport();sync();
-    }else if(route==='all'){catalog('live','all','All',true);}
-    else if(route==='telugu'){run('telugu');}
-    else if(route==='watch'){leaveTvExplore();tvShell?.hide();view='home';setExpanded(true);}
-  });
   nav.addEventListener('click',event=>{
     const b=event.target.closest('[data-tm-action]');if(!b||!tvShell||!isMobile())return;
     const name=b.dataset.tmAction;
-    leaveTvExplore();
     if(name==='search'||name==='library'){event.preventDefault();event.stopImmediatePropagation();if(shellPage!==name)rememberTvPlace();tvShell.show(name);}
     else if(name==='more'&&event.target.closest('#tv-mobile-nav')){event.preventDefault();event.stopImmediatePropagation();openSourceManagerModal();}
     else tvShell.hide();
@@ -5361,7 +5342,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(query.trim()&&burst){publishSuggestions(query);applySearchTimer=setTimeout(()=>{lastApplySearch=0;applySearchNow(query);},220);}else applySearchNow(query);
   }
   function applySearchNow(query) {
-    leaveTvExplore();tvShell?.hide();
     view=query?'search':'home';expanded=false;
     searchInputEl.value=query;document.getElementById('tm-search-input').value=query;
     publishSuggestions(query);
@@ -5395,12 +5375,12 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(data.action==='suggest'&&typeof data.value==='string')publishSuggestions(data.value.slice(0,200),data.requestId);
     if(data.action==='select-suggestion'&&typeof data.value==='string'){const ch=allChannels.find(ch=>ch.url===data.value)||tvSuggestions('').find(ch=>ch.url===data.value);if(ch){playStream(ch,0);clearSelectionSearch();view='home';setExpanded(true);sync();}}
     if(data.action==='back'&&!tvNav?.back()){
-      leaveTvExplore();
       // Root Back stays in Space, even when the browser previously visited
       // Echo. Only explicit workspace navigation can switch media modes.
       closeSheet();
       if(expanded)setExpanded(false);
-      tvShell?.hide();run('home');
+      if(tvShell)tvShell.show('home');
+      else run('home');
       document.getElementById('main-scroll')?.scrollTo({top:0,behavior:'auto'});
     }
     if(data.action==='startup')openStartupChannelModal();
@@ -5410,7 +5390,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(match){playStream(match,0);clearSelectionSearch();view='home';setExpanded(true);sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});}
     }
     if(data.action==='collapse'){
-      leaveTvExplore();tvShell?.hide();
       if(sheet.classList.contains('tm-sheet-open'))closeSheet();
       if(expanded)setExpanded(false);
       view='home';renderHome();schedule();

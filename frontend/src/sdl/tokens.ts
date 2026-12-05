@@ -97,6 +97,32 @@ export const SDL_ACCENT = {
  * These are intentionally fixed across themes; semantic dynamic colors remain
  * in SDL_COLOR and SDL_ACCENT. */
 export const SDL_LEGACY_CSS_COLORS = {
+  '00000066': '#00000066',
+  '0f172a': '#0f172a',
+  '101820': '#101820',
+  '111111': '#111111',
+  '121212': '#121212',
+  '16a34a': '#16a34a',
+  '17212f': '#17212f',
+  '1e293b': '#1e293b',
+  '202b38': '#202b38',
+  '282828': '#282828',
+  '334155': '#334155',
+  '431407': '#431407',
+  '444444': '#444444',
+  '475569': '#475569',
+  '596574': '#596574',
+  '626b78': '#626b78',
+  '64748b': '#64748b',
+  '68737e': '#68737e',
+  'cbd5e1': '#cbd5e1',
+  'e5e7eb': '#e5e7eb',
+  'ea580c': '#ea580c',
+  'f1f5f9': '#f1f5f9',
+  'f5f7f9': '#f5f7f9',
+  'f8fafc': '#f8fafc',
+  'fb923c': '#fb923c',
+  'fff7ed': '#fff7ed',
   '0000000a': '#0000000a',
   '00000014': '#00000014',
   '00000028': '#00000028',
@@ -393,8 +419,8 @@ const decls = (entries: [string, string][]) => entries.map(([k, v]) => `  --sdl-
 export function sdlCss(): string {
   const scale: [string, string][] = [
     // Fixed dimensions must survive preset overrides of semantic type scales.
-    ...[10,16].map((n): [string,string] => [`fixed-font-${n}`,px(n)]),
-    ...[6,7,10,12].map((n): [string,string] => [`fixed-radius-${n}`,px(n)]),
+    ...[9,10,11,12,13,14,15,16,17,18,19,20,21,23,25].map((n): [string,string] => [`fixed-font-${n}`,px(n)]),
+    ...[5,6,7,8,9,10,11,12,99].map((n): [string,string] => [`fixed-radius-${n}`,px(n)]),
     ...Object.entries(SDL_FIXED_UI_COLORS).map(([name,value]): [string,string] => [`fixed-${name}`,value]),
     ...Object.entries(SDL_SPACE).map(([k, v]): [string, string] => [`space-${k}`, px(v)]),
     ...Object.entries(SDL_RADIUS).map(([k, v]): [string, string] => [`radius-${k}`, px(v)]),

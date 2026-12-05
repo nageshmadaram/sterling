@@ -1,0 +1,93 @@
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {PcrSavedOpportunities} from './PcrSavedOpportunities';
+const {get}=vi.hoisted(()=>({get:vi.fn()}));
+vi.mock('../../utils/api',()=>({api:{get}}));
+const t=1794889800000;
+const request={account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',mode:'continuation',cost_rupees:10};
+const row={id:'a'.repeat(64),created_ms:t,strategy:'Intraday',subtype:'continuation',instrument_class:'unknown',
+ underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',status:'candidate',qualified:false,live:false,request,
+ later_snapshot_ids:[],result:{version:'pcr-continuation-lifecycle-v1',qualified:false,live_entry_authorized:false,
+ receipt_causality_verified:false,performance_verified:false,setup_state:'RESEARCH_CANDIDATE',sampled_state:'incomplete',
+ reason:'Archive ended',events:[],actual_net_pnl:null,sampled_net_pnl:null,last_mark_net_pnl:null,mfe_rupees:null,
+ mae_rupees:null,entry_ms:null,exit_ms:null,entry_debit:null,exit_credit:null,
+ card:{underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',strike:100,side:'call',symbol:'FIXTURECE',
+ quantity:50,signal_ms:t,quote_ms:t,spot_at_signal:99,spot_at_last_observation:99,ltp:8,bid:8,ask:8.2,
+ entry_reference:8.2,max_entry:12,entry_vwap:null,exit_vwap:null,cost_rupees:10,
+ stop_reference:null,target_reference:null,trail_reference:null}}};
+const waiting={...row,id:'b'.repeat(64),status:'wait',result:{...row.result,card:null,setup_state:'INVALIDATED',
+ sampled_state:'not_entered',reason:'Original gate failed'}};
+const index={account_id:'a',rows:[row,waiting],truncated:false,coverage:'saved_historical_results_only',
+ qualified_count:0,connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false};
+beforeEach(()=>{get.mockReset();get.mockResolvedValue(index);});
+afterEach(cleanup);
+
+it('filters actual archived results without labeling unknown classes as stocks or indices',async()=>{
+ const {rerender}=render(<PcrSavedOpportunities account="a" strategy="All"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByText(/1 matching \/ 2 loaded/);
+ expect(screen.getByText('100 CE')).toBeTruthy();
+ fireEvent.click(screen.getByLabelText('Include WAIT'));
+ expect(screen.getByText(/2 matching \/ 2 loaded/)).toBeTruthy();
+ expect(screen.getByText(/WAIT · Original gate failed/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Stocks'}));
+ expect(screen.getByText(/0 matching \/ 2 loaded/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Unknown class'}));
+ expect(screen.getByText(/2 matching \/ 2 loaded/)).toBeTruthy();
+ rerender(<PcrSavedOpportunities account="a" strategy="BTST"/>);
+ expect(screen.getByText('No matching saved research outcomes.')).toBeTruthy();
+ expect(screen.getByText(/0 matching \/ 2 loaded/)).toBeTruthy();
+});
+it('rejects mixed account evidence and qualified or live records',async()=>{
+ get.mockResolvedValue({...index,rows:[{...row,request:{...request,account_id:'b'}}]});
+ render(<PcrSavedOpportunities account="a" strategy="All"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByRole('alert');
+ expect(screen.queryByText('100 CE')).toBeNull();
+ get.mockResolvedValue({...index,rows:[{...row,live:true}]});
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByRole('alert');
+ expect(screen.queryByText('100 CE')).toBeNull();
+});
+
+
+it('shows saved scalp outcomes under the stock filter and retains missing P&L',async()=>{
+ const scalp={...row,id:'c'.repeat(64),strategy:'Scalp',subtype:'stock_stream',instrument_class:'stock',
+  underlying:'AXISBANK',request:{account_id:'a',underlying:'AXISBANK',exchange:'NFO',expiry:'2026-11-26',
+   mode:'stock_stream',window_policy:'first_three_then_later',capture_id:'a'.repeat(32),capture_digest:'c'.repeat(64),
+   recording_state:'stopped',rules:{lots:1},contract:{account:'a',provider:'kite',instrument_kind:'stock_option',
+   underlying:'AXISBANK',venue:'NFO',expiry:'2026-11-26',symbol:'AXIS-FIXTURE-CE',token:123,lot_size:1200,tick_size:.05,side:'call'}},
+  result:{version:'pcr-scalp-archive-outcome-v1',qualified:false,live_entry_authorized:false,actual_net_pnl:null,
+   status:'candidate',reason:'Insufficient later observations for replay',exchange_sequence_verified:false,
+   performance_verified:false,signal:{source_ms:t,callback_ms:t+100,spot:100,bid:10,ask:10.1,entry_cap:12,quantity:1200},replay:null}};
+ get.mockResolvedValue({...index,rows:[row,scalp]});
+ render(<PcrSavedOpportunities account="a" strategy="Scalp"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByText('AXIS-FIXTURE-CE');
+ fireEvent.click(screen.getByRole('button',{name:'Stocks'}));
+ expect(screen.getByText(/1 matching \/ 2 loaded/)).toBeTruthy();
+ expect(screen.getByText('Insufficient later observations for replay')).toBeTruthy();
+ expect(screen.getByText('Actual P&L')).toBeTruthy();
+ expect(screen.queryByText('100 CE')).toBeNull();
+});
+
+
+it('renders contextual dual outcomes separately from live or actual P&L',async()=>{
+ const ids=['1','2','3','4','5'].map(v=>v.repeat(64));
+ const dual={...row,id:'d'.repeat(64),strategy:'Dual',subtype:'context_dual',
+  request:{account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',mode:'dual',
+    start_ms:t,end_ms:t+4000,rules:{lots:1},decision_ids:ids.slice(0,3),
+    receipt_evidence:ids.map(id=>({id,receipt:{ready_ms:t}}))},
+  later_snapshot_ids:ids.slice(3),result:{version:'pcr-contextual-archive-outcome-v1',
+    qualified:false,live_entry_authorized:false,actual_net_pnl:null,status:'candidate',reason:'net_target',
+    performance_verified:false,receipt_causality_verified:false,context_authority_verified:false,
+    selection:{strike:100,side:'dual'},outcome:{qualified:false,status:'completed',reason:'net_target',
+      entry_ms:t+3000,exit_ms:t+4000,entry_debit:1100,exit_credit:1300,net_pnl:190}}};
+ get.mockResolvedValue({...index,rows:[row,dual]});
+ render(<PcrSavedOpportunities account="a" strategy="Dual"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByText('100 CE + PE');
+ expect(screen.getByText('190')).toBeTruthy();
+ expect(screen.getByText('Actual P&L')).toBeTruthy();
+ expect(screen.queryByText('100 CE')).toBeNull();
+});

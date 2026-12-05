@@ -1,13 +1,15 @@
 """Extended research persistence and read-only provider acquisition."""
 from datetime import date, datetime
 from typing import Literal
+import asyncio
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.auth import UserContext, get_current_user
 from app.services.exchanges.kite import accounts
 from app.services import research_workspace as store
+from app.engines.pcr import recorder
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/research-workspace", tags=["kite-research"])
@@ -22,6 +24,7 @@ class Scope(BaseModel):
 
 class Capture(Scope):
     kind: Literal["chain", "curve"]
+    recording: bool = False
 
 
 class History(Scope):
@@ -51,6 +54,8 @@ def owned(user, account):
 def safe(fn):
     try:
         return fn()
+    except recorder.RecorderBusy as error:
+        raise HTTPException(429,str(error)) from None
     except store.ResearchUnavailable as error:
         raise HTTPException(503,str(error)) from None
     except store.ResearchError as error:
@@ -64,12 +69,48 @@ def workspace(account_id: str = Query(min_length=1, max_length=128), underlying:
     return safe(lambda: store.read(user.user_id, account_id, underlying, cursor))
 
 
+@router.get("/pcr/recorder-status")
+def recorder_status(account_id: str = Query(min_length=1,max_length=128), user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.recording_status(user.user_id,account_id))
+
+
 @router.post("/capture")
 async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
+    owned(user,body.account_id)
+    if not body.recording:
+        return await _capture(body,user)
+    if body.kind != "chain":
+        raise HTTPException(422,"PCR recording only supports chain observations")
+    lease = await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+    try:
+        async with asyncio.timeout(90):
+            return await _capture(body,user,lease=lease)
+    except TimeoutError:
+        raise HTTPException(503,"Research acquisition timed out; no automatic retry") from None
+    finally:
+        try:
+            await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+        except store.ResearchUnavailable:
+            # A failed release cannot authorize another writer. The persisted
+            # lease expires and a late writer is fenced by its token.
+            pass
+
+
+async def _capture(body, user, *, lease=None):
+    snapshot,receipt=await _read_capture(body,user)
+    owned(user,body.account_id)
+    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot, receipt=receipt, lease=lease)))}
+
+
+async def _read_capture(body,user):
+    """Authenticated acquisition without durable quote retention."""
     from app.api.v1.endpoints.kite import _run, _option_chain_payload, _resolve_chain_instrument
-    owned(user, body.account_id)
+    receipt = None
     if body.kind == "chain":
+        requested = int(time.time()*1000)
         raw = await _option_chain_payload(body.underlying, user, research=True, account_id=body.account_id)
+        available = int(time.time()*1000)
         if raw.get("option_exchange") != body.exchange:
             raise HTTPException(422, "Selected exchange does not match the broker chain")
         keys = sorted({body.exchange + ":" + leg["symbol"] for rows in raw.get("chain", {}).values() for row in rows for side in ("call", "put") if isinstance((leg := row.get(side)), dict) and isinstance(leg.get("symbol"), str)})
@@ -77,7 +118,9 @@ async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
             async def metadata(client):
                 return await client.get_research_contract_metadata(keys)
             raw["contract_metadata"] = await _run(user, metadata, expected_account_id=body.account_id)
-        snapshot = safe(lambda: store.chain_snapshot({**raw, "account_id": body.account_id}, body.underlying, body.account_id, int(time.time() * 1000)))
+        ready = int(time.time()*1000)
+        snapshot = safe(lambda: store.chain_snapshot({**raw, "account_id": body.account_id}, body.underlying, body.account_id, ready))
+        receipt = recorder.Receipt(requested,available,int(time.time()*1000))
     else:
         async def read_curve(client):
             master = await client.get_research_futures_universe(body.exchange)
@@ -91,7 +134,7 @@ async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
             quotes = await client.get_quote(keys)
             return safe(lambda: store.curve_snapshot(contracts, quotes, spot_key, body.underlying, body.exchange, int(time.time() * 1000)))
         snapshot = await _run(user, read_curve, expected_account_id=body.account_id)
-    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot)))}
+    return snapshot,receipt
 
 
 @router.post("/historical")
@@ -141,9 +184,22 @@ async def option_history(body: OptionHistory, user: UserContext = Depends(get_cu
     except ValueError:
         raise HTTPException(422, "Choose at most31 calendar days ending no later than today or contract expiry") from None
     async def read_option(client):
-        # Archived token is bound to the recorded contract; do not query after its expiry,
-        # when an exchange can reuse the number for another instrument.
-        raw = await client.get_historical(row[body.side + "_token"], body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
+        from app.engines.pcr.archive_evidence import archived_contract_matches
+        # Archived tokens are not permanent identities. Refuse expired contracts
+        # and revalidate the exact listed instrument before a historical read.
+        if date.fromisoformat(body.expiry) < datetime.fromtimestamp(time.time(), store.IST).date():
+            raise HTTPException(422, "Expired Kite contract history cannot be verified; use existing saved candles")
+        name, token = row[body.side + "_symbol"], row[body.side + "_token"]
+        key = observation["exchange"] + ":" + name
+        try:
+            current = await client.get_research_contract_metadata([key])
+        except ValueError:
+            raise HTTPException(422, "Current option master identity is ambiguous") from None
+        if not isinstance(current, dict) or not archived_contract_matches(
+            current.get(key), symbol=name, exchange=observation["exchange"],
+            expiry=body.expiry, strike=body.strike, side=body.side, token=token):
+            raise HTTPException(422, "Archived option token no longer matches the current broker master")
+        raw = await client.get_historical(token, body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
         result = safe(lambda: store.historical_snapshot(raw,row[body.side+"_symbol"],observation["underlying"],observation["exchange"],body.interval,start,end,int(time.time()*1000)))
         result.update(option_type=body.side,expiry=body.expiry,strike=body.strike,metadata_source_snapshot=body.snapshot_id)
         return result
@@ -226,4 +282,990 @@ async def capture_screen(body: ScreenCapture,user: UserContext = Depends(get_cur
 def observation(identity: str,account_id: str = Query(min_length=1,max_length=128),user: UserContext = Depends(get_current_user)):
     owned(user,account_id)
     record=safe(lambda:store.find(user.user_id,account_id,identity))
-    return {'account_id':account_id,'snapshot':{'id':identity,**record}}
+    return {'account_id':account_id,'snapshot':{'id':identity,**record},'capture_receipt':safe(lambda:store.capture_receipt(user.user_id,account_id,identity))}
+
+
+class PcrPricingScenario(BaseModel):
+    """Explicit assumptions on an owned archived quote observation."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    snapshot_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str = Field(min_length=10, max_length=10)
+    expiry_ms: int = Field(gt=0, le=4_102_444_800_000)
+    discount: float = Field(gt=0, le=2, allow_inf_nan=False)
+    strikes: list[float] = Field(min_length=2, max_length=12)
+
+
+@router.post("/pcr/pricing-scenario")
+def pcr_pricing_scenario(body: PcrPricingScenario, user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.research_parity import parity_scenario
+    import math
+    owned(user, body.account_id)
+    observation = safe(lambda: store.find(user.user_id, body.account_id, body.snapshot_id))
+    if observation.get("kind") != "chain" or observation.get("provider") != "kite" or observation.get("quote_evidence_version") != 1:
+        raise HTTPException(422, "A versioned Kite quote evidence capture is required")
+    if datetime.fromtimestamp(body.expiry_ms/1000, store.IST).date().isoformat() != body.expiry:
+        raise HTTPException(422, "Assumed expiry instant does not match the selected contract date")
+    expiry = next((e for e in observation.get("expiries", []) if e["expiry"] == body.expiry), None)
+    if expiry is None or len(set(body.strikes)) != len(body.strikes) or any(not math.isfinite(k) or k <= 0 for k in body.strikes):
+        raise HTTPException(422, "Select distinct recorded strikes for the requested expiry")
+    rows = [row for row in expiry["rows"] if row["strike"] in body.strikes]
+    if len(rows) != len(body.strikes):
+        raise HTTPException(422, "Requested strikes are absent from the archived observation")
+    result = parity_scenario(rows, discount=body.discount, expiry_ms=body.expiry_ms)
+    if result is None:
+        raise HTTPException(422, "No consistent synchronized forward interval for these quotes and assumptions")
+    return {"account_id": body.account_id, "snapshot_id": body.snapshot_id,
+            "underlying": observation["underlying"], "exchange": observation["exchange"],
+            "expiry": body.expiry, "result": result,
+            "limitations": ["Explicit assumed discount and expiry instant, not exchange-verified inputs",
+                            "Conditional model IV in decimal units; forward Greeks, not spot Greeks",
+                            "Archived quote observation, not live executable prices or a signal"]}
+
+
+class PcrSampledReplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    snapshot_ids: list[str] = Field(min_length=3, max_length=120)
+    expiry: str = Field(min_length=10, max_length=10)
+    strike: float = Field(gt=0, allow_inf_nan=False)
+    side: Literal["call","put","dual"]
+    lots: int = Field(ge=1, le=20)
+    cost_rupees: float = Field(ge=0, le=1e12, allow_inf_nan=False)
+    target_rupees: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0, le=180000)
+    min_delay_ms: int = Field(gt=0, le=180000)
+    max_entry_delay_ms: int = Field(gt=0, le=180000)
+
+
+@router.post("/pcr/sampled-replay")
+def pcr_sampled_replay(body: PcrSampledReplay, user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.sampled_replay import replay, ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user, body.account_id)
+    if len(set(body.snapshot_ids)) != len(body.snapshot_ids) or any(
+        not re.fullmatch(r"[a-f0-9]{64}", identity) for identity in body.snapshot_ids
+    ):
+        raise HTTPException(422, "Distinct owned snapshot identities required")
+    # Use one bounded archive read transaction; never accept client market prices.
+    observations = safe(lambda: store.find_many(user.user_id, body.account_id, body.snapshot_ids))
+    try:
+        def session_allowed(stamp, exchange):
+            # Deliberately use a conservative 15:30 IST research bound even
+            # if the general session policy allows later trading. This is
+            # not a statement of contract-specific exchange expiry rules.
+            moment = datetime.fromtimestamp(stamp/1000, store.IST)
+            return moment.hour*60+moment.minute < 930 and is_market_open(
+                moment, exchange=exchange, include_special=False)
+        result = replay(observations, session_allowed=session_allowed,
+                        **body.model_dump(exclude={"account_id","snapshot_ids"}))
+    except ReplayError as error:
+        raise HTTPException(422, str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
+            "expiry":body.expiry,"strike":body.strike,"result":result,"calendar_policy":POLICY_VERSION,
+            "limitations":["Selected sample sequence only; no interpolation or intrainterval barrier ordering",
+                           "Hypothetical displayed-depth fills, not actual execution; no atomic paired fill assumption",
+                           "Explicit assumed round-trip additional charges/slippage, excluding already modeled spread",
+                           "Source timestamps do not establish local capture availability or uninterrupted feed",
+                           "Regular-session calendar guard and conservative 15:30 IST research cutoff; not contract expiry verification",
+                           "Single-session research only; not a validated signal or performance estimate"]}
+
+
+@router.get("/pcr/replay-index")
+def pcr_replay_index(account_id: str = Query(min_length=1,max_length=128),
+                     underlying: str = Query(min_length=1,max_length=50),
+                     exchange: Literal["NFO","BFO"] = Query(...),
+                     user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.replay_index(user.user_id,account_id,underlying,exchange))
+
+
+class PcrBaseline(Scope):
+    snapshot_ids: list[str] = Field(min_length=3,max_length=3)
+    expiry: str = Field(min_length=10,max_length=10)
+
+
+@router.post("/pcr/six-principles")
+def pcr_six_principles(body: PcrBaseline,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.six_principles import evaluate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if len(set(body.snapshot_ids))!=3 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in body.snapshot_ids):
+        raise HTTPException(422,"Three distinct owned observation identities required")
+    try:
+        if date.fromisoformat(body.expiry).isoformat()!=body.expiry:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Exact ISO expiry required") from None
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,body.snapshot_ids))
+    if any(f.get("underlying")!=body.underlying or f.get("exchange")!=body.exchange for f in frames):
+        raise HTTPException(422,"Observation scope does not match requested underlying and venue")
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=evaluate(frames,expiry=body.expiry,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":body.underlying,"exchange":body.exchange,"expiry":body.expiry,
+            "calendar_policy":POLICY_VERSION,"result":result}
+
+
+class PcrContinuationTrial(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    snapshot_ids: list[str] = Field(min_length=5,max_length=120)
+    expiry: str = Field(min_length=10,max_length=10)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-trial")
+def pcr_continuation_trial(body: PcrContinuationTrial,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.continuation import experiment
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if (len(set(body.snapshot_ids))!=len(body.snapshot_ids) or
+        any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in body.snapshot_ids) or
+        not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms):
+        raise HTTPException(422,"Invalid ordered observation sequence or entry-delay bounds")
+    try:
+        if date.fromisoformat(body.expiry).isoformat()!=body.expiry:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Exact ISO expiry required") from None
+    observations=safe(lambda:store.find_many(user.user_id,body.account_id,body.snapshot_ids))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=experiment(observations,session_allowed=session_allowed,
+                          **body.model_dump(exclude={"account_id","snapshot_ids"}))
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
+            "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
+            "expiry":body.expiry,"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["Three selected source-timed observations; no receipt-time proof",
+                "Price-only vs partial PCR continuation hypothesis; not full six-principle baseline",
+                "Fixed ATM at decision, same hypothetical depth execution and explicit additional costs",
+                "Manual sample selection can bias results; no validated strategy or probability",
+                "Regular single-session research only; IV, max pain, BTST and expiry-specific hypotheses remain separate"]}
+
+
+class PcrContinuationBatch(Scope):
+    from_date: str = Field(min_length=10,max_length=10)
+    to_date: str = Field(min_length=10,max_length=10)
+    expiry: str = Field(min_length=10,max_length=10)
+    window_size: int = Field(ge=5,le=20)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+@router.post("/pcr/continuation-batch")
+def pcr_continuation_batch(body: PcrContinuationBatch,user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.continuation_batch import evaluate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    try:
+        start,end,expiry=(date.fromisoformat(x) for x in (body.from_date,body.to_date,body.expiry))
+        if not 0<=(end-start).days<=30 or end>expiry or end>datetime.now(store.IST).date():
+            raise ValueError()
+        if not body.min_delay_ms<=body.max_entry_delay_ms<=body.max_gap_ms:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422,"Invalid date range, expiry or entry delay bounds") from None
+    observations=safe(lambda:store.pcr_batch_range(user.user_id,body.account_id,body.underlying,body.exchange,start,end))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    rules=body.model_dump(exclude={"account_id","underlying","exchange","from_date","to_date"})
+    try:
+        result=evaluate(observations,session_allowed=session_allowed,**rules)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "from_date":body.from_date,"to_date":body.to_date,"rules":rules,
+            "snapshot_ids":[x["id"] for x in observations],"calendar_policy":POLICY_VERSION,"result":result,
+            "limitations":["All saved captures in selected scope and dates, not all market observations",
+                "Fixed non-overlapping capture-count windows; trailing partial windows reported, not evaluated",
+                "Observed complete-case outcomes only; incomplete candidates and rejected contexts remain unknown",
+                "Fixed expiry, fixed ATM, explicit costs, regular-session research; not a portfolio backtest",
+                "Window duration varies with capture cadence; no statistical independence, significance or signal qualification asserted"]}
+
+
+class PcrStrikeComparison(Scope):
+    chain_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    curve_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str = Field(min_length=10,max_length=10)
+    mode: Literal["call","put","dual"]
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+    scenario_ms: int = Field(gt=0,le=4102444800000)
+    max_skew_ms: int = Field(ge=1,le=30000)
+    up_bps: float = Field(gt=0,le=5000,allow_inf_nan=False)
+    down_bps: float = Field(ge=-5000,lt=0,allow_inf_nan=False)
+    iv_shift_pp: float = Field(ge=-100,le=100,allow_inf_nan=False)
+
+
+@router.post("/pcr/strike-comparison")
+def pcr_strike_comparison(body: PcrStrikeComparison,user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.strike_comparison import Rules, compare
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    if body.chain_id==body.curve_id:
+        raise HTTPException(422,"Distinct chain and curve archive identities required")
+    chain=safe(lambda:store.find(user.user_id,body.account_id,body.chain_id))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in (chain,curve)):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    rules=Rules(**body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry","mode"}))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=compare(chain,curve,expiry=body.expiry,mode=body.mode,rules=rules,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "chain_id":body.chain_id,"curve_id":body.curve_id,"expiry":body.expiry,
+            "calendar_policy":POLICY_VERSION,"rules":body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry","mode"}),
+            "result":result}
+
+
+class PcrContinuationSelection(PcrStrikeComparison):
+    mode: Literal["continuation"]
+    prior_chain_ids: list[str] = Field(min_length=2,max_length=2)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+
+
+@router.post("/pcr/continuation-selection")
+def pcr_continuation_selection(body: PcrContinuationSelection,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.continuation_selection import select
+    from app.engines.pcr.strike_comparison import Rules
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    ids=[*body.prior_chain_ids,body.chain_id]
+    if len(set(ids+[body.curve_id]))!=4 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in ids):
+        raise HTTPException(422,"Three distinct ordered chain observations and one curve required")
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,ids))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in [*frames,curve]):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    params=body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry",
+                                   "mode","prior_chain_ids","min_spot_bps","min_imbalance"})
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=select(frames,curve,expiry=body.expiry,rules=Rules(**params),
+                      min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "chain_id":body.chain_id,"prior_chain_ids":body.prior_chain_ids,"curve_id":body.curve_id,
+            "expiry":body.expiry,"calendar_policy":POLICY_VERSION,
+            "rules":{**params,"min_spot_bps":body.min_spot_bps,"min_imbalance":body.min_imbalance},
+            "result":result}
+
+
+@router.get("/pcr/comparison-index")
+def pcr_comparison_index(account_id: str = Query(min_length=1,max_length=128),
+                         underlying: str = Query(min_length=1,max_length=50),
+                         exchange: Literal["NFO","BFO"] = Query(),
+                         user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.comparison_index(user.user_id,account_id,underlying,exchange))
+
+
+class PcrFrozenStudy(Scope):
+    train_from: str = Field(min_length=10,max_length=10)
+    train_to: str = Field(min_length=10,max_length=10)
+    validation_from: str = Field(min_length=10,max_length=10)
+    validation_to: str = Field(min_length=10,max_length=10)
+    test_from: str = Field(min_length=10,max_length=10)
+    test_to: str = Field(min_length=10,max_length=10)
+    embargo_days: int = Field(ge=1,le=7)
+    expiry: str = Field(min_length=10,max_length=10)
+    window_size: int = Field(ge=5,le=20)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    min_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+
+
+class PcrStudyIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    study_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/pcr/studies")
+def pcr_register_study(body:PcrFrozenStudy,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    owned(user,body.account_id)
+    return safe(lambda:pcr_frozen_study.register(user.user_id,body.account_id,
+                                               body.model_dump(exclude={"account_id"})))
+
+
+@router.post("/pcr/studies/run")
+def pcr_run_study(body:PcrStudyIdentity,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    from app.engines.pcr.sampled_replay import ReplayError
+    owned(user,body.account_id)
+    try:
+        return safe(lambda:pcr_frozen_study.run(user.user_id,body.account_id,body.study_id))
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+
+
+@router.get("/pcr/studies/{study_id}")
+def pcr_get_study(study_id:str,account_id:str=Query(min_length=1,max_length=128),
+                  user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_frozen_study
+    owned(user,account_id)
+    return safe(lambda:pcr_frozen_study.get(user.user_id,account_id,study_id))
+
+
+class PcrLifecycle(PcrContinuationSelection):
+    end_ms: int = Field(gt=0,le=4102444800000)
+    min_entry_delay_ms: int = Field(gt=0,le=180000)
+    max_entry_delay_ms: int = Field(gt=0,le=180000)
+    max_gap_ms: int = Field(gt=0,le=180000)
+    max_hold_ms: int = Field(gt=0,le=600000)
+    stop_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_activation_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    exit_mode: Literal["target","trailing"]
+    structure_exit: bool
+
+
+@router.post("/pcr/continuation-lifecycle")
+def pcr_continuation_lifecycle(body:PcrLifecycle,user:UserContext=Depends(get_current_user)):
+    import re
+    from dataclasses import fields
+    from app.engines.pcr.opportunity_lifecycle import ExitRules,lifecycle
+    from app.engines.pcr.strike_comparison import Rules
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
+    owned(user,body.account_id)
+    ids=[*body.prior_chain_ids,body.chain_id]
+    if len(set(ids+[body.curve_id]))!=4 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in ids):
+        raise HTTPException(422,"Distinct decision chain and curve identities required")
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,ids))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in [*frames,curve]):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    later=safe(lambda:store.lifecycle_slice(user.user_id,body.account_id,body.underlying,body.exchange,body.chain_id,body.end_ms))
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=lifecycle(frames,curve,[x["frame"] for x in later],expiry=body.expiry,
+                         rules=Rules(**{f.name:getattr(body,f.name) for f in fields(Rules)}),
+                         exit_rules=ExitRules(**{f.name:getattr(body,f.name) for f in fields(ExitRules)}),
+                         min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "request":body.model_dump(),"later_snapshot_ids":[x["id"] for x in later],
+            "calendar_policy":POLICY_VERSION,"result":result}
+
+
+@router.post("/pcr/opportunities/evaluate")
+def pcr_publish_opportunity(body:PcrLifecycle,user:UserContext=Depends(get_current_user)):
+    """Recompute from owned archives on the server; never accept result JSON."""
+    from app.services import pcr_opportunity_ledger
+    reply=pcr_continuation_lifecycle(body,user)
+    saved=safe(lambda:pcr_opportunity_ledger.publish_continuation(user.user_id,body.account_id,reply))
+    return {"account_id":body.account_id,**saved}
+
+
+@router.get("/pcr/opportunities")
+def pcr_opportunities(account_id:str=Query(min_length=1,max_length=128),
+                      user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_opportunity_ledger
+    owned(user,account_id)
+    return safe(lambda:pcr_opportunity_ledger.index(user.user_id,account_id))
+
+
+@router.get("/pcr/opportunities/{identity}")
+def pcr_opportunity_detail(identity:str,account_id:str=Query(min_length=1,max_length=128),
+                           user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_opportunity_ledger
+    owned(user,account_id)
+    return safe(lambda:pcr_opportunity_ledger.get(user.user_id,account_id,identity))
+
+
+class PcrForegroundSecondary(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    underlying: str = Field(min_length=1,max_length=50,pattern=r"^[A-Z0-9 .&_/-]+$")
+    exchange: Literal["NFO","BFO"]
+    expiry: str = Field(min_length=10,max_length=10)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+
+
+class PcrForegroundLifecycleRules(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    min_entry_delay_ms: int = Field(ge=1,le=180000)
+    max_entry_delay_ms: int = Field(ge=1,le=180000)
+    max_gap_ms: int = Field(ge=1,le=180000)
+    max_hold_ms: int = Field(ge=1,le=600000)
+    stop_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_activation_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    exit_mode: Literal["target","trailing"]
+    structure_exit: bool
+
+
+class PcrBtstSettings(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    entry_start_ms: int = Field(gt=0,le=4102444800000)
+    entry_cutoff_ms: int = Field(gt=0,le=4102444800000)
+    exit_start_ms: int = Field(gt=0,le=4102444800000)
+    exit_cutoff_ms: int = Field(gt=0,le=4102444800000)
+    min_close_location: float = Field(ge=.5,le=1,allow_inf_nan=False)
+    min_breadth: float = Field(ge=.5,le=1,allow_inf_nan=False)
+    max_calendar_nights: int = Field(ge=1,le=7)
+    allow_nonconsecutive_dates: bool
+
+
+class PcrForegroundScan(Scope):
+    secondary: PcrForegroundSecondary | None = None
+    btst: PcrBtstSettings | None = None
+    lifecycle: PcrForegroundLifecycleRules | None = None
+    mode: Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"] = "continuation"
+    context_min_relative_volume: float | None = Field(default=None,gt=0,le=1000,allow_inf_nan=False)
+    context_min_directional_breadth: float | None = Field(default=None,ge=.5,le=1,allow_inf_nan=False)
+    context_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
+    context_breakout_buffer_bps: float | None = Field(default=None,ge=0,le=1000,allow_inf_nan=False)
+    expiry_entry_cutoff_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_exit_start_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_exit_cutoff_ms: int | None = Field(default=None,gt=0,le=4102444800000)
+    expiry_stop_rupees: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_min_minutes: float | None = Field(default=None,gt=0,le=1440,allow_inf_nan=False)
+    expiry_max_minutes: float | None = Field(default=None,gt=0,le=1440,allow_inf_nan=False)
+    expiry_min_wall_reduction: float | None = Field(default=None,gt=0,le=1,allow_inf_nan=False)
+    expiry_min_gamma: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_max_theta_cost: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    expiry_max_hero_premium: float | None = Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
+    expiry: str = Field(min_length=10,max_length=10)
+    forward_method: Literal["futures","parity"] = "futures"
+    lots: int = Field(ge=1,le=20)
+    cost_rupees: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_rupees: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    annual_rate: float = Field(ge=-.1,le=.5,allow_inf_nan=False)
+    expiry_ms: int = Field(gt=0,le=4102444800000)
+    scenario_seconds: int | None = Field(default=None,ge=1,le=600)
+    max_skew_ms: int = Field(ge=1,le=30000)
+    up_bps: float = Field(gt=0,le=5000,allow_inf_nan=False)
+    down_bps: float = Field(ge=-5000,lt=0,allow_inf_nan=False)
+    iv_shift_pp: float = Field(ge=-100,le=100,allow_inf_nan=False)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+
+
+@router.post("/pcr/foreground-scan")
+async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(get_current_user)):
+    from dataclasses import fields
+    from app.services import pcr_foreground_monitor as monitor
+    from app.engines.pcr.strike_comparison import Rules,validate
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.engines.pcr import intraday_research
+    from app.services import pcr_kite_context, pcr_foreground_expiry, pcr_foreground_lifecycle as tracking
+    from app.engines.pcr import opportunity_lifecycle
+    from app.engines.pcr import expiry_research, btst_research
+    from app.services import pcr_foreground_btst
+    from app.engines.pcr.btst_research import SCOPES
+    from app.engines.pcr.sampled_replay import day
+    contextual=body.mode in ("context_continuation","breakout","reversal")
+    expiry_mode=body.mode in ("directional","dual","hero_zero")
+    btst_mode=body.mode=="btst"
+    from app.services.kite_engine.market_hours import is_market_open,POLICY_VERSION
+    owned(user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    def rules_at(stamp):
+        return Rules(**{f.name:(body.expiry_exit_start_ms+body.scenario_seconds*1000 if expiry_mode else body.btst.exit_start_ms if btst_mode else stamp+body.scenario_seconds*1000) if f.name=="scenario_ms" else
+                        getattr(body,f.name) for f in fields(Rules)})
+    now=int(time.time()*1000)
+    scopes=[(body.underlying,body.exchange,body.expiry,body.expiry_ms)]
+    if body.secondary is not None:
+        secondary=body.secondary
+        scopes.append((secondary.underlying,secondary.exchange,secondary.expiry,secondary.expiry_ms))
+    context_rules=None
+    expiry_rules=None
+    exit_rules=None
+    btst_plan=btst_rules=btst_grant=None
+    try:
+        if btst_mode:
+            if body.btst is None or body.secondary is not None or body.lifecycle is not None or (body.underlying,body.exchange) not in SCOPES:
+                raise ReplayError("BTST requires explicit overnight windows and one admitted index; no intraday lifecycle")
+            active=accounts.get_active(user.user_id)
+            if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+                raise ReplayError("Connected active real BTST research account required")
+            b=body.btst
+            btst_plan=btst_research.SessionPlan(day(b.entry_start_ms),day(b.exit_start_ms),b.entry_start_ms,
+                b.entry_cutoff_ms,b.exit_start_ms,b.exit_cutoff_ms,body.expiry_ms,POLICY_VERSION)
+            # Decision adapter converts the explicit rupee target to points
+            # using the selected contract's actual lot quantity.
+            btst_rules=btst_research.Rules(body.lots,body.cost_rupees,body.target_rupees,body.loss_budget,
+                body.max_spread_points,body.min_spot_bps,body.min_imbalance,b.min_close_location,b.min_breadth,
+                30000,30000,30000,b.max_calendar_nights,b.allow_nonconsecutive_dates,"up")
+            btst_research.validate_rules(btst_rules)
+            pcr_foreground_btst.check_windows(btst_plan,body.expiry,body.exchange,btst_rules,now,allowed)
+            btst_grant=pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,btst_plan,now)
+        elif body.btst is not None or body.scenario_seconds is None:
+            raise ReplayError("Explicit strategy-specific assumptions required")
+        if body.lifecycle is not None:
+            if body.secondary is not None:
+                raise ReplayError("Lifecycle observation requires one enrolled scope within six-cycle limit")
+            exit_rules=opportunity_lifecycle.ExitRules(**body.lifecycle.model_dump())
+            opportunity_lifecycle.validate(exit_rules,body.target_rupees)
+        if contextual:
+            if any(v[1]!="NFO" for v in scopes):
+                raise ReplayError("Current contextual provider is restricted to NFO stock options")
+            context_rules=intraday_research.Rules(body.min_spot_bps,body.min_imbalance,
+                body.context_min_relative_volume,body.context_min_directional_breadth,
+                body.context_min_wall_reduction,30000,body.context_breakout_buffer_bps)
+            intraday_research.validate(context_rules)
+        if expiry_mode:
+            cutoffs=(body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,body.expiry_exit_cutoff_ms)
+            if (any(x is None for x in cutoffs) or not cutoffs[0]<cutoffs[1]<=cutoffs[2]
+                    or (now>=cutoffs[0] and not (exit_rules is not None and body.monitor_id is not None))):
+                raise ReplayError("Explicit future expiry entry and liquidation windows required")
+            if exit_rules is not None and exit_rules.stop_rupees!=body.expiry_stop_rupees:
+                raise ReplayError("Expiry decision and sampled lifecycle must share the same stop assumption")
+            expiry_rules=expiry_research.Rules(body.lots,body.cost_rupees,body.target_rupees,
+                body.expiry_stop_rupees,body.loss_budget,body.max_spread_points,30000,
+                exit_rules.max_gap_ms if exit_rules else 180000,
+                exit_rules.min_entry_delay_ms if exit_rules else 1000,
+                exit_rules.max_entry_delay_ms if exit_rules else 30000,
+                body.expiry_min_minutes,body.expiry_max_minutes,body.min_spot_bps,body.min_imbalance,
+                body.expiry_min_wall_reduction,body.expiry_min_gamma,body.expiry_max_theta_cost,
+                body.expiry_max_hero_premium,("up","down") if body.mode=="dual" else ("up",))
+            expiry_research.validate(expiry_rules,body.mode)
+        from dataclasses import replace
+        rules=rules_at(now)
+        if len({v[:3] for v in scopes})!=len(scopes):
+            raise ReplayError("Distinct enrolled underlying/venue/expiry scopes required")
+        for underlying,exchange,expiry,cutoff in scopes:
+            safe(lambda:store.symbol(underlying))
+            validate(replace(rules,expiry_ms=cutoff),expiry)
+            if expiry_mode and ((underlying,exchange) not in SCOPES or expiry!=day(now) or
+                    not cutoffs[2]<cutoff or rules.scenario_ms>cutoffs[2] or
+                    any(day(x)!=expiry or not allowed(x,exchange) for x in cutoffs)):
+                raise ReplayError("Expiry research requires admitted cash-settled index scope and same-session windows")
+            if not allowed(now,exchange):
+                raise ReplayError("Regular verified market session unavailable")
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    key=(body.model_dump_json(exclude={"monitor_id"}),)
+    identity,s=safe(lambda:monitor.begin(user.user_id,body.account_id,key,body.monitor_id))
+    if body.monitor_id is None:
+        asyncio.get_running_loop().call_later(monitor.TTL_MS/1000,monitor.close,user.user_id,body.account_id,identity)
+    enrolled=scopes[s.cycles%len(scopes)]
+    body=body.model_copy(update=dict(zip(("underlying","exchange","expiry","expiry_ms"),enrolled)))
+    lease=None
+    completed=False
+    lifecycle=s.lifecycle
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(25):
+            market_context=None
+            context_error=None
+            if lifecycle is None and contextual and len(s.scope_frames.get(enrolled,[]))>=2:
+                from app.api.v1.endpoints.kite import _run
+                async def read_context(client):
+                    try:
+                        return await pcr_kite_context.acquire(client,body.underlying,now_ms=int(time.time()*1000)),None
+                    except (ReplayError,LookupError) as exc:
+                        # _run maps arbitrary exceptions to generic broker errors.
+                        # Preserve an expected missing-evidence WAIT without retry.
+                        return None,str(exc)
+                market_context,context_error=await _run(user,read_context,expected_account_id=body.account_id)
+            btst_evidence=None
+            if btst_mode and len(s.scope_frames.get(enrolled,[]))>=2:
+                from app.api.v1.endpoints.kite import _run
+                async def read_btst(client):
+                    try:
+                        return await pcr_foreground_btst.acquire(client,body.underlying,body.exchange,btst_plan,btst_grant),None
+                    except (ReplayError,store.ResearchError,LookupError) as exc:
+                        return None,str(exc)
+                btst_evidence,context_error=await _run(user,read_btst,expected_account_id=body.account_id)
+            frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
+                                                      exchange=body.exchange,kind="chain"),user)
+            now=int(time.time()*1000)
+            monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
+            frames=(s.scope_frames.get(enrolled,[])+[frame])[-3:]
+            curve=None
+            if lifecycle is None and len(frames)==3 and body.forward_method=="futures":
+                curve,_=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
+                                                     exchange=body.exchange,kind="curve"),user)
+            now=int(time.time()*1000)
+            # Reject a slow acquisition even if earlier timestamps were fresh.
+            monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
+            if lifecycle is not None:
+                lifecycle=await run_in_threadpool(lambda:tracking.advance(lifecycle,frame,receipt,now=now,allowed=allowed))
+                result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
+            elif btst_mode:
+                receipts=(s.scope_receipts.get(enrolled,[])+[receipt])[-3:]
+                result=await run_in_threadpool(lambda:pcr_foreground_btst.evaluate(frames,receipts,curve,
+                    expiry=body.expiry,rules=rules_at(now),btst_rules=btst_rules,plan=btst_plan,evidence=btst_evidence,
+                    now=now,session_allowed=allowed,forward_method=body.forward_method))
+            elif expiry_mode:
+                plan=expiry_research.Plan(body.expiry,body.expiry_entry_cutoff_ms,body.expiry_exit_start_ms,
+                    body.expiry_exit_cutoff_ms,body.expiry_ms,rules_at(now).scenario_ms,POLICY_VERSION,"cash")
+                receipts=(s.scope_receipts.get(enrolled,[])+[receipt])[-3:]
+                result=await run_in_threadpool(lambda:pcr_foreground_expiry.evaluate(frames,receipts,curve,
+                    expiry=body.expiry,rules=rules_at(now),expiry_rules=expiry_rules,plan=plan,mode=body.mode,
+                    now=now,session_allowed=allowed,forward_method=body.forward_method))
+            else:
+                result=await run_in_threadpool(lambda:monitor.evaluate(frames,curve,expiry=body.expiry,rules=rules_at(now),
+                    now=now,min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=allowed,forward_method=body.forward_method,
+                    mode=body.mode,market_context=market_context,context_rules=context_rules))
+            if context_error is not None:
+                result={"status":"wait","reason":context_error,"card":None,"decision":None}
+            owned(user,body.account_id)
+            active=accounts.get_active(user.user_id)
+            if active is None or active.id!=body.account_id:
+                raise HTTPException(409,"Active research account changed")
+            if btst_mode and (active.connected is not True or active.is_paper is not False or
+                    pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
+                    btst_plan,int(time.time()*1000))!=btst_grant):
+                raise ReplayError("Reviewed overnight evidence or account changed during acquisition")
+            # Do not publish an already stale candidate after CPU evaluation.
+            if int(time.time()*1000)-now>5000:
+                result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
+            if exit_rules is not None and lifecycle is None and result["status"]=="candidate":
+                try:
+                    policy=tracking.Policy(exit_rules,body.target_rupees,body.cost_rupees,body.loss_budget,
+                        body.lots,body.max_spread_points,rules_at(now).scenario_ms,
+                        body.expiry_entry_cutoff_ms if expiry_mode else None,
+                        body.expiry_exit_start_ms if expiry_mode else None,
+                        body.expiry_exit_cutoff_ms if expiry_mode else None,
+                        body.expiry_max_hero_premium if body.mode=='hero_zero' else None,
+                        int(body.expiry_min_minutes*60000) if expiry_mode else 0,
+                        body.expiry_ms if expiry_mode else None)
+                    lifecycle=await run_in_threadpool(lambda:tracking.start(result,frame,receipt,p=policy,now=now,allowed=allowed))
+                except (ReplayError,tracking.EconomicsError) as error:
+                    result={"status":"wait","reason":str(error),"card":None,"decision":None}
+            if lifecycle is not None and s.cycles+1>=monitor.MAX_CYCLES and lifecycle["state"] not in tracking.TERMINAL:
+                lifecycle=tracking.finish(lifecycle,"incomplete","Bounded monitor ended before observed entry or exit",now)
+                result={"status":"wait","reason":lifecycle["reason"],"card":None,"decision":None}
+            terminal=(lifecycle is not None and lifecycle["state"] in tracking.TERMINAL) or (btst_mode and result["status"]=="candidate")
+            remaining=safe(lambda:monitor.finish(identity,s,frame,enrolled,receipt,lifecycle=lifecycle,terminal=terminal))
+            completed=True
+            return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+                    "expiry":body.expiry,"monitor_id":identity,"remaining":remaining,"observations":len(frames),
+                    "evaluated_ms":now,"calendar_policy":POLICY_VERSION,"result":result,"lifecycle":tracking.public(lifecycle),
+                    "enrolled_scopes":len(scopes),"cycle":s.cycles,"mode":body.mode,
+                    "qualified":False,"live_entry_authorized":False,"market_wide":False,
+                    "provider_capacity_verified":False,"retention":"transient_memory_only",
+                    "performance_verified":False}
+    except TimeoutError:
+        raise HTTPException(503,"Foreground acquisition timed out; monitor stopped") from None
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    finally:
+        if not completed:
+            monitor.close(user.user_id,body.account_id,identity)
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
+
+
+class PcrForegroundStop(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    monitor_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/pcr/foreground-stop")
+def pcr_foreground_stop(body:PcrForegroundStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_foreground_monitor as monitor
+    owned(user,body.account_id)
+    monitor.close(user.user_id,body.account_id,body.monitor_id)
+    return {"account_id":body.account_id,"monitor_id":body.monitor_id,"stopped":True}
+
+
+@router.get("/pcr/operational-readiness")
+def pcr_operational_readiness(account_id:str=Query(min_length=1,max_length=128),
+                              user:UserContext=Depends(get_current_user)):
+    """Observed local state only; no credential exposure or new broker calls."""
+    from app.services.exchanges.kite import ticker_manager
+    owned(user,account_id)
+    account=accounts.get_active(user.user_id)
+    matches=account is not None and getattr(account,"id",None)==account_id
+    connected=bool(matches and getattr(account,"connected",False) is True
+                   and getattr(account,"is_paper",True) is False)
+    status=ticker_manager.status(user.user_id)
+    stream_matches=bool(connected and status.get("account_id")==account_id)
+    stream_connected=bool(stream_matches and status.get("active") is True and status.get("connected") is True)
+    tokens=status.get("subscribed")
+    token_count=len(set(t for t in tokens if type(t) is int and t>0)) if stream_connected and isinstance(tokens,list) else None
+    now=int(time.time()*1000)
+    last=status.get("last_tick_ms")
+    # Do not interpret unknown timestamp units as evidence of fresh exchange data.
+    callback_age=now-last if stream_connected and type(last) is int and 0<last<=now and now-last<=86400000 else None
+    archive=safe(lambda:store.recording_status(user.user_id,account_id))
+    return {"account_id":account_id,"observed_ms":now,"active_account_matches":matches,
+            "connected_real_account":connected,"shared_ticker_connected":stream_connected,
+            "shared_subscribed_tokens":token_count,"last_tick_age_ms":callback_age,
+            "archive_capacity_available":archive["archive_capacity_available"],
+            "provider_entitlement_verified":False,"provider_capacity_verified":False,
+            "retention_authorized":False,"automatic_recording":False,
+            "market_wide":False,"qualified":False,"live_entry_authorized":False,
+            "blockers":["Provider entitlement and retention permission not independently verified",
+                        "Shared subscription capacity and exchange timestamp provenance not independently verified",
+                        "Contextual and stock-stream publication authority not bound to runtime"]}
+
+
+class PcrTransientScalp(Scope):
+    expiry: str = Field(min_length=10,max_length=10)
+    symbol: str = Field(min_length=1,max_length=100,pattern=r"^[A-Z0-9&._-]+$")
+    duration_ms: int = Field(ge=3000,le=15000)
+    lots: int = Field(ge=1,le=20)
+    round_trip_cost: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    target_points: float = Field(ge=1,le=1e9,allow_inf_nan=False)
+    loss_budget: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    scenario_exit_price: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_spread_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_source_lag_ms: int = Field(ge=1,le=10000)
+    max_gap_ms: int = Field(ge=1,le=30000)
+    min_entry_delay_ms: int = Field(ge=1,le=30000)
+    max_entry_delay_ms: int = Field(ge=1,le=60000)
+    min_bid_velocity: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    min_bid_acceleration: float = Field(ge=0,le=1e9,allow_inf_nan=False)
+    stop_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    max_hold_ms: int = Field(ge=1,le=600000)
+    exit_mode: Literal["fixed_target","trailing"]
+    trail_activation_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    trail_distance_points: float = Field(gt=0,le=1e9,allow_inf_nan=False)
+    structure_exit: bool
+
+
+@router.post("/pcr/transient-scalp")
+async def pcr_transient_scalp(body:PcrTransientScalp,user:UserContext=Depends(get_current_user)):
+    from dataclasses import fields
+    from app.services import pcr_transient_scalp as scalp
+    from app.engines.pcr.scalp_research import Rules,validate_rules
+    from app.engines.pcr.execution_economics import EconomicsError
+    from app.services.kite_engine.market_hours import is_market_open
+    from app.api.v1.endpoints.kite import _run
+    owned(user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    def check_account():
+        owned(user,body.account_id)
+        active=accounts.get_active(user.user_id)
+        if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+            raise HTTPException(409,"Connected active real research account required")
+    check_account()
+    now=scalp.now_ms()
+    try:
+        if (body.exchange!="NFO" or date.fromisoformat(body.expiry).isoformat()!=body.expiry
+                or datetime.fromtimestamp(now/1000,store.IST).date().isoformat()>=body.expiry
+                or not allowed(now,body.exchange)):
+            raise EconomicsError("Regular non-expiry NFO stock-option session required")
+        rules=Rules(**{f.name:getattr(body,f.name) for f in fields(Rules)})
+        validate_rules(rules)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    grant=safe(lambda:scalp.permission(user.user_id,body.account_id,now+45000))
+    lease=None
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(40):
+            async def metadata(client):
+                try:
+                    return await scalp.enroll(client,body.account_id,body.underlying,body.expiry,body.symbol)
+                except EconomicsError as exc:
+                    raise HTTPException(422,str(exc)) from None
+            contract,cash_token,strike=await _run(user,metadata,expected_account_id=body.account_id)
+            check_account()
+            result=await scalp.capture(user.user_id,body.account_id,contract,cash_token,strike,
+                rules=rules,duration_ms=body.duration_ms,session_allowed=allowed,grant=grant)
+            check_account()
+            if safe(lambda:scalp.permission(user.user_id,body.account_id,scalp.now_ms()))!=grant:
+                raise HTTPException(403,"Transient stream authorization changed")
+            return result
+    except TimeoutError:
+        raise HTTPException(503,"Bounded transient stream evaluation timed out") from None
+    except (EconomicsError,store.ResearchError) as exc:
+        raise HTTPException(422,str(exc)) from None
+    finally:
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
+
+
+class PcrAutomaticStart(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+
+
+class PcrAutomaticStop(PcrAutomaticStart):
+    job_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/pcr/automatic-scan")
+async def pcr_automatic_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from pydantic import ValidationError
+    from app.services import pcr_automatic_scan as scan
+    owned(user,body.account_id)
+    async def check():
+        owned(user,body.account_id)
+        active=accounts.get_active(user.user_id)
+        if active is None or active.id!=body.account_id or active.connected is not True or active.is_paper is not False:
+            raise HTTPException(409,"Connected active real research account required")
+    await check()
+    grant=safe(lambda:scan.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    try:
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
+            raise ValueError()
+    except (ValidationError,ValueError):
+        raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
+    async def read(plan,identity):
+        return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
+    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
+
+
+@router.get("/pcr/automatic-scan")
+async def pcr_automatic_status(account_id:str=Query(min_length=1,max_length=128),
+                               user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_automatic_scan as scan
+    owned(user,account_id)
+    active=accounts.get_active(user.user_id)
+    if active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False:
+        raise HTTPException(409,"Connected active real research account required")
+    return {"account_id":account_id,"job":safe(lambda:scan.get(user.user_id,account_id))}
+
+
+@router.post("/pcr/automatic-stop")
+async def pcr_automatic_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_automatic_scan as scan
+    owned(user,body.account_id)
+    try:
+        return await scan.stop(user.user_id,body.account_id,body.job_id)
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+def _background_research_check(request,user,account_id):
+    """Capture only verified session metadata, never retain the access token."""
+    from app.core import auth,tokens
+    from app.services.auth import user_store
+    try:
+        claims=tokens.decode(auth._bearer(request),expected_typ="access")
+        version,expires=claims["ver"],claims["exp"]
+        if claims["sub"]!=user.user_id or type(version) is not int or type(expires) is not int:
+            raise ValueError()
+    except (tokens.TokenError,ValueError,TypeError,KeyError):
+        raise HTTPException(403,"Verified real session required for unattended research") from None
+    owner,role=user.user_id,user.role
+    async def check():
+        owned(user,account_id)
+        active=accounts.get_active(owner)
+        persisted=await run_in_threadpool(lambda:user_store.get_by_id(owner))
+        current=await run_in_threadpool(lambda:user_store.session_is_current(owner,version,require_mfa=True))
+        if (active is None or active.id!=account_id or active.connected is not True or active.is_paper is not False
+                or persisted is None or persisted.role!=role or not current or time.time()>=expires):
+            raise HTTPException(403,"Research session, role or active account no longer valid")
+    return check
+
+
+@router.post("/pcr/durable-recording")
+async def pcr_durable_start(body:PcrAutomaticStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    from app.services.kite_engine.market_hours import is_market_open
+    owned(user,body.account_id)
+    grant=safe(lambda:durable.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    def allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        try:
+            return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+        except LookupError:
+            return False
+    if not all(allowed(durable.now_ms(),p["exchange"]) for p in grant["scopes"]):
+        raise HTTPException(422,"Regular recording session unavailable")
+    async def read(scope):
+        return await _read_capture(Capture(account_id=body.account_id,kind="chain",recording=True,**scope),user)
+    try:
+        return await durable.start(user.user_id,body.account_id,grant,read,check,allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+@router.get("/pcr/durable-recording")
+async def pcr_durable_status(account_id:str=Query(min_length=1,max_length=128),
+                             user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    owned(user,account_id)
+    return {"account_id":account_id,"job":await run_in_threadpool(
+        lambda:safe(lambda:durable.status(user.user_id,account_id)))}
+
+
+@router.post("/pcr/durable-recording-stop")
+async def pcr_durable_stop(body:PcrAutomaticStop,user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_durable_recorder as durable
+    owned(user,body.account_id)
+    return await run_in_threadpool(lambda:safe(lambda:durable.stop(user.user_id,body.account_id,body.job_id)))

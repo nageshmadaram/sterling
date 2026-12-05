@@ -439,3 +439,39 @@ async def test_research_expiry_session_uses_ist_cutoff_not_midnight(monkeypatch)
     assert len(got)==1 and got[0].dte==0
     Clock.current=datetime(2026,11,26,15,30,tzinfo=IST)
     assert await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))==[]
+
+
+def test_research_metadata_requires_valid_book_and_master():
+    from app.services.exchanges.kite.client import _research_contract_metadata
+    book = {"buy": [{"price": 10, "quantity": 100, "orders": 2}],
+            "sell": [{"price": 10.05, "quantity": 50, "orders": 1},
+                     {"price": 0, "quantity": 0, "orders": 0}]}
+    meta = _research_contract_metadata({"lot_size": 50, "tick_size": 0.05}, {"depth": book})
+    assert meta["lot_size"] == 50
+    assert meta["tick_size"] == 0.05
+    assert len(meta["depth"]["sell"]) == 1
+    assert _research_contract_metadata({"lot_size": True, "tick_size": float("nan")}, {}) == {
+        "lot_size": None, "tick_size": None, "depth": None, "ohlc": None}
+    for bad in ({"buy": [{"price": 11, "quantity": 1, "orders": 1}], "sell": book["sell"]},
+                {"buy": [{"price": 10, "quantity": -1, "orders": 1}], "sell": book["sell"]},
+                {"buy": [{"price": 10}], "sell": book["sell"]}):
+        assert _research_contract_metadata({}, {"depth": bad})["depth"] is None
+
+
+@pytest.mark.asyncio
+async def test_research_spot_requires_exact_source_timestamp_and_token(monkeypatch):
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    inst=_index(underlying="NIFTY",spot_symbol="NSE:NIFTY 50")
+    inst.zerodha_token=123
+    timestamp=datetime.now(IST).isoformat()
+    quote={"instrument_token":123,"last_price":25000,"timestamp":timestamp,
+           "ohlc":{"open":24990,"high":25010,"low":24980,"close":24950}}
+    get_quote=AsyncMock(return_value={"NSE:NIFTY 50":quote})
+    monkeypatch.setattr(client,"get_quote",get_quote)
+    value=await client.get_research_spot_quote(inst)
+    assert value["price"]==25000
+    assert value["timestamp_ms"]==int(datetime.fromisoformat(timestamp).timestamp()*1000)
+    assert value["ohlc"]==quote["ohlc"]
+    for patch in ({"timestamp":None},{"instrument_token":124},{"last_price":float("nan")}):
+        get_quote.return_value={"NSE:NIFTY 50":{**quote,**patch}}
+        assert await client.get_research_spot_quote(inst) is None

@@ -1,0 +1,94 @@
+import {useEffect,useRef,useState} from 'react';
+import {api} from '../../utils/api';
+
+const base='/api/v1/kite/research-workspace/pcr';
+type Card={underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
+ strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number};
+type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
+ state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};
+type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
+ started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false};
+const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
+const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
+const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
+const modes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
+export function validAutomaticJob(j:Job,account:string){
+ try{
+  if(j.version!=='pcr-automatic-scan-v1'||j.account_id!==account||!/^[a-f0-9]{32}$/.test(j.job_id)||
+   !['running','completed','interrupted','stopped'].includes(j.state)||!stamp(j.started_ms)||
+   (j.state==='running'?j.ended_ms!==null:!stamp(j.ended_ms)||j.ended_ms<j.started_ms)||
+   !integer(j.enrolled)||j.enrolled<1||j.enrolled>32||!Array.isArray(j.rows)||j.rows.length!==j.enrolled||
+   j.market_wide!==false||j.qualified!==false||j.live_entry_authorized!==false||j.provider_capacity_verified!==false||
+   j.performance_verified!==false||j.retention!=='transient_memory_only'||j.automatic_restart!==false||
+   new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
+  return j.rows.every(r=>{
+   if(typeof r.underlying!=='string'||!r.underlying||!['NFO','BFO'].includes(r.exchange)||!/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)||
+    !modes.includes(r.mode)||!integer(r.observations)||r.observations<0||r.observations>3||
+    !['pending','collecting','candidate','wait','incomplete'].includes(r.state)||
+    (j.state!=='running'&&['pending','collecting'].includes(r.state)))return false;
+   if(r.state!=='candidate')return r.card===null;
+   const c=r.card;
+   return r.observations===3&&stamp(r.evaluated_ms)&&!!c&&c.underlying===r.underlying&&c.exchange===r.exchange&&c.expiry===r.expiry&&c.mode===r.mode&&
+    (r.mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&c.symbol.length>0&&
+    [c.strike,c.spot,c.ltp,c.max_entry,c.entry_reference,c.quantity,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
+    c.entry_reference<=c.max_entry&&stamp(c.quote_ms)&&stamp(c.signal_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=r.evaluated_ms;
+  });
+ }catch{return false;}
+}
+export function PcrAutomaticScan({account}:{account:string}){
+ const [job,setJob]=useState<Job|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
+ const lock=useRef(false);
+ async function action(kind:'start'|'refresh'|'stop'){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setError('');
+  try{
+   let x:Job|null;
+   if(kind==='start')x=await api.post<Job>(base+'/automatic-scan',{account_id:account});
+   else if(kind==='stop'){
+    if(!job)return;
+    await api.post(base+'/automatic-stop',{account_id:account,job_id:job.job_id});
+    const r=await api.get<{account_id:string;job:Job|null}>(base+'/automatic-scan?'+new URLSearchParams({account_id:account}));
+    if(r.account_id!==account)throw new Error('Automatic scan scope mismatch');x=r.job;
+   }else{
+    const r=await api.get<{account_id:string;job:Job|null}>(base+'/automatic-scan?'+new URLSearchParams({account_id:account}));
+    if(r.account_id!==account)throw new Error('Automatic scan scope mismatch');x=r.job;
+   }
+   if(x!==null&&!validAutomaticJob(x,account))throw new Error('Automatic research evidence unavailable');
+   setJob(x);setClock(Date.now());
+  }catch(e){setJob(null);setError(e instanceof Error?e.message:'Automatic scan status unavailable');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ useEffect(()=>{
+  if(job?.state!=='running')return;
+  const timer=setInterval(()=>void action('refresh'),5000);
+  return()=>clearInterval(timer);
+ },[job?.job_id,job?.state,account]);
+ useEffect(()=>{if(!job)return;const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t);},[job?.job_id]);
+ const fmt=(n:number)=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
+ return <section className="pcr-coverage" aria-label="Automatic enrolled research scanner">
+  <h4>Automatic enrolled research scanner</h4>
+  <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 distinct scope/strategy plans, three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
+  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('start')}>Start approved scan</button>
+  <button type="button" disabled={busy} onClick={()=>void action('refresh')}>Refresh scan status</button>
+  <button type="button" disabled={busy||job?.state!=='running'} onClick={()=>void action('stop')}>Stop approved scan</button>
+  {error&&<p role="alert">{error}</p>}
+  {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
+    {job.reason&&<p>{job.reason}</p>}
+    {job.rows.map(r=><div key={JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode])}>
+      <p><strong>{r.underlying}</strong> · {r.mode.replaceAll('_',' ')} · {r.expiry} · {r.observations}/3 · {r.state}</p>
+      {r.reason&&<small>{r.reason}</small>}
+      {r.card&&<details className="pcr-radar-card">
+       <summary><div className="pcr-radar-top"><strong>{r.card.underlying} <small>{fmt(r.card.spot)}</small></strong>
+       <time>{new Date(r.card.signal_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time></div>
+       <div className="pcr-radar-main"><div><strong>{r.card.strike} {r.card.side==='call'?'CE':r.card.side==='put'?'PE':'CE + PE'}</strong><small>{r.expiry}</small></div>
+        <div><strong>{fmt(r.card.ltp)}</strong><small>Observed premium</small></div></div>
+       <small>{clock-r.card.quote_ms>30000?'Expired observation':'Unqualified research candidate'}</small></summary>
+       <dl><div><dt>Entry reference / cap</dt><dd>{fmt(r.card.entry_reference)} / {fmt(r.card.max_entry)}</dd></div>
+        <div><dt>Quantity</dt><dd>{r.card.quantity}</dd></div><div><dt>Full debit risk (₹)</dt><dd>{fmt(r.card.full_loss_reference)}</dd></div></dl>
+       <p>Historical observation, not an actual fill or qualified entry.</p>
+      </details>}
+    </div>)}
+   </>}
+ </section>;
+}
