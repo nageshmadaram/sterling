@@ -34,6 +34,26 @@ class Snapshot:
     index_identity:str
     volume_source_id:str
 
+async def resolve_index(client,symbol:str):
+    """Resolve the reviewed breadth identity using the authenticated master."""
+    if not isinstance(symbol,str) or not symbol.strip():
+        raise ValueError("exact breadth symbol required")
+    rows=await client.get_apex_instrument_master("NSE")
+    if not isinstance(rows,list):
+        raise ValueError("breadth master unavailable")
+    matches=[r for r in rows if isinstance(r,dict)
+             and r.get("exchange")=="NSE" and r.get("segment")=="INDICES"
+             and r.get("tradingsymbol")==symbol]
+    if len(matches)!=1:
+        raise ValueError("breadth identity unavailable or ambiguous")
+    token=matches[0].get("instrument_token")
+    if type(token) is not int or token<=0:
+        raise ValueError("breadth token unavailable")
+    if any(isinstance(r,dict) and r is not matches[0]
+           and r.get("instrument_token")==token for r in rows):
+        raise ValueError("ambiguous breadth instrument token")
+    return Underlying(symbol,token,"","INDEX")
+
 class BreadthBuffer:
     def __init__(self,binding:Underlying,grid,*,volume_source_id:str,
                  geometry:GeometryPolicy,base_bars:int,
