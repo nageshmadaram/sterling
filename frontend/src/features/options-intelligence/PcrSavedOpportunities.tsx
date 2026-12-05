@@ -1,0 +1,194 @@
+import {useRef,useState} from 'react';
+import {api} from '../../utils/api';
+import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
+type Strategy='All'|'Scalp'|'Intraday'|'BTST'|'Expiry'|'Dual';
+type Asset='All'|'index'|'stock'|'unknown';
+type ContinuationRow={id:string;created_ms:number;strategy:'Intraday';subtype:'continuation';instrument_class:'unknown';
+ underlying:string;exchange:'NFO'|'BFO';expiry:string;status:'candidate'|'wait';qualified:false;live:false;
+ request:Record<string,unknown>;later_snapshot_ids:string[];result:Omit<LifecycleResult,'decision'>};
+type ScalpRow=Omit<ContinuationRow,'strategy'|'subtype'|'instrument_class'|'result'> & {
+ strategy:'Scalp';subtype:'stock_stream';instrument_class:'stock';
+ result:{version:string;qualified:false;live_entry_authorized:false;actual_net_pnl:null;
+ status:'candidate'|'wait';reason:string|null;exchange_sequence_verified:false;performance_verified:false;
+ signal:null|{source_ms:number;callback_ms:number;spot:number;bid:number;ask:number;entry_cap:number;quantity:number};
+ replay:null|{qualified:false;status:'completed'|'incomplete'|'missed_entry';reason:string;
+ entry_ms:number|null;exit_ms:number|null;entry_debit:number|null;exit_credit:number|null;net_pnl:number|null;
+ net_points:number|null;last_mark_net_points:number|null;mfe_points:number|null;mae_points:number|null;missed_entry_quotes:number}};
+};
+type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
+ strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:string;
+ result:{version:string;qualified:false;live_entry_authorized:false;actual_net_pnl:null;
+ status:'candidate'|'wait';reason:string;performance_verified:false;receipt_causality_verified:false;context_authority_verified:false;
+ selection:{strike:number|null;side:'call'|'put'|'dual'|null};
+ outcome:null|{qualified:false;status:string;reason:string;entry_ms:number|null;exit_ms:number|null;
+ entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
+};
+type Row=ContinuationRow|ScalpRow|ContextRow;
+type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false};
+const base='/api/v1/kite/research-workspace/pcr/opportunities';
+const id=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+function validContinuation(r:ContinuationRow,account:string){
+  if(!r||!id(r.id)||!Number.isSafeInteger(r.created_ms)||r.created_ms<=0||r.strategy!=='Intraday'||
+      r.subtype!=='continuation'||r.instrument_class!=='unknown'||r.qualified!==false||r.live!==false||
+      typeof r.underlying!=='string'||!r.underlying||!['NFO','BFO'].includes(r.exchange)||
+      typeof r.expiry!=='string'||!['candidate','wait'].includes(r.status)||!r.request||
+      r.request.account_id!==account||r.request.underlying!==r.underlying||r.request.exchange!==r.exchange||
+      r.request.expiry!==r.expiry||r.request.mode!=='continuation'||
+      !Array.isArray(r.later_snapshot_ids)||r.later_snapshot_ids.length>117||
+      !r.later_snapshot_ids.every(id)||new Set(r.later_snapshot_ids).size!==r.later_snapshot_ids.length||
+      !r.result||('decision' in r.result))return false;
+  if(r.status==='candidate'?!r.result.card:r.result.card!==null)return false;
+  return validLifecycle({account_id:account,underlying:r.underlying,exchange:r.exchange,
+    request:r.request,later_snapshot_ids:r.later_snapshot_ids,result:{...r.result,decision:undefined}},
+    r.request,undefined,r.later_snapshot_ids);
+}
+const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+const positive=(v:unknown):v is number=>finite(v)&&v>0;
+const stamp=(v:unknown):v is number=>positive(v)&&Number.isSafeInteger(v)&&v<=4102444800000;
+const nullable=(v:unknown)=>v===null||finite(v);
+function validScalp(r:ScalpRow,account:string){
+ const req=r.request,x=r.result,c=req.contract as Record<string,unknown>,sig=x.signal,p=x.replay;
+ if(!id(r.id)||!stamp(r.created_ms)||r.subtype!=='stock_stream'||r.instrument_class!=='stock'||
+    r.qualified!==false||r.live!==false||r.exchange!=='NFO'||typeof r.underlying!=='string'||!r.underlying||
+    typeof r.expiry!=='string'||req.account_id!==account||req.underlying!==r.underlying||
+    req.exchange!==r.exchange||req.expiry!==r.expiry||req.mode!=='stock_stream'||req.window_policy!=='first_three_then_later'||
+    typeof req.capture_id!=='string'||!/^[a-f0-9]{32}$/.test(req.capture_id)||
+    !(req.capture_digest===null||id(req.capture_digest))||!c||c.account!==account||c.provider!=='kite'||
+    c.instrument_kind!=='stock_option'||c.venue!=='NFO'||c.underlying!==r.underlying||c.expiry!==r.expiry||
+    typeof c.symbol!=='string'||!c.symbol||!positive(c.token)||!Number.isSafeInteger(c.token)||
+    !positive(c.lot_size)||!Number.isSafeInteger(c.lot_size)||!positive(c.tick_size)||!['call','put'].includes(String(c.side))||
+    !Array.isArray(r.later_snapshot_ids)||r.later_snapshot_ids.length!==0||
+    x.version!=='pcr-scalp-archive-outcome-v1'||x.qualified!==false||x.live_entry_authorized!==false||x.actual_net_pnl!==null||
+    x.performance_verified!==false||x.exchange_sequence_verified!==false||x.status!==r.status||
+    typeof x.reason!=='string'||!['candidate','wait'].includes(x.status)||('decision' in x))return false;
+ if(x.status==='wait')return sig===null&&p===null;
+ if(!sig||!id(req.capture_digest)||req.recording_state!=='stopped'||!req.rules||
+    !stamp(sig.source_ms)||!stamp(sig.callback_ms)||sig.source_ms>sig.callback_ms||
+    ![sig.spot,sig.bid,sig.ask,sig.entry_cap,sig.quantity].every(positive)||sig.bid>sig.ask||
+    !Number.isSafeInteger(sig.quantity))return false;
+ if(p===null)return true;
+ if(p.qualified!==false||!['completed','incomplete','missed_entry'].includes(p.status)||typeof p.reason!=='string'||
+    ![p.entry_ms,p.exit_ms].every(v=>v===null||stamp(v))||
+    ![p.entry_debit,p.exit_credit,p.net_pnl,p.net_points,p.last_mark_net_points,p.mfe_points,p.mae_points].every(nullable)||
+    !Number.isSafeInteger(p.missed_entry_quotes)||p.missed_entry_quotes<0||
+    (p.entry_ms===null)!==(p.entry_debit===null)||
+    (p.entry_ms!==null&&(!positive(p.entry_debit)||p.entry_ms<=sig.callback_ms)))return false;
+ return p.status==='completed'?finite(p.net_pnl)&&finite(p.net_points)&&stamp(p.entry_ms)&&stamp(p.exit_ms)&&
+    p.exit_ms>p.entry_ms&&positive(p.exit_credit):p.net_pnl===null&&p.net_points===null&&p.exit_ms===null&&p.exit_credit===null;
+}
+const contextModes:Record<string,string>={continuation:'Intraday',breakout:'Intraday',reversal:'Intraday',btst:'BTST',directional:'Expiry',dual:'Dual',hero_zero:'Expiry'};
+function validContext(r:ContextRow,account:string){
+ const req=r.request,x=r.result,p=x.outcome,s=x.selection;
+ if(!id(r.id)||!stamp(r.created_ms)||r.instrument_class!=='unknown'||r.qualified!==false||r.live!==false||
+    !['NFO','BFO'].includes(r.exchange)||typeof r.underlying!=='string'||!r.underlying||typeof r.expiry!=='string'||
+    req.account_id!==account||req.underlying!==r.underlying||req.exchange!==r.exchange||req.expiry!==r.expiry||
+    typeof req.mode!=='string'||contextModes[req.mode]!==r.strategy||r.subtype!=='context_'+req.mode||
+    !stamp(req.start_ms)||!stamp(req.end_ms)||req.end_ms<=req.start_ms||req.end_ms-req.start_ms>8*86400000||
+    !Array.isArray(req.decision_ids)||req.decision_ids.length>3||!req.decision_ids.every(id)||
+    !Array.isArray(r.later_snapshot_ids)||r.later_snapshot_ids.length>117||!r.later_snapshot_ids.every(id)||
+    !Array.isArray(req.receipt_evidence)||!req.rules||
+    x.version!=='pcr-contextual-archive-outcome-v1'||x.qualified!==false||x.live_entry_authorized!==false||
+    x.actual_net_pnl!==null||x.performance_verified!==false||x.receipt_causality_verified!==false||
+    x.context_authority_verified!==false||x.status!==r.status||!['candidate','wait'].includes(x.status)||
+    typeof x.reason!=='string'||!s||!(s.strike===null||positive(s.strike))||
+    ![null,'call','put','dual'].includes(s.side)||('decision' in x))return false;
+ const ids=[...req.decision_ids,...r.later_snapshot_ids];
+ if(new Set(ids).size!==ids.length||req.receipt_evidence.length!==ids.length||
+    !req.receipt_evidence.every((e,i)=>e&&e.id===ids[i]))return false;
+ if(x.status==='wait')return p===null;
+ if(!positive(s.strike)||s.side===null||req.decision_ids.length!==3)return false;
+ if(p===null)return true;
+ if(r.strategy==='Intraday'||p.qualified!==false||!['completed','incomplete','missed_entry'].includes(p.status)||
+    typeof p.reason!=='string'||![p.entry_debit,p.exit_credit,p.net_pnl].every(nullable)||
+    ![p.entry_ms,p.exit_ms].every(v=>v===null||stamp(v))||
+    (p.entry_ms===null)!==(p.entry_debit===null))return false;
+ return p.status==='completed'?stamp(p.entry_ms)&&stamp(p.exit_ms)&&p.exit_ms>p.entry_ms&&positive(p.entry_debit)&&positive(p.exit_credit)&&finite(p.net_pnl):
+    p.net_pnl===null&&p.exit_ms===null&&p.exit_credit===null;
+}
+function isContext(r:Row):r is ContextRow{return r.subtype.startsWith('context_');}
+function validRow(r:Row,account:string){
+ if(!r||typeof r.subtype!=='string')return false;
+ if(isContext(r))return validContext(r,account);
+ return r.strategy==='Scalp'?validScalp(r,account):r.strategy==='Intraday'&&validContinuation(r,account);
+}
+function ContextCard({row,comfy}:{row:ContextRow;comfy:boolean}){
+ const r=row.result,s=r.selection,p=r.outcome;
+ const fmt=(n:number|null|undefined)=>n==null?'Unavailable':n.toLocaleString('en-IN',{maximumFractionDigits:2});
+ return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
+   <summary><div className="pcr-radar-top"><strong>{row.underlying}</strong><small>{row.subtype.replace('context_','').replace('_',' ')}</small></div>
+   <div className="pcr-radar-main"><div><strong>{s.strike??'—'} {s.side==='call'?'CE':s.side==='put'?'PE':s.side==='dual'?'CE + PE':''}</strong>
+   <small>{row.expiry} · {row.strategy}</small></div><div><strong>{fmt(p?.net_pnl)}</strong><small>Sampled net ₹</small></div></div>
+   <small>{row.status==='wait'?'WAIT':p?.status??'Decision only'} · Historical</small></summary>
+   <p>{r.reason}</p><dl><div><dt>Hypothetical entry debit / exit credit (₹)</dt><dd>{fmt(p?.entry_debit)} / {fmt(p?.exit_credit)}</dd></div>
+   <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div></dl>
+   <p>Trusted context interface only; provider authority and receipt causality unverified. No live or qualified signal.</p>
+ </details>;
+}
+function ScalpCard({row,comfy}:{row:ScalpRow;comfy:boolean}){
+ const c=row.request.contract as Record<string,unknown>,s=row.result.signal,p=row.result.replay;
+ const fmt=(n:number|null|undefined)=>n==null?'Unavailable':n.toLocaleString('en-IN',{maximumFractionDigits:2});
+ return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
+   <summary><div className="pcr-radar-top"><strong>{row.underlying} <small>{fmt(s?.spot)}</small></strong>
+   {s&&<time dateTime={new Date(s.source_ms).toISOString()}>{new Date(s.source_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time>}</div>
+   <div className="pcr-radar-main"><div><strong>{String(c.symbol)}</strong><small>{row.expiry} · Scalp</small></div>
+   <div><strong>{fmt(s?.bid)}</strong><small>Decision bid</small></div></div>
+   <small>{row.status==='wait'?'WAIT':p?.status??'Incomplete'} · Historical</small></summary>
+   <p>{row.result.reason}</p><dl>
+     <div><dt>Decision bid / ask</dt><dd>{fmt(s?.bid)} / {fmt(s?.ask)}</dd></div>
+     <div><dt>Entry cap / quantity</dt><dd>{fmt(s?.entry_cap)} / {fmt(s?.quantity)}</dd></div>
+     <div><dt>Hypothetical entry debit / exit credit (₹)</dt><dd>{fmt(p?.entry_debit)} / {fmt(p?.exit_credit)}</dd></div>
+     <div><dt>Sampled net P&amp;L (₹)</dt><dd>{fmt(p?.net_pnl)}</dd></div>
+     <div><dt>Net premium points</dt><dd>{fmt(p?.net_points)}</dd></div>
+     <div><dt>Last mark / MFE / MAE (points)</dt><dd>{fmt(p?.last_mark_net_points)} / {fmt(p?.mfe_points)} / {fmt(p?.mae_points)}</dd></div>
+     <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div>
+   </dl><p>Archived callback observations, not current prices. PCR context, packet completeness and performance unverified.</p>
+ </details>;
+}
+export function validOpportunityIndex(x:Index,account:string){
+  try{return x.account_id===account&&x.market_wide===false&&x.qualified_count===0&&
+    x.coverage==='saved_historical_results_only'&&typeof x.truncated==='boolean'&&
+    Array.isArray(x.connected_strategies)&&x.connected_strategies.length===5&&['Intraday','Scalp','BTST','Expiry','Dual'].every(k=>x.connected_strategies.includes(k))&&
+    Array.isArray(x.rows)&&x.rows.length<=50&&x.rows.every(r=>validRow(r,account))&&new Set(x.rows.map(r=>r.id)).size===x.rows.length;
+  }catch{return false;}
+}
+export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,includeWait:boolean){
+ return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
+}
+
+export function PcrSavedOpportunities({account,strategy}:{account:string;strategy:Strategy}){
+  const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
+  const lock=useRef(false);
+  async function load(){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setIndex(null);setError('');
+    try{
+      const x=await api.get<Index>(base+'?'+new URLSearchParams({account_id:account}));
+      if(!validOpportunityIndex(x,account))throw new Error('Saved opportunity scope or evidence not verified');
+      setIndex(x);
+    }catch(e){setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
+    finally{lock.current=false;setBusy(false);}
+  }
+  const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
+  return <section className="pcr-coverage" aria-label="Saved historical opportunities">
+    <h4>Saved historical opportunities</h4>
+    <p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>
+    <button type="button" disabled={busy} onClick={()=>void load()}>{index?'Refresh saved opportunities':'Load saved opportunities'}</button>
+    {error&&<p role="alert">{error}</p>}
+    {index&&<>
+      <nav aria-label="Saved opportunity instrument class">
+        {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
+      </nav>
+      <label><input type="checkbox" checked={wait} onChange={e=>setWait(e.target.checked)}/> Include WAIT</label>
+      <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
+      <p role="status">{rows.length} matching / {index.rows.length} loaded · 0 qualified{index.truncated?' · Latest 50 saved results only':''}</p>
+      {strategy!=='All'&&!index.connected_strategies.includes(strategy)&&<p>{strategy} publication adapter not connected.</p>}
+      {!rows.length&&<p>No matching saved research outcomes.</p>}
+      {rows.map(r=><div key={r.id}>
+        {isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
+        <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
+        <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
+      </div>)}
+    </>}
+  </section>;
+}

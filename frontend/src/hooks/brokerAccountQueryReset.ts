@@ -14,6 +14,7 @@ export function isBrokerAccountScopedQuery(query: Pick<Query, 'queryKey'>): bool
   if (root === 'kite-accounts' || root === 'kite-status') return false;
   return root.startsWith('kite-') ||
     root.startsWith('apex-') ||
+    root.startsWith('vector-') ||
     root.startsWith('snapback-') ||
     root.startsWith('gamma-move-') ||
     root === 'ema-trend' || root.startsWith('ema-trend-') ||

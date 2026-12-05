@@ -450,6 +450,8 @@ async def _application_lifespan(app: FastAPI):
     apex_scanner_task.cancel()
     apex_execution_task.cancel()
     await asyncio.gather(apex_scanner_task, apex_execution_task, return_exceptions=True)
+    from app.services import vector_runtime
+    await vector_runtime.stop_all()
 
     web_push_task.cancel()
     notification_task.cancel()
@@ -760,6 +762,8 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.apex import apex_router, router as legacy_apex_router
     app.include_router(apex_router, prefix="/api/v1")
     app.include_router(legacy_apex_router, prefix="/api/v1")
+    from app.api.v1.endpoints.vector import router as vector_router
+    app.include_router(vector_router, prefix="/api/v1")
 
     from app.api.v1.endpoints.family_operations import router as family_operations_router
     app.include_router(family_operations_router, prefix="/api/v1")

@@ -283,7 +283,7 @@ def test_option_history_uses_owned_recorded_token_and_caps_at_expiry(api_client,
     reader=AsyncMock(return_value={'candles':candles()})
     async def run(user,fn,*,expected_account_id):
         assert expected_account_id=='a'
-        return await fn(SimpleNamespace(get_historical=reader))
+        return await fn(SimpleNamespace(get_historical=reader,get_research_contract_metadata=AsyncMock(return_value={'NFO:OPT100CE':{**raw['contract_metadata']['NFO:OPT100CE'],'tradingsymbol':'OPT100CE'}})))
     monkeypatch.setattr(kite,'_run',run)
     body={'account_id':'a','snapshot_id':recorded['id'],'expiry':'2026-11-26','strike':100,'side':'call','interval':'day','from_date':'2026-11-16','to_date':'2026-11-17'}
     result=client.post('/api/v1/kite/research-workspace/option-history',json=body)
@@ -327,3 +327,739 @@ def test_single_observation_read_is_owner_and_account_scoped(api_client):
     other=store.archive('owner','b',snapshot(NOW+2000))
     assert client.get('/api/v1/kite/research-workspace/observation/'+other['id']+'?account_id=a').status_code==422
     assert client.get('/api/v1/kite/research-workspace/observation/'+recorded['id']+'?account_id=b').status_code==403
+
+def test_pcr_capture_preserves_quote_evidence_without_imputation():
+    raw=chain()
+    raw.update(spot_quote_timestamp_ms=NOW,spot_price_origin="full_quote",spot_ohlc={"open":100,"high":105,"low":99,"close":98})
+    leg=raw["chain"]["2026-11-26"][0]["call"]
+    leg.update(symbol="OPT100CE",ltp=10,volume=0,quote_timestamp_ms=NOW,bid=9,ask=10,tick_size=.05,
+               depth={"buy":[{"price":9,"quantity":50,"orders":1}],"sell":[{"price":10,"quantity":30,"orders":2}]})
+    raw["contract_metadata"]={"NFO:OPT100CE":{"expiry":"2026-11-26","strike":100,"lot_size":50,"instrument_token":321,"instrument_type":"CE","segment":"NFO-OPT"}}
+    got=store.chain_snapshot(raw,"NIFTY","a",NOW)
+    row=got["expiries"][0]["rows"][0]
+    assert got["spot_asof_ms"]==NOW and got["provider"]=="kite"
+    assert row["call_bid"]==9 and row["call_depth"]["sell"][0]["quantity"]==30
+    assert row["call_tick_size"]==.05 and row["put_depth"] is None
+    leg["depth"]["sell"][0]["quantity"]=0
+    assert store.chain_snapshot(raw,"NIFTY","a",NOW)["expiries"][0]["rows"][0]["call_depth"] is None
+    raw["spot_price_origin"]="ltp_without_source_time"
+    assert store.chain_snapshot(raw,"NIFTY","a",NOW)["spot_asof_ms"] is None
+
+
+def test_replay_archive_sequence_is_ordered_and_owner_bound(isolated):
+    ids=[store.archive("owner","a",snapshot(NOW+i*1000))["id"] for i in range(3)]
+    got=store.find_many("owner","a",list(reversed(ids)))
+    assert [s["asof_ms"] for s in got]==[NOW+2000,NOW+1000,NOW]
+    for owner,account,keys in (("other","a",ids),("owner","b",ids),("owner","a",[ids[0]]*3),("owner","a",ids[:2]+["0"*64])):
+        with pytest.raises(store.ResearchError):store.find_many(owner,account,keys)
+
+
+def test_pcr_replay_index_does_not_return_other_accounts_or_payloads(isolated):
+    own=store.archive("owner","a",snapshot())
+    store.archive("other","a",snapshot(NOW+1000))
+    result=store.replay_index("owner","a","NIFTY","NFO")
+    assert result["rows"]==[{"id":own["id"],"asof_ms":NOW}]
+    assert store.replay_index("owner","b","NIFTY","NFO")["rows"]==[]
+    assert store.replay_index("owner","a","NIFTY","BFO")["rows"]==[]
+
+
+def test_recorder_receipt_is_atomic_deduplicated_and_scoped(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    s=snapshot()
+    receipt=recorder.Receipt(NOW-20,NOW-10,NOW)
+    token=store.begin_record("owner","a")
+    result=store.archive("owner","a",s,receipt=receipt,lease=token)
+    assert not result["deduplicated"]
+    original=result["capture_receipt"]
+    assert original["payload_available_ms"]==NOW-10
+    assert original["wire_receipt_known"] is False
+    assert original["oi_event_time_known"] is False
+    assert store.recording_status("owner","a")["active"] is False
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("owner","a")
+    monkeypatch.setattr(store.time,"time",lambda:(NOW+recorder.INTERVAL_MS)/1000)
+    token=store.begin_record("owner","a")
+    later=recorder.Receipt(NOW,NOW,NOW)
+    same=store.archive("owner","a",s,receipt=later,lease=token)
+    assert same["id"]==result["id"] and same["deduplicated"]
+    assert same["capture_receipt"]==original
+    assert store.recording_status("owner","a")["receipt_count"]==1
+    assert store.recording_status("other","a")["receipt_count"]==0
+    with pytest.raises(store.ResearchError):
+        store.capture_receipt("other","a",result["id"])
+
+
+def test_legacy_duplicate_never_backfills_receipt(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    s=snapshot()
+    old=store.archive("owner","a",s)
+    token=store.begin_record("owner","a")
+    new=store.archive("owner","a",s,lease=token,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert new["id"]==old["id"] and new["deduplicated"]
+    assert new["capture_receipt"] is None
+    assert store.recording_status("owner","a")["receipt_count"]==0
+
+
+def test_recorder_restart_expiry_fences_late_writer_and_release(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    old=store.begin_record("owner","a")
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("owner","a")
+    monkeypatch.setattr(store.time,"time",lambda:(NOW+recorder.LEASE_MS+1)/1000)
+    new=store.begin_record("owner","a")
+    assert old!=new
+    store.cancel_record("owner","a",old)
+    assert store.recording_status("owner","a")["active"]
+    with pytest.raises(recorder.RecorderBusy):
+        store.archive("owner","a",snapshot(),lease=old,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==0
+    store.archive("owner","a",snapshot(),lease=new,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==1
+
+
+def test_recorder_capacity_and_invalid_receipt_preserve_existing_data(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(recorder,"MAX_ACTIVE",1)
+    token=store.begin_record("owner","a")
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("other","b")
+    with pytest.raises(store.ResearchError,match="clock regressed"):
+        store.archive("owner","a",snapshot(),lease=token,receipt=recorder.Receipt(NOW,NOW-1,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==0
+    store.archive("owner","a",snapshot(),lease=token,receipt=recorder.Receipt(NOW,NOW,NOW))
+    monkeypatch.setattr(store,"MAX_SNAPSHOTS",1)
+    with pytest.raises(store.ResearchError,match="quota"):
+        store.begin_record("owner","a")
+    assert store.recording_status("owner","a")["snapshot_count"]==1
+
+
+def test_recording_endpoint_opt_in_cooldown_and_receipt(api_client,monkeypatch):
+    client,user=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    read=AsyncMock(return_value=chain())
+    monkeypatch.setattr(kite,"_option_chain_payload",read)
+    base="/api/v1/kite/research-workspace"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","kind":"chain","recording":True}
+    response=client.post(base+"/capture",json=body)
+    assert response.status_code==200,response.text
+    saved=response.json()["snapshot"]
+    assert saved["capture_receipt"]["payload_available_ms"]==NOW
+    assert client.post(base+"/capture",json=body).status_code==429
+    assert read.await_count==1
+    status=client.get(base+"/pcr/recorder-status",params={"account_id":"a"})
+    assert status.status_code==200
+    assert status.json()["automatic_recording"] is False
+    assert status.json()["receipt_count"]==1
+    obs=client.get(base+"/observation/"+saved["id"],params={"account_id":"a"})
+    assert obs.json()["capture_receipt"]==saved["capture_receipt"]
+    assert client.get(base+"/pcr/recorder-status",params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(base+"/capture",json=body).status_code==403
+    assert read.await_count==1
+
+
+def test_recording_failed_provider_does_not_save_or_retry(api_client,monkeypatch):
+    from fastapi import HTTPException
+    client,_=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    read=AsyncMock(side_effect=HTTPException(503,"source unavailable"))
+    monkeypatch.setattr(kite,"_option_chain_payload",read)
+    base="/api/v1/kite/research-workspace"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","kind":"chain","recording":True}
+    assert client.post(base+"/capture",json=body).status_code==503
+    assert client.post(base+"/capture",json=body).status_code==429
+    status=client.get(base+"/pcr/recorder-status",params={"account_id":"a"}).json()
+    assert not status["active"] and status["receipt_count"]==0 and status["snapshot_count"]==0
+    assert read.await_count==1
+
+
+def test_batch_endpoint_reads_every_owned_capture_in_range(api_client,monkeypatch):
+    client,_=api_client
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000,tz)
+    monkeypatch.setattr(endpoint,"datetime",FixedDateTime)
+    ids=[]
+    for i in range(6):
+        ids.append(store.archive("owner","a",snapshot(NOW+i*1000))["id"])
+    store.archive("other","a",snapshot(NOW+9000))
+    store.archive("owner","b",snapshot(NOW+10000))
+    base="/api/v1/kite/research-workspace/pcr/continuation-batch"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+          "from_date":"2026-11-17","to_date":"2026-11-17","expiry":"2026-11-26",
+          "window_size":5,"min_spot_bps":10.0,"min_imbalance":0.2,"lots":1,
+          "cost_rupees":0.0,"target_rupees":100.0,"stop_rupees":100.0,
+          "max_gap_ms":60000,"min_delay_ms":1000,"max_entry_delay_ms":30000}
+    result=client.post(base,json=body)
+    assert result.status_code==200,result.text
+    reply=result.json()
+    assert reply["snapshot_ids"]==ids
+    assert reply["result"]["captures"]==6
+    assert reply["result"]["unused_tail_captures"]==1
+    assert reply["result"]["context_rejected"]==1
+    assert reply["result"]["baseline"]["observed_net_pnl"] is None
+    assert reply["result"]["qualified"] is False
+    assert client.post(base,json={**body,"snapshot_ids":ids}).status_code==422
+    assert client.post(base,json={**body,"account_id":"b"}).status_code==403
+
+
+def test_six_principles_endpoint_owned_archive_only(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    ids=[]
+    for i in range(3):
+        t=NOW+i*60000
+        frame=snapshot(t,200+i*10)
+        frame.update(spot=100+i,spot_asof_ms=t)
+        row=frame["expiries"][0]["rows"][0]
+        for side,token,oi,price in (("call",1,100-i*10,10+i),("put",2,200+i*10,10-i)):
+            row.update({side+"_symbol":side.upper(),side+"_token":token,
+                        side+"_units":50,side+"_asof_ms":t,
+                        side+"_oi":oi,side+"_price":price})
+        ids.append(store.archive("owner","a",frame)["id"])
+    url="/api/v1/kite/research-workspace/pcr/six-principles"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+          "snapshot_ids":ids,"expiry":"2026-11-26"}
+    result=client.post(url,json=body)
+    assert result.status_code==200,result.text
+    reply=result.json()
+    assert reply["snapshot_ids"]==ids
+    assert reply["result"]["fresh_oi"]["reduction_imbalance"]==1
+    assert reply["result"]["qualified"] is False
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    assert client.post(url,json={**body,"snapshot_ids":ids[::-1]}).status_code==422
+    assert client.post(url,json={**body,"prices":[100,101]}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
+
+
+def test_strike_comparison_reads_only_owned_chain_and_curve(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    frame=snapshot()
+    frame.update(spot=100,spot_asof_ms=NOW)
+    row=frame["expiries"][0]["rows"][0]
+    for i,side in enumerate(("call","put")):
+        row.update({side+"_symbol":side.upper(),side+"_token":i+1,side+"_units":50,
+                    side+"_asof_ms":NOW,side+"_price":8.1,side+"_bid":8.0,side+"_ask":8.2,
+                    side+"_tick_size":.05,side+"_depth":{
+                        "buy":[{"price":8.0,"quantity":50,"orders":1}],
+                        "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+    curve=store.curve_snapshot(store.curve_contracts(master(),"NIFTY","NFO",NOW),
+                               quotes(),"NSE:NIFTY 50","NIFTY","NFO",NOW)
+    chain_id=store.archive("owner","a",frame)["id"]
+    curve_id=store.archive("owner","a",curve)["id"]
+    other_curve=deepcopy(curve)
+    other_curve["contracts"][0]["price"]=103
+    foreign_id=store.archive("other","a",other_curve)["id"]
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","chain_id":chain_id,
+          "curve_id":curve_id,"expiry":"2026-11-26","mode":"dual","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_ms":NOW+60000,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0}
+    url="/api/v1/kite/research-workspace/pcr/strike-comparison"
+    response=client.post(url,json=body)
+    assert response.status_code==200,response.text
+    reply=response.json()
+    assert reply["chain_id"]==chain_id and reply["curve_id"]==curve_id
+    assert reply["result"]["returned_strikes"]==1
+    assert reply["result"]["candidate_count"]==1
+    assert reply["result"]["qualified"] is False
+    assert client.post(url,json={**body,"curve_id":foreign_id}).status_code==422
+    assert client.post(url,json={**body,"forward":102}).status_code==422
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
+
+
+def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatch):
+    from app.services.kite_engine import market_hours
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    client,user=api_client
+    ids=[]
+    for i in range(3):
+        t=NOW-(2-i)*1000
+        frame=snapshot(t,200+i*10)
+        frame.update(spot=98+i,spot_asof_ms=t)
+        row=frame["expiries"][0]["rows"][0]
+        for j,side in enumerate(("call","put")):
+            row.update({side+"_symbol":side.upper(),side+"_token":j+1,side+"_units":50,
+                        side+"_asof_ms":t,side+"_price":8+i if side=="call" else 8-i,
+                        side+"_oi":100-i*10 if side=="call" else 100+i*10,
+                        side+"_bid":8.0,side+"_ask":8.2,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":8.0,"quantity":50,"orders":1}],
+                                       "sell":[{"price":8.2,"quantity":50,"orders":1}]}})
+        ids.append(store.archive("owner","a",frame)["id"])
+    curve=store.curve_snapshot(store.curve_contracts(master(),"NIFTY","NFO",NOW),
+                               quotes(),"NSE:NIFTY 50","NIFTY","NFO",NOW)
+    cid=store.archive("owner","a",curve)["id"]
+    other=deepcopy(curve)
+    other["contracts"][0]["price"]=103
+    foreign=store.archive("other","a",other)["id"]
+    base="/api/v1/kite/research-workspace/pcr"
+    scope={"account_id":"a","underlying":"NIFTY","exchange":"NFO"}
+    idx=client.get(base+"/comparison-index",params=scope).json()
+    assert [r["id"] for r in idx["chain"]]==ids
+    assert [r["id"] for r in idx["curve"]]==[cid]
+    assert idx["chain_truncated"] is False and idx["curve_truncated"] is False
+    body={**scope,"chain_id":ids[2],"prior_chain_ids":ids[:2],"curve_id":cid,
+          "expiry":"2026-11-26","mode":"continuation","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_ms":NOW+60000,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,
+          "iv_shift_pp":0.0,"min_spot_bps":10.0,"min_imbalance":.1}
+    url=base+"/continuation-selection"
+    r=client.post(url,json=body)
+    assert r.status_code==200,r.text
+    assert r.json()["result"]["selected_strike"]==100
+    assert r.json()["result"]["qualified"] is False
+    # Use all owned later captures in the range, not client-selected exit IDs.
+    later_ids=[]
+    for i,bid in enumerate((8.0,10.0),1):
+        later=deepcopy(frame)
+        t=NOW+i*1000
+        later.update(asof_ms=t,spot=101,spot_asof_ms=t)
+        row=later["expiries"][0]["rows"][0]
+        row.update(call_asof_ms=t,put_asof_ms=t,call_price=bid,call_bid=bid,call_ask=round(bid+.2,2),
+                   call_depth={"buy":[{"price":bid,"quantity":50,"orders":1}],
+                               "sell":[{"price":round(bid+.2,2),"quantity":50,"orders":1}]})
+        later_ids.append(store.archive("owner","a",later)["id"])
+        store.archive("other","a",later)
+    lifecycle_body={**body,"end_ms":NOW+2000,"min_entry_delay_ms":1000,
+                    "max_entry_delay_ms":5000,"max_gap_ms":10000,"max_hold_ms":10000,
+                    "stop_rupees":100.0,"trail_activation_rupees":100.0,"trail_distance_rupees":50.0,
+                    "exit_mode":"target","structure_exit":True}
+    lifecycle_url=base+"/continuation-lifecycle"
+    response=client.post(lifecycle_url,json=lifecycle_body)
+    assert response.status_code==200,response.text
+    life=response.json()
+    assert life["later_snapshot_ids"]==later_ids
+    assert life["result"]["sampled_net_pnl"]==80
+    assert life["result"]["decision"]==r.json()["result"]
+    assert life["result"]["actual_net_pnl"] is None
+    publish=base+"/opportunities/evaluate"
+    saved=client.post(publish,json=lifecycle_body)
+    assert saved.status_code==200,saved.text
+    evidence=saved.json()
+    assert evidence["reply"]==life and evidence["qualified"] is False and evidence["live"] is False
+    assert client.post(publish,json=lifecycle_body).json()==evidence
+    idx=client.get(base+"/opportunities",params={"account_id":"a"}).json()
+    assert idx["qualified_count"]==0 and idx["connected_strategies"]==["Intraday","Scalp","BTST","Expiry","Dual"]
+    assert len(idx["rows"])==1 and idx["rows"][0]["id"]==evidence["id"]
+    assert idx["rows"][0]["instrument_class"]=="unknown"
+    assert "decision" not in idx["rows"][0]["result"]
+    assert client.get(base+"/opportunities/"+evidence["id"],params={"account_id":"a"}).json()==evidence
+    assert client.get(base+"/opportunities",params={"account_id":"b"}).status_code==403
+    assert client.post(publish,json={**lifecycle_body,"result":life["result"]}).status_code==422
+    from app.services import pcr_opportunity_ledger as ledger
+    assert ledger.index("other","a")["rows"]==[]
+    with pytest.raises(store.ResearchError):
+        ledger.get("other","a",evidence["id"])
+    monkeypatch.setattr(ledger,"MAX_ROWS",1)
+    assert client.post(publish,json={**lifecycle_body,"max_hold_ms":9000}).status_code==422
+    assert ledger.get("owner","a",evidence["id"])==evidence
+    assert client.post(lifecycle_url,json={**lifecycle_body,"account_id":"b"}).status_code==403
+    assert client.post(lifecycle_url,json={**lifecycle_body,"end_ms":NOW+86400000}).status_code==422
+    assert client.post(lifecycle_url,json={**lifecycle_body,"later_snapshot_ids":[later_ids[-1]]}).status_code==422
+    assert client.post(url,json={**body,"curve_id":foreign}).status_code==422
+    assert client.post(url,json={**body,"prior_chain_ids":ids[:2][::-1]}).status_code==422
+    assert client.post(url,json={**body,"mode":"call"}).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(base+"/comparison-index",params=scope).status_code==403
+
+
+def frozen_study_body():
+    return {"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+            "train_from":"2026-11-17","train_to":"2026-11-17",
+            "validation_from":"2026-11-19","validation_to":"2026-11-19",
+            "test_from":"2026-11-23","test_to":"2026-11-23","embargo_days":1,
+            "expiry":"2026-11-26","window_size":5,"min_spot_bps":10.0,
+            "min_imbalance":.2,"lots":1,"cost_rupees":10.0,
+            "target_rupees":50.0,"stop_rupees":50.0,"max_gap_ms":60000,
+            "min_delay_ms":1000,"max_entry_delay_ms":30000}
+
+
+def test_frozen_study_register_run_and_immutable_result(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000+7*86400,tz)
+    monkeypatch.setattr(studies,"datetime",FixedDateTime)
+    client,user=api_client
+    base="/api/v1/kite/research-workspace/pcr/studies"
+    body=frozen_study_body()
+    r=client.post(base,json=body)
+    assert r.status_code==200,r.text
+    registered=r.json()
+    identity=registered["id"]
+    assert registered["state"]=="registered" and registered["result"] is None
+    assert registered["manifest"]["plan"]["cost_rupees"]==10
+    assert client.post(base,json=body).json()==registered
+    ids=[]
+    for offset in (0,1,2,6):
+        ids.append(store.archive("owner","a",snapshot(NOW+offset*86400000))["id"])
+    store.archive("other","a",snapshot(NOW+1000))
+    out=client.post(base+"/run",json={"account_id":"a","study_id":identity})
+    assert out.status_code==200,out.text
+    completed=out.json()
+    assert completed["state"]=="completed" and not completed["qualified"]
+    result=completed["result"]
+    assert result["capture_count"]==4
+    assert result["embargo_snapshot_ids"]==[ids[1]]
+    assert result["folds"]["train"]["snapshot_ids"]==[ids[0]]
+    assert result["folds"]["validation"]["snapshot_ids"]==[ids[2]]
+    assert result["folds"]["test"]["snapshot_ids"]==[ids[3]]
+    assert result["folds"]["train"]["result"]["unused_tail_captures"]==1
+    assert result["folds"]["test"]["result"]["baseline"]["observed_net_pnl"] is None
+    assert all(x["receipt"] is None for x in result["observations"])
+    assert not result["unseen_test_verified"] and not result["walk_forward_verified"]
+    store.archive("owner","a",snapshot(NOW+2000))
+    assert client.post(base+"/run",json={"account_id":"a","study_id":identity}).json()==completed
+    assert client.get(base+"/"+identity,params={"account_id":"a"}).json()==completed
+    assert client.get(base+"/"+identity,params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(base+"/"+identity,params={"account_id":"a"}).status_code==403
+
+
+@pytest.mark.parametrize("changes",[
+    {"validation_from":"2026-11-18"},{"embargo_days":2},
+    {"test_to":"2026-11-27"},{"min_delay_ms":60001},
+    {"snapshot_ids":[]},{"cost_rupees":-1},
+])
+def test_frozen_study_refuses_invalid_plans(api_client,changes):
+    client,_=api_client
+    assert client.post("/api/v1/kite/research-workspace/pcr/studies",
+                       json={**frozen_study_body(),**changes}).status_code==422
+
+
+def test_frozen_study_rejects_changed_implementation_and_foreign_owner(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    identity=registered["id"]
+    with pytest.raises(store.ResearchError,match="unavailable"):
+        studies.run("other","a",identity)
+    monkeypatch.setattr(studies,"implementation",lambda:{"version":"different"})
+    with pytest.raises(store.ResearchError,match="implementation changed"):
+        studies.run("owner","a",identity)
+    assert studies.get("owner","a",identity)["state"]=="registered"
+
+
+def test_frozen_study_quota_and_integrity(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    monkeypatch.setattr(studies,"MAX_STUDIES",1)
+    with pytest.raises(store.ResearchError,match="quota"):
+        studies.register("owner","a",{**plan,"cost_rupees":11})
+    assert studies.get("owner","a",registered["id"])==registered
+    with store.connection() as conn:
+        conn.execute("UPDATE pcr_frozen_studies SET manifest='{}' WHERE id=?",(registered["id"],))
+    with pytest.raises(store.ResearchError,match="integrity"):
+        studies.get("owner","a",registered["id"])
+
+
+def test_frozen_study_cannot_run_before_test_range_ends(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000+6*86400,tz)
+    monkeypatch.setattr(studies,"datetime",FixedDateTime)
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    with pytest.raises(store.ResearchError,match="elapsed"):
+        studies.run("owner","a",registered["id"])
+    assert studies.get("owner","a",registered["id"])==registered
+
+
+def test_frozen_study_dataset_bound_refuses_truncation(isolated):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    for i in range(121):
+        store.archive("owner","a",snapshot(NOW+i*1000))
+    with pytest.raises(store.ResearchError,match="120 saved captures"):
+        studies._dataset("owner","a",plan,studies.ranges(plan))
+
+
+@pytest.mark.parametrize("dual,track,btst_mode",[(False,False,False),(True,False,False),(False,True,False),(False,False,True)])
+def test_foreground_monitor_collects_current_candidates_without_quote_archive(api_client,monkeypatch,dual,track,btst_mode):
+    from app.services import pcr_foreground_monitor as monitor
+    from app.services.kite_engine import market_hours
+    from app.engines.pcr.recorder import Receipt
+    client,user=api_client
+    def stamp(x):
+        return int(datetime.fromisoformat(x+"+05:30").timestamp()*1000)
+    clock=[stamp("2026-11-17T15:20:00") if btst_mode else NOW]
+    calls=[]
+    reads=[]
+    monkeypatch.setattr(monitor,"_sessions",{})
+    monkeypatch.setattr(monitor.time,"monotonic_ns",lambda:clock[0]*1000000)
+    monkeypatch.setattr(endpoint.time,"time",lambda:clock[0]/1000)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    async def read(body,user):
+        assert body.account_id=="a" and body.underlying in ("NIFTY","AXISBANK")
+        t=clock[0]-100
+        calls.append(body.kind)
+        reads.append((body.underlying,body.kind))
+        if body.kind=="curve":
+            return {"kind":"curve","source":"authenticated_broker_master_and_quotes","underlying":body.underlying,
+                    "exchange":"NFO","asof_ms":t,"spot":{"price":102,"asof_ms":t},
+                    "contracts":[{"contract":"FUT","expiry":"2026-11-26","price":100,"asof_ms":t}]},None
+        i=reads.count((body.underlying,"chain"))-1
+        frame={"kind":"chain","provider":"kite","quote_evidence_version":1,"underlying":body.underlying,"exchange":"NFO",
+               "asof_ms":t,"spot":98+i*2,"spot_asof_ms":t,"expiries":[{"expiry":"2026-11-26","rows":[{"strike":100}]}]}
+        if btst_mode:frame["spot_ohlc"]={"open":97,"high":103,"low":95,"close":98}
+        row=frame["expiries"][0]["rows"][0]
+        for j,side in enumerate(("call","put")):
+            bid=10.0 if track and i>=4 and side=="call" else 8.0
+            ask=round(bid+.2,2)
+            row.update({side+"_symbol":side.upper(),side+"_token":j+1,side+"_units":50,
+                        side+"_asof_ms":t,side+"_price":8+i if side=="call" else 8-i,
+                        side+"_oi":100-i*10 if side=="call" else 100+i*10,
+                        side+"_bid":bid,side+"_ask":ask,side+"_tick_size":.05,
+                        side+"_depth":{"buy":[{"price":bid,"quantity":50,"orders":1}],
+                                       "sell":[{"price":ask,"quantity":50,"orders":1}]}})
+        return frame,Receipt(clock[0]-200,clock[0]-100,clock[0])
+    monkeypatch.setattr(endpoint,"_read_capture",read)
+    base="/api/v1/kite/research-workspace/pcr"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
+          "min_spot_bps":10.0,"min_imbalance":.1}
+    if btst_mode:
+        import json
+        from app.services import pcr_foreground_btst as btst
+        plan={"entry_start_ms":stamp("2026-11-17T15:10:00"),"entry_cutoff_ms":stamp("2026-11-17T15:25:00"),
+              "exit_start_ms":stamp("2026-11-18T09:15:00"),"exit_cutoff_ms":stamp("2026-11-18T09:20:00"),
+              "min_close_location":.8,"min_breadth":.6,"max_calendar_nights":1,"allow_nonconsecutive_dates":False}
+        g={"owner":"owner","account":"a","underlying":"NIFTY","exchange":"NFO","extended_allowed":True,
+           "transient_allowed":True,"reviewed_ms":clock[0]-1000,"valid_until_ms":clock[0]+300000,
+           "event_status":"clear","event_coverage_through_ms":plan["exit_cutoff_ms"],
+           "event_evidence_id":"review-fixture","membership_evidence_id":"basket-fixture",
+           "market_members":{"NSE:A":11,"NSE:B":12},"sector_members":["NSE:A","NSE:B"]}
+        monkeypatch.setenv(btst.ENV,json.dumps([g]))
+        monkeypatch.setattr(btst,"next_session",lambda d,e:"2026-11-18")
+        async def acquire(client,underlying,exchange,p,grant):
+            assert grant==g and underlying=="NIFTY" and exchange=="NFO"
+            return {"asof_ms":clock[0]-100,"oldest_ms":clock[0]-100,"available_ms":clock[0],
+                    "future":"NFO:FUT","future_price":104,"vwap":103,"market_breadth":.75,"sector_breadth":.7,
+                    "market_count":2,"sector_count":2,"event_status":"clear",
+                    "event_coverage_through_ms":p.exit_cutoff_ms,"event_evidence_id":"review-fixture",
+                    "membership_evidence_id":"basket-fixture","source_id":"a"*64}
+        async def run(user,fn,*,expected_account_id):
+            assert expected_account_id=="a"
+            return await fn(None)
+        monkeypatch.setattr(btst,"acquire",acquire)
+        monkeypatch.setattr(kite,"_run",run)
+        body.update(mode="btst",btst=plan)
+        del body["scenario_seconds"]
+    if track:
+        body["lifecycle"]={"min_entry_delay_ms":1000,"max_entry_delay_ms":50000,"max_gap_ms":90000,
+                           "max_hold_ms":120000,"stop_rupees":100.0,"trail_activation_rupees":100.0,
+                           "trail_distance_rupees":50.0,"exit_mode":"target","structure_exit":True}
+    if dual:
+        body["secondary"]={"underlying":"AXISBANK","exchange":"NFO","expiry":body["expiry"],"expiry_ms":body["expiry_ms"]}
+        duplicate={**body,"secondary":{**body["secondary"],"underlying":"NIFTY"}}
+        assert client.post(base+"/foreground-scan",json=duplicate).status_code==422
+    first=client.post(base+"/foreground-scan",json=body)
+    assert first.status_code==200,first.text
+    first=first.json()
+    assert first["observations"]==1 and first["result"]["status"]=="wait"
+    identity=first["monitor_id"]
+    req={**body,"monitor_id":identity}
+    assert client.post(base+"/foreground-scan",json=req).status_code==422
+    assert calls==["chain"]
+    count=2 if dual else 1
+    for i in range(1,3*count):
+        clock[0]+=35000
+        if i==1:
+            assert client.post(base+"/foreground-scan",json={**req,"loss_budget":1000.0}).status_code==422
+        response=client.post(base+"/foreground-scan",json=req)
+        assert response.status_code==200,response.text
+        x=response.json()
+        expected="AXISBANK" if dual and i%2 else "NIFTY"
+        assert x["underlying"]==expected
+        assert x["observations"]==i//count+1
+        assert x["enrolled_scopes"]==count and x["cycle"]==i+1
+        if x["observations"]<3:
+            assert x["result"]["status"]=="wait"
+        else:
+            assert x["result"]["status"]=="candidate",x
+            assert x["result"]["card"]["strike"]==100 and x["result"]["card"]["side"]=="call"
+            assert x["result"]["card"]["max_entry"]>=8.2
+            assert x["qualified"] is False and x["live_entry_authorized"] is False
+            assert x["retention"]=="transient_memory_only"
+            if btst_mode:
+                assert x["remaining"]==0 and x["lifecycle"] is None
+                assert x["result"]["card"]["btst_evidence"]["next_session"]=="2026-11-18"
+                assert x["result"]["card"]["btst_evidence"]["overnight_outcome"] is None
+    if track:
+        assert x["lifecycle"]["state"]=="watching" and x["lifecycle"]["entry_ms"] is None
+        clock[0]+=35000
+        holding=client.post(base+"/foreground-scan",json=req)
+        assert holding.status_code==200,holding.text
+        h=holding.json()
+        assert h["result"]["card"] is None and h["lifecycle"]["state"]=="sampled_holding"
+        assert h["lifecycle"]["entry_debit"]==410 and h["lifecycle"]["sampled_net_pnl"] is None
+        clock[0]+=35000
+        closed=client.post(base+"/foreground-scan",json=req)
+        assert closed.status_code==200,closed.text
+        z=closed.json()
+        assert z["remaining"]==0 and z["lifecycle"]["state"]=="sampled_closed"
+        assert z["lifecycle"]["sampled_net_pnl"]==80 and z["lifecycle"]["actual_net_pnl"] is None
+        assert not z["live_entry_authorized"] and not z["lifecycle"]["atomic_fill_verified"]
+        assert calls==["chain","chain","chain","curve","chain","chain"]
+    else:
+        assert calls==(["chain"]*5+["curve","chain","curve"] if dual else ["chain","chain","chain","curve"])
+    assert store.read("owner","a","NIFTY")["snapshot_count"]==0
+    assert store.read("owner","a","AXISBANK")["snapshot_count"]==0
+    assert not store.recording_status("owner","a")["active"]
+    assert client.post(base+"/foreground-stop",json={"account_id":"a","monitor_id":identity}).status_code==200
+    clock[0]+=35000
+    assert client.post(base+"/foreground-scan",json=req).status_code==422
+    user.view="simulation"
+    assert client.post(base+"/foreground-scan",json=body).status_code==403
+
+
+def test_operational_readiness_reports_only_matching_local_stream(api_client,monkeypatch):
+    from app.services.exchanges.kite import ticker_manager
+    client,user=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    status={"account_id":"a","active":True,"connected":True,"subscribed":[1,2,2],"last_tick_ms":NOW-500}
+    monkeypatch.setattr(ticker_manager,"status",lambda owner:dict(status))
+    url="/api/v1/kite/research-workspace/pcr/operational-readiness"
+    response=client.get(url,params={"account_id":"a"})
+    assert response.status_code==200,response.text
+    x=response.json()
+    assert x["connected_real_account"] and x["shared_ticker_connected"]
+    assert x["shared_subscribed_tokens"]==2 and x["last_tick_age_ms"]==500
+    assert not any(x[k] for k in ("provider_entitlement_verified","provider_capacity_verified","retention_authorized","automatic_recording","qualified","live_entry_authorized"))
+    status["account_id"]="foreign"
+    x=client.get(url,params={"account_id":"a"}).json()
+    assert not x["shared_ticker_connected"] and x["shared_subscribed_tokens"] is None and x["last_tick_age_ms"] is None
+    assert client.get(url,params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(url,params={"account_id":"a"}).status_code==403
+
+
+def test_foreground_context_and_expiry_admission_fail_closed_before_broker_read(api_client,monkeypatch):
+    from app.services import pcr_foreground_monitor as monitor
+    from app.services.kite_engine import market_hours
+    client,_=api_client
+    monkeypatch.setattr(monitor,"_sessions",{})
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    async def unexpected(*a,**k):
+        raise AssertionError("Invalid settings must never read the broker")
+    monkeypatch.setattr(endpoint,"_read_capture",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/foreground-scan"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":int(datetime.fromisoformat("2026-11-26T15:30:00+05:30").timestamp()*1000),
+          "scenario_seconds":60,"max_skew_ms":2000,"up_bps":4000.0,"down_bps":-4000.0,"iv_shift_pp":0.0,
+          "min_spot_bps":10.0,"min_imbalance":.1}
+    for mode in ("context_continuation","breakout","reversal","directional","dual","hero_zero"):
+        r=client.post(url,json={**body,"mode":mode})
+        assert r.status_code==422,r.text
+    assert monitor._sessions=={}
+    assert client.post(url,json={**body,"mode":"breakout","exchange":"BFO",
+        "context_min_relative_volume":1.5,"context_min_directional_breadth":.6,
+        "context_min_wall_reduction":.1,"context_breakout_buffer_bps":0.0}).status_code==422
+    assert monitor._sessions=={}
+
+
+def test_transient_scalp_requires_server_grant_and_owned_active_account(api_client,monkeypatch):
+    from app.services import pcr_transient_scalp as scalp
+    from app.services.kite_engine import market_hours
+    client,user=api_client
+    monkeypatch.setattr(scalp,"now_ms",lambda:NOW)
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    monkeypatch.delenv(scalp.GRANT_ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Unapproved request must not read broker metadata or start stream")
+    monkeypatch.setattr(kite,"_run",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/transient-scalp"
+    body={"account_id":"a","underlying":"AXISBANK","exchange":"NFO","expiry":"2026-11-26",
+          "symbol":"TESTCE","duration_ms":5000,"lots":1,"round_trip_cost":120.0,
+          "target_points":1.0,"loss_budget":20000.0,"scenario_exit_price":13.5,"max_spread_points":.5,
+          "max_source_lag_ms":1000,"max_gap_ms":3000,"min_entry_delay_ms":1000,"max_entry_delay_ms":2000,
+          "min_bid_velocity":.4,"min_bid_acceleration":.1,"stop_points":1.0,"max_hold_ms":3000,
+          "exit_mode":"fixed_target","trail_activation_points":1.0,"trail_distance_points":1.0,"structure_exit":True}
+    response=client.post(url,json=body)
+    assert response.status_code==422 and "grant" in response.text,response.text
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"grant":{"extended_allowed":True}}).status_code==422
+    assert client.post(url,json={**body,"exchange":"BFO"}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
+
+
+def test_btst_foreground_rejects_unreviewed_events_before_broker_acquisition(api_client,monkeypatch):
+    from app.services import pcr_foreground_btst as btst
+    from app.services.kite_engine import market_hours
+    client,user=api_client
+    def stamp(x):
+        return int(datetime.fromisoformat(x+"+05:30").timestamp()*1000)
+    now=stamp("2026-11-17T15:20:00")
+    monkeypatch.setattr(endpoint.time,"time",lambda:now/1000)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    monkeypatch.setattr(market_hours,"is_market_open",lambda *a,**k:True)
+    monkeypatch.setattr(btst,"next_session",lambda d,e:"2026-11-18")
+    monkeypatch.delenv(btst.ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Missing reviewed BTST evidence must prevent broker acquisition")
+    monkeypatch.setattr(endpoint,"_read_capture",unexpected)
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","mode":"btst","lots":1,
+          "cost_rupees":10.0,"target_rupees":50.0,"loss_budget":2000.0,"max_spread_points":2.0,
+          "annual_rate":0.0,"expiry_ms":stamp("2026-11-26T15:30:00"),
+          "max_skew_ms":2000,"up_bps":1000.0,"down_bps":-1000.0,"iv_shift_pp":0.0,"min_spot_bps":10.0,"min_imbalance":.1,
+          "btst":{"entry_start_ms":stamp("2026-11-17T15:10:00"),"entry_cutoff_ms":stamp("2026-11-17T15:25:00"),
+                  "exit_start_ms":stamp("2026-11-18T09:15:00"),"exit_cutoff_ms":stamp("2026-11-18T09:20:00"),
+                  "min_close_location":.8,"min_breadth":.6,"max_calendar_nights":1,"allow_nonconsecutive_dates":False}}
+    url="/api/v1/kite/research-workspace/pcr/foreground-scan"
+    response=client.post(url,json=body)
+    assert response.status_code==422 and "reviewed btst" in response.text.lower(),response.text
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"btst":{**body["btst"],"event_status":"clear"}}).status_code==422
+    assert client.post(url,json={**body,"underlying":"AXISBANK"}).status_code==422
+    assert client.post(url,json={**body,"btst":None}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
+
+
+def test_automatic_scan_requires_operator_plan_and_real_owned_account(api_client,monkeypatch):
+    from app.services import pcr_automatic_scan as scan
+    client,user=api_client
+    monkeypatch.setattr(scan,"_jobs",{})
+    monkeypatch.delenv(scan.ENV,raising=False)
+    monkeypatch.setattr(endpoint.accounts,"get_active",lambda owner:SimpleNamespace(id="a",connected=True,is_paper=False))
+    base="/api/v1/kite/research-workspace/pcr"
+    response=client.post(base+"/automatic-scan",json={"account_id":"a"})
+    assert response.status_code==422 and "authorized" in response.text,response.text
+    assert client.post(base+"/automatic-scan",json={"account_id":"b"}).status_code==403
+    assert client.post(base+"/automatic-scan",json={"account_id":"a","plans":[]}).status_code==422
+    assert client.get(base+"/automatic-scan",params={"account_id":"a"}).json()=={"account_id":"a","job":None}
+    assert client.post(base+"/automatic-stop",json={"account_id":"a","job_id":"a"*32}).status_code==422
+    assert not scan._jobs
+    user.view="simulation"
+    assert client.post(base+"/automatic-scan",json={"account_id":"a"}).status_code==403

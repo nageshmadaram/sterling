@@ -15,6 +15,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from app.services import db
+from app.engines.pcr import recorder
+from app.engines.pcr.archive_evidence import quote_evidence, quote_time, quote_ohlc
 
 IST = timezone(timedelta(hours=5, minutes=30))
 SYMBOL = re.compile(r"[A-Z0-9 .&_/-]{1,50}")
@@ -120,13 +122,18 @@ def chain_snapshot(raw, underlying, account, now):
                 item[side + "_price"] = number(price, positive=True) if isinstance(price, (int, float)) and not isinstance(price, bool) and math.isfinite(price) and price > 0 else None
                 item[side + "_volume"] = number(volume, integer=True) if isinstance(volume, (int, float)) and not isinstance(volume, bool) and math.isfinite(volume) and volume >= 0 and int(volume) == volume else None
                 item[side + "_asof_ms"] = source_ms(leg["quote_timestamp_ms"], now) if leg.get("quote_timestamp_ms") is not None else None
+                for field, value in quote_evidence(leg, now, verified).items():
+                    item[side + "_" + field] = value
             normalized.append(item)
         normalized.sort(key=lambda row: row["strike"])
         call_oi = number(sum(row["call_oi"] for row in normalized), integer=True)
         put_oi = number(sum(row["put_oi"] for row in normalized), integer=True)
         expiries.append({"expiry": expiry, "rows": normalized, "call_oi": call_oi, "put_oi": put_oi,
                          "pcr": put_oi / call_oi if call_oi else None})
+    spot_time = quote_time(raw.get("spot_quote_timestamp_ms"), now) if raw.get("spot_price_origin") == "full_quote" else None
     return {"kind": "chain", "underlying": symbol(underlying), "exchange": raw["option_exchange"],
+            "provider": "kite", "quote_evidence_version": 1, "spot_asof_ms": spot_time,
+            "spot_ohlc": quote_ohlc(raw.get("spot_ohlc")) if spot_time is not None else None,
             "source": "authenticated_broker_research_chain", "asof_ms": asof, "spot": spot,
             "coverage": "returned_strikes_only", "oi_unit": "provider_unspecified", "expiries": expiries}
 
@@ -216,6 +223,7 @@ def connection():
             if "exchange" not in {row[1] for row in conn.execute("PRAGMA table_info(research_snapshots)")}:
                 conn.execute("ALTER TABLE research_snapshots ADD COLUMN exchange TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS research_snapshot_scope ON research_snapshots(owner,account,symbol,asof)")
+            recorder.prepare(conn)
             # Schema changes precede the explicit write lock; all subsequent mutations are atomic.
             conn.commit()
             conn.execute("BEGIN IMMEDIATE")
@@ -224,24 +232,95 @@ def connection():
         raise ResearchUnavailable("Research storage unavailable; no save was performed") from None
 
 
-def archive(owner, account, snapshot, *, guard=None):
-    raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
-    if len(raw.encode()) > 500000:
-        raise ResearchError("Research snapshot exceeds the supported storage size")
-    identity = hashlib.sha256(raw.encode()).hexdigest()
+def _archive_usage(conn, owner, account):
+    count, account_bytes = conn.execute(
+        "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM research_snapshots WHERE owner=? AND account=?",
+        (owner,account),
+    ).fetchone()
+    total_bytes = conn.execute(
+        "SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM research_snapshots"
+    ).fetchone()[0]
+    return count, account_bytes, total_bytes
+
+
+def _require_capacity(conn, owner, account, payload_bytes=0):
+    count, account_bytes, total_bytes = _archive_usage(conn,owner,account)
+    if count >= MAX_SNAPSHOTS:
+        raise ResearchError("Research archive quota reached; export and manage stored history before capturing more")
+    if (total_bytes + payload_bytes > MAX_ARCHIVE_BYTES
+            or account_bytes + payload_bytes > MAX_ACCOUNT_ARCHIVE_BYTES
+            or (not payload_bytes and (total_bytes >= MAX_ARCHIVE_BYTES
+                                       or account_bytes >= MAX_ACCOUNT_ARCHIVE_BYTES))):
+        raise ResearchError("Research archive size limit reached; no existing observations were removed")
+
+
+def begin_record(owner, account):
     with connection() as conn:
+        _require_capacity(conn,owner,account)
+        return recorder.reserve(conn,owner,account,int(time.time()*1000))
+
+
+def cancel_record(owner, account, token):
+    with connection() as conn:
+        recorder.release(conn,owner,account,token)
+
+
+def recording_status(owner, account):
+    with connection() as conn:
+        count, used, total = _archive_usage(conn,owner,account)
+        return {**recorder.status(conn,owner,account,int(time.time()*1000)),
+                "account_id":account,"snapshot_count":count,
+                "account_payload_bytes":used,"account_payload_limit":MAX_ACCOUNT_ARCHIVE_BYTES,
+                "account_record_limit":MAX_SNAPSHOTS,
+                "archive_capacity_available":count < MAX_SNAPSHOTS and used < MAX_ACCOUNT_ARCHIVE_BYTES and total < MAX_ARCHIVE_BYTES,
+                "payload_bytes_only":True}
+
+
+def capture_receipt(owner, account, identity):
+    with connection() as conn:
+        if not conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?",
+                            (owner,account,identity)).fetchone():
+            raise ResearchError("Observation is unavailable to this research account")
+        return recorder.get_receipt(conn,owner,account,identity)
+
+
+def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None, on_saved=None):
+    raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    payload_bytes = len(raw.encode("utf-8"))
+    if payload_bytes > 500000:
+        raise ResearchError("Research snapshot exceeds the supported storage size")
+    if lease is not None and receipt is None:
+        raise ResearchError("Recorder requires server receipt evidence")
+    identity = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    with connection() as conn:
+        now = int(time.time()*1000)
         if guard is not None:
             guard(conn)
-        if conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone():
-            return {"id": identity, **snapshot}
-        if conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0] >= MAX_SNAPSHOTS:
-            raise ResearchError("Research archive quota reached; export and manage stored history before capturing more")
-        total_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots").fetchone()[0]
-        account_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0]
-        if total_bytes + len(raw) > MAX_ARCHIVE_BYTES or account_bytes + len(raw) > MAX_ACCOUNT_ARCHIVE_BYTES:
-            raise ResearchError("Research archive size limit reached; no existing observations were removed")
-        conn.execute("INSERT INTO research_snapshots (owner,account,id,kind,symbol,exchange,asof,payload) VALUES (?,?,?,?,?,?,?,?)", (owner, account, identity, snapshot["kind"], snapshot["underlying"], snapshot["exchange"], snapshot["asof_ms"], raw))
-    return {"id": identity, **snapshot}
+        if lease is not None:
+            recorder.assert_lease(conn,owner,account,lease,now)
+        if receipt is not None:
+            try:
+                receipt.validate(now)
+            except ValueError as exc:
+                raise ResearchError(str(exc)) from None
+        existing = conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone()
+        if not existing:
+            _require_capacity(conn,owner,account,payload_bytes)
+            conn.execute("INSERT INTO research_snapshots (owner,account,id,kind,symbol,exchange,asof,payload) VALUES (?,?,?,?,?,?,?,?)", (owner, account, identity, snapshot["kind"], snapshot["underlying"], snapshot["exchange"], snapshot["asof_ms"], raw))
+            if receipt is not None:
+                recorder.put_receipt(conn,owner,account,identity,receipt,now)
+        # Duplicates preserve the original receipt and never backfill unknown
+        # provenance on older records. Snapshot identity excludes receipt times.
+        if lease is not None:
+            recorder.release(conn,owner,account,lease)
+        result = {"id":identity,**snapshot}
+        if receipt is not None:
+            result["capture_receipt"] = recorder.get_receipt(conn,owner,account,identity)
+            result["deduplicated"] = bool(existing)
+        if on_saved is not None:
+            # Job progress and its snapshot/receipt commit in the same transaction.
+            on_saved(conn,result,now)
+        return result
 
 
 def read(owner, account, underlying, cursor=""):
@@ -306,3 +385,86 @@ def screen(owner,account):
         s=json.loads(row['payload'])
         result.append({'id':row['id'],'underlying':s['underlying'],'exchange':s['exchange'],'asof_ms':s['asof_ms'],'spot':s['spot'],'expiries':[{'expiry':e['expiry'],'call_oi':e['call_oi'],'put_oi':e['put_oi'],'pcr':e['pcr']} for e in s['expiries']]})
     return {'account_id':account,'coverage':'latest_saved_chain_per_underlying_and_venue_only','limit':200,'truncated':len(records)>200,'rows':result}
+
+
+def find_many(owner, account, identities):
+    """Bounded same-account read; preserve requested order, never sort away errors."""
+    if not 3 <= len(identities) <= 120 or len(set(identities)) != len(identities):
+        raise ResearchError("Invalid bounded snapshot sequence")
+    placeholders = ",".join("?" for _ in identities)
+    with connection() as conn:
+        rows = conn.execute("SELECT id,payload FROM research_snapshots WHERE owner=? AND account=? AND id IN ("+placeholders+")",
+                            [owner,account,*identities]).fetchall()
+    if len(rows)!=len(identities):
+        raise ResearchError("One or more observations unavailable to this research account")
+    by_id={r["id"]:json.loads(r["payload"]) for r in rows}
+    return [by_id[i] for i in identities]
+
+
+def replay_index(owner, account, underlying, exchange):
+    symbol(underlying)
+    if exchange not in ("NFO","BFO"):
+        raise ResearchError("Invalid research venue")
+    with connection() as conn:
+        rows=conn.execute("SELECT id,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' ORDER BY asof DESC,id DESC LIMIT 201",
+                          (owner,account,underlying,exchange)).fetchall()
+    return {"account_id":account,"underlying":underlying,"exchange":exchange,
+            "rows":[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])],
+            "truncated":len(rows)>200,"coverage":"latest_saved_chain_observations_only"}
+
+
+def pcr_batch_range(owner, account, underlying, exchange, start, end):
+    """Read every saved chain capture in the bounded local-date range; no cherry-picking IDs."""
+    symbol(underlying)
+    if exchange not in ("NFO","BFO") or not 0 <= (end-start).days <= 30:
+        raise ResearchError("Invalid bounded PCR batch range")
+    lo=int(datetime.combine(start,datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    hi=int(datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=IST).timestamp()*1000)
+    args=(owner,account,underlying,exchange,lo,hi)
+    where="owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND asof>=? AND asof<?"
+    with connection() as conn:
+        count=conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE "+where,args).fetchone()[0]
+        if count>120:
+            raise ResearchError("Selected range exceeds 120 captures; narrow the date range; no records were silently omitted")
+        rows=conn.execute("SELECT id,payload FROM research_snapshots WHERE "+where+" ORDER BY asof,id",args).fetchall()
+    return [{"id":r["id"],**json.loads(r["payload"])} for r in rows]
+
+
+def comparison_index(owner,account,underlying,exchange):
+    """Small account-scoped chain/curve index; no raw archive payloads."""
+    symbol(underlying)
+    if exchange not in ("NFO","BFO"):
+        raise ResearchError("Invalid research venue")
+    result={"account_id":account,"underlying":underlying,"exchange":exchange}
+    with connection() as conn:
+        for kind in ("chain","curve"):
+            rows=conn.execute("""SELECT id,asof FROM research_snapshots WHERE owner=? AND account=?
+                AND symbol=? AND exchange=? AND kind=? ORDER BY asof DESC,id DESC LIMIT 201""",
+                (owner,account,underlying,exchange,kind)).fetchall()
+            result[kind]=[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])]
+            result[kind+"_truncated"]=len(rows)>200
+    return result
+
+
+def lifecycle_slice(owner,account,underlying,exchange,chain_id,end_ms):
+    """Read every later saved chain in the selected same-session source range."""
+    symbol(underlying)
+    with connection() as conn:
+        anchor=conn.execute("""SELECT asof,payload FROM research_snapshots
+            WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND id=?""",
+            (owner,account,underlying,exchange,chain_id)).fetchone()
+        if not anchor:
+            raise ResearchError("Lifecycle decision capture unavailable to this scope")
+        start=anchor["asof"]
+        if (type(end_ms) is not int or not start<end_ms<=4102444800000
+                or datetime.fromtimestamp(start/1000,IST).date()!=datetime.fromtimestamp(end_ms/1000,IST).date()):
+            raise ResearchError("Explicit later endpoint within the same session required")
+        rows=conn.execute("""SELECT id,asof,payload FROM research_snapshots
+            WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain'
+            AND asof>=? AND asof<=? AND id<>? ORDER BY asof,id LIMIT 118""",
+            (owner,account,underlying,exchange,start,end_ms,chain_id)).fetchall()
+        if len(rows)>117:
+            raise ResearchError("Lifecycle range exceeds 117 later observations; no truncation")
+        if any(r["asof"]==start for r in rows):
+            raise ResearchError("Ambiguous duplicate decision source timestamp")
+        return [{"id":r["id"],"frame":json.loads(r["payload"])} for r in rows]

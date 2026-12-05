@@ -1,0 +1,100 @@
+import asyncio
+import json
+from types import SimpleNamespace
+import pytest
+from app.services import pcr_automatic_scan as scan
+from app.services import research_workspace as store
+
+T=1794889800000
+
+@pytest.fixture(autouse=True)
+def isolated(monkeypatch):
+    monkeypatch.setattr(scan,"_jobs",{})
+    monkeypatch.setattr(scan,"now_ms",lambda:T)
+    monkeypatch.setattr(scan,"INTERVAL_SECONDS",0)
+    monkeypatch.setattr(scan.monitor,"close",lambda *a:None)
+    monkeypatch.delenv(scan.ENV,raising=False)
+
+def grant():
+    return {"owner":"u","account":"a","evidence_id":"fixture","valid_until_ms":T+1800000,
+            "extended_allowed":True,"transient_allowed":True,
+            "plans":[{"account_id":"a","underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","mode":"continuation"},
+                     {"account_id":"a","underlying":"AXISBANK","exchange":"NFO","expiry":"2026-11-26","mode":"breakout"}]}
+
+def enroll(monkeypatch):
+    g=grant()
+    monkeypatch.setenv(scan.ENV,json.dumps([g]))
+    return g,[SimpleNamespace(**p) for p in g["plans"]]
+
+def test_grant_scope_and_retention_boundary(monkeypatch):
+    with pytest.raises(store.ResearchError):scan.permission("u","a")
+    g,_=enroll(monkeypatch)
+    assert scan.permission("u","a")==g
+    for who,acct in (("x","a"),("u","b")):
+        with pytest.raises(store.ResearchError):scan.permission(who,acct)
+    for bad in ({**g,"extended_allowed":False},{**g,"valid_until_ms":T},
+                {**g,"plans":[{**g["plans"][0],"account_id":"b"}]},
+                {**g,"plans":[{**g["plans"][0],"lifecycle":{}}]}):
+        monkeypatch.setenv(scan.ENV,json.dumps([bad]))
+        with pytest.raises(store.ResearchError):scan.permission("u","a")
+
+def response(p,i):
+    return {"account_id":"a","underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
+            "monitor_id":"a"*32,"qualified":False,"live_entry_authorized":False,"retention":"transient_memory_only",
+            "remaining":6-i,"observations":i,"evaluated_ms":T,
+            "result":{"status":"wait","card":None,"reason":"No eligible candidate"}}
+
+@pytest.mark.asyncio
+async def test_serial_scan_three_per_plan_and_scope_isolation(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    calls=[]
+    closed=[]
+    monkeypatch.setattr(scan.monitor,"close",lambda *a:closed.append(a))
+    async def check():pass
+    async def read(p,identity):
+        calls.append((p.underlying,identity))
+        return response(p,sum(x[0]==p.underlying for x in calls))
+    start=scan.start("u","a",g,plans,read,check)
+    assert start["state"]=="running" and start["enrolled"]==2
+    with pytest.raises(store.ResearchError):scan.start("u","a",g,plans,read,check)
+    await scan._jobs["u"].task
+    result=scan.get("u","a")
+    assert result["state"]=="completed"
+    assert [r["observations"] for r in result["rows"]]==[3,3]
+    assert [r["state"] for r in result["rows"]]==["wait","wait"]
+    assert calls==[(p.underlying,i) for p in plans for i in (None,"a"*32,"a"*32)]
+    assert len(closed)==2
+    assert scan.get("u","b") is None and scan.get("other","a") is None
+    assert not result["qualified"] and not result["market_wide"]
+    monkeypatch.delenv(scan.ENV)
+    with pytest.raises(store.ResearchError):scan.get("u","a")
+
+@pytest.mark.asyncio
+async def test_failed_scope_is_not_retried_or_skipped(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    calls=[]
+    async def check():pass
+    async def read(p,identity):
+        calls.append(p.underlying)
+        raise RuntimeError("private broker error")
+    scan.start("u","a",g,plans,read,check)
+    await scan._jobs["u"].task
+    result=scan.get("u","a")
+    assert result["state"]=="interrupted" and calls==["NIFTY"]
+    assert all(r["state"]=="incomplete" for r in result["rows"])
+    assert "private" not in str(result)
+
+@pytest.mark.asyncio
+async def test_stop_before_start_and_running_job_cleanup(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    async def check():pass
+    async def read(p,identity):
+        await asyncio.Event().wait()
+    x=scan.start("u","a",g,plans,read,check)
+    with pytest.raises(store.ResearchError):await scan.stop("u","b",x["job_id"])
+    await scan.stop("u","a",x["job_id"])
+    assert scan.get("u","a")["state"]=="stopped"
+    x=scan.start("u","a",g,plans,read,check)
+    await asyncio.sleep(0)
+    await scan.stop("u","a",x["job_id"])
+    assert scan.get("u","a")["state"]=="stopped"

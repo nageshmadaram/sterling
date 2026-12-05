@@ -21,7 +21,7 @@ vi.mock('../../../store/useKiteNotifications', () => ({ notifyOrder: mocks.toast
 vi.mock('../config/registry', () => ({ openSettingsSection: mocks.openSection }));
 
 import { NotificationBell, NotificationCentre } from '../NotificationCentre';
-import { resetBrowserNotificationsForTests } from '../../../hooks/useAlertCentre';
+import { ALERT_CENTRE_KEY, resetBrowserNotificationsForTests } from '../../../hooks/useAlertCentre';
 
 function alert(overrides: Partial<AlertItem> = {}): AlertItem {
   return {
@@ -132,12 +132,13 @@ describe('live stream bridge', () => {
     }
     vi.stubGlobal('Notification', FakeNotification);
     mocks.get.mockResolvedValue({ items: [], unacknowledged: 0, critical_unacknowledged: 0 });
-    mount(<><NotificationCentre /><NotificationBell /></>);
+    const client = mount(<><NotificationCentre /><NotificationBell /></>);
     await waitFor(() => expect(mocks.listener).not.toBeNull());
+    await waitFor(() => expect(client.getQueryState(ALERT_CENTRE_KEY)).toMatchObject({ status: 'success', fetchStatus: 'idle' }));
     await screen.findByRole('button', { name: 'Notifications' });
     act(() => { mocks.listener!(alert({ id: 'NTF-live' }) as unknown as Record<string, unknown>); });
     expect(screen.queryByTestId('critical-alert-banner')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Notifications, 1 unread, 1 critical' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread, 1 critical' })).toBeInTheDocument();
     act(() => { mocks.listener!(alert({ id: 'NTF-live' }) as unknown as Record<string, unknown>); });
     expect(shown).toHaveBeenCalledTimes(1);
     expect(shown.mock.calls[0][0]).toBe('CRITICAL · Kill Switch Engaged - ALL STRATEGIES');
