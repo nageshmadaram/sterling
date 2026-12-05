@@ -423,6 +423,9 @@ async def _application_lifespan(app: FastAPI):
     apex_execution_task = asyncio.create_task(_apex_execution_worker.supervise(), name="apex-execution-recovery")
     from app.services import apex_automatic_dispatch as _apex_dispatch
     apex_dispatch_task = asyncio.create_task(_apex_dispatch.supervise(), name="apex-automatic-dispatch")
+    # Research-only supervisor is inert until explicitly provisioned by trusted code.
+    from app.services import vector_runtime
+    vector_supervisor_task = asyncio.create_task(vector_runtime.supervise(), name="vector-research-supervisor")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -450,7 +453,8 @@ async def _application_lifespan(app: FastAPI):
     apex_scanner_task.cancel()
     apex_execution_task.cancel()
     await asyncio.gather(apex_scanner_task, apex_execution_task, return_exceptions=True)
-    from app.services import vector_runtime
+    vector_supervisor_task.cancel()
+    await asyncio.gather(vector_supervisor_task, return_exceptions=True)
     await vector_runtime.stop_all()
 
     web_push_task.cancel()
