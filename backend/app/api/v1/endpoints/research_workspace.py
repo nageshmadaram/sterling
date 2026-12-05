@@ -1324,3 +1324,53 @@ async def pcr_durable_stream_cycle(body:PcrAutomaticStart,request:Request,user:U
                 await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
             except store.ResearchUnavailable:
                 pass
+
+
+class PcrUniverseStart(PcrAutomaticStart):
+    page_index: int = Field(default=0,ge=0,le=1023)
+    expected_universe_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/pcr/universe-scan")
+async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:UserContext=Depends(get_current_user)):
+    from pydantic import ValidationError
+    from app.services import pcr_universe_scan as universe,pcr_automatic_scan as scan
+    from app.api.v1.endpoints.kite import _run
+    from app.services.kite_engine.market_hours import is_market_open
+    owned(user,body.account_id)
+    g=safe(lambda:universe.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    now=datetime.now(store.IST)
+    if not all(is_market_open(now,exchange=venue,include_special=False) for venue in ("NFO","BFO")) or now.hour*60+now.minute>=930:
+        raise HTTPException(422,"Regular Indian derivatives session required")
+    lease=None
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+        async with asyncio.timeout(25):
+            async def discover(client):
+                try:
+                    return await universe.acquire(client,g)
+                except store.ResearchError as exc:
+                    raise HTTPException(422,str(exc)) from None
+            catalog=await _run(user,discover,expected_account_id=body.account_id)
+        await check()
+        raw,coverage=safe(lambda:universe.page(catalog,g,body.page_index,body.expected_universe_id))
+        try:
+            plans=[PcrForegroundScan.model_validate(p) for p in raw]
+        except ValidationError:
+            raise HTTPException(422,"Operator universe assumptions do not match the continuation hypothesis") from None
+        async def read(plan,identity):
+            return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
+        # Master acquisition consumed the shared lease. Wait the ordinary
+        # acquisition interval before starting the first scope; no bypass.
+        return safe(lambda:scan.start(user.user_id,body.account_id,g,plans,read,check,
+            permission_check=universe.permission,universe_coverage=coverage,initial_delay=35))
+    except TimeoutError:
+        raise HTTPException(503,"Broker universe discovery timed out; no automatic retry") from None
+    finally:
+        if lease is not None:
+            try:
+                await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+            except store.ResearchUnavailable:
+                pass
