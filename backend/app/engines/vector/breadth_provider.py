@@ -5,6 +5,7 @@ server must supply an identified, approved volume series with matching clocks.
 No client assertions, synthetic volume, historical arrival reconstruction or
 publication approval. Fixed verified multi-session grid; reject revisions.
 """
+import asyncio
 from dataclasses import dataclass,replace
 from datetime import datetime,timedelta,time
 from math import fsum
@@ -53,7 +54,10 @@ class BreadthBuffer:
             day=first+timedelta(days=n)
             if special_session(day) is not None:
                 raise ValueError("special breadth session not verified")
-            if trading_day(day,"NSE") is True:
+            traded=trading_day(day,"NSE")
+            if type(traded) is not bool:
+                raise ValueError("unknown breadth trading day")
+            if traded:
                 if close_time(day,"NSE")!=time(15,30):
                     raise ValueError("nonstandard breadth close")
                 start=datetime.combine(day,time(9,15),IST)
@@ -176,3 +180,44 @@ async def refresh(client,buffer:BreadthBuffer,volume_provider,*,clock,settle_sec
         return buffer.ingest(prices,volumes,clock())
     except Exception:
         return buffer.invalidate("BREADTH_PROVIDER_UNAVAILABLE")
+
+class Source:
+    """Rate-bounded, single-flight server-side breadth data supplier.
+
+    A reviewed volume adapter is mandatory. Failures stay unavailable until
+    a newly provisioned buffer is supplied; no stale fallback.
+    """
+    def __init__(self,client,buffer,volume_provider,*,clock,settle_seconds,poll_seconds,
+                 max_age_seconds):
+        if (not isinstance(buffer,BreadthBuffer) or not callable(volume_provider)
+                or not callable(clock) or not all(_positive(x) for x in
+                    (settle_seconds,poll_seconds,max_age_seconds))):
+            raise ValueError("invalid breadth source policy")
+        self.client=client
+        self.buffer=buffer
+        self.volume_provider=volume_provider
+        self.clock=clock
+        self.settle_seconds=settle_seconds
+        self.poll_seconds=poll_seconds
+        self.max_age_seconds=max_age_seconds
+        self._last_poll=None
+        self._lock=asyncio.Lock()
+
+    async def __call__(self):
+        async with self._lock:
+            now=self.clock()
+            if not _aware(now) or self.buffer.blocked:
+                return None
+            if self._last_poll is not None and now<self._last_poll:
+                return self.buffer.invalidate("BREADTH_CLOCK_REGRESSED")
+            if (self._last_poll is None or
+                    (now-self._last_poll).total_seconds()>=self.poll_seconds):
+                self._last_poll=now
+                await refresh(self.client,self.buffer,self.volume_provider,
+                    clock=self.clock,settle_seconds=self.settle_seconds)
+            now=self.clock()
+            snap=self.buffer.snapshot()
+            if (snap is None or not _aware(now) or snap.series.as_of>now or
+                    (now-(snap.series.bars[-1].bar.start+BUCKET)).total_seconds()>self.max_age_seconds):
+                return None
+            return snap
