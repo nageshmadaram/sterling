@@ -86,7 +86,9 @@ def derive(daily,calendar:Calendar,review:Review,now):
     subset=Series(daily.bars[:count],DAY,daily.as_of,
                   daily.expected_starts[:count],daily.expected_ends[:count])
     weekly=completed_weeks(subset,calendar.days,calendar.first_monday,last_sunday)
-    if weekly is None:
+    if (weekly is None or tuple(x.bar.start.astimezone(IST).date() for x in weekly.bars)
+            !=tuple(calendar.first_monday+timedelta(weeks=i) for i in
+                      range((last_sunday-calendar.first_monday).days//7+1))):
         return None
     provenance=":".join(("kite-daily",calendar.provenance,
                           review.price_basis_revision,review.close_semantics_revision))
@@ -117,6 +119,7 @@ class Source:
         self.min_request_seconds=min_request_seconds
         self.max_cache_seconds=max_cache_seconds
         self._cache={}
+        self._fingerprints={}
         self._last_request=None
         self._lock=asyncio.Lock()
 
@@ -156,11 +159,13 @@ class Source:
                 return None
             if result is None:
                 return None
-            if cached is not None and tuple(x.bar for x in cached.daily.bars)!=tuple(
-                    x.bar for x in result.daily.bars):
+            fingerprint=tuple(x.bar for x in result.daily.bars)
+            prior=self._fingerprints.get(binding.token)
+            if prior is not None and prior!=fingerprint:
                 # Reject revised history for this session. Do not accept it
                 # on a later retry without a fresh explicit source instance.
                 self.reviews.pop(binding.token,None)
                 return None
+            self._fingerprints[binding.token]=fingerprint
             self._cache[binding.token]=result
             return result
