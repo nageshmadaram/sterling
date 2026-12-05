@@ -986,6 +986,15 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                     pcr_foreground_btst.grant(user.user_id,body.account_id,body.underlying,body.exchange,
                     btst_plan,int(time.time()*1000))!=btst_grant):
                 raise ReplayError("Reviewed overnight evidence or account changed during acquisition")
+            # Shared descriptive projection for every foreground candidate, including expiry pairs.
+            # Never change the hypothesis because optional display evidence is unavailable.
+            if result["status"]=="candidate":
+                from app.services.pcr_card_intelligence import build
+                try:
+                    result["card"]["intelligence"]=await run_in_threadpool(
+                        lambda:build(frames,result["card"],session_allowed=allowed))
+                except ReplayError:
+                    result["card"]["intelligence"]=None
             # Do not publish an already stale candidate after CPU evaluation.
             if int(time.time()*1000)-now>5000:
                 result={"status":"wait","reason":"Evaluation exceeded freshness window","card":None,"decision":None}
@@ -1204,9 +1213,10 @@ async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,use
         plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
         if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})!=len(plans):
             raise ValueError()
-        if body.modes is not None:
-            selected=set(body.modes)
-            if len(selected)!=len(body.modes) or not selected.issubset({p.mode for p in plans}):
+        requested=getattr(body,"modes",None)
+        if requested is not None:
+            selected=set(requested)
+            if len(selected)!=len(requested) or not selected.issubset({p.mode for p in plans}):
                 raise ValueError()
             plans=[p for p in plans if p.mode in selected]
     except (ValidationError,ValueError):

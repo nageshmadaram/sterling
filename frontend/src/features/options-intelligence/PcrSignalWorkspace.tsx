@@ -32,13 +32,13 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
  return <details className="pcr-signal-card">
   <summary>
    <div className="pcr-intel-head pcr-intel-contract-head"><strong title={c.expiry}>{c.underlying} {month} {fmt(c.strike)} <span data-tone={c.side==='call'?'up':c.side==='put'?'down':'neutral'}>{side}</span></strong><span>{short} · <time>{new Date(c.signal_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time></span></div>
-   <div className="pcr-intel-head"><div className="pcr-intel-value"><span className="pcr-intel-quote">{price(c.ltp)}</span><span data-tone={delta>0?'up':delta<0?'down':'neutral'} title="Observed premium minus entry reference">{delta>0?'+':delta<0?'−':''}{price(Math.abs(delta))}</span></div><svg className="pcr-intel-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.65"/></svg></div>
-   <small>{fresh?'Research candidate':'Expired candidate'} · not a confirmed trade</small>
+   <div className="pcr-intel-head"><div className="pcr-intel-value"><span className="pcr-intel-quote" title={c.side==='dual'?'Combined CE + PE premium':'Observed premium'}>{price(c.ltp)}</span><span data-tone={delta>0?'up':delta<0?'down':'neutral'} title="Observed premium minus entry reference">{delta>0?'+':delta<0?'−':''}{price(Math.abs(delta))}</span></div><svg className="pcr-intel-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.65"/></svg></div>
+   <small>{fresh?'Research candidate':'Expired candidate'} · {c.side==='dual'?'combined premium · ':''}not a confirmed trade</small>
   </summary>
-  <div className="pcr-intel-levels"><span>SL <span data-tone="down">{stop==null?'—':price(stop)}</span></span><span>Entry <span data-tone="entry">{price(entry)}</span></span><span>Target <span data-tone="up">{target==null?'—':price(target)}</span></span></div>
+  <div className="pcr-intel-levels"><span>{c.side==='dual'?'Pair SL':'SL'} <span data-tone="down">{stop==null?'—':price(stop)}</span></span><span>Entry <span data-tone="entry">{price(entry)}</span></span><span>Target <span data-tone="up">{target==null?'—':price(target)}</span></span></div>
   {levels&&<div className="pcr-intel-track" role="img" aria-label="Conditional stop, entry and target scale; marker is observed premium"><div className="pcr-intel-bar"><i data-tone="down" style={{width:position(entry)+'%'}}/><i data-tone="up" style={{width:100-position(entry)+'%'}}/></div><span className="pcr-intel-tick" data-tone="entry" style={{left:position(entry)+'%'}}/><span className="pcr-intel-marker" style={{left:position(c.ltp)+'%'}} title={price(c.ltp)}/></div>}
   <PcrSignalIntelligence card={c}/>
-  <p className="pcr-intel-foot">Expiry {c.expiry} · Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional references, not actual fills or guaranteed stops.</p>
+  <p className="pcr-intel-foot">{c.side==='dual'?'Equal-quantity pair; combined per-unit references. ':''}Expiry {c.expiry} · Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional references, not actual fills or guaranteed stops.</p>
  </details>;
 }
 export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalysis:()=>void}){

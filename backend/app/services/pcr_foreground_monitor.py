@@ -147,12 +147,6 @@ def evaluate(frames,curve,*,expiry,rules,now,min_spot_bps,min_imbalance,session_
                      "mode":mode,"context_source_id":market_context.source_id if mode!="continuation" and market_context is not None else None,
                      "forward_method":forward_method,"forward_proxy":comp["aligned_context"].get("forward_proxy",comp["aligned_context"].get("future")),
                      "forward_low":comp["aligned_context"].get("forward_low"),"forward_high":comp["aligned_context"].get("forward_high")}
-        # Evidence is descriptive; missing evidence must never alter the candidate gate.
-        from app.services.pcr_card_intelligence import build
-        try:
-            out["card"]["intelligence"]=build(frames,out["card"],session_allowed=session_allowed)
-        except ReplayError:
-            out["card"]["intelligence"]=None
     except ReplayError as exc:
         out.update(status="wait",reason=str(exc),card=None)
     return out

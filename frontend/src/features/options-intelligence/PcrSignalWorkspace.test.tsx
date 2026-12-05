@@ -55,3 +55,12 @@ it('preserves PE direction, ties, and missing IV',()=>{
  expect(section('Key Price Levels').getByText('1,380, 1,390')).toBeTruthy();
  expect(section('Option Volatility').getByText('Reported ATM volatility change unavailable.')).toBeTruthy();
 });
+
+it('keeps a dual pair neutral and identifies the combined premium',()=>{
+ const pair:Card={...card,side:'dual',mode:'dual',symbol:'CE + PE',ltp:45,
+  intelligence:{...e,scope:{...e.scope,side:'dual',symbol:'CE + PE'},oi:22000,oi_change:1200}};
+ render(<PcrSignalIntelligence card={pair}/>);
+ expect(section('Market Intelligence').getByText('ND')).toBeTruthy();
+ expect(section('Market Intelligence').getByText('Pair Premium')).toBeTruthy();
+ expect(section('Price & Open Interest').getByText('Pair OI')).toBeTruthy();
+});

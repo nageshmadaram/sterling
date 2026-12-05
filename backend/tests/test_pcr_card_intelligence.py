@@ -52,3 +52,15 @@ def test_reject_mismatched_card_or_contract():
     altered[1]["expiries"][0]["rows"][0]["call_token"]=99
     with pytest.raises(ReplayError):
         build(altered,card,session_allowed=lambda *_:True)
+
+
+def test_dual_evidence_is_combined_and_scope_bound():
+    frames,card=fixture()
+    pair={**card,"side":"dual","symbol":"call + put","ltp":45}
+    e=build(frames,pair,session_allowed=lambda *_:True)
+    assert e["premium_change"]==.5
+    assert e["oi"]==22302
+    assert e["oi_change"]==1802
+    assert e["scope"]["side"]=="dual"
+    with pytest.raises(ReplayError):
+        build(frames,{**pair,"ltp":25},session_allowed=lambda *_:True)
