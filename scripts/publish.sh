@@ -84,4 +84,14 @@ fi
 fetch_refs
 [[ "$(git rev-parse origin/main)" == "$RELEASE" && "$(git rev-parse origin/dev)" == "$RELEASE" ]] ||
   fail 'CANONICAL_REFS_CHANGED: inspect current main/dev'
+# Keep this exact candidate worktree ready for the next change without
+# resetting, stashing or touching a worktree that has advanced independently.
+if [[ "$(git rev-parse HEAD)" == "$CANDIDATE" && "$CANDIDATE" != "$RELEASE" ]]; then
+  if [[ -z "$(git status --porcelain --untracked-files=normal)" ]] &&
+      git merge --ff-only "$RELEASE"; then
+    printf 'DEVELOPMENT_BASE_UPDATED=%s\n' "$RELEASE"
+  else
+    printf 'PUBLISH_ADVISORY=Published successfully; development worktree retained; reconcile before next change\n' >&2
+  fi
+fi
 printf 'PUBLISHED=%s\nDEPLOYMENT=QUEUED_BY_HOST_TIMER (not yet verified)\n' "$RELEASE"
