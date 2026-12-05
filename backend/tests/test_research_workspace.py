@@ -1077,3 +1077,17 @@ def test_durable_stream_cycle_rejects_browser_grant_and_unowned_account(api_clie
     assert r.status_code==422 and "retention" in r.text,r.text
     assert client.post(url,json={"account_id":"b"}).status_code==403
     assert client.post(url,json={"account_id":"a","publish_allowed":True}).status_code==422
+
+
+def test_universe_scan_rejects_unreviewed_grant_before_broker_acquisition(api_client,monkeypatch):
+    from app.services import pcr_universe_scan as universe
+    client,user=api_client
+    monkeypatch.delenv(universe.ENV,raising=False)
+    async def unexpected(*a,**k):
+        raise AssertionError("Unapproved discovery must not contact broker")
+    monkeypatch.setattr(kite,"_run",unexpected)
+    url="/api/v1/kite/research-workspace/pcr/universe-scan"
+    r=client.post(url,json={"account_id":"a","page_index":0})
+    assert r.status_code==422 and "grant" in r.text,r.text
+    assert client.post(url,json={"account_id":"b"}).status_code==403
+    assert client.post(url,json={"account_id":"a","classes":["stock"]}).status_code==422
