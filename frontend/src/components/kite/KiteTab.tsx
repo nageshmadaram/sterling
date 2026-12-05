@@ -12,7 +12,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
+import {capabilityAllowed} from '../../store/licensePolicy';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -174,7 +174,7 @@ export function KiteTab() {
   const homeNav:NavItem=preferredSection&&
     canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options)&&
     !['pr-report','release-tracker'].includes(preferredSection) ? preferredSection : 'dashboard';
-  const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
+  const [pcrVersion,setPcrVersion]=useState<'default'|'extended'>('default');
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const params = new URLSearchParams(window.location.search);
@@ -366,7 +366,22 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') {const licensedPcr=effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled,extendedVersionEnabled); content = licensedPcr===null ? <p role="alert">PCR is unavailable in the selected usage mode: no licensed implementation is enabled.</p> : licensedPcr==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;}
+    else if (nav === 'pcr') {
+      const allowed=capabilityAllowed(pcrVersion==='extended'?'sterling-pcr':'kite-pcr',commercialUseEnabled);
+      content = <section aria-label="PCR workspace">
+        <header style={{padding:'12px 16px'}}>
+          <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+            <h2 style={{margin:0}}>PCR</h2>
+            <select aria-label="PCR version" aria-describedby="pcr-version-note" value={pcrVersion} onChange={event=>setPcrVersion(event.target.value==='extended'?'extended':'default')}>
+              <option value="default">Default PCR</option>
+              <option value="extended">Extended PCR</option>
+            </select>
+          </div>
+          <p id="pcr-version-note" style={{margin:'6px 0 0',fontSize:'0.85em'}}>Default PCR: original put-call ratio and open-interest view. Extended PCR: six-principle analysis, option-buying research signals and advanced positioning. Switching views does not change trading authorization.</p>
+        </header>
+        {!allowed ? <p role="alert">The selected PCR implementation is unavailable in this usage mode.</p> : pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane key="default-pcr" />}
+      </section>;
+    }
     else if (nav === 'options-intelligence') content = extendedVersionEnabled ? <OptionsIntelligencePane /> : <KiteDashboard />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
