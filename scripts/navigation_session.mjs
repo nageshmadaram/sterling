@@ -43,6 +43,8 @@ export function clearedNavigationCookie(host) {
   return `${NAME}=; ${cookieAttributes(host)}; Max-Age=0`;
 }
 
+const pendingProbes = new WeakMap();
+
 export function verifiedNavigation(req, backend, allowHeader = false) {
   // Non-browser clients may authenticate a WebSocket with an explicit Bearer
   // header. This option MUST NOT be used for static document navigation.
@@ -51,7 +53,13 @@ export function verifiedNavigation(req, backend, allowHeader = false) {
     : '';
   const token = navigationToken(req) || header;
   if (!token) return Promise.resolve(false);
-  return new Promise(resolve => {
+  let pending = pendingProbes.get(backend);
+  if (!pending) {
+    pending = new Map();
+    pendingProbes.set(backend, pending);
+  }
+  if (pending.has(token)) return pending.get(token);
+  const check = new Promise(resolve => {
     let settled = false;
     const finish = value => { if (!settled) { settled = true; resolve(value); } };
     const probe = http.request({
@@ -67,5 +75,7 @@ export function verifiedNavigation(req, backend, allowHeader = false) {
     probe.setTimeout(3000, () => probe.destroy());
     probe.on('error', () => finish(false));
     probe.end();
-  });
+  }).finally(() => pending.delete(token));
+  pending.set(token, check);
+  return check;
 }
