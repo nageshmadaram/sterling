@@ -874,6 +874,8 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     # Unknown scripts, service units and runtime changes remain blocked.
     'scripts/cleanup_merged_branches.py',
     'scripts/deploy.sh',
+    'scripts/publish.sh',  # Committed development publication only; not a backend import.
+    'scripts/dev-worktree.sh',  # Isolated checkout creation; no running-service changes.
     'scripts/deploy_apex_history_20261203.sh',
     'scripts/maintenance_reuse.py',
     'scripts/operator_progress.py',
