@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
 type Strategy='All'|'Scalp'|'Intraday'|'BTST'|'Expiry'|'Dual';
@@ -155,7 +155,7 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
 
-export function PcrSavedOpportunities({account,strategy}:{account:string;strategy:Strategy}){
+export function PcrSavedOpportunities({account,strategy,autoLoad=false}:{account:string;strategy:Strategy;autoLoad?:boolean}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
   const lock=useRef(false);
@@ -169,6 +169,7 @@ export function PcrSavedOpportunities({account,strategy}:{account:string;strateg
     }catch(e){setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
     finally{lock.current=false;setBusy(false);}
   }
+  useEffect(()=>{if(autoLoad)void load();},[account,autoLoad]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   return <section className="pcr-coverage" aria-label="Saved historical opportunities">
     <h4>Saved historical opportunities</h4>
