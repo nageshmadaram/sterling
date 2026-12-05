@@ -274,3 +274,99 @@ async def test_transient_enrollment_uses_exact_broker_master_identity():
     assert await scalp.enroll(client,"a","AXISBANK",C.expiry,C.symbol)==(C,456,100)
     with pytest.raises(scalp.EconomicsError):await scalp.enroll(client,"a","NIFTY",C.expiry,C.symbol)
     with pytest.raises(scalp.EconomicsError):await scalp.enroll(client,"a","AXISBANK","2026-12-31",C.symbol)
+
+
+def stream_grant(tmp_path,monkeypatch,**overrides):
+    import json
+    from dataclasses import asdict
+    from app.services import pcr_stream_pipeline as pipeline
+    g={"owner":"u","account":"a","evidence_id":G.evidence_id,"valid_until_ms":G.valid_until_ms,
+       "extended_allowed":True,"retention_allowed":True,"publish_allowed":True,
+       "storage_root":str(tmp_path),"min_free_bytes":2**30,"max_db_bytes":2**30,
+       "duration_ms":5000,"contracts":[{"underlying":c.underlying,"expiry":c.expiry,
+                                        "symbol":c.symbol,"rules":asdict(R)} for c in (C,D)]}
+    g.update(overrides)
+    monkeypatch.setenv(pipeline.ENV,json.dumps([g]))
+    return g
+
+
+def test_durable_stream_requires_exact_publication_and_retention_grant(monkeypatch,tmp_path):
+    from app.services import pcr_stream_pipeline as pipeline
+    monkeypatch.setattr(rec,"now_ms",lambda:T)
+    monkeypatch.delenv(pipeline.ENV,raising=False)
+    with pytest.raises(store.ResearchError):pipeline.permission("u","a")
+    g=stream_grant(tmp_path,monkeypatch)
+    assert pipeline.permission("u","a")==g
+    with pytest.raises(store.ResearchError):pipeline.permission("other","a")
+    for bad in ({"retention_allowed":False},{"publish_allowed":False},{"min_free_bytes":0},
+                {"contracts":[g["contracts"][0]]*2},{"valid_until_ms":T}):
+        stream_grant(tmp_path,monkeypatch,**bad)
+        with pytest.raises(store.ResearchError):pipeline.permission("u","a")
+
+
+@pytest.mark.asyncio
+async def test_durable_stream_capture_evaluates_and_saves_every_enrolled_contract(monkeypatch,tmp_path):
+    from app.services import pcr_stream_pipeline as pipeline, pcr_opportunity_ledger as ledger
+    clock=[T]
+    monkeypatch.setattr(rec,"now_ms",lambda:clock[0])
+    monkeypatch.setattr(rec,"monotonic_ms",lambda:clock[0]-T)
+    monkeypatch.setattr(pipeline.storage,"_storage",lambda *a:None)
+    g=stream_grant(tmp_path,monkeypatch)
+    cash={"tradingsymbol":"AXISBANK","exchange":"NSE","segment":"NSE","instrument_type":"EQ","instrument_token":456}
+    options=[{"tradingsymbol":c.symbol,"name":c.underlying,"exchange":"NFO","segment":"NFO-OPT",
+              "instrument_type":"CE" if c.side=="call" else "PE","instrument_token":c.token,
+              "expiry":c.expiry,"lot_size":c.lot_size,"tick_size":c.tick_size,"strike":100} for c in (C,D)]
+    calls=[]
+    async def master(venue):
+        calls.append(venue)
+        return [cash] if venue=="NSE" else options
+    grant,rules=await pipeline.enroll(SimpleNamespace(get_apex_instrument_master=master),g)
+    assert grant==G and rules=={123:R,124:R} and calls==["NSE","NFO"]
+    checks=[0]
+    async def check():
+        checks[0]+=1
+        if checks[0]==2:
+            push((10,10.5,11.5,11.5,13.5))
+            clock[0]=T+5000
+    out=await pipeline.run("u","a",g,grant,rules,check=check,write_check=lambda conn:None,
+                           session_allowed=lambda *a:True)
+    assert out["state"]=="completed" and out["saved"]==out["enrolled"]==2
+    assert {r["status"] for r in out["results"]}=={"candidate","wait"}
+    assert not out["qualified"] and not out["live_entry_authorized"] and out["new_subscriptions"]==0
+    assert not tap._taps
+    assert len(archive.read_capture("u","a",out["capture_id"]))==10
+    assert len(ledger.index("u","a")["rows"])==2
+    assert ledger.index("u","b")["rows"]==[]
+
+
+@pytest.mark.asyncio
+async def test_subscription_loss_at_deadline_cannot_publish_normal_capture(monkeypatch):
+    clock=[T]
+    calls=[0]
+    monkeypatch.setattr(rec,"now_ms",lambda:clock[0])
+    monkeypatch.setattr(rec,"monotonic_ms",lambda:clock[0]-T)
+    async def authorize(*a):
+        calls[0]+=1
+        if calls[0]==2:
+            push()
+            tap.subscription_removed("u",[123])
+            clock[0]=T+3000
+        return G
+    with pytest.raises(store.ResearchError,match="continuity"):
+        await rec.record("u","a",authorize=authorize,duration_ms=3000,flush_interval_ms=100)
+    t=tap.binding("u","a")
+    assert t.invalidation_reason=="external"
+    assert rec.session("u","a",t.identity)["state"]=="interrupted"
+    assert archive.read_capture("u","a",t.identity)==[]
+
+
+def test_stream_persist_transaction_guard_refuses_write():
+    cid=tap.start("u","a",[123,456],[123,456],connected=True)["capture_id"]
+    push()
+    _,frames=tap.stage("u","a")
+    def deny(conn):
+        raise store.ResearchError("revoked inside transaction")
+    with pytest.raises(store.ResearchError,match="revoked"):
+        archive.persist("u","a",cid,frames,guard=deny)
+    assert archive.read_capture("u","a",cid)==[]
+    assert tap.binding("u","a").pending is frames
