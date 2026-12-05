@@ -1,4 +1,4 @@
-import {NAV_OPTIONS,useExperienceOptions} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS} from '../../store/useExperienceOptions';
 import type {NavItem} from '../kite/KiteLayout';
 
 export const STELLAR_NAV_GROUPS = ['Trading','Research','System'] as const;
@@ -21,8 +21,8 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'connect',label:'Settings',icon:'settings',group:'System',description:'Account, connections and configuration'},
   {id:'help',label:'Help',icon:'help',group:'System',description:'Operator documentation'},
 ];
-export function stellarModules(hidden: readonly string[], order?: readonly string[],extendedVersionEnabled=false) {
-  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id) && (extendedVersionEnabled||module.id!=='options-intelligence'));
+export function stellarModules(hidden: readonly string[], order?: readonly string[]) {
+  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id));
   return order ? modules.sort((a,b) => {
     const index = (id:string) => order.includes(id) ? order.indexOf(id) : order.length;
     return index(a.id) - index(b.id);
@@ -35,7 +35,6 @@ export function moduleLabel(id: string) {
   return STELLAR_MODULES.find(module => module.id === id)?.label || NAV_OPTIONS.find(([key]) => key === id)?.[1] || 'Overview';
 }
 export function openStellarModule(id: NavItem) {
-  if(id==='options-intelligence'&&!useExperienceOptions.getState().options.extendedVersionEnabled)return;
   resetStellarView();
   window.dispatchEvent(new CustomEvent('kite-nav-click', {detail:id}));
 }

@@ -12,7 +12,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
+import {PcrVersionSelector} from './FeatureVersionSettings';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -174,9 +174,7 @@ export function KiteTab() {
   const homeNav:NavItem=preferredSection&&
     canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options)&&
     !['pr-report','release-tracker'].includes(preferredSection) ? preferredSection : 'dashboard';
-  const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
-  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
-  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
+  const pcrVersion=useExperienceOptions(s=>s.options.pcrVersion);
   const params = new URLSearchParams(window.location.search);
   // An opaque native-broker callback hint selects only the research screen.
   // ResearchSourceShell independently verifies the signed-in owner and account.
@@ -189,7 +187,7 @@ export function KiteTab() {
   // Resolve them before subsequent navigation instead of rendering an empty main pane.
   useEffect(() => {
     if (!canOpenKiteNavigation(nav,useExperienceOptions.getState().options)) setNav('dashboard');
-  }, [nav, setNav, extendedVersionEnabled]);
+  }, [nav, setNav]);
   const [instrumentView, setInstrumentView] = useState<{ symbol: string; tab: InstrumentTab; trailTarget?: 'fast' | 'mid' | 'slow'; signalData?: SignalChartData } | null>(null);
   const [setupView, setSetupView] = useState<{ token: number; underlying: string } | null>(null);
   const [detailView, setDetailView] = useState<{ token: number; underlying: string; timestamp_ms: number; source?: string } | null>(null);
@@ -207,7 +205,7 @@ export function KiteTab() {
     if (!userNavigatedRef.current && preferredSection && canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options) && preferredSection !== nav) {
       setNav(preferredSection);
     }
-  }, [preferredSection, nav, extendedVersionEnabled]);
+  }, [preferredSection, nav]);
 
   const { isOpen, options, closeOrderWindow } = useOrderWindowStore();
 
@@ -366,8 +364,13 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') {const licensedPcr=effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled,extendedVersionEnabled); content = licensedPcr===null ? <p role="alert">PCR is unavailable in the selected usage mode: no licensed implementation is enabled.</p> : licensedPcr==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;}
-    else if (nav === 'options-intelligence') content = extendedVersionEnabled ? <OptionsIntelligencePane /> : <KiteDashboard />;
+    else if (nav === 'pcr') {
+      content = <section aria-label="PCR workspace">
+        <header style={{padding:'12px 16px'}}><PcrVersionSelector/></header>
+        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane key="default-pcr" />}
+      </section>;
+    }
+    else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;

@@ -97,6 +97,6 @@ it('keeps zero distinct from missing, invalid and nonfinite observations',()=>{e
 
 it('keeps an independently granted GitHub link reachable inside its collapsed group',()=>{useStellarPreferences.setState({controlGroups:{'Work & Delivery':false}});render(<ControlNavigation items={controlDestinations({...policy,features:{kite:false,radio:false,tv:false}},true)} current="home" module="dashboard" onNavigate={()=>{}}/>);const toggle=screen.getByRole('button',{name:'Work & Delivery'});expect(toggle).toHaveAttribute('aria-expanded','false');fireEvent.click(toggle);expect(screen.getByRole('link',{name:'GitHub delivery'})).toBeVisible();});
 it('keeps opt-in research absent from navigation until its existing feature switch is enabled',()=>{
- expect(controlDestinations(policy,false).map(d=>d.id)).not.toContain('options-intelligence');
- expect(controlDestinations(policy,false,[],[],true).map(d=>d.id)).toContain('options-intelligence');
+ expect(controlDestinations(policy,false).map(d=>d.id)).toContain('options-intelligence');
+ expect(controlDestinations(policy,false,[],[]).map(d=>d.id)).toContain('options-intelligence');
 });

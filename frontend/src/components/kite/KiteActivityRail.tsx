@@ -12,22 +12,7 @@ interface KiteActivityRailProps {
   onOpenCustomizeLayout: () => void;
 }
 
-const CLASSIC_RAIL_ITEMS: Array<{ id: NavItem; label: string; icon: string }> = [
-  { id: 'dashboard', label: 'Main Dashboard', icon: '📊' },
-  { id: 'positions', label: 'Positions', icon: '💼' },
-  { id: 'orders', label: 'Orders', icon: '📝' },
-  { id: 'holdings', label: 'Holdings', icon: '🏛' },
-  { id: 'astro', label: 'Astrology', icon: '🔮' },
-  { id: 'pcr', label: 'PCR Analytics', icon: '📈' },
-  { id: 'backtest', label: 'Backtest', icon: '🔬' },
-  { id: 'data', label: 'Data Lake', icon: '💾' },
-  // Without this entry MorePane — Operations, Bids, Funds, Mutual Funds, Alerts — is
-  // reachable only by changing the default section in settings or by dispatching
-  // a kite-nav-click event. There is no way to click to it.
-  { id: 'more', label: 'More', icon: '⋯' },
-];
-
-const EXTENDED_RAIL_ITEMS: Array<{id:NavItem;label:string}> = NAV_OPTIONS.map(([id,label])=>({id,label}));
+const RAIL_ITEMS: Array<{id:NavItem;label:string}> = NAV_OPTIONS.map(([id,label])=>({id,label}));
 
 export function KiteActivityRail({
   activeNav,
@@ -37,8 +22,7 @@ export function KiteActivityRail({
 }: KiteActivityRailProps) {
   const navOptions=useExperienceOptions(s=>s.options);
   const [expanded,setExpanded]=useState(()=>{try{return localStorage.getItem('sterling:kite:rail-expanded')==='true';}catch{return false;}});
-  // The new wide rail is an Extended Version feature. Classic is always 48px.
-  const railExpanded=navOptions.extendedVersionEnabled && expanded;
+  const railExpanded=expanded;
   const toggle=()=>setExpanded(previous=>{const next=!previous;try{localStorage.setItem('sterling:kite:rail-expanded',String(next));}catch{}return next;});
   return (
     <aside
@@ -83,11 +67,11 @@ export function KiteActivityRail({
         <NavigationIcon id="command" size={18} />
       </button>
 
-      {navOptions.extendedVersionEnabled&&<button type="button" onClick={toggle} aria-expanded={railExpanded} aria-label={railExpanded ?'Collapse Kite navigation':'Expand Kite navigation'} title={railExpanded ?'Collapse navigation':'Expand navigation'} style={{width:railExpanded ?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius: 'var(--sdl-radius-md, 8px)'}}><NavigationIcon id={railExpanded ?'minimize':'maximize'} size={16}/></button>}
+      <button type="button" onClick={toggle} aria-expanded={railExpanded} aria-label={railExpanded ?'Collapse Kite navigation':'Expand Kite navigation'} title={railExpanded ?'Collapse navigation':'Expand navigation'} style={{width:railExpanded ?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius: 'var(--sdl-radius-md, 8px)'}}><NavigationIcon id={railExpanded ?'minimize':'maximize'} size={16}/></button>
       </div>
       {/* Main Activity Rail Navigation Items */}
       <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:railExpanded ?'stretch':'center', padding:railExpanded ?'0 8px':0 }}>
-        {orderedNavigation(navOptions.extendedVersionEnabled ? EXTENDED_RAIL_ITEMS : CLASSIC_RAIL_ITEMS,navOptions).map((item) => {
+        {orderedNavigation(RAIL_ITEMS,navOptions).map((item) => {
           const active = activeNav === item.id;
           return (
             <button

@@ -20,11 +20,11 @@ export const CONTROL_DESTINATIONS: readonly ControlDestination[] = [
   {id:'administration',label:'People & access',description:'Users, scoped grants and service connections',icon:'shield',group:'Administration',workspace:'administration',href:'/administration'},
 ];
 /** Visibility is presentation only; WorkspaceRouter and every server retain admission authority. */
-export function controlDestinations(session:SessionPolicy|undefined, githubAllowed:boolean, hidden:readonly string[]=[], order:readonly string[]=[],extendedVersionEnabled=false) {
+export function controlDestinations(session:SessionPolicy|undefined, githubAllowed:boolean, hidden:readonly string[]=[], order:readonly string[]=[]) {
   if(!session)return [];
   const rank=(d:ControlDestination)=>{const n=order.indexOf(d.id);return n<0?order.length:n;};
   return CONTROL_DESTINATIONS.filter(d=>d.workspace==='home' || (d.workspace==='administration' ? session.administrator : d.workspace==='github' ? githubAllowed : session.features[d.workspace] && session.visibility?.[d.workspace]!==false))
-    .filter(d=>!d.module || (!hidden.includes(d.module)&&(extendedVersionEnabled||d.module!=='options-intelligence'))).sort((a,b)=>rank(a)-rank(b));
+    .filter(d=>!d.module || !hidden.includes(d.module)).sort((a,b)=>rank(a)-rank(b));
 }
 /** Preserve former local destinations as aliases to a single resource page with local tabs. */
 export function canonicalResearchDestination(module:string, tab?:string|null) {

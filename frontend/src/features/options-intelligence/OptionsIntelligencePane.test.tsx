@@ -2,14 +2,10 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/reac
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {DEFAULT_KITE_EXCHANGES,writeKiteExchanges} from '../../utils/kiteExchanges';
-const state=vi.hoisted(()=>({account:'broker-a',connected:true,get:vi.fn(),options:{
-  featureVersions:{fno:'enhanced',pcr:'enhanced',chain:'enhanced'},
-  commercialUseEnabled:false,extendedVersionEnabled:true,
-}}));
+const state=vi.hoisted(()=>({account:'broker-a',connected:true,get:vi.fn()}));
 vi.mock('../../utils/api',()=>({api:{get:state.get}}));
 vi.mock('../../hooks/useKite',()=>({useKiteStatus:()=>({data:{account_id:state.account,connected:state.connected}})}));
 vi.mock('../../store/useViewStore',()=>({useView:()=> 'live'}));
-vi.mock('../../store/useExperienceOptions',()=>({useExperienceOptions:(select:(s:unknown)=>unknown)=>select({options:state.options})}));
 import {OptionsIntelligencePane} from './OptionsIntelligencePane';
 let client:QueryClient;
 const master=(exchange:string)=>({account_id:'broker-a',exchange,
@@ -18,7 +14,6 @@ const master=(exchange:string)=>({account_id:'broker-a',exchange,
     name:exchange==='NFO'?'NIFTY':'SENSEX',tradingsymbol:exchange==='NFO'?'NIFTYNOV':'SENSEXNOV',expiry:'2099-11-26'}]});
 beforeEach(()=>{
   state.account='broker-a';state.connected=true;state.get.mockReset();
-  state.options.extendedVersionEnabled=true;
   client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
   for(const exchange of ['NFO','BFO'])client.setQueryData(['kite-options-intelligence','broker-a','instruments',exchange],master(exchange));
   state.get.mockImplementation(async(path:string)=>{
@@ -55,10 +50,10 @@ it('remounts account-local selection and manual load state on account change',as
   expect(screen.queryByRole('button',{name:/SENSEX/})).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
 });
-it('does not fetch any new research when Extended is OFF',()=>{
-  state.options.extendedVersionEnabled=false;
+it('does not acquire new research until an authorized broker session exists',()=>{
+  state.connected=false;
   renderPane();
-  expect(screen.getByText(/Extended Version is disabled/)).toBeTruthy();
+  expect(screen.getByText(/Broker connection not verified/)).toBeTruthy();
   expect(state.get).not.toHaveBeenCalled();
 });
 

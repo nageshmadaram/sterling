@@ -14,15 +14,11 @@ const wrap=(child:React.ReactNode)=>render(<QueryClientProvider client={new Quer
 beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});get.mockReset();post.mockReset();patch.mockReset();put.mockReset();});afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('Experience controls',()=>{
  it('hides and reorders navigation while keeping settings accessible',()=>{render(<NavigationSettings/>);fireEvent.click(screen.getByRole('checkbox',{name:'Astrology'}));expect(useExperienceOptions.getState().options.navHidden).toContain('astro');expect(screen.getByRole('checkbox',{name:'Settings'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Move pcr up'}));expect(useExperienceOptions.getState().options.navOrder[1]).toBe('pcr');expect(orderedNavigation([{id:'astro'},{id:'pcr'}],useExperienceOptions.getState().options)).toEqual([{id:'pcr'}]);});
- it('does not show Extended-only navigation settings in Classic and restores them on opt-in',()=>{
+ it('keeps Options Intelligence navigation independent of PCR choice',()=>{
   render(<NavigationSettings/>);
-  expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
-  expect(useExperienceOptions.getState().options.extendedVersionEnabled).toBe(false);
-  act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:true}));
   expect(screen.getByRole('checkbox',{name:'Options Intelligence'})).toBeInTheDocument();
-  act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:false}));
-  expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
-  expect(useExperienceOptions.getState().options.navHidden).not.toContain('options-intelligence');
+  act(()=>useExperienceOptions.getState().update({pcrVersion:'extended'}));
+  expect(screen.getByRole('checkbox',{name:'Options Intelligence'})).toBeInTheDocument();
  });
  it('opens the SterlingHQ profile, not the broker identity, and does not mutate on render',async()=>{get.mockResolvedValue({username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'});wrap(<ProfileMenu/>);await screen.findByText('Operator');fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));expect(await screen.findByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();expect(post).not.toHaveBeenCalled();expect(patch).not.toHaveBeenCalled();});
  it('edits a picture with a grid, circular preview and zoom before saving',async()=>{

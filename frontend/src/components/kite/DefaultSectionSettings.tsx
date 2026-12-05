@@ -1,6 +1,5 @@
 import React from 'react';
 import { useKiteSettings } from '../../store/useKiteSettings';
-import {useExperienceOptions} from '../../store/useExperienceOptions';
 import type { NavItem } from './KiteLayout';
 import { useUnsavedDraftGuard } from './config/unsavedDraftGuard';
 import { notifyOrder } from '../../store/useKiteNotifications';
@@ -21,7 +20,6 @@ const OPTIONS: Array<{ value: NavItem; label: string; desc: string }> = [
 ];
 
 export function DefaultSectionSettings() {
-  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const defaultSection = useKiteSettings((s) => s.defaultSection || 'dashboard');
   const setDefaultSection = useKiteSettings((s) => s.setDefaultSection);
 
@@ -38,9 +36,9 @@ export function DefaultSectionSettings() {
     return () => window.removeEventListener('sterling-highlight-draft-bar', onHighlight);
   }, []);
 
-  const visibleOptions=OPTIONS.filter(item=>extendedVersionEnabled||item.value!=='options-intelligence');
+  const visibleOptions=OPTIONS;
   const requestedCurrent=draft ?? defaultSection;
-  const current=!extendedVersionEnabled&&requestedCurrent==='options-intelligence'?'dashboard':requestedCurrent;
+  const current=requestedCurrent;
   const dirty = draft !== null && draft !== defaultSection;
 
   useUnsavedDraftGuard('experience', dirty);

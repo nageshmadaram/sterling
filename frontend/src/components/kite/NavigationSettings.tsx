@@ -7,7 +7,7 @@ const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-repo
 
 export function NavigationSettings() {
   const { options, update } = useExperienceOptions();
-  const visibleOrder=options.navOrder.filter(id=>id!=='release-tracker'&&(options.extendedVersionEnabled||id!=='options-intelligence'));
+  const visibleOrder=options.navOrder.filter(id=>id!=='release-tracker');
 
   const move = (id: string, delta: number) => {
     const order=[...options.navOrder];

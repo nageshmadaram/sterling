@@ -22,27 +22,8 @@ export const DEFAULT_DESKTOP_BOOKMARKS: readonly string[] = ['positions','dashbo
 export const DEFAULT_PINNED_NAVIGATION: readonly string[] = ['positions','dashboard','pcr','orders','holdings'];
 export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
 
-/** Original Sterling-KITE and independently developed research implementations.
- * Exactly one version is active per feature; data-source and execution authority
- * never change as a consequence of this display-only preference.
- */
-export type ResearchVersion = 'kite'|'enhanced';
-export type ResearchFeature = 'pcr'|'fno'|'chain';
-export type FeatureVersions = Record<ResearchFeature,ResearchVersion>;
-export const DEFAULT_FEATURE_VERSIONS: FeatureVersions = {
-  pcr:'kite', // historical PcrPane stays the default
-  fno:'enhanced', // All F&O has no functionally equivalent historical KITE roster
-  chain:'kite', // preserve historical KITE instrument OI by default; Enhanced is opt-in
-};
-export function normalizeFeatureVersions(input:unknown):FeatureVersions {
-  const raw = input && typeof input==='object' && !Array.isArray(input) ?
-    input as Record<string,unknown> : {};
-  return {
-    pcr:raw.pcr==='enhanced'?'enhanced':'kite',
-    fno:raw.fno==='kite'?'kite':'enhanced',
-    chain:raw.chain==='enhanced'?'enhanced':'kite',
-  };
-}
+/** Display-only PCR selection. */
+export type PcrVersion = 'default'|'extended';
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
 export type SpectrumProduct = 'kite'|'simulation'|'tv'|'radio';
 export type SpectrumLayout = 'cycle'|'separate';
@@ -64,11 +45,7 @@ export type ExperienceOptions = {
   pcrMetric: 'oi'|'volume'|'changeOi';
   pcrTimestamp: boolean;
   pcrRatio: boolean;
-  featureVersions: FeatureVersions;
-  /** Opt-in additive research layer; false preserves existing Sterling UI and flows. */
-  extendedVersionEnabled: boolean;
-  /** Intended commercial-use mode restricts licence-ineligible components; never a licence grant. */
-  commercialUseEnabled: boolean;
+  pcrVersion: PcrVersion;
   /** cycle = one toggle through enabled destinations; separate = side-by-side buttons. */
   spectrumLayout: SpectrumLayout;
   spectrumVisible: SpectrumVisible;
@@ -88,9 +65,7 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   mobilePnlVisible: false,
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
-  featureVersions: {...DEFAULT_FEATURE_VERSIONS},
-  extendedVersionEnabled: false,
-  commercialUseEnabled: false,
+  pcrVersion: 'default',
   spectrumLayout: 'cycle',
   spectrumVisible: { kite: true, simulation: true, tv: true, radio: true },
   spectrumOrder: [...SPECTRUM_ORDER],
@@ -198,9 +173,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
       ? raw.pcrMetric as ExperienceOptions['pcrMetric'] : 'oi',
     pcrTimestamp: raw.pcrTimestamp !== false,
     pcrRatio: raw.pcrRatio !== false,
-    featureVersions: normalizeFeatureVersions(raw.featureVersions),
-    extendedVersionEnabled: raw.extendedVersionEnabled === true,
-    commercialUseEnabled: raw.commercialUseEnabled === true,
+    pcrVersion: raw.pcrVersion === 'extended' ? 'extended' : 'default',
     spectrumLayout: raw.spectrumLayout === 'separate' ? 'separate' : 'cycle',
     spectrumVisible, spectrumOrder: order,
     spectrumHome,
@@ -228,18 +201,12 @@ export const useExperienceOptions = create<{
     return { options };
   }),
 }));
-/** Extended-only destinations are not exposed in Classic Sterling.
- * Keep saved ordering and version choices intact so re-enabling restores them.
- * This is a UI gate, not a backend authorization boundary.
- */
-export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
 /** UI feature eligibility only, not backend authorization. A user-hidden shortcut
  * must remain accessible through an authorized drawer, search or deep link.
  * Presentation surfaces apply navHidden separately when displaying shortcuts.
  */
-export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
-  return NAV_OPTIONS.some(([item])=>item===id) &&
-    (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
+export function canOpenKiteNavigation(id:string,_options:ExperienceOptions):boolean {
+  return NAV_OPTIONS.some(([item])=>item===id);
 }
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
   const ordered=[...items].filter(i => i.id!=='release-tracker' && !options.navHidden.includes(i.id) && canOpenKiteNavigation(i.id,options))

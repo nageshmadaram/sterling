@@ -23,9 +23,6 @@ import { ChartRenderBoundary } from './ChartRenderBoundary';
 import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } from '../charts/navigatorOverlay';
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
-import {useExperienceOptions} from '../../store/useExperienceOptions';
-import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
-const EnhancedResearchOi = React.lazy(()=>import('../../features/options-intelligence/OptionsIntelligencePane').then(m=>({default:m.OptionsIntelligencePane})));
 import { KiteLoader } from './KiteLoader';
 import type { SignalChartData } from '../../types/kiteEngine';
 import { formatInstrument } from '../../lib/instrument';
@@ -106,13 +103,6 @@ const TABS: { id: InstrumentTab; label: string; badge?: string }[] = [
 
 export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, trailTarget, signalData, onClose }: InstrumentPaneProps) {
   const [tab, setTab] = useState<InstrumentTab>(initialTab);
-  // Research-display selection only: order-capable option-chain tabs stay KITE.
-  const preferredOiVersion=useExperienceOptions(s=>s.options.featureVersions.chain);
-  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
-  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
-  const oiVersion=effectiveLicensedResearchVersion('chain',preferredOiVersion,commercialUseEnabled,extendedVersionEnabled);
-  // Contract identifiers are not underlying names; do not guess a research chain.
-  const oiResearchUnderlying = navigatorUnderlyingForSymbol(symbol);
 
   useEffect(() => {
     setTab(initialTab);
@@ -156,7 +146,7 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
         {tab === 'chart' && (signalData?.strategy === 'ema_trend' ? <EmaTrendChart symbol={symbol} mode={signalData.emaTrendMode || 'swing'} signalId={signalData.emaTrendSignalId} configRevision={signalData.emaTrendConfigRevision} /> : <ChartView symbol={symbol} onSymbolChange={onSymbolChange} trailTarget={trailTarget} signalData={signalData} />)}
         {tab === 'option-chain' && <OptionChainView symbol={symbol} />}
         {tab === 'oi-change' && <OIView symbol={symbol} mode="change" />}
-        {tab === 'open-interest' && (oiVersion===null ? <p role="alert" style={{padding:16,color:k.dim}}>Open-interest research is disabled in this usage mode because no licensed implementation is available.</p> : oiVersion==='enhanced' ? (oiResearchUnderlying ? <React.Suspense fallback={<div role="status" style={{padding:16,color:k.dim}}>Loading original OI research…</div>}><EnhancedResearchOi key={symbol} initialScreen="chain" researchSurface="instrument-oi" initialSymbol={oiResearchUnderlying}/></React.Suspense> : <p role="status" style={{padding:16,color:k.dim}}>Sterling Enhanced OI requires an identifiable NSE/BSE underlying; an options or futures contract cannot be used as an underlying automatically. Choose an underlying chart or select KITE in Settings → Feature Versions.</p>) : <OIView symbol={symbol} mode="total" />)}
+        {tab === 'open-interest' && <OIView symbol={symbol} mode="total" />}
         {tab === 'fundamentals' && (
           <div style={{ padding: 32, textAlign: 'center', color: k.dim }}>Fundamentals data not available.</div>
         )}

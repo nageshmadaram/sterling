@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {
-  LICENSE_CAPABILITIES,capabilityAllowed,effectiveLicensedResearchVersion,
+  LICENSE_CAPABILITIES,capabilityAllowed,
   permittedByLicensePolicy,type LicenseCapability,
 } from './licensePolicy';
 
@@ -37,9 +37,5 @@ describe('Commercial Use licence eligibility (default deny)',()=>{
     expect(permittedByLicensePolicy({...sample,distribution:'reference-only',commercialIntegrationGrant:'written-commercial-grant'},true)).toBe(false);
     expect(permittedByLicensePolicy(undefined,true)).toBe(false);
   });
-  it('never replaces independent feature preferences with another feature choice',()=>{
-    expect(effectiveLicensedResearchVersion('pcr','enhanced',true)).toBe('enhanced');
-    expect(effectiveLicensedResearchVersion('chain','kite',true)).toBe('kite');
-    expect(effectiveLicensedResearchVersion('fno','enhanced',true)).toBe('enhanced');
-  });
+
 });

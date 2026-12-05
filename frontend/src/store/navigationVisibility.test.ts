@@ -28,13 +28,11 @@ describe('navigation shortcut visibility versus destination eligibility', () => 
     expect(shortcuts).toContain('holdings');
   });
 
-  it('does not bypass the Extended Version feature gate', () => {
-    const classic=normalizeExperienceOptions({navHidden:['options-intelligence']});
-    expect(canOpenKiteNavigation('options-intelligence',classic)).toBe(false);
-    const extended=normalizeExperienceOptions({
-      navHidden:['options-intelligence'],extendedVersionEnabled:true,
-    });
-    expect(canOpenKiteNavigation('options-intelligence',extended)).toBe(true);
-    expect(orderedNavigation([{id:'options-intelligence'}],extended)).toEqual([]);
+  it('does not couple navigation eligibility to PCR selection',()=>{
+    for(const pcrVersion of ['default','extended']){
+      const options=normalizeExperienceOptions({navHidden:['options-intelligence'],pcrVersion});
+      expect(canOpenKiteNavigation('options-intelligence',options)).toBe(true);
+      expect(orderedNavigation([{id:'options-intelligence'}],options)).toEqual([]);
+    }
   });
 });

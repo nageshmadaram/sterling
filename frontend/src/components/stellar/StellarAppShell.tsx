@@ -29,7 +29,7 @@ type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; sess
 const workspaceOrder: Workspace[] = ['kite','radio','tv'];
 function initialModule(): NavItem {
   const routePage=readControlPage(); if(routePage&&canOpenKiteNavigation(routePage,useExperienceOptions.getState().options))return routePage;
-  try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([],undefined,useExperienceOptions.getState().options.extendedVersionEnabled).some(module => module.id === saved)) return saved;} catch {}
+  try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([]).some(module => module.id === saved)) return saved;} catch {}
   const saved=useKiteSettings.getState().defaultSection || 'dashboard';
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
@@ -38,10 +38,9 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const navId = useId();
   const order = useExperienceOptions(state => state.options.navOrder);
   const pinnedIds=useExperienceOptions(state=>state.options.pinnedNavigation);
-  const extendedVersionEnabled=useExperienceOptions(state => state.options.extendedVersionEnabled);
   // The left navigation is the discovery surface even for user-hidden shortcuts.
   // Actual workspace admission remains with the session policy and router.
-  const modules = stellarModules([], order,extendedVersionEnabled);
+  const modules = stellarModules([], order);
   const pinnedModules=pinnedIds.map(id=>modules.find(module=>module.id===id))
     .filter((module):module is (typeof modules)[number]=>module!==undefined);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
@@ -67,7 +66,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const control = isControlPreset(appearance.settings.preset);
   const dark = appearance.settings.base !== 'light';
   const customOrder=order.length!==DEFAULT_EXPERIENCE_OPTIONS.navOrder.length||order.some((id,index)=>id!==DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
-  const destinations = controlDestinations(session,githubAllowed,[],order,extendedVersionEnabled);
+  const destinations = controlDestinations(session,githubAllowed,[],order);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
   const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'SterlingHQ';
@@ -119,7 +118,6 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     window.addEventListener('message',mediaKey);
     return () => {window.removeEventListener('keydown', key); window.removeEventListener('kite-open-command-palette', open); window.removeEventListener('message',mediaKey);};
   }, [enabled,current,allowed]);
-  useEffect(()=>{if(!extendedVersionEnabled&&activeModule==='options-intelligence')setActiveModule('dashboard');},[extendedVersionEnabled,activeModule]);
   const navigate = (destination: StellarDestination) => {
     // A pending workspace draft can veto navigation; do not dismiss the drawer
     // and make the user reopen it after cancelling the confirmation.
