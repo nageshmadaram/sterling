@@ -279,3 +279,18 @@ it('discards a pending breadth batch on visibility resume into the next India da
   fireEvent.click(screen.getByRole('button',{name:'Scan next 2'}));
   expect(state.get.mock.calls.at(-1)![0]).toContain('NIFTYDEC');
 });
+
+
+it('opens Extended PCR directly on signals without loading instrument or chain research',async()=>{
+ state.get.mockImplementation(async(path:string)=>path.includes('/signal-status?')
+  ?{account_id:'broker-a',market:'closed',connected:true,scanner_configured:false,live_entry_authorized:false}
+  :{account_id:'broker-a',job:null});
+ render(<QueryClientProvider client={client}><OptionsIntelligencePane researchSurface="pcr" initialScreen="chain"/></QueryClientProvider>);
+ expect(await screen.findByText('Market closed. No fresh signals.')).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'PCR Signals'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Start scan'})).toBeDisabled();
+ expect(screen.queryByRole('button',{name:'Load All F&O'})).toBeNull();
+ expect(screen.queryByText('Options Intelligence')).toBeNull();
+ expect(screen.queryByText('0 qualified')).toBeNull();
+ expect(state.get.mock.calls.every(([path])=>path.includes('/signal-status?')||path.includes('/automatic-scan?'))).toBe(true);
+});

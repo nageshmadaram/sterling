@@ -13,8 +13,8 @@ const horizons:Horizon[]=['All','Scalp','Intraday','BTST','Expiry','Dual'];
 const category=(mode:string):Horizon=>mode==='btst'?'BTST':mode==='dual'?'Dual':['directional','hero_zero'].includes(mode)?'Expiry':'Intraday';
 const fmt=(x:number|null|undefined)=>x==null?'—':x.toLocaleString('en-IN',{maximumFractionDigits:2});
 const isFresh=(c:Card,now:number)=>c.quote_ms<=now&&now-c.quote_ms<=30000;
-export function SignalCard({card:c,now}:{card:Card;now:number}){
- const fresh=isFresh(c,now);
+export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;historical?:boolean}){
+ const fresh=!historical&&isFresh(c,now);
  const side=c.side==='call'?'CE':c.side==='put'?'PE':'CE + PE';
  return <details className="pcr-signal-card">
   <summary>
@@ -47,7 +47,7 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
  const ready=!status.isError&&status.data?.market==='open'&&status.data.connected&&status.data.scanner_configured&&both;
  const cooling=job?.ended_ms!=null&&clock-job.ended_ms<35000;
  const cards=(job?.rows??[]).flatMap(r=>r.card&&exchanges.includes(r.card.exchange as 'NFO'|'BFO')?[r.card]:[]).sort((a,b)=>b.signal_ms-a.signal_ms);
- const fresh=status.data?.market==='open'&&!status.isError?cards.filter(c=>isFresh(c,clock)):[]; 
+ const fresh=status.data?.market==='open'&&status.data.connected&&!status.isError?cards.filter(c=>isFresh(c,clock)):[]; 
  const visible=fresh.filter(c=>horizon==='All'||category(c.mode)===horizon);
  const evaluated=job?.rows.filter(r=>r.state==='candidate'||r.state==='wait').length??0;
  async function act(stop:boolean){
@@ -62,12 +62,12 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
  }
  const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':!status.data.scanner_configured?'Scanner configuration required.':!both?'Enable NFO and BFO for the full scan.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':'Ready to scan.';
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
-  <header className="pcr-signal-line"><div><h2>PCR Signals</h2><small>Zerodha Kite · research candidates</small></div><button type="button" onClick={onAnalysis}>Analysis</button></header>
+  <header className="pcr-signal-line"><div><h2>PCR Signals</h2><small>Zerodha Kite · continuation candidates</small></div><button type="button" onClick={onAnalysis}>Analysis</button></header>
   <div className="pcr-signal-status"><p role="status">{message}</p><div className="pcr-signal-line"><span>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</span>{job?.state==='running'?<button type="button" disabled={busy} onClick={()=>void act(true)}>Stop scan</button>:<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act(false)}>Start scan</button>}</div></div>
-  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable. Refresh status.'}</p>}
+  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
   <nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
-  {visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{horizon==='Scalp'?'No current Scalp candidates. Stock stream results are available in History when recorded.':'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>}
-  <details onToggle={e=>setHistory(e.currentTarget.open)}><summary>History</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}
+  {visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{horizon==='Scalp'?'Scalp feed not connected to this scanner. Saved stock stream results appear in History.':'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>}
+  <details onToggle={e=>setHistory(e.currentTarget.open)}><summary>History</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
   <PcrSavedOpportunities key={account} account={account} strategy={horizon} autoLoad/></>}</details>
  </section>;
 }
