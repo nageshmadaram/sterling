@@ -1341,6 +1341,7 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
     from app.services.kite_engine.market_hours import is_market_open
     owned(user,body.account_id)
     g=safe(lambda:universe.permission(user.user_id,body.account_id))
+    safe(lambda:scan.check_start(user.user_id))
     check=_background_research_check(request,user,body.account_id)
     await check()
     now=datetime.now(store.IST)

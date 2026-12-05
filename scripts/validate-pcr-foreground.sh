@@ -4,8 +4,9 @@ set -Eeuo pipefail
 umask 077
 export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
-BASE="776ad5f45845694511ac559c196a0bb2fe80a0d6"
-BRANCH="integration/pcr-intelligence-20261203"
+[[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "BLOCKED: Pass an exact lowercase 40-character commit SHA"; exit 2; }
+BRANCH="${2:-main}"
+case "$BRANCH" in main|engineering/pcr-final-acceptance-20261205|engineering/pcr-completion-20261205) ;; *) echo "BLOCKED: Unsupported PCR validation ref"; exit 2;; esac
 MOUNT="/run/media/$USER/3331-6535/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
 ROOT="$(realpath "$HOME/Sterling")"
@@ -22,9 +23,13 @@ test ! -e "$WORK/backend/.env"
 test ! -e "$WORK/frontend/.env.local"
 FREE="$(df -PB1 "$DEV" | awk 'NR==2 {print $4}')"
 (( FREE > 8*1024*1024*1024 ))
+exec 8>"$DEV/maintenance-validation.lock"
+flock -n 8 || { echo "BLOCKED: Another PCR validation is running"; exit 2; }
+git -C "$WORK" fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 test "$(git -C "$WORK" rev-parse "origin/$BRANCH")" = "$TARGET"
-case "$(git -C "$WORK" rev-parse HEAD)" in "$BASE"|"$TARGET") ;; *) echo "BLOCKED: Unexpected revision"; exit 2;; esac
-git -C "$WORK" merge-base --is-ancestor "$BASE" "$TARGET"
+CURRENT="$(git -C "$WORK" rev-parse HEAD)"
+git -C "$WORK" merge-base --is-ancestor "$CURRENT" "$TARGET" || { echo "BLOCKED: Existing worktree is not an ancestor of target; preserve it and prepare a clean worktree"; exit 2; }
+git -C "$WORK" diff --quiet "$CURRENT" "$TARGET" -- frontend/package.json frontend/package-lock.json backend/requirements.txt backend/requirements.lock.txt || { echo "BLOCKED: Dependency manifests changed; provision matching isolated dependencies before validation"; exit 2; }
 git -C "$WORK" switch --detach "$TARGET"
 EVIDENCE="$(mktemp -d "$DEV/evidence/pcr-foreground-XXXXXXXX")"
 mkdir -p "$EVIDENCE"/{home,tmp,cache,config,data,state}

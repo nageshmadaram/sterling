@@ -55,6 +55,11 @@ export function validAutomaticJob(j:Job,account:string){
 export function PcrAutomaticScan({account}:{account:string}){
  const [job,setJob]=useState<Job|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const lock=useRef(false);
+ const [autoPages,setAutoPages]=useState(false);
+ const cooldownMs=35000;
+ const remainingCooldown=job?.ended_ms==null?0:Math.max(0,job.ended_ms+cooldownMs-clock);
+ const canNext=job?.state==='completed'&&!!job.universe_coverage&&job.universe_coverage.page_index+1<job.universe_coverage.page_count;
+ const canStart=!busy&&job?.state!=='running'&&remainingCooldown===0;
  async function action(kind:'start'|'refresh'|'stop'|'discover'|'next'){
   if(lock.current)return;
   lock.current=true;setBusy(true);setError('');
@@ -63,11 +68,12 @@ export function PcrAutomaticScan({account}:{account:string}){
    if(kind==='start')x=await api.post<Job>(base+'/automatic-scan',{account_id:account});
    else if(kind==='discover'||kind==='next'){
     const u=job?.universe_coverage;
-    if(kind==='next'&&(!u||job?.state!=='completed'||u.page_index+1>=u.page_count))return;
+    if(kind==='next'&&(!u||!canNext||Date.now()<(job?.ended_ms??0)+cooldownMs))return;
     x=await api.post<Job>(base+'/universe-scan',{account_id:account,page_index:kind==='discover'?0:u!.page_index+1,
       expected_universe_id:kind==='discover'?null:u!.universe_id});
    }else if(kind==='stop'){
     if(!job)return;
+    setAutoPages(false);
     await api.post(base+'/automatic-stop',{account_id:account,job_id:job.job_id});
     const r=await api.get<{account_id:string;job:Job|null}>(base+'/automatic-scan?'+new URLSearchParams({account_id:account}));
     if(r.account_id!==account)throw new Error('Automatic scan scope mismatch');x=r.job;
@@ -77,7 +83,8 @@ export function PcrAutomaticScan({account}:{account:string}){
    }
    if(x!==null&&!validAutomaticJob(x,account))throw new Error('Automatic research evidence unavailable');
    setJob(x);setClock(Date.now());
-  }catch(e){setJob(null);setError(e instanceof Error?e.message:'Automatic scan status unavailable');}
+   if(!x||x.state==='interrupted'||x.state==='stopped'||(x.state==='completed'&&(!x.universe_coverage||x.universe_coverage.page_index+1>=x.universe_coverage.page_count)))setAutoPages(false);
+  }catch(e){setAutoPages(false);setJob(null);setError(e instanceof Error?e.message:'Automatic scan status unavailable');}
   finally{lock.current=false;setBusy(false);}
  }
  useEffect(()=>{
@@ -86,20 +93,27 @@ export function PcrAutomaticScan({account}:{account:string}){
   return()=>clearInterval(timer);
  },[job?.job_id,job?.state,account]);
  useEffect(()=>{if(!job)return;const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t);},[job?.job_id]);
+ useEffect(()=>{
+  if(!autoPages||busy||!canNext||remainingCooldown>0||!job)return;
+  const timer=setTimeout(()=>void action('next'),0);
+  return()=>clearTimeout(timer);
+ },[autoPages,busy,canNext,remainingCooldown,job?.job_id,account]);
  const fmt=(n:number)=>n.toLocaleString('en-IN',{maximumFractionDigits:2});
  return <section className="pcr-coverage" aria-label="Automatic enrolled research scanner">
   <h4>Automatic enrolled research scanner</h4>
   <p>Runs the operator-approved list on the server, even when this panel is closed. Up to 32 distinct scope/strategy plans, three observations each, serial reads and no automatic restart. Earlier observations can expire before the entire list finishes. No new subscriptions, persistent quote archive or orders.</p>
-  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('start')}>Start approved scan</button>
-  <button type="button" disabled={busy||job?.state==='running'} onClick={()=>void action('discover')}>Discover and scan first approved page</button>
-  <button type="button" disabled={busy||job?.state!=='completed'||!job.universe_coverage||job.universe_coverage.page_index+1>=job.universe_coverage.page_count} onClick={()=>void action('next')}>Scan next discovered page</button>
+  <button type="button" disabled={!canStart||autoPages} onClick={()=>void action('start')}>Start approved scan</button>
+  <button type="button" disabled={!canStart} onClick={()=>void action('discover')}>Discover and scan first approved page</button>
+  <button type="button" disabled={!canStart||!canNext||autoPages} onClick={()=>void action('next')}>Scan next discovered page</button>
+  <label><input type="checkbox" checked={autoPages} disabled={busy&&!autoPages} onChange={e=>setAutoPages(e.target.checked)}/> Continue discovered pages automatically while this panel stays open</label>
+  {remainingCooldown>0&&<p>Next scan available in {Math.ceil(remainingCooldown/1000)} seconds.</p>}
   <button type="button" disabled={busy} onClick={()=>void action('refresh')}>Refresh scan status</button>
   <button type="button" disabled={busy||job?.state!=='running'} onClick={()=>void action('stop')}>Stop approved scan</button>
   {error&&<p role="alert">{error}</p>}
   {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
     {job.reason&&<p>{job.reason}</p>}
     {job.universe_coverage&&<><p>Broker-listed families: {job.universe_coverage.listed_families} · eligible: {job.universe_coverage.eligible_families} · outside this page: {job.universe_coverage.not_enrolled_this_job} · page {job.universe_coverage.page_index+1}/{job.universe_coverage.page_count}</p>
-     <p>Nearest later paired expiry; approved liquidity registry and verified calendar only. Other pages are not proven scanned by this job.</p>
+     <p>Nearest later paired expiry; operator-authorized stock scope and verified calendar only. Earlier pages are not retained by this job. Automatic paging requires this panel to stay open and stops on any error.</p>
      <details><summary>Excluded scopes ({job.universe_coverage.excluded_families})</summary><p>Unidentified option rows: {job.universe_coverage.unidentified_option_rows}</p>{job.universe_coverage.excluded.map(r=><p key={r.exchange+':'+r.underlying}>{r.underlying} · {r.exchange} · {r.reason}</p>)}</details></>}
     {job.rows.map(r=><div key={JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode])}>
       <p><strong>{r.underlying}</strong> · {r.mode.replaceAll('_',' ')} · {r.expiry} · {r.observations}/3 · {r.state}</p>

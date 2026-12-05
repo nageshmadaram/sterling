@@ -168,11 +168,9 @@ async def _run(j,plans,read,check):
         j.ended_ms=now_ms()
 
 
-def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0):
+def check_start(owner):
+    """Reject active jobs and cooldown before any expensive broker discovery."""
     prune()
-    if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS
-            or type(initial_delay) is not int or not 0<=initial_delay<=60):
-        raise store.ResearchError("Automatic research authorization changed")
     old=_jobs.get(owner)
     if old is not None and old.ended_ms is None:
         raise store.ResearchError("Automatic research scan already running")
@@ -180,6 +178,13 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
         raise store.ResearchError("Automatic research scan cooldown active")
     if old is None and len(_jobs)>=MAX_JOBS:
         raise store.ResearchError("Automatic research job capacity reached")
+
+
+def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0):
+    check_start(owner)
+    if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=MAX_PLANS
+            or type(initial_delay) is not int or not 0<=initial_delay<=60):
+        raise store.ResearchError("Automatic research authorization changed")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
           universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay)
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,

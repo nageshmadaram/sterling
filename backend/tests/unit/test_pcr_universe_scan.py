@@ -54,3 +54,19 @@ def test_discovery_refuses_expiry_day_and_ambiguous_master_tokens():
     x=discover(masters,cfg)
     assert x["eligible_families"]==1
     assert all(r["status"]=="excluded" for r in x["rows"] if r["underlying"] in ("AXISBANK","SENSEX"))
+
+
+def test_explicit_all_listed_stock_research_does_not_change_default_registry():
+    masters,cfg=fixture()
+    default=discover(masters,cfg)
+    expanded=u.catalog(masters,today=TODAY,classes=["stock","index"],cfg=cfg,
+                       approved_stocks=["AXISBANK"],include_all_listed_stocks=True)
+    assert expanded["eligible_families"]==4
+    assert expanded["universe_id"]!=default["universe_id"]
+    assert default["eligible_families"]==3
+    masters["NSE"].append(dict(masters["NSE"][1]))
+    ambiguous=u.catalog(masters,today=TODAY,classes=["stock","index"],cfg=cfg,
+                        approved_stocks=["AXISBANK"],include_all_listed_stocks=True)
+    assert next(r for r in ambiguous["rows"] if r["underlying"]=="OTHER")["status"]=="excluded"
+    with pytest.raises(store.ResearchError):
+        u.catalog(masters,today=TODAY,classes=["stock"],cfg=cfg,include_all_listed_stocks="true")

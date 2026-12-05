@@ -40,3 +40,19 @@ it('uses discovered page identity and displays unscanned coverage',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'Scan next discovered page'}));
  expect(post.mock.calls[1][1]).toEqual({account_id:'a',page_index:1,expected_universe_id:u.universe_id});
 });
+
+
+it("blocks immediate next-page requests during the server cooldown",async()=>{
+ const now=Date.now();
+ const u={universe_id:"c".repeat(64),market_date:"2026-11-17",listed_families:2,eligible_families:2,excluded_families:0,
+  unidentified_option_rows:0,page_index:0,page_count:2,page_size:1,selected_families:1,not_enrolled_this_job:1,
+  market_wide:false as const,provider_capacity_verified:false as const,excluded:[]};
+ post.mockResolvedValue({...job,started_ms:now-1000,ended_ms:now,universe_coverage:u});
+ render(<PcrAutomaticScan account="a"/>);
+ fireEvent.click(screen.getByRole("button",{name:"Discover and scan first approved page"}));
+ await screen.findByText(/Next scan available in/);
+ const next=screen.getByRole("button",{name:"Scan next discovered page"}) as HTMLButtonElement;
+ expect(next.disabled).toBe(true);
+ fireEvent.click(next);
+ expect(post).toHaveBeenCalledTimes(1);
+});
