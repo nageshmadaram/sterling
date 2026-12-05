@@ -14,6 +14,7 @@ import {PcrAutomaticScan} from './PcrAutomaticScan';
 import {PcrTransientScalp} from './PcrTransientScalp';
 import {PcrOperationalReadiness} from './PcrOperationalReadiness';
 import {PcrDurableRecorder} from './PcrDurableRecorder';
+import {PcrDurableStream} from './PcrDurableStream';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -24,6 +25,7 @@ const time=(n:number)=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkat
 
 export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{chain?:ResearchOptionChain;expiry:string;marketDate:string;now:number;archiveScope?:ReplayScope}){
   const [mode,setMode]=useState<Mode>('All');
+  const [streamSaved,setStreamSaved]=useState<{account:string;revision:number}|null>(null);
   const [tab,setTab]=useState<'signals'|'coverage'|'positioning'|'replay'>('signals');
   const [baseline,setBaseline]=useState<PcrObservation|null>(null);
   const snapshot=useMemo(()=>adaptKitePcr(chain,expiry),[chain,expiry]);
@@ -84,7 +86,8 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
     {eligible&&replayScope&&replayScope.venue==='NFO'&&mode==='Scalp'&&snapshot&&<PcrTransientScalp key={JSON.stringify([replayScope,expiry])} scope={replayScope} expiry={expiry}
       symbols={[...new Set(snapshot.rows.flatMap(r=>[r?.call?.symbol,r?.put?.symbol]).filter((v):v is string=>typeof v==='string'&&/^[A-Z0-9&._-]{1,100}$/.test(v)))]}/>}
     {eligible&&replayScope&&mode==='All'&&<PcrAutomaticScan key={replayScope.account} account={replayScope.account}/>}
-    {archiveScope&&<PcrSavedOpportunities key={archiveScope.account} account={archiveScope.account} strategy={mode}/>}
+    {replayScope&&mode==='Scalp'&&<PcrDurableStream key={'stream:'+replayScope.account} account={replayScope.account} onSaved={()=>setStreamSaved(prev=>({account:replayScope.account,revision:(prev?.revision??0)+1}))}/>}
+    {archiveScope&&<PcrSavedOpportunities key={archiveScope.account+':'+(streamSaved?.account===archiveScope.account?streamSaved.revision:0)} account={archiveScope.account} strategy={mode} autoLoad={streamSaved?.account===archiveScope.account}/>}
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
       <div><strong>Positioning observations</strong><p>Oldest option quote: {time(observation.sourceTime)} IST</p></div>
