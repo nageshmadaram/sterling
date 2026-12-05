@@ -136,13 +136,14 @@ if ! git diff --quiet "$running" "$target" -- backend scripts/serve_frontend.mjs
   restart=true
 fi
 if [[ "$restart" == true ]]; then
-  # Read safety and fresh exposure using the current on-disk backend code,
-  # not a cached green dashboard or the new unstarted implementation.
+  # Private development: require local exposure and durable HALT, but do not
+  # depend on broker network inventory. Strict restart-ready remains available
+  # for live/public release procedures. No trading admission is changed.
   git diff --quiet "$running" "$head" -- backend || fail 'Running backend source differs from checkout; reconcile before restart'
   phase=restart_safety
-  report running 'Checking fresh exposure and durable HALT'
-  if ! STERLING_ROOT="$ROOT" bash -c "$(git show "$target:scripts/sterlingctl")" sterlingctl restart-ready; then
-    fail 'RESTART_SAFETY_DEFERRED: resolve reported broker or runtime condition; timer will retry'
+  report running 'Checking local managed exposure and durable HALT (private development)'
+  if ! STERLING_ROOT="$ROOT" bash -c "$(git show "$target:scripts/sterlingctl")" sterlingctl restart-ready-dev; then
+    fail 'RESTART_SAFETY_DEFERRED: resolve reported local runtime condition; timer will retry'
   fi
   [[ "$(backend_sha)" == "$running" ]] || fail 'Backend changed while reading restart safety'
 fi
