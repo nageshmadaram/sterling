@@ -402,78 +402,66 @@ def get_candles_bulk(
     since: Optional[int] = None,
     until: Optional[int] = None,
 ) -> Dict[str, List[Dict]]:
-    """Return stored candles for multiple symbols in ONE batch SQL query.
+    """Read candles in bounded SQL batches and return each series oldest first.
 
-    Maps requested symbol (upper) -> list of candle dicts in chronological order.
+    Bounds follow get_candles: inclusive since and exclusive until. An index
+    alias is used only when the requested symbol has no candles in the range.
+    A zero limit returns the full range.
     """
-    if not symbols:
+    requested = dict.fromkeys(symbol.upper() for symbol in symbols)
+    if not requested:
         return {}
 
-    sym_u_list = [s.upper() for s in symbols]
-    symbol_to_targets: Dict[str, List[str]] = {}
-    for su in sym_u_list:
-        symbol_to_targets.setdefault(su, []).append(su)
-        if su in INDEX_ALIASES:
-            alias = INDEX_ALIASES[su]
-            symbol_to_targets.setdefault(alias, []).append(su)
+    series = list(dict.fromkeys(
+        candidate
+        for symbol in requested
+        for candidate in (symbol, INDEX_ALIASES.get(symbol, symbol))
+    ))
+    predicates = ["symbol = ?", "resolution = ?"]
+    bounds = []
+    if since is not None:
+        predicates.append("time >= ?")
+        bounds.append(since)
+    if until is not None:
+        predicates.append("time < ?")
+        bounds.append(until)
 
-    db_syms = list(symbol_to_targets.keys())
-    placeholders = ",".join("?" for _ in db_syms)
+    where = " AND ".join(predicates)
+    select = (
+        "SELECT * FROM (SELECT symbol, time, open, high, low, close, volume "
+        f"FROM ohlcv WHERE {where} ORDER BY time DESC LIMIT ?)"
+    )
+    limit = limit_per_symbol or -1
+    candles_by_series: Dict[str, List[Dict]] = {symbol: [] for symbol in series}
     conn = None
-    res_dict: Dict[str, List[Dict]] = {su: [] for su in sym_u_list}
-
     try:
         conn = _get_connection()
-        conn.row_factory = sqlite3.Row
-        sql = (
-            "SELECT symbol, time, open, high, low, close, volume "
-            f"FROM ohlcv WHERE symbol IN ({placeholders}) AND resolution = ?"
-        )
-        params: list = list(db_syms) + [resolution]
-
-        if since is not None and until is not None:
-            sql += " AND time >= ? AND time < ?"
-            params.extend([since, until])
-        elif until is not None:
-            sql += " AND time < ?"
-            params.append(until)
-        elif since is not None:
-            sql += " AND time >= ?"
-            params.append(since)
-
-        sql += " ORDER BY symbol, time ASC"
-        rows = conn.execute(sql, params).fetchall()
-
-        grouped: Dict[str, List[Dict]] = {}
-        for r in rows:
-            raw_sym = r[0].upper()
-            c = {
-                "time": int(r[1]),
-                "open": float(r[2]),
-                "high": float(r[3]),
-                "low": float(r[4]),
-                "close": float(r[5]),
-                "volume": float(r[6]),
-            }
-            targets = symbol_to_targets.get(raw_sym, [raw_sym])
-            for target in targets:
-                grouped.setdefault(target, []).append(c)
-
-        for su in sym_u_list:
-            c_list = grouped.get(su, [])
-            if limit_per_symbol and len(c_list) > limit_per_symbol:
-                res_dict[su] = c_list[-limit_per_symbol:]
-            else:
-                res_dict[su] = c_list
+        # Keep compound SELECT terms and bound variables below SQLite's
+        # default limits. Each term can stop its index scan at its own limit.
+        for offset in range(0, len(series), 100):
+            batch = series[offset:offset + 100]
+            params = [arg for symbol in batch for arg in (symbol, resolution, *bounds, limit)]
+            sql = " UNION ALL ".join([select] * len(batch)) + " ORDER BY symbol, time DESC"
+            for symbol, timestamp, opened, high, low, close, volume in conn.execute(sql, params):
+                candles_by_series[symbol].append({
+                    "time": int(timestamp),
+                    "open": float(opened),
+                    "high": float(high),
+                    "low": float(low),
+                    "close": float(close),
+                    "volume": float(volume),
+                })
     except Exception as exc:
-        log.warning("get_candles_bulk query failed: %s", exc)
+        log.warning("OHLCV bulk query failed: %s", exc)
+        return {symbol: [] for symbol in requested}
     finally:
-        if conn:
+        if conn is not None:
             conn.close()
 
-    for su in sym_u_list:
-        if not res_dict.get(su):
-            res_dict[su] = get_candles(su, resolution, limit=limit_per_symbol or 500, since=since, until=until) or []
-
-    return res_dict
-
+    return {
+        symbol: list(reversed(
+            candles_by_series[symbol]
+            or candles_by_series[INDEX_ALIASES.get(symbol, symbol)]
+        ))
+        for symbol in requested
+    }

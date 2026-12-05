@@ -2,7 +2,7 @@
 # One-command Sterling launcher.
 # Resolves the project venv Python first; falls back to system python3.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 
 # Keep the familiar command on managed hosts without launching a competing
 # presentation manager. Service start is idempotent; it never restarts a live
