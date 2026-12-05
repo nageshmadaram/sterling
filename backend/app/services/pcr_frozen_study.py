@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import time
 
-from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder
+from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder, receipt_ablation
 from app.services import research_workspace as store
 from app.services.kite_engine import market_hours
 
@@ -35,7 +35,7 @@ def digest(raw):
 
 def implementation():
     # Freeze the implemented comparator and session policy, not just labels.
-    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store)
+    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store,receipt_ablation)
     hashes={m.__name__:sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}
     hashes[__name__]=sha256(Path(__file__).read_bytes()).hexdigest()
     return {"version":VERSION,"calendar_policy":market_hours.POLICY_VERSION,
@@ -98,6 +98,9 @@ def get(owner,account,identity):
 
 def register(owner,account,plan):
     spans=ranges(plan)
+    if "cost_low_rupees" in plan or "cost_high_rupees" in plan:
+        try:receipt_ablation.costs(plan)
+        except sampled_replay.ReplayError as exc:raise store.ResearchError(str(exc)) from None
     if not 1<=plan["min_delay_ms"]<=plan["max_entry_delay_ms"]<=plan["max_gap_ms"]:
         raise store.ResearchError("Invalid entry delay bounds")
     store.symbol(plan["underlying"])
@@ -164,6 +167,8 @@ def run(owner,account,identity):
         assigned.update(i for i,_,_ in selected)
         folds[name]={"from_date":start.isoformat(),"to_date":end.isoformat(),
                      "snapshot_ids":[i for i,_,_ in selected],"result":result}
+        if "cost_low_rupees" in plan:
+            folds[name]["ablation"]=receipt_ablation.evaluate(selected,plan,allowed)
     excluded=[i for i,_,_ in data if i not in assigned]
     result={"version":VERSION,"qualified":False,"folds":folds,"capture_count":len(data),
             "embargo_snapshot_ids":excluded,
