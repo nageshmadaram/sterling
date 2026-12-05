@@ -150,6 +150,53 @@ schedule_cleanup() {
     report advisory 'Branch cleanup scheduling deferred; release unaffected'
   fi
 }
+# A pinned manager does not automatically load a new supervisor script.
+# Compare the active pin's immutable blob, not merely the release SHA.
+# For a canonical process, if the target changes the manager source relative
+# to the pre-update checkout/backend, activate the committed reviewed pin.
+phase=web_manager
+manager_transition="$(python3 - "$target" "$head" "$running" <<'PYMANAGER'
+import json, pathlib, re, subprocess, sys
+target, head, running = sys.argv[1:]
+def blob(revision):
+    return subprocess.check_output(
+        ["git", "rev-parse", "--verify", revision + ":scripts/sterling_stack.py"],
+        text=True, timeout=10).strip()
+try:
+    s = json.loads(subprocess.check_output(["./sterling.sh", "status"], timeout=20))
+    if not s.get("manager_running"):
+        print("unavailable")
+    elif s.get("manager_script_kind") == "pinned":
+        pin = s.get("manager_source_sha", "")
+        if not re.fullmatch(r"[a-f0-9]{40}", pin):
+            print("unavailable")
+        else:
+            path = pathlib.Path("scripts") / (".sterling-web-" + pin + ".py")
+            if path.is_symlink() or not path.is_file():
+                print("unavailable")
+            else:
+                actual = subprocess.check_output(["git", "hash-object", str(path)], text=True, timeout=10).strip()
+                print("current" if actual == blob(pin) == blob(target) else "activate" if actual == blob(pin) else "unavailable")
+    elif s.get("manager_script_kind") == "canonical":
+        print("activate" if blob(target) != blob(head) or blob(target) != blob(running) else "current")
+    else:
+        print("unavailable")
+except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+    print("unavailable")
+PYMANAGER
+)"
+case "$manager_transition" in
+  current) ;;
+  activate)
+    report running 'Updating immutable web manager; broker backend unchanged'
+    # Stage before activation so an old pinned manager cannot reject the build
+    # while the new manager is being installed. The activation helper retains
+    # its normal web lock, source proof, config rollback and backend PID guard.
+    python3 scripts/stage_immutable_ui.py "$target" origin/main
+    bash scripts/activate_reviewed_presentation.sh "$target"
+    ;;
+  *) fail 'WEB_MANAGER_UNAVAILABLE: inspect sterling-web.service and manager identity; no forced restart' ;;
+esac
 phase=publication
 # A healthy already-published build needs no repeated npm build or restart.
 # The existing publisher performs atomic build promotion and public checks.

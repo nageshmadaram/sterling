@@ -462,20 +462,33 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
             require(service_pid("sterling-backend.service") == before_pid,
                     "Backend PID changed; inspect broker recovery separately")
             latest = status()
-            local_ok = (
-                latest.get("release_ref") == ref
-                and latest.get("release_commit") == sha
-                and latest.get("backend_runtime_sha") == info["backend"]
-                and latest.get("backend_listener_pids") == info["backend_listener_pids"]
-                and latest.get("backend_process_verified") is True
-                and latest.get("gateway_running") is True
-                and latest.get("backend_ready") is True
-                and verified_local(sha)
-            )
+            conditions = {
+                "release_ref": latest.get("release_ref") == ref,
+                "release_commit": latest.get("release_commit") == sha,
+                "backend_identity": latest.get("backend_runtime_sha") == info["backend"],
+                "backend_listeners": latest.get("backend_listener_pids") == info["backend_listener_pids"],
+                "backend_process_verified": latest.get("backend_process_verified") is True,
+                "gateway_running": latest.get("gateway_running") is True,
+                "backend_ready": latest.get("backend_ready") is True,
+            }
+            conditions["local_signed_probe"] = all(conditions.values()) and verified_local(sha)
+            local_ok = all(conditions.values())
             if local_ok:
                 break
+            pending = [key for key, ok in conditions.items() if not ok]
+            reason = latest.get("release_failure_reason", "")
+            # Only the supervisor's bounded, token-free codes may enter logs.
+            if not isinstance(reason, str) or not re.fullmatch(r"[A-Z_0-9]{1,100}", reason):
+                reason = "UNREPORTED"
+            print("WEB_PENDING=" + ",".join(pending) +
+                  " SUPERVISOR_REASON=" + reason, flush=True)
+            # A reported compatibility denial for this exact target is
+            # deterministic. Do not spend every readiness attempt on it.
+            if (latest.get("release_target_commit") == sha
+                    and reason == "BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND"):
+                raise Blocked("LOCAL_PUBLICATION_INCOMPATIBLE: " + reason)
             time.sleep(2)
-        require(local_ok, "LOCAL_PUBLICATION_FAILED")
+        require(local_ok, "LOCAL_PUBLICATION_FAILED: inspect WEB_PENDING conditions above")
         checkpoint(info, "local_verified")
         print("Checking public release identity", flush=True)
         public_ok = checked_public(sha, info["origin"])
