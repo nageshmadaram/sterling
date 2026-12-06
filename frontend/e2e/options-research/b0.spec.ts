@@ -1,0 +1,23 @@
+import {expect,test} from '@playwright/test';
+for(const width of [320,1440])test(`explicit B0 definitions remain usable at ${width}`,async({page})=>{
+ const writes:string[]=[];const errors:string[]=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/api/**',async route=>{writes.push(route.request().method());return route.fulfill({status:503,json:{detail:'Fixture has no broker'}});});
+ await page.setViewportSize({width,height:1000});
+ await page.goto('/e2e/options-research/b0.html');
+ await page.getByLabel('Include six-principle B0 experiment').check();
+ await page.getByText('CE principle definitions',{exact:true}).click();
+ await expect(page.getByText('Missing selected evidence rejects the shared comparison window.',{exact:false})).toBeVisible();
+ const fields=page.getByRole('group').filter({has:page.getByRole('legend')});
+ await expect(page.getByLabel('Evidence measure')).toHaveCount(12);
+ const first=page.getByLabel('Evidence measure').first();
+ await expect(first).toHaveValue('');await first.selectOption('premium_change_pct');
+ await page.getByLabel('Comparison',{exact:true}).first().selectOption('gte');
+ await page.getByLabel('Explicit threshold').first().fill('0');
+ await page.getByLabel('Compare ATM versus one-step ITM and fixed versus trailing exit').check();
+ await page.getByLabel('Trailing activation net profit (₹)').fill('50');
+ await page.getByLabel('Trailing giveback (₹)').fill('20');
+ await expect(page.getByRole('button',{name:'Register frozen study'})).toBeDisabled();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ expect(writes).toEqual([]);expect(errors).toEqual([]);
+});
