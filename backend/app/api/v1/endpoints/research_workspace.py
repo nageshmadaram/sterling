@@ -1451,6 +1451,20 @@ async def pcr_stream_job_start(body:PcrAutomaticStart,request:Request,user:UserC
         raise HTTPException(422,str(exc)) from None
 
 
+@router.get("/pcr/scalp-capture-progress")
+async def pcr_scalp_capture_progress(request:Request,account_id:str=Query(min_length=1,max_length=128),
+                                     user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_scalp_progress as progress
+    owned(user,account_id)
+    check=_background_research_check(request,user,account_id)
+    g=safe(lambda:pipeline.permission(user.user_id,account_id))
+    try:
+        return await progress.current(user.user_id,account_id,policy=g,check=check,
+                                      allowed=_stream_session_allowed)
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
 @router.get("/pcr/durable-stream-job")
 async def pcr_stream_job_status(account_id:str=Query(min_length=1,max_length=128),user:UserContext=Depends(get_current_user)):
     from app.services import pcr_stream_job as jobs

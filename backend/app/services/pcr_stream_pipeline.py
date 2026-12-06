@@ -108,8 +108,17 @@ async def run(owner,account,g,grant,rules,*,check,write_check,session_allowed):
         await check()
         await asyncio.to_thread(check_storage)
         return grant
-    result=await rec.record(owner,account,authorize=authorize,duration_ms=g["duration_ms"],
-                            flush_interval_ms=500,storage_guard=guard)
+    from app.services import pcr_scalp_progress as progress
+    binding=None
+    def started(cid):
+        nonlocal binding
+        binding=progress.bind(owner,account,cid,g,grant,rules)
+    try:
+        result=await rec.record(owner,account,authorize=authorize,duration_ms=g["duration_ms"],
+                                flush_interval_ms=500,storage_guard=guard,on_started=started)
+    finally:
+        if binding is not None:
+            progress.unbind(owner,binding)
     cid=result["capture_id"]
     if result["state"]!="stopped":
         raise store.ResearchError("Capture interrupted; no automatic publication")

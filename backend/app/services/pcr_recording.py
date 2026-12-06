@@ -134,7 +134,7 @@ def recover_expired(owner,account,*,exclusive_writer_verified=False):
             (now_ms(),owner,account,now_ms()-60000)).rowcount
 
 
-async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,capacity=2048,storage_guard=None):
+async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,capacity=2048,storage_guard=None,on_started=None):
     """Await one bounded recording. No autonomous retries or new subscriptions.
 
     authorize is a trusted async server callback, not an HTTP request field.
@@ -161,6 +161,8 @@ async def record(owner,account,*,authorize,duration_ms,flush_interval_ms=1000,ca
     try:
         await asyncio.to_thread(_open,grant,cid,deadline,**({"guard":storage_guard} if storage_guard is not None else {}))
         opened=True
+        if on_started is not None:
+            on_started(cid)
         while True:
             await asyncio.sleep(flush_interval_ms/1000)
             current=await asyncio.wait_for(authorize(owner,account),timeout=5)
