@@ -23,6 +23,8 @@ def isolated(tmp_path,monkeypatch):
     monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"ema.db"))
     monkeypatch.setattr(db,"_available",False)
     assert db.init()
+    from app.services import archived_strategies
+    archived_strategies.set_enabled("alice", "ema_trend", True)
     from app.services import live_safety
     live_safety.reset_all_for_tests()
     from app.services.kite_engine import positions,state
@@ -113,6 +115,9 @@ def test_live_release_scope_stays_closed():
     assert not may_originate("ema_trend","alice")
     assert may_originate("ema_trend",sim_uid("alice"))
     assert "ema_trend" not in RELEASE_ORIGINATORS
+    from app.services import archived_strategies
+    archived_strategies.set_enabled("alice", "ema_trend", False)
+    assert not may_originate("ema_trend",sim_uid("alice"))
 
 
 @pytest.fixture
