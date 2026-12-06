@@ -626,6 +626,8 @@ class PcrFrozenStudy(Scope):
     cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
     cost_low_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
     cost_high_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
+    b0_policy: dict | None = None
+    b0_comparisons: dict | None = None
     target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     max_gap_ms: int = Field(gt=0,le=180000)

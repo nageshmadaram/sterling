@@ -1091,3 +1091,23 @@ def test_universe_scan_rejects_unreviewed_grant_before_broker_acquisition(api_cl
     assert r.status_code==422 and "grant" in r.text,r.text
     assert client.post(url,json={"account_id":"b"}).status_code==403
     assert client.post(url,json={"account_id":"a","classes":["stock"]}).status_code==422
+
+
+def test_b0_study_policy_is_frozen_and_rejects_missing_definitions(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    from tests.unit.test_pcr_b0_experiment import policy
+    client,user=api_client
+    base='/api/v1/kite/research-workspace/pcr/studies'
+    body={**frozen_study_body(),'cost_low_rupees':5.0,'cost_high_rupees':20.0,'b0_policy':policy()}
+    registered=client.post(base,json=body)
+    assert registered.status_code==200,registered.text
+    record=registered.json()
+    assert record['manifest']['plan']['b0_policy']==body['b0_policy']
+    assert any(k.endswith('b0_experiment') for k in record['manifest']['implementation']['module_sha256'])
+    assert client.post(base,json=body).json()['id']==record['id']
+    body['b0_policy']['call']['price_oi'][0]['value']=2.0
+    assert client.post(base,json=body).json()['id']!=record['id']
+    del body['b0_policy']['put']
+    assert client.post(base,json=body).status_code==422
+    body['b0_policy']=policy();body.pop('cost_low_rupees')
+    assert client.post(base,json=body).status_code==422

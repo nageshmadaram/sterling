@@ -15,7 +15,7 @@ type UniverseCoverage={universe_id:string;market_date:string;listed_families:num
 type SweepCoverage=Omit<UniverseCoverage,'page_index'|'page_count'|'page_size'|'not_enrolled_this_job'>;
 export type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
- provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;planned_sweeps?:number;completed_sweeps?:number;completed_evaluations?:number;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
 const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
@@ -129,7 +129,7 @@ export function PcrAutomaticScan({account}:{account:string}){
   {job&&<><p role="status">{job.state} · {job.enrolled} enrolled plans · not market-wide</p>
     {job.reason&&<p>{job.reason}</p>}
     {job.sweep_coverage&&<><p>Evaluated {evaluated}/{job.enrolled} eligible scopes · {current} fresh candidates · {job.sweep_coverage.excluded_families} excluded</p>
-     <p>One serial sweep of the frozen discovered universe, up to six hours or until the regular session ends. Earlier results expire; this is not simultaneous live coverage. Closing the panel does not stop the job. Refresh to reconnect.</p>
+     <p>Completed {job.completed_sweeps??0} of {job.planned_sweeps??1} approved sweeps of the frozen discovered universe, up to six hours or until the regular session ends. Earlier results expire; this is not simultaneous live coverage. Closing the panel does not stop the job. Refresh to reconnect.</p>
      <details><summary>Excluded scopes ({job.sweep_coverage.excluded_families})</summary><p>Unidentified option rows: {job.sweep_coverage.unidentified_option_rows}</p>{job.sweep_coverage.excluded.map(r=><p key={r.exchange+':'+r.underlying}>{r.underlying} · {r.exchange} · {r.reason}</p>)}</details></>}
     {job.universe_coverage&&<><p>Broker-listed families: {job.universe_coverage.listed_families} · eligible: {job.universe_coverage.eligible_families} · outside this page: {job.universe_coverage.not_enrolled_this_job} · page {job.universe_coverage.page_index+1}/{job.universe_coverage.page_count}</p>
      <p>Nearest later paired expiry; operator-authorized stock scope and verified calendar only. Earlier pages are not retained by this job. Automatic paging requires this panel to stay open and stops on any error.</p>

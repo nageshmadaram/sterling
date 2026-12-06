@@ -98,9 +98,12 @@ def _outcome(sample,ready,d,plan,cost,allowed):
             result.update(status="completed",reason="later_displayed_book",net_pnl=pnl,
                           exit_ms=book["stamp"],target_achieved=pnl>=plan["target_rupees"])
             return result
-        if pnl>=plan["target_rupees"] or pnl<=-plan["stop_rupees"] or i==len(sample)-2:
+        trailing=plan.get("trailing_exit")
+        protected=(max(marks)>=trailing["activation_rupees"] and max(marks)-pnl>=trailing["giveback_rupees"]) if trailing else False
+        target=not trailing and pnl>=plan["target_rupees"]
+        if target or protected or pnl<=-plan["stop_rupees"] or i==len(sample)-2:
             trigger_ms=ready[i]
-            result["trigger"]="target" if pnl>=plan["target_rupees"] else "stop" if pnl<=-plan["stop_rupees"] else "scheduled"
+            result["trigger"]="target" if target else "trail" if protected else "stop" if pnl<=-plan["stop_rupees"] else "scheduled"
     result["reason"]="No causal later liquidation observation"
     return result
 

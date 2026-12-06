@@ -140,3 +140,29 @@ async def test_sweep_preserves_completed_scopes_on_failure(monkeypatch):
     assert result["state"]=="interrupted"
     assert [r["state"] for r in result["rows"]]==["wait","incomplete","incomplete"]
     assert calls==["S0","S0","S0","S1"]
+
+
+@pytest.mark.asyncio
+async def test_explicit_rolling_sweeps_are_fair_bounded_and_fresh(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    plans=[SimpleNamespace(**{**vars(p),'mode':'continuation'}) for p in plans]
+    g={**g,'allow_full_sweep':True,'rolling_sweeps':2}
+    calls=[];observations={}
+    async def check():pass
+    async def read(p,identity):
+        calls.append(p.underlying)
+        observations[p.underlying]=observations.get(p.underlying,0)%3+1
+        return response(p,observations[p.underlying])
+    scan.start('u','a',g,plans,read,check,permission_check=lambda *a:g,
+               sweep_coverage={'eligible_families':2,'selected_families':2})
+    await scan._jobs['u'].task
+    r=scan.get('u','a')
+    assert r['state']=='completed' and r['completed_sweeps']==2 and r['completed_evaluations']==4
+    assert calls==['NIFTY']*3+['AXISBANK']*3+['NIFTY']*3+['AXISBANK']*3
+    assert all(row['observations']==3 for row in r['rows'])
+    g['rolling_sweeps']=32
+    g['valid_until_ms']=T+1000
+    monkeypatch.setattr(scan,'_jobs',{})
+    with pytest.raises(store.ResearchError):
+        scan.start('u','a',g,plans,read,check,permission_check=lambda *a:g,
+                   sweep_coverage={'eligible_families':2,'selected_families':2})
