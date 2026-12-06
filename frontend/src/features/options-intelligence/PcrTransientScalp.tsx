@@ -2,6 +2,8 @@ import {useState,useRef} from 'react';
 import {api} from '../../utils/api';
 import {explicitNumber} from './pcrReplaySelection';
 import type {ReplayScope} from './PcrReplay';
+import {PcrScalpObservationCard} from './PcrScalpObservationCard';
+import type {ScalpSignal} from './pcrScalpObservation';
 
 const fields=[
  ['duration_ms','Capture duration (ms)',3000,15000,true],
@@ -16,7 +18,7 @@ const fields=[
 ] as const;
 type Reply={version:string;account_id:string;capture_id:string;contract:{provider:string;account:string;venue:string;underlying:string;expiry:string;symbol:string;side:'call'|'put';instrument_kind:string;lot_size:number};
  strike:number;observations:number;option_observations:number;status:'candidate'|'wait';reason:string|null;
- signal:null|{source_ms:number;callback_ms:number;spot:number;bid:number;ask:number;entry_cap:number;quantity:number};
+ signal:ScalpSignal|null;
  replay:null|{qualified:false;status:'completed'|'incomplete'|'missed_entry';reason:string;entry_ms:number|null;exit_ms:number|null;entry_debit:number|null;exit_credit:number|null;net_pnl:number|null;net_points:number|null};
  actual_net_pnl:null;qualified:false;live_entry_authorized:false;provider_entitlement_verified:false;exchange_sequence_verified:false;
  wire_arrival_verified:false;new_subscriptions:0;retention:'transient_memory_only';market_wide:false;performance_verified:false};
@@ -79,14 +81,13 @@ export function PcrTransientScalp({scope,expiry,symbols}:{scope:ReplayScope;expi
  {error&&<p role="alert">{error}</p>}
  {reply&&<><p role="status">{reply.status==='wait'?'WAIT':'Unqualified sampled candidate'} · {reply.option_observations} option observations / {reply.observations} frames</p>
  <p>{reply.reason??reply.replay?.reason}</p>
- {reply.signal&&<details className="pcr-radar-card"><summary><div className="pcr-radar-top"><strong>{reply.contract.underlying} <small>{fmt(reply.signal.spot)}</small></strong><time>{new Date(reply.signal.source_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time></div>
- <div className="pcr-radar-main"><div><strong>{reply.strike} {reply.contract.side==='call'?'CE':'PE'}</strong><small>{reply.contract.expiry} · Scalp</small></div>
- <div><strong>{fmt(reply.signal.bid)}</strong><small>Observed decision bid</small></div></div>
- <small>Completed capture · {reply.replay?.status??'Incomplete'}</small></summary>
+ {reply.signal&&<PcrScalpObservationCard underlying={reply.contract.underlying} symbol={reply.contract.symbol}
+ expiry={reply.contract.expiry} side={reply.contract.side} strike={reply.strike} signal={reply.signal}
+ statusText={'Completed capture · '+(reply.replay?.status??'Incomplete')}>
  <dl><div><dt>Decision bid / ask</dt><dd>{fmt(reply.signal.bid)} / {fmt(reply.signal.ask)}</dd></div>
- <div><dt>Frozen entry cap / quantity</dt><dd>{fmt(reply.signal.entry_cap)} / {reply.signal.quantity}</dd></div>
  <div><dt>Sampled net points / P&amp;L (₹)</dt><dd>{fmt(reply.replay?.net_points)} / {fmt(reply.replay?.net_pnl)}</dd></div>
- <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div></dl><p>Not current prices or actual fills. PCR context and performance unverified.</p></details>}
+ <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div></dl><p>Not current prices or actual fills. PCR context and performance unverified.</p>
+ </PcrScalpObservationCard>}
  </>}
  </section>;
 }
