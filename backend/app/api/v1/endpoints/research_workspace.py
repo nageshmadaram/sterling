@@ -75,6 +75,25 @@ def recorder_status(account_id: str = Query(min_length=1,max_length=128), user: 
     return safe(lambda:store.recording_status(user.user_id,account_id))
 
 
+@router.get("/pcr/archive-inventory")
+def pcr_archive_inventory(account_id:str=Query(min_length=1,max_length=128),user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_archive_export as export
+    owned(user,account_id)
+    return safe(lambda:export.inventory(user.user_id,account_id))
+
+
+@router.get("/pcr/archive-export")
+def pcr_archive_export(account_id:str=Query(min_length=1,max_length=128),
+                       kind:Literal["snapshots","receipts","streams","recordings","studies","opportunities"]=Query(),
+                       cursor:str=Query(default="",max_length=1024),limit:int=Query(default=8,ge=1,le=16),
+                       user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_archive_export as export
+    from fastapi.responses import JSONResponse
+    owned(user,account_id)
+    result=safe(lambda:export.page(user.user_id,account_id,kind,cursor=cursor,limit=limit))
+    return JSONResponse(result,headers={"Cache-Control":"no-store","Content-Disposition":f'attachment; filename="pcr-{kind}-{result["page_sha256"][:12]}.json"'})
+
+
 @router.post("/capture")
 async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
     owned(user,body.account_id)
@@ -728,6 +747,16 @@ def pcr_opportunities(account_id:str=Query(min_length=1,max_length=128),
     from app.services import pcr_opportunity_ledger
     owned(user,account_id)
     return safe(lambda:pcr_opportunity_ledger.index(user.user_id,account_id))
+
+
+@router.get("/pcr/opportunities/history")
+def pcr_signal_history(account_id:str=Query(min_length=1,max_length=128),
+                       until_ms:int|None=Query(default=None,gt=0),cursor:str=Query(default="",max_length=81),
+                       strategy:Literal["All","Scalp","Intraday","BTST","Expiry","Dual"]=Query(default="All"),
+                       user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_opportunity_ledger as ledger
+    owned(user,account_id)
+    return safe(lambda:ledger.history(user.user_id,account_id,until_ms=until_ms,cursor=cursor,strategy=strategy))
 
 
 @router.get("/pcr/opportunities/{identity}")

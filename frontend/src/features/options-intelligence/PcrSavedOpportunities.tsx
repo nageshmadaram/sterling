@@ -27,8 +27,8 @@ type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
  outcome:null|{qualified:false;status:string;reason:string;entry_ms:number|null;exit_ms:number|null;
  entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
 };
-type Row=ContinuationRow|ScalpRow|ContextRow;
-type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false};
+type Row=(ContinuationRow|ScalpRow|ContextRow)&{history_ms?:number;history_time_basis?:string};
+type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
 const id=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 function validContinuation(r:ContinuationRow,account:string){
@@ -167,39 +167,52 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
 
-export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number}){
+export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number;historyDays?:7}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
   const lock=useRef(false),pending=useRef(false),alive=useRef(true);
+  const binding=account+':'+(historyDays?strategy:'all-archive'),scope=useRef(binding),latestLoad=useRef<()=>void>(()=>{});scope.current=binding;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  async function load(){
+  async function load(more=false){
     if(lock.current){pending.current=true;return;}
-    lock.current=true;setBusy(true);setIndex(null);setError('');
+    const requestedScope=binding;lock.current=true;setBusy(true);if(!more)setIndex(null);setError('');
     try{
-      const x=await api.get<Index>(base+'?'+new URLSearchParams({account_id:account}));
+      const query=new URLSearchParams({account_id:account});
+      if(historyDays){query.set('strategy',strategy);if(more&&index?.next_cursor&&index.until_ms){query.set('cursor',index.next_cursor);query.set('until_ms',String(index.until_ms));}}
+      const x=await api.get<Index>(base+(historyDays?'/history':'')+'?'+query);
       if(!validOpportunityIndex(x,account))throw new Error('Saved opportunity scope or evidence not verified');
-      if(alive.current)setIndex(x);
-    }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
-    finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;void load();}}}
+      if(historyDays&&(!(x.history_days===7&&stamp(x.from_ms)&&stamp(x.until_ms)&&x.until_ms-x.from_ms===7*86400000&&
+        x.strategy===strategy&&Number.isSafeInteger(x.matching_count)&&x.matching_count!<=256&&x.matching_count!>=x.rows.length&&
+        (x.next_cursor===null||typeof x.next_cursor==='string'&&/^[0-9]{1,16}:[a-f0-9]{64}$/.test(x.next_cursor))&&
+        x.truncated===(x.next_cursor!==null)&&x.rows.every(r=>stamp(r.history_ms)&&r.history_ms>=x.from_ms!&&r.history_ms<=x.until_ms!&&['signal_observation','saved_at_only'].includes(r.history_time_basis??'')))||
+        more&&(!index||x.until_ms!==index.until_ms||x.from_ms!==index.from_ms||x.rows.some(r=>index.rows.some(old=>old.id===r.id)))))throw new Error('Seven-day history window or pagination not verified');
+      if(alive.current&&scope.current===requestedScope)setIndex(more&&index?{...x,rows:[...index.rows,...x.rows]}:x);
+    }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
+    finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;latestLoad.current();}}}
   }
-  useEffect(()=>{if(autoLoad)void load();},[account,autoLoad,refreshRevision]);
+  latestLoad.current=()=>{void load();};
+  useEffect(()=>{setIndex(null);if(autoLoad)void load();},[account,autoLoad,refreshRevision,historyDays,historyDays?strategy:null]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   return <section className="pcr-coverage" aria-label="Saved historical opportunities">
-    <h4>Saved historical opportunities</h4>
-    <p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>
-    <button type="button" disabled={busy} onClick={()=>void load()}>{index?'Refresh saved opportunities':'Load saved opportunities'}</button>
+    <h4>{historyDays?'Historical signals · last 7 days':'Saved historical opportunities'}</h4>
+    {historyDays&&<p>Saved signal observations from the previous seven days, including closed-market periods. This view does not reconstruct signals that were never recorded.</p>}
+    {!historyDays&&<p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>}
+    <button type="button" disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh history':index?'Refresh saved opportunities':'Load saved opportunities'}</button>
     {error&&<p role="alert">{error}</p>}
     {index&&<>
       <nav aria-label="Saved opportunity instrument class">
         {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
       </nav>
-      <PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>
+      {historyDays?<details><summary>Outcome coverage</summary><PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/></details>:<PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>}
       <label><input type="checkbox" checked={wait} onChange={e=>setWait(e.target.checked)}/> Include WAIT</label>
       <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
-      <p role="status">{rows.length} matching / {index.rows.length} loaded · 0 qualified{index.truncated?' · Latest 50 saved results only':''}</p>
+      <p role="status">{rows.length} matching / {index.rows.length} loaded{historyDays?'':' · 0 qualified'}{index.truncated?(historyDays?' · More history available':' · Latest 50 saved results only'):''}</p>
       {strategy!=='All'&&!index.connected_strategies.includes(strategy)&&<p>{strategy} publication adapter not connected.</p>}
-      {!rows.length&&<p>No matching saved research outcomes.</p>}
+      {!rows.length&&<p>{historyDays?'No recorded signals match this seven-day view.':'No matching saved research outcomes.'}</p>}
+      {historyDays&&index.from_ms&&index.until_ms&&<p>{new Date(index.from_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.until_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.matching_count} saved results in this horizon</p>}
+      {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load(true)}>Load more history</button>}
       {rows.map(r=><div key={r.id}>
+        {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
