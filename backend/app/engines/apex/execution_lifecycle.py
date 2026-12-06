@@ -64,6 +64,14 @@ class Campaign:
     projection_receipts: tuple = ()
 
     @property
+    def management_policy_id(self):
+        # This is the existing owned quote-only execution contract, NOT the
+        # C5 research preview (which also evaluates underlying structure).
+        # Derive from this frozen lifecycle implementation; do not add or
+        # backfill a field into the strict historical campaign schema.
+        return "apex-c5-owned-mis-v1"
+
+    @property
     def remaining(self):
         return self.bought-self.sold
 
