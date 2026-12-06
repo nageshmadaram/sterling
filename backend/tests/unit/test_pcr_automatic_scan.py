@@ -199,3 +199,33 @@ async def test_stop_awaits_admitted_history_write(monkeypatch):
     assert result["state"]=="stopped" and calls==[1]
     assert result["saved_history_count"]==result["completed_evaluations"]==1
     assert [r["state"] for r in result["rows"]]==["wait","incomplete"]
+
+
+@pytest.mark.asyncio
+async def test_explicit_approved_rolling_scan_respects_scope_retention_and_deadline(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    g={**g,"rolling_sweeps":2,"signal_history":{}}
+    monkeypatch.setattr(scan.history,"preflight",lambda *a:None)
+    saved=[]
+    monkeypatch.setattr(scan.history,"publish",lambda *a,**kw:saved.append(kw["ordinal"]))
+    reads=[]
+    async def check():pass
+    async def read(p,identity):
+        reads.append(p.underlying)
+        return response(p,(reads.count(p.underlying)-1)%3+1)
+    args=("u","a",g,plans,read,check)
+    kw={"permission_check":lambda *_:g,"repeat_approved":True}
+    with pytest.raises(store.ResearchError,match="cannot fit"):
+        scan.start(*args,**kw,session_deadline_ms=T+1000)
+    with pytest.raises(store.ResearchError,match="cannot fit"):
+        scan.start(*args,permission_check=lambda *_:g,session_deadline_ms=T+1000)
+    x=scan.start(*args,**kw,session_deadline_ms=T+900000)
+    assert x["planned_sweeps"]==2 and x["deadline_ms"]==T+900000
+    await scan._jobs["u"].task
+    out=scan.get("u","a")
+    assert out["completed_sweeps"]==2 and out["saved_history_count"]==out["completed_evaluations"]==4
+    assert saved==[1,2,3,4] and reads==["NIFTY"]*3+["AXISBANK"]*3+["NIFTY"]*3+["AXISBANK"]*3
+    monkeypatch.setattr(scan,"_jobs",{})
+    plans[0].mode="btst"
+    with pytest.raises(store.ResearchError,match="rolling plan"):
+        scan.start(*args,**kw)

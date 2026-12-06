@@ -1225,7 +1225,16 @@ class PcrAutomaticStop(PcrAutomaticStart):
 
 
 class PcrApprovedAutomaticStart(PcrAutomaticStart):
+    repeat: bool = False
     modes: list[Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"]] | None = Field(default=None,min_length=1,max_length=8)
+
+
+def _pcr_regular_scan_deadline(check):
+    from datetime import time as clock
+    now=datetime.now(store.IST)
+    # Existing foreground acquisition uses the regular 15:30 IST cutoff.
+    close=int(datetime.combine(now.date(),clock(15,30),tzinfo=store.IST).timestamp()*1000)
+    return min(close,getattr(check,"session_expires_ms",close))
 
 
 @router.post("/pcr/automatic-scan")
@@ -1250,7 +1259,9 @@ async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,use
         raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
     async def read(plan,identity):
         return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
-    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
+    deadline=_pcr_regular_scan_deadline(check)
+    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check,
+        repeat_approved=getattr(body,"repeat",False),session_deadline_ms=deadline))
 
 
 class PcrHistoryRecovery(PcrAutomaticStart):
@@ -1322,12 +1333,14 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     from app.services import pcr_automatic_scan as automatic, pcr_stream_pipeline as pipeline
     from pydantic import ValidationError
     approved=[]
+    approved_rolling_sweeps=1
     scalp=False
     scalp_repeat=False
     if connected:
         try:
             grant=automatic.permission(user.user_id,account_id)
             automatic_history="signal_history" in grant
+            approved_rolling_sweeps=grant.get("rolling_sweeps",1)
             plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
             if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
                 approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
@@ -1340,7 +1353,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
         except store.ResearchError:
             pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"approved_scopes":approved,
+            "scanner_configured":configured,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
@@ -1398,6 +1411,7 @@ def _background_research_check(request,user,account_id):
                 or account is None or account[0]!=1 or account[1]!=0 or not account[2]):
             raise store.ResearchError("Persisted research session or account authorization changed")
     check.write_guard=write_guard
+    check.session_expires_ms=expires*1000
     return check
 
 
@@ -1597,7 +1611,8 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
         # acquisition interval before starting the first scope; no bypass.
         return safe(lambda:scan.start(user.user_id,body.account_id,g,plans,read,check,
             permission_check=universe.permission,universe_coverage=None if body.scan_all else coverage,
-            sweep_coverage=coverage if body.scan_all else None,initial_delay=35))
+            sweep_coverage=coverage if body.scan_all else None,initial_delay=35,
+            session_deadline_ms=_pcr_regular_scan_deadline(check)))
     except TimeoutError:
         raise HTTPException(503,"Broker universe discovery timed out; no automatic retry") from None
     finally:

@@ -25,6 +25,7 @@ MAX_SWEEP_SECONDS=6*60*60
 MAX_SWEEP_PLANS=1024
 INTERVAL_SECONDS=35
 RESULT_TTL_SECONDS=300
+REPEATABLE_MODES=frozenset({"continuation","context_continuation","breakout","reversal"})
 
 
 def now_ms():
@@ -42,8 +43,10 @@ def permission(owner,account):
         matches=[g for g in rows if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(matches)!=1:raise ValueError()
         g=matches[0]
-        if (set(g)-{"signal_history"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed","plans"}
+        if (set(g)-{"signal_history","rolling_sweeps"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed","plans"}
                 or ("signal_history" in g and not history.valid_policy(g["signal_history"]))
+                or type(g.get("rolling_sweeps",1)) is not int or not 1<=g.get("rolling_sweeps",1)<=32
+                or (g.get("rolling_sweeps",1)>1 and "signal_history" not in g)
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not isinstance(g["evidence_id"],str) or not 1<=len(g["evidence_id"])<=128
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
@@ -78,6 +81,7 @@ class Job:
     completed_sweeps:int=0
     completed_evaluations:int=0
     saved_history_count:int=0
+    deadline_ms:int|None=None
 
 
 _jobs={}
@@ -95,6 +99,7 @@ def public(j):
             "state":j.state,"reason":j.reason,"started_ms":j.started_ms,"ended_ms":j.ended_ms,
             "enrolled":len(j.rows),"rows":deepcopy(j.rows),"universe_coverage":deepcopy(j.universe_coverage),
             "sweep_coverage":deepcopy(j.sweep_coverage),
+            "deadline_ms":j.deadline_ms,
             "planned_sweeps":j.planned_sweeps,"completed_sweeps":j.completed_sweeps,
             "completed_evaluations":j.completed_evaluations,
             "history_retention_enabled":"signal_history" in j.grant,"saved_history_count":j.saved_history_count,
@@ -136,7 +141,9 @@ def _finish_metadata(j):
 async def _run(j,plans,read,check):
     monitor_id=None
     try:
-        async with asyncio.timeout(MAX_SWEEP_SECONDS if j.sweep_coverage is not None else MAX_JOB_SECONDS):
+        budget=MAX_SWEEP_SECONDS if j.sweep_coverage is not None or j.planned_sweeps>1 else MAX_JOB_SECONDS
+        if j.deadline_ms is not None:budget=min(budget,max(0,(j.deadline_ms-now_ms())/1000))
+        async with asyncio.timeout(budget):
             if j.initial_delay:await asyncio.sleep(j.initial_delay)
             for sweep in range(j.planned_sweeps):
                 for p,row in zip(plans,j.rows):
@@ -246,7 +253,7 @@ def check_start(owner):
         raise store.ResearchError("Automatic research job capacity reached")
 
 
-def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0,sweep_coverage=None):
+def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0,sweep_coverage=None,repeat_approved=False,session_deadline_ms=None):
     check_start(owner)
     maximum=MAX_SWEEP_PLANS if sweep_coverage is not None else MAX_PLANS
     if sweep_coverage is not None and (grant.get("allow_full_sweep") is not True
@@ -260,17 +267,29 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
     if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=maximum
             or type(initial_delay) is not int or not 0<=initial_delay<=60):
         raise store.ResearchError("Automatic research authorization changed")
-    sweeps=grant.get("rolling_sweeps",1) if sweep_coverage is not None else 1
+    if type(repeat_approved) is not bool or (repeat_approved and
+            (sweep_coverage is not None or universe_coverage is not None or
+             "signal_history" not in grant or grant.get("rolling_sweeps",1)<=1 or
+             any(p.mode not in REPEATABLE_MODES for p in plans))):
+        raise store.ResearchError("Explicit retained intraday rolling plan authorization required")
+    sweeps=grant.get("rolling_sweeps",1) if sweep_coverage is not None or repeat_approved else 1
     if type(sweeps) is not int or not 1<=sweeps<=32 or len(plans)*sweeps>1024:
         raise store.ResearchError("Explicit bounded rolling coverage exceeds evaluation budget")
-    if sweeps>1:
-        # Necessary lower bound only: provider latency can still interrupt.
-        seconds=initial_delay+(3*len(plans)*sweeps-1)*35
-        if seconds>=MAX_SWEEP_SECONDS or now_ms()+seconds*1000>=grant["valid_until_ms"]:
-            raise store.ResearchError("Rolling schedule cannot fit approved time budget")
+    # The fixed acquisition spacing is a necessary lower bound, not a
+    # throughput guarantee. Admission uses the earliest real deadline.
+    limit=MAX_SWEEP_SECONDS if sweep_coverage is not None or repeat_approved else MAX_JOB_SECONDS
+    now=now_ms()
+    deadline=min(now+limit*1000,grant.get("valid_until_ms",now+limit*1000))
+    if session_deadline_ms is not None:
+        if type(session_deadline_ms) is not int or session_deadline_ms<=now:
+            raise store.ResearchError("Regular research session or authorization already ended")
+        deadline=min(deadline,session_deadline_ms)
+    seconds=initial_delay+(3*len(plans)*sweeps-1)*35
+    if now+seconds*1000>=deadline:
+        raise store.ResearchError("Requested serial scan cannot fit remaining session or authorization budget; reduce plans, page size or sweeps")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
           universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay,
-          sweep_coverage=deepcopy(sweep_coverage),planned_sweeps=sweeps)
+          sweep_coverage=deepcopy(sweep_coverage),planned_sweeps=sweeps,deadline_ms=deadline)
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
              "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
     if "signal_history" in grant:
