@@ -38,3 +38,11 @@ def test_bad_windows_and_cursor_fail_closed():
         with pytest.raises(ValueError):window(NOW,**kw)
     w=window(NOW,cursor=str(NOW)+":"+"a"*64)
     with pytest.raises(ValueError):page([],w,"All")
+
+
+def test_explicit_future_end_requires_frozen_default_midnight():
+    w=window(NOW,days=15)
+    assert w.end>NOW
+    with pytest.raises(ValueError):window(NOW,until_ms=w.end,days=15)
+    assert window(NOW+1,until_ms=w.end,as_of_ms=w.snapshot,days=15)==w
+    with pytest.raises(ValueError):window(NOW,until_ms=NOW+1,as_of_ms=NOW,days=15)

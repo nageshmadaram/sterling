@@ -25,7 +25,9 @@ def window(now, *, until_ms=None, as_of_ms=None, days=7, cursor=""):
     # Include today, in IST. The snapshot separately excludes future saves.
     next_midnight=((snapshot+IST_OFFSET_MS)//DAY_MS+1)*DAY_MS-IST_OFFSET_MS
     end=next_midnight if until_ms is None else until_ms
-    if type(end) is not int or not days*DAY_MS<end<=next_midnight:
+    if (type(end) is not int or not days*DAY_MS<end<=next_midnight or
+            (until_ms is not None and end>snapshot and
+             (as_of_ms is None or end!=next_midnight))):
         raise ValueError("Invalid history window end")
     start=end-days*DAY_MS
     after=None
