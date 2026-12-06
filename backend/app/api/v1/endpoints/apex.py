@@ -152,7 +152,7 @@ async def save_signal_settings(body: SignalPreferences, response: Response, user
 @_paper_routes.get("/signals/status")
 async def signals_status(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
-    return apex_signals.status(owner(user))
+    return await apex_signals.status_with_automation_authority(owner(user))
 
 
 @_paper_routes.post("/signals/start")
