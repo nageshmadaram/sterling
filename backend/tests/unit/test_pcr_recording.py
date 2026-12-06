@@ -322,10 +322,10 @@ async def test_durable_stream_capture_evaluates_and_saves_every_enrolled_contrac
         return [cash] if venue=="NSE" else options
     grant,rules=await pipeline.enroll(SimpleNamespace(get_apex_instrument_master=master),g)
     assert grant==G and rules=={123:R,124:R} and calls==["NSE","NFO"]
-    checks=[0]
     async def check():
-        checks[0]+=1
-        if checks[0]==2:
+        # Preflight also checks authority before ingress exists. Feed the
+        # fixture only after the capture starts, independent of call count.
+        if tap.binding("u","a") is not None and clock[0]==T:
             push((10,10.5,11.5,11.5,13.5))
             clock[0]=T+5000
     out=await pipeline.run("u","a",g,grant,rules,check=check,write_check=lambda conn:None,
