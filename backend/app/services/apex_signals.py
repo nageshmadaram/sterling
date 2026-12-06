@@ -158,6 +158,30 @@ def status(owner):
     return result
 
 
+async def status_with_automation_authority(owner):
+    """Keep the scanner view independent of the account's execution controls."""
+    from app.services.apex_automatic_dispatch import automation_authority
+
+    result = status(owner)
+    acct = _account(owner)
+    scope = result.get("account_scope")
+    if acct is None or not scope or scope_key(owner, str(acct.id)) != scope:
+        return {**result, "automation_authority": "UNKNOWN"}
+    account = str(acct.id)
+    stamp = getattr(acct, "last_login_at_ms", None)
+    authority = await asyncio.to_thread(automation_authority, owner, account)
+    # Never attach an asynchronous authority observation to a switched account.
+    current = _account(owner)
+    if (current is None or str(current.id) != account
+            or getattr(current, "last_login_at_ms", None) != stamp):
+        return {**status(owner), "automation_authority": "UNKNOWN"}
+    fresh = status(owner)
+    if fresh.get("account_scope") != scope:
+        return {**fresh, "automation_authority": "UNKNOWN"}
+    return {**fresh, "automation_authority": authority,
+            "automation_authority_as_of_ms": int(_now().timestamp()*1000)}
+
+
 # Keep shared socket, account transitions and health endpoints responsive
 # while processing large drained batches. This is a scheduling bound, not
 # a claim that processing completes within a particular wall-clock limit.
