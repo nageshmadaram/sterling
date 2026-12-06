@@ -129,3 +129,58 @@ def test_full_economic_authorization_required(monkeypatch):
         "new_entries_allowed":True,"r3_verified":False})
     monkeypatch.setattr(dispatch.release,"entry_refusal",lambda *a:pytest.fail("missing R3"))
     assert not dispatch._authorized(POLICY)
+
+
+def test_authority_snapshot_does_not_infer_permission_from_scanner(monkeypatch):
+    monkeypatch.setattr(config, "configured_policy", lambda: None)
+    monkeypatch.setattr(dispatch, "_authorized", lambda p: pytest.fail("unexpected authority check"))
+    assert dispatch.automation_authority("user", "account") == "DISABLED"
+    assert dispatch.automation_authority("user", None) == "UNKNOWN"
+    monkeypatch.setattr(config, "configured_policy", lambda: POLICY)
+    assert dispatch.automation_authority("foreign", "account") == "DISABLED"
+    assert dispatch.automation_authority("user", "foreign") == "DISABLED"
+
+
+@pytest.mark.parametrize("allowed,expected", [
+    (True, "LIVE_AUTOMATION_ENABLED"),
+    (False, "BLOCKED_OR_UNKNOWN"),
+])
+def test_authority_snapshot_reuses_dispatch_authority(monkeypatch, allowed, expected):
+    monkeypatch.setattr(config, "configured_policy", lambda: POLICY)
+    monkeypatch.setattr(dispatch, "_authorized", lambda p: allowed)
+    assert dispatch.automation_authority("user", "account") == expected
+
+
+def test_authority_snapshot_unknown_on_policy_change_or_failure(monkeypatch):
+    policies = iter([POLICY, None])
+    monkeypatch.setattr(config, "configured_policy", lambda: next(policies))
+    monkeypatch.setattr(dispatch, "_authorized", lambda p: True)
+    assert dispatch.automation_authority("user", "account") == "UNKNOWN"
+
+    def unavailable():
+        raise ValueError("unavailable")
+    monkeypatch.setattr(config, "configured_policy", unavailable)
+    assert dispatch.automation_authority("user", "account") == "UNKNOWN"
+
+
+@pytest.mark.asyncio
+async def test_authority_snapshot_does_not_cross_account_switch(monkeypatch):
+    from app.services import apex_signals as scanner_service
+
+    first = NS(id="account", last_login_at_ms=1)
+    second = NS(id="other", last_login_at_ms=2)
+    active = [first]
+    monkeypatch.setattr(scanner_service, "_account", lambda uid: active[0])
+    monkeypatch.setattr(scanner_service, "status", lambda uid: {
+        "account_scope": scanner_service.scope_key(uid, active[0].id),
+    })
+
+    def switch(uid, account):
+        assert (uid, account) == ("user", "account")
+        active[0] = second
+        return "LIVE_AUTOMATION_ENABLED"
+
+    monkeypatch.setattr(dispatch, "automation_authority", switch)
+    result = await scanner_service.status_with_automation_authority("user")
+    assert result["automation_authority"] == "UNKNOWN"
+    assert result["account_scope"] == scanner_service.scope_key("user", "other")
