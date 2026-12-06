@@ -16,6 +16,7 @@ from app.services import research_workspace as store
 from app.services import pcr_foreground_monitor as monitor
 from app.services import pcr_job_journal as journal
 from app.services import pcr_scan_history as history
+from app.services import pcr_scan_schedule as scheduling
 
 ENV="STERLING_PCR_AUTOMATIC_SCAN_GRANTS"
 MAX_PLANS=32
@@ -23,7 +24,7 @@ MAX_JOBS=4
 MAX_JOB_SECONDS=7200
 MAX_SWEEP_SECONDS=6*60*60
 MAX_SWEEP_PLANS=1024
-INTERVAL_SECONDS=35
+INTERVAL_SECONDS=scheduling.INTERVAL_SECONDS
 RESULT_TTL_SECONDS=300
 REPEATABLE_MODES=frozenset({"continuation","context_continuation","breakout","reversal"})
 
@@ -82,6 +83,7 @@ class Job:
     completed_evaluations:int=0
     saved_history_count:int=0
     deadline_ms:int|None=None
+    stop_requested:bool=False
 
 
 _jobs={}
@@ -278,15 +280,12 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
     # The fixed acquisition spacing is a necessary lower bound, not a
     # throughput guarantee. Admission uses the earliest real deadline.
     limit=MAX_SWEEP_SECONDS if sweep_coverage is not None or repeat_approved else MAX_JOB_SECONDS
-    now=now_ms()
-    deadline=min(now+limit*1000,grant.get("valid_until_ms",now+limit*1000))
-    if session_deadline_ms is not None:
-        if type(session_deadline_ms) is not int or session_deadline_ms<=now:
-            raise store.ResearchError("Regular research session or authorization already ended")
-        deadline=min(deadline,session_deadline_ms)
-    seconds=initial_delay+(3*len(plans)*sweeps-1)*35
-    if now+seconds*1000>=deadline:
-        raise store.ResearchError("Requested serial scan cannot fit remaining session or authorization budget; reduce plans, page size or sweeps")
+    try:
+        timing=scheduling.admit(now_ms=now_ms(),plans=len(plans),sweeps=sweeps,delay_seconds=initial_delay,
+            limit_seconds=limit,grant_deadline_ms=grant.get("valid_until_ms"),session_deadline_ms=session_deadline_ms)
+    except ValueError as exc:
+        raise store.ResearchError(str(exc)) from None
+    deadline=timing.deadline_ms
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
           universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay,
           sweep_coverage=deepcopy(sweep_coverage),planned_sweeps=sweeps,deadline_ms=deadline)
@@ -307,9 +306,14 @@ async def stop(owner,account,identity):
     if j is None or (j.account,j.identity)!=(account,identity):
         raise store.ResearchError("Automatic research job unavailable")
     if j.task is not None and not j.task.done():
-        j.task.cancel()
-        try:await j.task
-        except asyncio.CancelledError:pass
+        if not j.stop_requested:
+            j.stop_requested=True
+            j.task.cancel()
+        try:await asyncio.shield(j.task)
+        except asyncio.CancelledError:
+            # A cancelled HTTP waiter must not cancel a second time or return
+            # a successful stop while the worker is still draining a write.
+            if not j.task.done():raise
         # A task cancelled before its first instruction never runs finally.
         if j.ended_ms is None:
             j.state="stopped"
