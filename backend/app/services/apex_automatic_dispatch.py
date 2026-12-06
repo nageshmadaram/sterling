@@ -92,6 +92,26 @@ def _authorized(policy):
         return False
 
 
+def automation_authority(uid, account_id):
+    """Read-only snapshot of the existing APEX automatic-entry authority.
+
+    Not an admission, reservation, broker acknowledgement or promise that a
+    subsequent order will pass. Do not expose another account's configuration.
+    """
+    if not uid or not account_id:
+        return "UNKNOWN"
+    try:
+        policy = config.configured_policy()
+        if policy is None or (policy.uid, policy.account_id) != (uid, account_id):
+            return "DISABLED"
+        authorized = _authorized(policy)
+        if config.configured_policy() != policy:
+            return "UNKNOWN"
+        return "LIVE_AUTOMATION_ENABLED" if authorized else "BLOCKED_OR_UNKNOWN"
+    except Exception:
+        return "UNKNOWN"
+
+
 async def dispatch_once(policy,seen):
     """Select one current unconsumed signal; never retry a submitted claim."""
     now=_now()
