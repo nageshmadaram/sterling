@@ -1,6 +1,6 @@
 """Operator-scoped, bounded server-side research scan.
 
-No order, subscription, durable retention or automatic restart. Each plan
+No order, subscription or automatic restart. Optional explicit signal history retention. Each plan
 reuses the existing authenticated foreground acquisition and its rate lease.
 A client may disconnect while this explicitly authorized server job runs.
 """
@@ -174,9 +174,25 @@ async def _run(j,plans,read,check):
                                 raise store.ResearchError("Unexpected research decision")
                             if "signal_history" in j.grant:
                                 try:
-                                    await asyncio.to_thread(history.publish,j.owner,j.account,j.grant,lambda:_current_grant(j),
+                                    # Shield the transaction from task cancellation. A stop
+                                    # waits for a previously admitted write to settle; no writes
+                                    # can outlive the stop acknowledgement.
+                                    writer=asyncio.create_task(asyncio.to_thread(history.publish,j.owner,j.account,j.grant,lambda:_current_grant(j),
                                         getattr(check,"write_guard",None),job_id=j.identity,ordinal=j.completed_evaluations+1,
-                                        plan=p,result=result)
+                                        plan=p,result=result))
+                                    try:
+                                        await asyncio.shield(writer)
+                                    except asyncio.CancelledError:
+                                        while not writer.done():
+                                            try:await asyncio.shield(writer)
+                                            except asyncio.CancelledError:continue
+                                            except Exception:break
+                                        if not writer.cancelled() and writer.exception() is None:
+                                            j.saved_history_count+=1
+                                            j.completed_evaluations+=1
+                                            row.update(state=decision["status"],reason=decision["reason"],
+                                                       card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
+                                        raise
                                 except Exception:
                                     j.reason="Signal history publication failed; prior evidence retained; no retry"
                                     raise

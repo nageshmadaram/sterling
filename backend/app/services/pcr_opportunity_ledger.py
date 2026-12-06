@@ -10,9 +10,9 @@ import time
 from app.services import research_workspace as store
 
 MAX_RECORD=256*1024
-MAX_ACCOUNT=8*1024*1024
-MAX_TOTAL=32*1024*1024
-MAX_ROWS=256
+MAX_ACCOUNT=64*1024*1024
+MAX_TOTAL=256*1024*1024
+MAX_ROWS=4096
 
 
 def _schema(conn):
@@ -168,8 +168,7 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
     with store.connection() as conn:
         _schema(conn)
         raw=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND created_ms<=? LIMIT ?",
-                         (owner,account,w.snapshot,MAX_ROWS+1)).fetchall()
-        if len(raw)>MAX_ROWS:raise store.ResearchError("Archive exceeds bounded history capacity; no records silently omitted")
+                         (owner,account,w.snapshot,MAX_ROWS+1))
         # These are present archive inputs, not completeness/causality proof.
         # Legacy chain rows do not have a guaranteed save clock, so these
         # descriptive counts are deliberately not part of the frozen cursor.
@@ -181,14 +180,26 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
             stream_count=conn.execute("""SELECT COUNT(*) FROM pcr_recording_sessions
                 WHERE owner=? AND account=? AND started_ms>=? AND started_ms<? AND started_ms<=?""",
                 (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
+        # Stream payloads, retain only small descriptors; fetch the at-most-50
+        # selected full records again in the same transaction. The integrity
+        # check still covers every owned record, not merely the visible page.
         rows=[]
         for record in raw:
+            if len(rows)>=MAX_ROWS:raise store.ResearchError("Archive exceeds bounded history capacity; no records silently omitted")
             item=_compact(_decode(record));t,basis=_history_time(item)
-            rows.append({**item,"history_ms":t,"history_time_basis":basis})
-    try:
-        selected,meta=policy.page(rows,w,strategy)
-    except ValueError as exc:
-        raise store.ResearchError(str(exc)) from None
+            rows.append({k:item[k] for k in ("id","created_ms","strategy","status")}|{"history_ms":t,"history_time_basis":basis})
+        try:
+            descriptors,meta=policy.page(rows,w,strategy)
+        except ValueError as exc:
+            raise store.ResearchError(str(exc)) from None
+        selected=[]
+        for d in descriptors:
+            record=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",
+                                (owner,account,d["id"])).fetchone()
+            if record is None:raise store.ResearchError("Archive changed during history read")
+            item=_compact(_decode(record));t,basis=_history_time(item)
+            if (t,basis)!=(d["history_ms"],d["history_time_basis"]):raise store.ResearchError("Archive time changed during history read")
+            selected.append({**item,"history_ms":t,"history_time_basis":basis})
     return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta,
             "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count}
 

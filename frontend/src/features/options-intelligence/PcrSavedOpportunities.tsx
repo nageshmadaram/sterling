@@ -231,7 +231,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       const x=await api.get<Index>(base+(historyDays?'/history':'')+'?'+query);
       if(!validOpportunityIndex(x,account))throw new Error('Saved opportunity scope or evidence not verified');
       if(historyDays){
-        const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=256;
+        const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=4096;
         if(!(x.history_days===days&&stamp(x.from_ms)&&stamp(x.until_ms)&&stamp(x.as_of_ms)&&
           x.until_ms-x.from_ms===days!*86400000&&(until===undefined||x.until_ms===until)&&
           (!previous||x.as_of_ms===previous.as_of_ms)&&x.strategy===strategy&&
@@ -242,7 +242,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
           x.truncated===(x.next_cursor!==null)&&x.rows.every(r=>stamp(r.history_ms)&&r.history_ms>=x.from_ms!&&r.history_ms<x.until_ms!&&
             r.created_ms<=x.as_of_ms!&&(strategy==='All'||r.strategy===strategy)&&['signal_observation','saved_at_only'].includes(r.history_time_basis??''))&&
           (!x.next_cursor||x.rows.length===50&&x.next_cursor===x.rows[49].history_ms+':'+x.rows[49].id))||
-          previous&&(x.archive_count!==previous.archive_count||x.rows.some(r=>previous.rows.some(old=>old.id===r.id)))||
+          previous&&(x.archive_count!==previous.archive_count||(()=>{const known=new Set(previous.rows.map(old=>old.id));return x.rows.some(r=>known.has(r.id));})())||
           mode==='more'&&(x.matching_count!==previous!.matching_count||x.candidate_count!==previous!.candidate_count||x.wait_count!==previous!.wait_count))
           throw new Error('History window or pagination not verified');
         const same=mode==='more';

@@ -166,3 +166,36 @@ async def test_explicit_rolling_sweeps_are_fair_bounded_and_fresh(monkeypatch):
     with pytest.raises(store.ResearchError):
         scan.start('u','a',g,plans,read,check,permission_check=lambda *a:g,
                    sweep_coverage={'eligible_families':2,'selected_families':2})
+
+
+@pytest.mark.asyncio
+async def test_stop_awaits_admitted_history_write(monkeypatch):
+    import threading
+    g,plans=enroll(monkeypatch)
+    g={**g,"signal_history":{}}
+    entered=threading.Event();release=threading.Event()
+    calls=[]
+    monkeypatch.setattr(scan.history,"preflight",lambda *a:None)
+    def publish(*a,**kw):
+        entered.set()
+        if not release.wait(5):raise RuntimeError("fixture timeout")
+        calls.append(kw["ordinal"])
+    monkeypatch.setattr(scan.history,"publish",publish)
+    async def check():pass
+    reads=[]
+    async def read(p,identity):
+        reads.append(p.underlying)
+        return response(p,len(reads))
+    x=scan.start("u","a",g,plans,read,check,permission_check=lambda *_:g)
+    try:
+        assert await asyncio.to_thread(entered.wait,5)
+        stopping=asyncio.create_task(scan.stop("u","a",x["job_id"]))
+        await asyncio.sleep(0)
+        assert not stopping.done() and calls==[]
+    finally:
+        release.set()
+    await stopping
+    result=scan.get("u","a")
+    assert result["state"]=="stopped" and calls==[1]
+    assert result["saved_history_count"]==result["completed_evaluations"]==1
+    assert [r["state"] for r in result["rows"]]==["wait","incomplete"]
