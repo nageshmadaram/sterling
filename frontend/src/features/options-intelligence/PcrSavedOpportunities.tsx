@@ -31,8 +31,8 @@ type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
  entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
 };
 type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
- strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:'automatic_observation';
- result:{version:'pcr-automatic-history-v1';qualified:false;live_entry_authorized:false;actual_net_pnl:null;
+ strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:'automatic_observation'|'historical_reconstruction';
+ result:{version:'pcr-automatic-history-v1'|'pcr-historical-reconstruction-v1';qualified:false;live_entry_authorized:false;actual_net_pnl:null;
  performance_verified:false;status:'candidate'|'wait';reason:string|null;evaluated_ms:number;card:Card|null};
 };
 type Row=(ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
@@ -118,17 +118,27 @@ function validContext(r:ContextRow,account:string){
  return p.status==='completed'?stamp(p.entry_ms)&&stamp(p.exit_ms)&&p.exit_ms>p.entry_ms&&positive(p.entry_debit)&&positive(p.exit_credit)&&finite(p.net_pnl):
     p.net_pnl===null&&p.exit_ms===null&&p.exit_credit===null;
 }
-function isAutomatic(r:Row):r is AutomaticRow{return r.subtype==='automatic_observation';}
+function isAutomatic(r:Row):r is AutomaticRow{return r.subtype==='automatic_observation'||r.subtype==='historical_reconstruction';}
 function validAutomatic(r:AutomaticRow,account:string){
  const req=r.request,x=r.result;
  const modes:Record<string,string>={...contextModes,context_continuation:'Intraday'};
- return id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
+ const reconstructed=r.subtype==='historical_reconstruction';
+ const ids=req.decision_ids,receipts=req.receipt_evidence;
+ const provenance=reconstructed?req.mode==='continuation'&&req.policy==='current_approved_rules_retroactive_nonoverlapping_v1'&&
+   id(req.reconstruction_id)&&Array.isArray(ids)&&ids.length===3&&ids.every(id)&&new Set(ids).size===3&&
+   (req.forward_method==='futures'?id(req.curve_id)&&!ids.includes(req.curve_id):req.forward_method==='parity'&&req.curve_id===null)&&
+   Array.isArray(receipts)&&receipts.length===(req.curve_id?4:3)&&receipts.every((e,i)=>e&&e.id===(i<3?ids[i]:req.curve_id)&&
+     stamp(e.receipt?.requested_ms)&&stamp(e.receipt?.payload_available_ms)&&stamp(e.receipt?.ready_ms)&&stamp(e.receipt?.persisted_ms)&&
+     e.receipt.requested_ms<=e.receipt.payload_available_ms&&e.receipt.payload_available_ms<=e.receipt.ready_ms&&
+     e.receipt.ready_ms<=x.evaluated_ms&&e.receipt.ready_ms<=e.receipt.persisted_ms&&e.receipt.persisted_ms<=r.created_ms)
+   :typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&typeof req.evaluation_ordinal==='number'&&
+     Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024;
+ return provenance&&id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
    typeof r.underlying==='string'&&r.underlying.length>0&&['NFO','BFO'].includes(r.exchange)&&/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&
    req.account_id===account&&req.underlying===r.underlying&&req.exchange===r.exchange&&req.expiry===r.expiry&&
-   typeof req.mode==='string'&&modes[req.mode]===r.strategy&&typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&
-   id(req.plan_sha256)&&typeof req.evaluation_ordinal==='number'&&Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024&&
+   typeof req.mode==='string'&&modes[req.mode]===r.strategy&&id(req.plan_sha256)&&
    req.observations===3&&Array.isArray(r.later_snapshot_ids)&&r.later_snapshot_ids.length===0&&
-   x.version==='pcr-automatic-history-v1'&&x.qualified===false&&x.live_entry_authorized===false&&x.actual_net_pnl===null&&x.performance_verified===false&&
+   x.version===(reconstructed?'pcr-historical-reconstruction-v1':'pcr-automatic-history-v1')&&x.qualified===false&&x.live_entry_authorized===false&&x.actual_net_pnl===null&&x.performance_verified===false&&
    x.status===r.status&&stamp(x.evaluated_ms)&&x.evaluated_ms<=r.created_ms&&
    (x.reason===null||typeof x.reason==='string')&&
    (r.status==='wait'?x.card===null:r.status==='candidate'&&validDecisionCard(x.card,{underlying:r.underlying,exchange:r.exchange,expiry:r.expiry,mode:req.mode,evaluated_ms:x.evaluated_ms}));
@@ -138,9 +148,9 @@ function AutomaticCard({row,comfy}:{row:AutomaticRow;comfy:boolean}){
  return <PcrCompactSignalCard underlying={row.underlying} expiry={row.expiry} strike={c?.strike??null} side={c?.side??null}
    horizon={row.strategy==='BTST'?'BTST':row.strategy==='Dual'?'DU':row.strategy==='Expiry'?'EX':'IN'}
    timestamp={c?.signal_ms??row.result.evaluated_ms} premium={c?.ltp??null} change={c?c.ltp-c.entry_reference:null}
-   status={'Historical · '+(c?'Recorded research':'WAIT')} className={comfy?'pcr-lifecycle-comfy':''}>
+   status={row.subtype==='historical_reconstruction'?'Reconstructed research · '+(c?'Candidate':'WAIT'):'Historical · '+(c?'Recorded research':'WAIT')} className={comfy?'pcr-lifecycle-comfy':''}>
    <PcrCardPlanning stop={c?.mode==='btst'?null:c?.planning?.stop_reference} entry={c?.entry_reference} target={c?.planning?.target_reference} observed={c?.ltp} pair={c?.side==='dual'}/>
-   <PcrSignalIntelligence card={c}/><p>{row.result.reason}</p><p>Saved at evaluation time. No replay, actual fill, or current entry authorization.</p>
+   <PcrSignalIntelligence card={c}/><p>{row.result.reason}</p><p>{row.subtype==='historical_reconstruction'?'Retrospective current-rule decision from saved receipts; not an original recorded signal. No actual fill or verified performance.':'Saved at evaluation time. No replay, actual fill, or current entry authorization.'}</p>
  </PcrCompactSignalCard>;
 }
 function isContext(r:Row):r is ContextRow{return r.subtype.startsWith('context_');}
@@ -207,6 +217,7 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
 
 export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number;historyDays?:7|15}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [recoveryMessage,setRecoveryMessage]=useState(''),[recovering,setRecovering]=useState(false);
   const [newHistory,setNewHistory]=useState(false);const lastRevision=useRef(refreshRevision);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
   const lock=useRef(false),pending=useRef(false),alive=useRef(true);
@@ -240,7 +251,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
           x.history_policy==='observed_signal_time_else_explicit_saved_time_no_backfill'&&
           (x.next_cursor===null||typeof x.next_cursor==='string'&&/^[0-9]{1,16}:[a-f0-9]{64}$/.test(x.next_cursor))&&
           x.truncated===(x.next_cursor!==null)&&x.rows.every(r=>stamp(r.history_ms)&&r.history_ms>=x.from_ms!&&r.history_ms<x.until_ms!&&
-            r.created_ms<=x.as_of_ms!&&(strategy==='All'||r.strategy===strategy)&&['signal_observation','saved_at_only'].includes(r.history_time_basis??''))&&
+            r.created_ms<=x.as_of_ms!&&(strategy==='All'||r.strategy===strategy)&&(r.subtype==='historical_reconstruction'?r.history_time_basis==='reconstructed_decision_time':['signal_observation','saved_at_only'].includes(r.history_time_basis??'')))&&
           (!x.next_cursor||x.rows.length===50&&x.next_cursor===x.rows[49].history_ms+':'+x.rows[49].id))||
           previous&&(x.archive_count!==previous.archive_count||(()=>{const known=new Set(previous.rows.map(old=>old.id));return x.rows.some(r=>known.has(r.id));})())||
           mode==='more'&&(x.matching_count!==previous!.matching_count||x.candidate_count!==previous!.candidate_count||x.wait_count!==previous!.wait_count))
@@ -258,8 +269,23 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
     finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;latestLoad.current();}}}
   }
+  async function recover(){
+    if(!index||busy||recovering||lock.current)return;
+    const requestedScope=binding;setRecovering(true);setRecoveryMessage('');setError('');
+    try{
+      const result=await api.post<{account_id:string;policy:string;from_ms:number;until_ms:number;retained_decisions:number;candidates:number;wait:number;skipped_windows:number;windows:number;unpaired_captures:number;live_entry_authorized:false;performance_verified:false}>(base+'/recover',
+        {account_id:account,from_ms:index.from_ms,until_ms:index.until_ms});
+      if(result.account_id!==account||result.policy!=='current_approved_rules_retroactive_nonoverlapping_v1'||
+         result.from_ms!==index.from_ms||result.until_ms!==index.until_ms||result.live_entry_authorized!==false||result.performance_verified!==false||
+         ![result.retained_decisions,result.candidates,result.wait,result.skipped_windows,result.windows,result.unpaired_captures].every(n=>Number.isSafeInteger(n)&&n>=0)||
+         result.candidates+result.wait!==result.retained_decisions||result.skipped_windows+result.retained_decisions!==result.windows)
+         throw Error('Recovery response scope or evidence not verified');
+      if(alive.current&&scope.current===requestedScope){setRecoveryMessage(result.retained_decisions+' retrospective decisions retained ('+result.candidates+' candidates, '+result.wait+' WAIT); '+result.skipped_windows+' windows skipped for missing or invalid evidence. Refresh history to include them.');setNewHistory(result.retained_decisions>0);}
+    }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Historical recovery unavailable');}
+    finally{if(alive.current)setRecovering(false);}
+  }
   latestLoad.current=()=>{void load();};
-  useEffect(()=>{setIndex(null);setNewHistory(false);if(autoLoad)void load();},[account,autoLoad,historyDays,historyDays?strategy:null]);
+  useEffect(()=>{setIndex(null);setNewHistory(false);setRecoveryMessage('');if(autoLoad)void load();},[account,autoLoad,historyDays,historyDays?strategy:null]);
   useEffect(()=>{
     if(lastRevision.current===refreshRevision)return;
     lastRevision.current=refreshRevision;
@@ -277,6 +303,8 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     {historyDays&&busy&&<p role="status">Loading recorded signals…</p>}
     {historyDays&&newHistory&&<p role="status">New saved evaluations available. Refresh to start a new 15/7-day history snapshot.</p>}
     {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only previously saved evaluations; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}{typeof index.stored_chain_receipt_count==='number'&&<small>{index.stored_chain_receipt_count} chain observations with chronological saved receipts. {index.recovery_status==='no_chain_or_stream_inputs'?'No stored inputs to recover from in this period.':index.recovery_status==='chain_receipt_evidence_missing'?'Chain receipt evidence missing; no receipt-aware reconstruction.':'Stored inputs require replay validation before historical reconstruction.'} {index.archive_count}/{index.archive_record_limit??4096} account result slots used.</small>}</div>}
+    {historyDays&&index&&(strategy==='All'||strategy==='Intraday')&&typeof index.stored_chain_receipt_count==='number'&&index.stored_chain_receipt_count>=3&&<><button type="button" disabled={busy||recovering} onClick={()=>void recover()}>{recovering?'Recovering saved inputs…':'Recover continuation from saved inputs'}</button><small>Current approved continuation rules only; retrospective results are labeled separately.</small></>}
+    {recoveryMessage&&<p role="status">{recoveryMessage}</p>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
       {(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
@@ -292,7 +320,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('more')}>Load more results in this period</button>}
       {historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
       <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
-        {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
+        {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':r.history_time_basis==='reconstructed_decision_time'?'Reconstructed decision time':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>

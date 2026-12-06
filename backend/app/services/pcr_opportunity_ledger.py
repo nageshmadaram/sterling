@@ -147,6 +147,10 @@ def index(owner,account):
 
 def _history_time(item):
     r=item["result"];req=item["request"]
+    if item["subtype"]=="historical_reconstruction":
+        t=r.get("evaluated_ms")
+        if type(t) is not int or not 0<t<=item["created_ms"]:raise store.ResearchError("Invalid reconstructed decision clock")
+        return t,"reconstructed_decision_time"
     decision=r.get("card") or r.get("signal") or {}
     stamps=[decision.get("signal_ms"),decision.get("callback_ms"),r.get("evaluated_ms")]
     receipts=req.get("receipt_evidence",[])

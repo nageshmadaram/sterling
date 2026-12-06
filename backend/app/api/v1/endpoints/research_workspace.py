@@ -1253,6 +1253,29 @@ async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,use
     return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
 
 
+class PcrHistoryRecovery(PcrAutomaticStart):
+    from_ms: int = Field(gt=0,le=4102444800000)
+    until_ms: int = Field(gt=0,le=4102444800000)
+
+
+@router.post("/pcr/opportunities/recover")
+async def pcr_recover_history(body:PcrHistoryRecovery,request:Request,user:UserContext=Depends(get_current_user)):
+    """Explicit account-scoped research reconstruction, no broker acquisition."""
+    from pydantic import ValidationError
+    from app.services import pcr_automatic_scan as scan,pcr_history_recovery as recovery
+    owned(user,body.account_id)
+    grant=safe(lambda:scan.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    try:
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+    except (ValidationError,ValueError):
+        raise HTTPException(422,"Approved recovery plan schema invalid") from None
+    return await run_in_threadpool(lambda:safe(lambda:recovery.recover(user.user_id,body.account_id,grant,plans,
+        lambda:scan.permission(user.user_id,body.account_id),check.write_guard,start=body.from_ms,end=body.until_ms,
+        now=int(time.time()*1000),allowed=_stream_session_allowed)))
+
+
 @router.get("/pcr/job-metadata")
 async def pcr_job_metadata(account_id:str=Query(min_length=1,max_length=128),
                            kind:Literal["universe_sweep","stream_repeat"]=Query(...),
