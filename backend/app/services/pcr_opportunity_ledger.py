@@ -121,26 +121,73 @@ def publish_contextual(owner,account,reply):
         return _persist(conn,owner,account,payload)
 
 
+def _index_reply(account,rows,truncated):
+    return {"account_id":account,"rows":rows,"truncated":truncated,
+            "coverage":"saved_historical_results_only","qualified_count":0,
+            "connected_strategies":["Intraday","Scalp","BTST","Expiry","Dual"],"market_wide":False}
+
+
+def _compact(item):
+    reply=item.pop("reply")
+    result={k:v for k,v in reply["result"].items() if k!="decision"}
+    if item["subtype"].startswith("context_"):
+        # Display only the selected strike/side from the decision.
+        d=reply["result"]["decision"] or {}
+        result["selection"]={k:d.get(k) for k in ("strike","side")}
+    return {**item,"result":result,"request":reply["request"],
+            "later_snapshot_ids":reply["later_snapshot_ids"]}
+
+
 def index(owner,account):
-    """Bounded metadata and compact card results; full evidence via detail read."""
     with store.connection() as conn:
         _schema(conn)
-        rows=conn.execute("""SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=?
-             ORDER BY created_ms DESC,id DESC LIMIT 51""",(owner,account)).fetchall()
-        output=[]
-        for row in rows[:50]:
-            item=_decode(row)
-            reply=item.pop("reply")
-            result={k:v for k,v in reply["result"].items() if k!="decision"}
-            if item["subtype"].startswith("context_"):
-                # Display only the selected strike/side from the decision.
-                d=reply["result"]["decision"] or {}
-                result["selection"]={k:d.get(k) for k in ("strike","side")}
-            output.append({**item,"result":result,"request":reply["request"],
-                           "later_snapshot_ids":reply["later_snapshot_ids"]})
-        return {"account_id":account,"rows":output,"truncated":len(rows)>50,
-                "coverage":"saved_historical_results_only","qualified_count":0,
-                "connected_strategies":["Intraday","Scalp","BTST","Expiry","Dual"],"market_wide":False}
+        rows=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? ORDER BY created_ms DESC,id DESC LIMIT 51",(owner,account)).fetchall()
+        return _index_reply(account,[_compact(_decode(r)) for r in rows[:50]],len(rows)>50)
+
+
+def _history_time(item):
+    r=item["result"];req=item["request"]
+    decision=r.get("card") or r.get("signal") or {}
+    stamps=[decision.get("signal_ms"),decision.get("callback_ms")]
+    receipts=req.get("receipt_evidence",[])
+    if len(receipts)>=3 and isinstance(receipts[2],dict):
+        stamps.append((receipts[2].get("receipt") or {}).get("ready_ms"))
+    for t in stamps:
+        if type(t) is int and 0<t<=item["created_ms"]:return t,"signal_observation"
+    # Older records lack an explicit decision clock. Label saved time rather
+    # than inventing a signal timestamp or discarding preserved evidence.
+    return item["created_ms"],"saved_at_only"
+
+
+def history(owner,account,*,until_ms=None,cursor='',strategy='All'):
+    now=time.time_ns()//1000000
+    end=now if until_ms is None else until_ms
+    if type(end) is not int or not 7*86400000<end<=now+5000 or strategy not in ('All','Scalp','Intraday','BTST','Expiry','Dual'):
+        raise store.ResearchError("Invalid seven-day history window")
+    start=end-7*86400000
+    after=None
+    if cursor:
+        import re
+        if not isinstance(cursor,str) or not re.fullmatch(r'[0-9]{1,16}:[a-f0-9]{64}',cursor):
+            raise store.ResearchError("Invalid signal history cursor")
+        stamp,identity=cursor.split(':');after=(int(stamp),identity)
+    with store.connection() as conn:
+        _schema(conn)
+        raw=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? LIMIT ?",(owner,account,MAX_ROWS+1)).fetchall()
+        if len(raw)>MAX_ROWS:raise store.ResearchError("Archive exceeds bounded history capacity; no records silently omitted")
+        rows=[]
+        for record in raw:
+            item=_compact(_decode(record));t,basis=_history_time(item)
+            if start<=t<=end and (strategy=='All' or item['strategy']==strategy):
+                rows.append({**item,'history_ms':t,'history_time_basis':basis})
+    rows.sort(key=lambda r:(r['history_ms'],r['id']),reverse=True)
+    total=len(rows)
+    if after is not None:rows=[r for r in rows if (r['history_ms'],r['id'])<after]
+    selected=rows[:50];more=len(rows)>50
+    return {**_index_reply(account,selected,more),'history_days':7,'from_ms':start,'until_ms':end,
+            'strategy':strategy,'matching_count':total,
+            'next_cursor':str(selected[-1]['history_ms'])+':'+selected[-1]['id'] if more else None,
+            'history_policy':'observed_signal_time_else_explicit_saved_time_no_backfill'}
 
 
 def get(owner,account,identity):

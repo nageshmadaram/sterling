@@ -91,3 +91,20 @@ it('renders contextual dual outcomes separately from live or actual P&L',async()
  expect(screen.getByText('Actual P&L')).toBeTruthy();
  expect(screen.queryByText('100 CE')).toBeNull();
 });
+
+it('automatically loads seven-day historical signals and labels the observed timestamp',async()=>{
+ get.mockResolvedValue({...index,rows:[{...row,history_ms:t,history_time_basis:'signal_observation'}],history_days:7,
+  from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
+ render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
+ expect(await screen.findByText('100 CE')).toBeTruthy();
+ expect(screen.getByText('Historical signals · last 7 days')).toBeTruthy();
+ expect(get.mock.calls[0][0]).toContain('/opportunities/history?');
+ expect(screen.getByText(/Signal observation:/)).toBeTruthy();
+});
+
+it('rejects a history reply outside the seven-day request instead of showing old cards',async()=>{
+ get.mockResolvedValue({...index,rows:[{...row,history_ms:t-8*86400000,history_time_basis:'signal_observation'}],history_days:7,
+  from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
+ render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
+ await screen.findByRole('alert');expect(screen.queryByText('100 CE')).toBeNull();
+});

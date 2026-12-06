@@ -292,7 +292,7 @@ it('opens Extended PCR directly on signals without loading instrument or chain r
  expect(screen.queryByRole('button',{name:'Load All F&O'})).toBeNull();
  expect(screen.queryByText('Options Intelligence')).toBeNull();
  expect(screen.queryByText('0 qualified')).toBeNull();
- expect(state.get.mock.calls.every(([path])=>path.includes('/signal-status?')||path.includes('/automatic-scan?'))).toBe(true);
+ expect(state.get.mock.calls.every(([path])=>path.includes('/signal-status?')||path.includes('/automatic-scan?')||path.includes('/opportunities/history?'))).toBe(true);
 });
 
 it('exposes only configured approved horizon scans and connects Scalp to saved research',async()=>{
@@ -300,7 +300,7 @@ it('exposes only configured approved horizon scans and connects Scalp to saved r
   ?{account_id:'broker-a',market:'open',connected:true,scanner_configured:false,
     approved_scopes:[{mode:'btst',exchange:'NFO'},{mode:'dual',exchange:'BFO'}],
     scalp_configured:false,scalp_repeat_configured:false,live_entry_authorized:false}
-  :path.includes('/opportunities?')?{account_id:'broker-a',rows:[],truncated:false,coverage:'saved_historical_results_only',qualified_count:0,
+  :path.includes('/opportunities/history?')?{account_id:'broker-a',rows:[],truncated:false,coverage:'saved_historical_results_only',qualified_count:0,history_days:7,from_ms:Date.now()-7*86400000,until_ms:Date.now(),strategy:new URLSearchParams(path.split('?')[1]).get('strategy'),matching_count:0,next_cursor:null,
     connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false}
   :{account_id:'broker-a',job:null});
  writeKiteExchanges(['NSE','NFO','BFO']);
@@ -316,5 +316,5 @@ it('exposes only configured approved horizon scans and connects Scalp to saved r
  expect(screen.getByRole('button',{name:'Scan approved Dual'})).toBeDisabled();
  fireEvent.click(screen.getByRole('button',{name:'Scalp'}));
  expect(screen.getByRole('button',{name:'Run approved durable stream cycle'})).toBeDisabled();
- expect(await screen.findByText('No matching saved research outcomes.')).toBeTruthy();
+ expect(await screen.findByText('No recorded signals match this seven-day view.')).toBeTruthy();
 });

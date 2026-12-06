@@ -42,7 +42,7 @@ function ExtendedPcrLanding(props:PaneProps){
 function ExtendedPcrAccount({account,connected,...props}:PaneProps&{account:string;connected:boolean}){
   const [analysis,setAnalysis]=useState(false);
   if(!connected)return <section className="pcr-signal-workspace"><h2>PCR Signals</h2><p role="status">Connect an authorized Zerodha Kite account in the Broker book.</p></section>;
-  return analysis?<><div className="pcr-signal-workspace"><button type="button" onClick={()=>setAnalysis(false)}>Back to PCR signals</button></div><KiteResearchPane {...props} initialScreen="chain"/></>:<PcrSignalWorkspace account={account} onAnalysis={()=>setAnalysis(true)}/>;
+  return analysis?<><div className="pcr-signal-workspace"><h2>Extended PCR · Analysis</h2><p>Positioning and research tools. The main signal workspace and seven-day history are one level back.</p><button type="button" onClick={()=>setAnalysis(false)}>Back to PCR signals</button></div><KiteResearchPane {...props} initialScreen="chain"/></>:<PcrSignalWorkspace account={account} onAnalysis={()=>setAnalysis(true)}/>;
 }
 
 function KiteResearchPane(props:PaneProps={}) {

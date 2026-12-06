@@ -3,6 +3,7 @@ import {api} from '../../utils/api';
 import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {closestStrike,comparePcr,observePcr,volumePcr,type PcrObservation} from './pcrResearchModel';
 import {adaptKitePcr} from './kitePcrAdapter';
+import {PcrArchiveExport} from './PcrArchiveExport';
 import {PcrDataCoverage} from './PcrDataCoverage';
 import {quoteLot,quotePair} from './pcrQuoteEconomics';
 import {appendObservation,emptyHistory,summarizeHistory} from './pcrPositioningHistory';
@@ -80,7 +81,7 @@ export function PcrResearchRadar({chain,expiry,marketDate,now,archiveScope}:{cha
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
     <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button><button type="button" aria-pressed={tab==='positioning'} onClick={()=>setTab('positioning')}>Positioning</button><button type="button" aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>Replay</button></nav>
-    {tab==='coverage'?<><PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>{archiveScope&&<><PcrOperationalReadiness key={archiveScope.account} account={archiveScope.account}/><PcrDurableRecorder key={'recorder:'+archiveScope.account} account={archiveScope.account}/></>}</>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
+    {tab==='coverage'?<><PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now} timeline={historyCurrent?summarizeHistory(history):null}/>{archiveScope&&<><PcrArchiveExport key={'export:'+archiveScope.account} account={archiveScope.account}/><PcrOperationalReadiness key={archiveScope.account} account={archiveScope.account}/><PcrDurableRecorder key={'recorder:'+archiveScope.account} account={archiveScope.account}/></>}</>:tab==='positioning'?<PcrPositioning history={history} available={historyCurrent}/>:tab==='replay'?(replayScope?<PcrReplay key={JSON.stringify(replayScope)} scope={replayScope}/>:<p>Authorized research account unavailable.</p>):<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     {eligible&&replayScope&&['All','Intraday','Expiry','Dual','BTST'].includes(mode)&&<PcrForegroundScan key={JSON.stringify([replayScope,expiry,mode])} scope={replayScope} expiry={expiry} initialMode={mode==='Expiry'?'directional':mode==='Dual'?'dual':mode==='BTST'?'btst':'continuation'}/>}
     {eligible&&replayScope&&replayScope.venue==='NFO'&&mode==='Scalp'&&snapshot&&<PcrTransientScalp key={JSON.stringify([replayScope,expiry])} scope={replayScope} expiry={expiry}

@@ -1111,3 +1111,58 @@ def test_b0_study_policy_is_frozen_and_rejects_missing_definitions(api_client,mo
     assert client.post(base,json=body).status_code==422
     body['b0_policy']=policy();body.pop('cost_low_rupees')
     assert client.post(base,json=body).status_code==422
+
+
+def test_seven_day_signal_history_pages_boundaries_scope_and_timestamps(api_client,monkeypatch):
+    from app.services import pcr_opportunity_ledger as ledger
+    client,user=api_client
+    end=NOW+10*86400000;monkeypatch.setattr(ledger.time,'time_ns',lambda:end*1000000)
+    def save(owner,account,signal,created,number):
+        payload={'strategy':'Intraday','subtype':'continuation','instrument_class':'unknown',
+            'underlying':'NIFTY','exchange':'NFO','expiry':'2026-11-26','status':'candidate','qualified':False,'live':False,
+            'reply':{'result':{'card':{'signal_ms':signal,'number':number}},'request':{'account_id':account},'later_snapshot_ids':[]}}
+        with store.connection() as c:
+            ledger._schema(c);out=ledger._persist(c,owner,account,payload)
+            c.execute('UPDATE pcr_opportunity_results SET created_ms=? WHERE owner=? AND account=? AND id=?',(created,owner,account,out['id']))
+        return out['id']
+    expected=[]
+    for i in range(55):expected.append(save('owner','a',end-i*1000,end,i))
+    boundary=save('owner','a',end-7*86400000,end,99)
+    save('owner','a',end-7*86400000-1,end,100)
+    save('other','a',end,end,101);save('owner','b',end,end,102)
+    base='/api/v1/kite/research-workspace/pcr/opportunities/history'
+    first=client.get(base,params={'account_id':'a','until_ms':end}).json()
+    assert first['matching_count']==56 and len(first['rows'])==50 and first['truncated']
+    assert [r['id'] for r in first['rows']]==expected[:50]
+    second=client.get(base,params={'account_id':'a','until_ms':end,'cursor':first['next_cursor']}).json()
+    assert [r['id'] for r in second['rows']]==expected[50:]+[boundary]
+    assert second['next_cursor'] is None and not second['truncated']
+    assert all(r['history_time_basis']=='signal_observation' for r in second['rows'])
+    assert client.get(base,params={'account_id':'b'}).status_code==403
+    assert client.get(base,params={'account_id':'a','cursor':'bad'}).status_code==422
+    assert client.get(base,params={'account_id':'a','until_ms':end+60000}).status_code==422
+    assert client.get(base,params={'account_id':'a','until_ms':end,'strategy':'Scalp'}).json()['rows']==[]
+    user.view='simulation';assert client.get(base,params={'account_id':'a'}).status_code==403
+
+
+def test_archive_export_is_readonly_scoped_paginated_and_integrity_checked(api_client):
+    from app.services import pcr_archive_export as export
+    client,_=api_client
+    ids=[store.archive('owner','a',snapshot(NOW+i*1000))['id'] for i in range(3)]
+    store.archive('other','a',snapshot(NOW+9999));store.archive('owner','b',snapshot(NOW+8888))
+    base='/api/v1/kite/research-workspace/pcr/'
+    inventory=client.get(base+'archive-inventory',params={'account_id':'a'}).json()
+    assert inventory['counts']['snapshots']==3 and not inventory['deletion_supported']
+    r=client.get(base+'archive-export',params={'account_id':'a','kind':'snapshots','limit':2})
+    assert r.status_code==200 and r.headers['cache-control']=='no-store'
+    page=r.json();assert len(page['records'])==2 and page['next_cursor']
+    for item in page['records']:assert export.digest(export.canonical(item['record']))==item['sha256']
+    assert export.digest(export.canonical({k:v for k,v in page.items() if k!='page_sha256'}))==page['page_sha256']
+    nextpage=client.get(base+'archive-export',params={'account_id':'a','kind':'snapshots','limit':2,'cursor':page['next_cursor']}).json()
+    assert len(nextpage['records'])==1 and nextpage['next_cursor'] is None
+    assert {r['record']['id'] for r in page['records']+nextpage['records']}==set(ids)
+    assert client.get(base+'archive-export',params={'account_id':'a','kind':'studies','cursor':page['next_cursor']}).status_code==422
+    assert client.get(base+'archive-export',params={'account_id':'b','kind':'snapshots'}).status_code==403
+    assert export.inventory('owner','a')['counts']==inventory['counts']
+    with store.connection() as c:c.execute('UPDATE research_snapshots SET payload=? WHERE owner=? AND account=? AND id=?',('{}','owner','a',ids[0]))
+    assert client.get(base+'archive-export',params={'account_id':'a','kind':'snapshots'}).status_code==422
