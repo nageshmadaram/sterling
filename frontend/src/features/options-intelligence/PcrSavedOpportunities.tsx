@@ -1,6 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
+import {PcrScalpObservationCard} from './PcrScalpObservationCard';
+import type {ScalpSignal} from './pcrScalpObservation';
+import {PcrArchiveOutcomeSummary} from './PcrArchiveOutcomeSummary';
+import type {ArchiveObservation,Outcome} from './pcrArchiveSummary';
 type Strategy='All'|'Scalp'|'Intraday'|'BTST'|'Expiry'|'Dual';
 type Asset='All'|'index'|'stock'|'unknown';
 type ContinuationRow={id:string;created_ms:number;strategy:'Intraday';subtype:'continuation';instrument_class:'unknown';
@@ -10,7 +14,7 @@ type ScalpRow=Omit<ContinuationRow,'strategy'|'subtype'|'instrument_class'|'resu
  strategy:'Scalp';subtype:'stock_stream';instrument_class:'stock';
  result:{version:string;qualified:false;live_entry_authorized:false;actual_net_pnl:null;
  status:'candidate'|'wait';reason:string|null;exchange_sequence_verified:false;performance_verified:false;
- signal:null|{source_ms:number;callback_ms:number;spot:number;bid:number;ask:number;entry_cap:number;quantity:number};
+ signal:ScalpSignal|null;
  replay:null|{qualified:false;status:'completed'|'incomplete'|'missed_entry';reason:string;
  entry_ms:number|null;exit_ms:number|null;entry_debit:number|null;exit_credit:number|null;net_pnl:number|null;
  net_points:number|null;last_mark_net_points:number|null;mfe_points:number|null;mae_points:number|null;missed_entry_quotes:number}};
@@ -127,22 +131,17 @@ function ContextCard({row,comfy}:{row:ContextRow;comfy:boolean}){
 function ScalpCard({row,comfy}:{row:ScalpRow;comfy:boolean}){
  const c=row.request.contract as Record<string,unknown>,s=row.result.signal,p=row.result.replay;
  const fmt=(n:number|null|undefined)=>n==null?'Unavailable':n.toLocaleString('en-IN',{maximumFractionDigits:2});
- return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
-   <summary><div className="pcr-radar-top"><strong>{row.underlying} <small>{fmt(s?.spot)}</small></strong>
-   {s&&<time dateTime={new Date(s.source_ms).toISOString()}>{new Date(s.source_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</time>}</div>
-   <div className="pcr-radar-main"><div><strong>{String(c.symbol)}</strong><small>{row.expiry} · Scalp</small></div>
-   <div><strong>{fmt(s?.bid)}</strong><small>Decision bid</small></div></div>
-   <small>{row.status==='wait'?'WAIT':p?.status??'Incomplete'} · Historical</small></summary>
+ return <PcrScalpObservationCard underlying={row.underlying} symbol={String(c.symbol)} expiry={row.expiry} side={c.side==='call'?'call':'put'}
+  signal={s} statusText={(row.status==='wait'?'WAIT':p?.status??'Incomplete')+' · Historical'} comfy={comfy}>
    <p>{row.result.reason}</p><dl>
      <div><dt>Decision bid / ask</dt><dd>{fmt(s?.bid)} / {fmt(s?.ask)}</dd></div>
-     <div><dt>Entry cap / quantity</dt><dd>{fmt(s?.entry_cap)} / {fmt(s?.quantity)}</dd></div>
      <div><dt>Hypothetical entry debit / exit credit (₹)</dt><dd>{fmt(p?.entry_debit)} / {fmt(p?.exit_credit)}</dd></div>
      <div><dt>Sampled net P&amp;L (₹)</dt><dd>{fmt(p?.net_pnl)}</dd></div>
      <div><dt>Net premium points</dt><dd>{fmt(p?.net_points)}</dd></div>
      <div><dt>Last mark / MFE / MAE (points)</dt><dd>{fmt(p?.last_mark_net_points)} / {fmt(p?.mfe_points)} / {fmt(p?.mae_points)}</dd></div>
      <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div>
    </dl><p>Archived callback observations, not current prices. PCR context, packet completeness and performance unverified.</p>
- </details>;
+ </PcrScalpObservationCard>;
 }
 export function validOpportunityIndex(x:Index,account:string){
   try{return x.account_id===account&&x.market_wide===false&&x.qualified_count===0&&
@@ -150,6 +149,19 @@ export function validOpportunityIndex(x:Index,account:string){
     Array.isArray(x.connected_strategies)&&x.connected_strategies.length===5&&['Intraday','Scalp','BTST','Expiry','Dual'].every(k=>x.connected_strategies.includes(k))&&
     Array.isArray(x.rows)&&x.rows.length<=50&&x.rows.every(r=>validRow(r,account))&&new Set(x.rows.map(r=>r.id)).size===x.rows.length;
   }catch{return false;}
+}
+function archiveObservation(r:Row):ArchiveObservation{
+ const base={id:r.id,horizon:r.strategy};
+ if(r.status==='wait')return {...base,outcome:'wait',sampledNet:null};
+ if(isContext(r)||r.strategy==='Scalp'){
+  const p=isContext(r)?r.result.outcome:r.result.replay;
+  if(p?.status==='completed'&&typeof p.net_pnl==='number')return {...base,outcome:'completed',sampledNet:p.net_pnl};
+  const outcome:Outcome=p?.status==='missed_entry'?'missed_entry':p?.status==='incomplete'?'incomplete':'decision_only';
+  return {...base,outcome,sampledNet:null};
+ }
+ const x=r.result;
+ if(x.sampled_state==='sampled_closed'&&typeof x.sampled_net_pnl==='number')return {...base,outcome:'completed',sampledNet:x.sampled_net_pnl};
+ return {...base,outcome:x.setup_state==='MISSED'?'missed_entry':x.sampled_state==='incomplete'?'incomplete':'decision_only',sampledNet:null};
 }
 export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,includeWait:boolean){
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
@@ -181,6 +193,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       <nav aria-label="Saved opportunity instrument class">
         {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
       </nav>
+      <PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>
       <label><input type="checkbox" checked={wait} onChange={e=>setWait(e.target.checked)}/> Include WAIT</label>
       <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
       <p role="status">{rows.length} matching / {index.rows.length} loaded · 0 qualified{index.truncated?' · Latest 50 saved results only':''}</p>

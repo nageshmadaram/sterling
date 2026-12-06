@@ -6,7 +6,7 @@ export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
 [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "BLOCKED: Pass an exact lowercase 40-character commit SHA"; exit 2; }
 BRANCH="${2:-main}"
-case "$BRANCH" in main|engineering/pcr-final-acceptance-20261205|engineering/pcr-completion-20261205) ;; *) echo "BLOCKED: Unsupported PCR validation ref"; exit 2;; esac
+case "$BRANCH" in main|engineering/pcr-final-acceptance-20261205|engineering/pcr-completion-20261205|engineering/pcr-scalp-observation-feed-20261206) ;; *) echo "BLOCKED: Unsupported PCR validation ref"; exit 2;; esac
 MEDIA="/run/media/$USER/3331-6535"
 MOUNT="$MEDIA/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
@@ -49,7 +49,7 @@ clean_env ./node_modules/.bin/tsc --noEmit 2>&1 | tee "$EVIDENCE/typescript.log"
 clean_env npm run test -- --run --maxWorkers=2 src/features/options-intelligence 2>&1 | tee "$EVIDENCE/frontend.log"
 cd "$WORK/backend"
 clean_env "$PY" -B -m pytest -q --tb=short --disable-warnings --basetemp="$EVIDENCE/tmp/pytest" --junitxml="$EVIDENCE/backend.xml" \
-    tests/test_research_workspace.py tests/test_pcr_card_intelligence.py tests/test_pcr_plan_selection.py tests/unit/test_pcr_*.py 2>&1 | tee "$EVIDENCE/backend.log"
+    tests/test_research_workspace.py tests/test_pcr_card_intelligence.py tests/test_pcr_plan_selection.py tests/test_pcr_scalp_observation.py tests/test_pcr_scalp_progress.py tests/unit/test_pcr_*.py 2>&1 | tee "$EVIDENCE/backend.log"
 test "$(git -C "$WORK" rev-parse HEAD)" = "$TARGET"
 test -z "$(git -C "$WORK" status --porcelain)"
 echo "TARGET=$TARGET"

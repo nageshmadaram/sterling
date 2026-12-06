@@ -9,10 +9,12 @@ from math import isfinite
 from app.engines.pcr.continuation import discover
 from app.engines.pcr.sampled_replay import ReplayError,day,selected_frame,nonnegative
 
-VERSION="pcr-receipt-ordered-ablation-v1"
+VERSION="pcr-receipt-ordered-ablation-v2"
+from app.engines.pcr.matched_retention import FEATURES, comparisons
 ARMS={"price_only":(),"fresh_additions":("net_additions",),"fresh_reductions":("net_reductions",),
       "pcr_change":("pcr_change",),"premium_confirmation":("premium_confirmation",),
-      "combined_continuation":("net_additions","net_reductions","pcr_change","premium_confirmation")}
+      "combined_continuation":FEATURES}
+ARMS.update({"without_"+feature:tuple(k for k in FEATURES if k!=feature) for feature in FEATURES})
 
 
 def costs(plan):
@@ -96,9 +98,12 @@ def _outcome(sample,ready,d,plan,cost,allowed):
             result.update(status="completed",reason="later_displayed_book",net_pnl=pnl,
                           exit_ms=book["stamp"],target_achieved=pnl>=plan["target_rupees"])
             return result
-        if pnl>=plan["target_rupees"] or pnl<=-plan["stop_rupees"] or i==len(sample)-2:
+        trailing=plan.get("trailing_exit")
+        protected=(max(marks)>=trailing["activation_rupees"] and max(marks)-pnl>=trailing["giveback_rupees"]) if trailing else False
+        target=not trailing and pnl>=plan["target_rupees"]
+        if target or protected or pnl<=-plan["stop_rupees"] or i==len(sample)-2:
             trigger_ms=ready[i]
-            result["trigger"]="target" if pnl>=plan["target_rupees"] else "stop" if pnl<=-plan["stop_rupees"] else "scheduled"
+            result["trigger"]="target" if target else "trail" if protected else "stop" if pnl<=-plan["stop_rupees"] else "scheduled"
     result["reason"]="No causal later liquidation observation"
     return result
 
@@ -170,6 +175,8 @@ def evaluate(data,plan,session_allowed):
             "costs":cost_map,"arms":{k:list(v) for k,v in ARMS.items()},
             "captures":len(data),"unused_tail_captures":tails,"windows":windows,
             "summary":{c:{a:_summary(windows,a,c) for a in ARMS} for c in cost_map},
+            "matched_retention":{c:comparisons(windows,c) for c in cost_map},
             "limitations":["Shared chain admission; partial continuation ablation, not the complete six-principle B0",
+                           "Retention is combined candidate count divided by the corresponding omitted-feature candidate count; not profitability retention or a 90% result",
                            "Fixed observation-count horizon and later displayed-depth execution assumptions",
                            "No actual fills, out-of-sample independence, confidence bounds or qualification established"]}

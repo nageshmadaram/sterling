@@ -131,6 +131,8 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
                 t=ticks[2]
                 result["signal"]={"source_ms":t.source_ms,"callback_ms":t.receipt_ms,"spot":t.spot,
                     "bid":t.bid,"ask":t.ask,"entry_cap":d["entry_cap"],"quantity":d["quantity"]}
+                from app.services.pcr_scalp_observation import evidence
+                result["signal"]["evidence"]=evidence(ticks,d)
                 if len(ticks)>=5:
                     result["replay"]=engine.evaluate(ticks,rules=rules,session_allowed=session_allowed)
                 else:

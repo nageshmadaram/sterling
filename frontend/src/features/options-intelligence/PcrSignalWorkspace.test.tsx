@@ -17,7 +17,7 @@ const card:Card={underlying:'AXISBANK',exchange:'NFO',expiry:'2026-11-26',mode:'
 const section=(name:string)=>within(screen.getByRole('region',{name}));
 it('renders the approved compact header and all six principles after one expansion',()=>{
  render(<SignalCard card={card} now={now}/>);
- const header=screen.getByText('AXISBANK NOV 1400',{exact:false});
+ const header=screen.getByTitle(card.expiry);
  const details=header.closest('details')!;
  expect(details.open).toBe(false);
  expect(screen.getByText('Research candidate · not a confirmed trade')).toBeTruthy();

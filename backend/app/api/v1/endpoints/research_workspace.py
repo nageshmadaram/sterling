@@ -626,6 +626,8 @@ class PcrFrozenStudy(Scope):
     cost_rupees: float = Field(ge=0,le=1e12,allow_inf_nan=False)
     cost_low_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
     cost_high_rupees: float | None = Field(default=None,ge=0,le=1e12,allow_inf_nan=False)
+    b0_policy: dict | None = None
+    b0_comparisons: dict | None = None
     target_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     stop_rupees: float = Field(gt=0,le=1e12,allow_inf_nan=False)
     max_gap_ms: int = Field(gt=0,le=180000)
@@ -1446,7 +1448,28 @@ async def pcr_stream_job_start(body:PcrAutomaticStart,request:Request,user:UserC
     async def cycle():
         return await _durable_stream_cycle(user,account_id,g,check)
     try:
+        safe(lambda:jobs.check_idle(user.user_id))
+        if "repeat" not in g:
+            raise store.ResearchError("Explicit repeat authorization required")
+        await pipeline.preflight(user.user_id,account_id,g,cycles=g["repeat"]["cycles"],
+                                 check=check,write_check=check.write_guard)
         return await jobs.start(user.user_id,account_id,g,cycle,check,_stream_session_allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
+@router.get("/pcr/scalp-capture-progress")
+async def pcr_scalp_capture_progress(request:Request,account_id:str=Query(min_length=1,max_length=128),
+                                     user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_stream_pipeline as pipeline,pcr_scalp_progress as progress
+    owned(user,account_id)
+    check=_background_research_check(request,user,account_id)
+    g=safe(lambda:pipeline.permission(user.user_id,account_id))
+    try:
+        return await progress.current(user.user_id,account_id,policy=g,check=check,
+                                      allowed=_stream_session_allowed)
     except store.ResearchError as exc:
         raise HTTPException(422,str(exc)) from None
 

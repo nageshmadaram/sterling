@@ -72,6 +72,9 @@ class Job:
     initial_delay:int=0
     sweep_coverage:dict|None=None
     journal_guard:object=None
+    planned_sweeps:int=1
+    completed_sweeps:int=0
+    completed_evaluations:int=0
 
 
 _jobs={}
@@ -89,6 +92,8 @@ def public(j):
             "state":j.state,"reason":j.reason,"started_ms":j.started_ms,"ended_ms":j.ended_ms,
             "enrolled":len(j.rows),"rows":deepcopy(j.rows),"universe_coverage":deepcopy(j.universe_coverage),
             "sweep_coverage":deepcopy(j.sweep_coverage),
+            "planned_sweeps":j.planned_sweeps,"completed_sweeps":j.completed_sweeps,
+            "completed_evaluations":j.completed_evaluations,
             "market_wide":False,"qualified":False,"live_entry_authorized":False,
             "provider_capacity_verified":False,"performance_verified":False,
             "retention":"transient_memory_only","automatic_restart":False}
@@ -111,7 +116,7 @@ def get(owner,account):
 
 def _checkpoint(j):
     if j.journal_guard is not None:
-        completed=sum(r["state"] in ("candidate","wait") for r in j.rows)
+        completed=j.completed_evaluations
         journal.checkpoint(j.owner,j.account,"universe_sweep",j.identity,j.grant,completed,j.journal_guard)
 
 
@@ -129,50 +134,55 @@ async def _run(j,plans,read,check):
     try:
         async with asyncio.timeout(MAX_SWEEP_SECONDS if j.sweep_coverage is not None else MAX_JOB_SECONDS):
             if j.initial_delay:await asyncio.sleep(j.initial_delay)
-            for p,row in zip(plans,j.rows):
-                monitor_id=None
-                row["state"]="collecting"
-                for i in range(3):
-                    await check()
-                    if _current_grant(j)!=j.grant:
-                        raise store.ResearchError("Automatic research authorization changed")
-                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
-                    result=await read(p,monitor_id)
-                    returned_id=result["monitor_id"]
-                    if (not isinstance(returned_id,str) or len(returned_id)!=32 or
-                            any(c not in "0123456789abcdef" for c in returned_id) or
-                            (monitor_id is not None and returned_id!=monitor_id)):
-                        raise store.ResearchError("Foreground session identity changed")
-                    monitor_id=returned_id
-                    await check()
-                    if _current_grant(j)!=j.grant:
-                        raise store.ResearchError("Automatic research authorization changed")
-                    if (result.get("account_id")!=j.account or
-                            tuple(result.get(k) for k in ("underlying","exchange","expiry","mode"))!=(p.underlying,p.exchange,p.expiry,p.mode)
-                            or result.get("qualified") is not False
-                            or result.get("live_entry_authorized") is not False
-                            or result.get("retention")!="transient_memory_only"
-                            or result.get("observations")!=i+1):
-                        raise store.ResearchError("Automatic research response scope or chronology failed")
-                    row["observations"]=i+1
-                    if i==2:
-                        decision=result["result"]
-                        if (decision["status"] not in ("candidate","wait") or
-                                (decision["status"]=="candidate")!=(decision["card"] is not None)):
-                            raise store.ResearchError("Unexpected research decision")
-                        # Retain only compact card and reason, not chain data,
-                        # full model diagnostics, or a broker/order credential.
-                        row.update(state=decision["status"],reason=decision["reason"],
-                                   card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
-                    elif not result["remaining"]:
-                        raise store.ResearchError("Monitor ended before three observations")
-                    if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
-                    if i<2:
+            for sweep in range(j.planned_sweeps):
+                for p,row in zip(plans,j.rows):
+                    # Each sweep freezes a fresh three-observation window.
+                    row.update(observations=0,card=None,evaluated_ms=None,reason=None)
+                    monitor_id=None
+                    row["state"]="collecting"
+                    for i in range(3):
+                        await check()
+                        if _current_grant(j)!=j.grant:
+                            raise store.ResearchError("Automatic research authorization changed")
+                        if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
+                        result=await read(p,monitor_id)
+                        returned_id=result["monitor_id"]
+                        if (not isinstance(returned_id,str) or len(returned_id)!=32 or
+                                any(c not in "0123456789abcdef" for c in returned_id) or
+                                (monitor_id is not None and returned_id!=monitor_id)):
+                            raise store.ResearchError("Foreground session identity changed")
+                        monitor_id=returned_id
+                        await check()
+                        if _current_grant(j)!=j.grant:
+                            raise store.ResearchError("Automatic research authorization changed")
+                        if (result.get("account_id")!=j.account or
+                                tuple(result.get(k) for k in ("underlying","exchange","expiry","mode"))!=(p.underlying,p.exchange,p.expiry,p.mode)
+                                or result.get("qualified") is not False
+                                or result.get("live_entry_authorized") is not False
+                                or result.get("retention")!="transient_memory_only"
+                                or result.get("observations")!=i+1):
+                            raise store.ResearchError("Automatic research response scope or chronology failed")
+                        row["observations"]=i+1
+                        if i==2:
+                            decision=result["result"]
+                            if (decision["status"] not in ("candidate","wait") or
+                                    (decision["status"]=="candidate")!=(decision["card"] is not None)):
+                                raise store.ResearchError("Unexpected research decision")
+                            # Retain only compact card and reason, not chain data,
+                            # full model diagnostics, or a broker/order credential.
+                            row.update(state=decision["status"],reason=decision["reason"],
+                                       card=deepcopy(decision["card"]),evaluated_ms=result["evaluated_ms"])
+                        elif not result["remaining"]:
+                            raise store.ResearchError("Monitor ended before three observations")
+                        if i==2:j.completed_evaluations+=1
+                        if j.journal_guard is not None:await asyncio.to_thread(_checkpoint,j)
+                        if i<2:
+                            await asyncio.sleep(INTERVAL_SECONDS)
+                    monitor.close(j.owner,j.account,monitor_id)
+                    monitor_id=None
+                    if row is not j.rows[-1] or sweep+1<j.planned_sweeps:
                         await asyncio.sleep(INTERVAL_SECONDS)
-                monitor.close(j.owner,j.account,monitor_id)
-                monitor_id=None
-                if row is not j.rows[-1]:
-                    await asyncio.sleep(INTERVAL_SECONDS)
+                j.completed_sweeps+=1
             j.state="completed"
     except TimeoutError:
         j.state="interrupted"
@@ -221,14 +231,22 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
     if ((permission_check or permission)(owner,account)!=grant or not 1<=len(plans)<=maximum
             or type(initial_delay) is not int or not 0<=initial_delay<=60):
         raise store.ResearchError("Automatic research authorization changed")
+    sweeps=grant.get("rolling_sweeps",1) if sweep_coverage is not None else 1
+    if type(sweeps) is not int or not 1<=sweeps<=32 or len(plans)*sweeps>1024:
+        raise store.ResearchError("Explicit bounded rolling coverage exceeds evaluation budget")
+    if sweeps>1:
+        # Necessary lower bound only: provider latency can still interrupt.
+        seconds=initial_delay+(3*len(plans)*sweeps-1)*35
+        if seconds>=MAX_SWEEP_SECONDS or now_ms()+seconds*1000>=grant["valid_until_ms"]:
+            raise store.ResearchError("Rolling schedule cannot fit approved time budget")
     j=Job(owner,account,secrets.token_hex(16),deepcopy(grant),now_ms(),permission_check=permission_check,
           universe_coverage=deepcopy(universe_coverage),initial_delay=initial_delay,
-          sweep_coverage=deepcopy(sweep_coverage))
+          sweep_coverage=deepcopy(sweep_coverage),planned_sweeps=sweeps)
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
              "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
     if sweep_coverage is not None and grant.get("retain_job_metadata") is True:
         j.journal_guard=getattr(check,"write_guard",None)
-        journal.open_job(owner,account,"universe_sweep",j.identity,grant,len(plans),j.journal_guard)
+        journal.open_job(owner,account,"universe_sweep",j.identity,grant,len(plans)*sweeps,j.journal_guard)
     _jobs[owner]=j
     j.task=asyncio.create_task(_run(j,plans,read,check))
     return public(j)

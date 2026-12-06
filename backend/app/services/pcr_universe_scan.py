@@ -38,11 +38,13 @@ def permission(owner,account):
         match=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(match)!=1:raise ValueError()
         g=match[0]
-        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
+        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata","rolling_sweeps"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
                      "classes","page_size","assumptions"}
                 or type(g.get("include_all_listed_stocks",False)) is not bool
                 or type(g.get("allow_full_sweep",False)) is not bool
                 or type(g.get("retain_job_metadata",False)) is not bool
+                or type(g.get("rolling_sweeps",1)) is not int or not 1<=g.get("rolling_sweeps",1)<=32
+                or (g.get("rolling_sweeps",1)>1 and g.get("allow_full_sweep") is not True)
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not all(isinstance(g[k],str) and 0<len(g[k])<=128 for k in ("owner","account","evidence_id"))
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
@@ -157,9 +159,15 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_li
 
 async def acquire(client,g):
     start=datetime.now(store.IST).date()
+    from app.services.pcr_provider import Scope, select
+    scope=Scope("kite",g["owner"],g["account"])
+    async def check(bound):
+        if bound!=scope or permission(bound.owner,bound.account)!=g:
+            raise store.ResearchError("Discovery provider authorization changed")
+    reader=select("kite",scope,client,check)
     masters={}
     for venue in ("NSE","NFO","BSE","BFO"):
-        masters[venue]=await client.get_pcr_instrument_master(venue)
+        masters[venue]=(await reader.master(venue)).require_scope(scope)
     if datetime.now(store.IST).date()!=start:
         raise store.ResearchError("Instrument discovery crossed a market date")
     return catalog(masters,today=start,classes=g["classes"],

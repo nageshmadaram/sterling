@@ -135,6 +135,8 @@ async def evaluate_and_publish(owner,account,capture_id,*,authorize_read,authori
                     result["signal"]={"source_ms":t.source_ms,"callback_ms":t.receipt_ms,"spot":t.spot,
                                       "bid":t.bid,"ask":t.ask,"entry_cap":decision["entry_cap"],
                                       "quantity":decision["quantity"]}
+                    from app.services.pcr_scalp_observation import evidence
+                    result["signal"]["evidence"]=evidence(ticks,decision)
                     result["reason"]="Insufficient later observations for replay"
                     if len(ticks)>=5:
                         replay=evaluate(ticks,rules=r,session_allowed=session_allowed)

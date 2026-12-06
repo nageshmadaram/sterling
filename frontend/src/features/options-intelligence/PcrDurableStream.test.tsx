@@ -60,3 +60,13 @@ it('prevents new acquisitions when the landing scope is not authorized',()=>{
  fireEvent.click(capture);fireEvent.click(repeat);
  expect(post).not.toHaveBeenCalled();
 });
+
+it('reconnects to an existing Scalp job when the landing tab is opened',async()=>{
+ get.mockResolvedValue({account_id:'a',job:{...repeat,completed:1,captures:[{capture_id:'1'.repeat(32),saved:2}]}});
+ const refresh=vi.fn();
+ render(<PcrDurableStream account="a" onSaved={refresh} autoReconnect/>);
+ await screen.findByText(/1\/2 cycles/);
+ expect(get).toHaveBeenCalledWith('/api/v1/kite/research-workspace/pcr/durable-stream-job?account_id=a');
+ expect(refresh).toHaveBeenCalledTimes(1);
+ expect(post).not.toHaveBeenCalled();
+});
