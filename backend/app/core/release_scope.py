@@ -29,12 +29,12 @@ def may_originate(strategy_id: str, uid: str = "") -> bool:
         from app.services.simulation.identity import is_sim_uid
         from app.services.archived_strategies import enabled
         return is_sim_uid(uid) and enabled(uid, strategy)
-    # EMA Trend is a virtual-money research strategy. Its dedicated service
-    # never constructs a live write client; production's scope check still
-    # permits the canonical journal to execute for a verified simulated tenant.
+    # Archived EMA Trend may originate only after owner opt-in, and only
+    # for virtual tenants. Existing exposure management is independent.
     if strategy == "ema_trend":
         from app.services.simulation.identity import is_sim_uid
-        return is_sim_uid(uid)
+        from app.services.archived_strategies import enabled
+        return is_sim_uid(uid) and enabled(uid, strategy)
     if strategy == "apex":
         # APEX is opt-in per owner; the canonical release/economic and risk
         # authority remains independently mandatory for each actual order.
