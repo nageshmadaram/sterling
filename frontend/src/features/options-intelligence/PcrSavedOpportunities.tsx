@@ -3,6 +3,8 @@ import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
 import {PcrScalpObservationCard} from './PcrScalpObservationCard';
 import type {ScalpSignal} from './pcrScalpObservation';
+import {PcrArchiveOutcomeSummary} from './PcrArchiveOutcomeSummary';
+import type {ArchiveObservation,Outcome} from './pcrArchiveSummary';
 type Strategy='All'|'Scalp'|'Intraday'|'BTST'|'Expiry'|'Dual';
 type Asset='All'|'index'|'stock'|'unknown';
 type ContinuationRow={id:string;created_ms:number;strategy:'Intraday';subtype:'continuation';instrument_class:'unknown';
@@ -148,6 +150,19 @@ export function validOpportunityIndex(x:Index,account:string){
     Array.isArray(x.rows)&&x.rows.length<=50&&x.rows.every(r=>validRow(r,account))&&new Set(x.rows.map(r=>r.id)).size===x.rows.length;
   }catch{return false;}
 }
+function archiveObservation(r:Row):ArchiveObservation{
+ const base={id:r.id,horizon:r.strategy};
+ if(r.status==='wait')return {...base,outcome:'wait',sampledNet:null};
+ if(isContext(r)||r.strategy==='Scalp'){
+  const p=isContext(r)?r.result.outcome:r.result.replay;
+  if(p?.status==='completed'&&typeof p.net_pnl==='number')return {...base,outcome:'completed',sampledNet:p.net_pnl};
+  const outcome:Outcome=p?.status==='missed_entry'?'missed_entry':p?.status==='incomplete'?'incomplete':'decision_only';
+  return {...base,outcome,sampledNet:null};
+ }
+ const x=r.result;
+ if(x.sampled_state==='sampled_closed'&&typeof x.sampled_net_pnl==='number')return {...base,outcome:'completed',sampledNet:x.sampled_net_pnl};
+ return {...base,outcome:x.setup_state==='MISSED'?'missed_entry':x.sampled_state==='incomplete'?'incomplete':'decision_only',sampledNet:null};
+}
 export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,includeWait:boolean){
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
@@ -178,6 +193,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       <nav aria-label="Saved opportunity instrument class">
         {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
       </nav>
+      <PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>
       <label><input type="checkbox" checked={wait} onChange={e=>setWait(e.target.checked)}/> Include WAIT</label>
       <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
       <p role="status">{rows.length} matching / {index.rows.length} loaded · 0 qualified{index.truncated?' · Latest 50 saved results only':''}</p>
