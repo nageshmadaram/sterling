@@ -36,3 +36,39 @@ def test_binding_identity_cannot_remove_replacement(monkeypatch):
     assert p._active["u"] is b
     p.unbind("u",b)
     assert not p._active
+
+
+def test_disconnect_does_not_release_active_read_slot(monkeypatch):
+    import asyncio
+    import threading
+    async def run():
+        monkeypatch.setattr(p,"_active",{})
+        monkeypatch.setattr(p,"_reading",set())
+        g={}
+        grant=SimpleNamespace(contracts=[],stock_tokens=[])
+        b=p.bind("u","a","a"*32,g,grant,{})
+        entered,release=threading.Event(),threading.Event()
+        def read(*_):
+            entered.set()
+            if not release.wait(2):raise RuntimeError("test worker timeout")
+            return []
+        monkeypatch.setattr(p.pcr_stream_archive,"read_capture",read)
+        monkeypatch.setattr(p.ticker,"pcr_capture_status",lambda *_:{
+            "capture_id":b.capture_id,"connected":True,"invalidated":False,
+            "transient":False,"epoch":1,"dropped":0,"invalid":0})
+        async def check():pass
+        kw=dict(policy=g,check=check,allowed=lambda *_:True)
+        task=asyncio.create_task(p.current("u","a",**kw))
+        try:
+            assert await asyncio.to_thread(entered.wait,1)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
+            assert "u" in p._reading
+            assert await p.current("u","a",**kw)==p.empty("a")
+        finally:
+            release.set()
+        for _ in range(100):
+            if not p._reading:break
+            await asyncio.sleep(.01)
+        assert not p._reading
+    asyncio.run(run())
