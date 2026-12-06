@@ -28,6 +28,7 @@ class Binding:
 
 
 _active = {}
+_reading = set()
 
 
 def bind(owner, account, capture_id, policy, grant, rules):
@@ -101,10 +102,18 @@ async def current(owner, account, *, policy, check, allowed):
         rows=pcr_stream_archive.read_capture(owner,account,b.capture_id)
         return project(rows,grant=b.grant,rules=b.rules,capture_id=b.capture_id,
                        now=pcr_recording.now_ms(),allowed=allowed)
+    # Never queue overlapping archive reads for the same account. Cancellation
+    # cannot make an obsolete binding publish on a replacement capture.
+    key=(owner,b.capture_id)
+    if key in _reading:
+        return empty(account)
+    _reading.add(key)
     try:
         rows=await asyncio.to_thread(read)
     except store.ResearchError:
         return empty(account)
+    finally:
+        _reading.discard(key)
     await check()
     from app.services import pcr_stream_pipeline
     if pcr_stream_pipeline.permission(owner,account)!=b.policy or not valid():

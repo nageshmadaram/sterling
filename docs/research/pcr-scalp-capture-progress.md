@@ -1,0 +1,7 @@
+# Active Scalp capture progress
+
+An opt-in approved capture now exposes provisional first-window observations through an account-bound GET endpoint. It only reads already-persisted frames from the exact in-process durable capture and immutable enrollment policy. Authentication, current account, grant, market session, capture identity, continuity and freshness are checked before and after computation. No read can create a subscription, start a job, change strategy admission, publish to the archive or send an order.
+
+The visible Scalp tab polls the read-only endpoint at one second while enabled, hides observations after three seconds on the client and never presents a later capture as the same identity. Missing or unverified evidence hides the provisional card. The original final archive path is unchanged; early observations can be invalidated by later faults. No actual provider latency, packet completeness, full-market coverage or profitability has been established.
+
+This is bounded capture progress, not an uninterrupted market-wide scanner. The existing reviewed repeat policy, capture quotas and existing-subscription requirement remain. Production build and integrated verification remain blocked pending actual frontend compiler diagnostics.

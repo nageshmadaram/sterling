@@ -4,6 +4,7 @@ import {api} from '../../utils/api';
 import {validAutomaticJob,type Job,type Card} from './PcrAutomaticScan';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrDurableStream} from './PcrDurableStream';
+import {PcrScalpProgress} from './PcrScalpProgress';
 import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import './pcrSignalWorkspace.css';
@@ -90,7 +91,7 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
   <div className="pcr-signal-status"><p role="status">{message}</p><div className="pcr-signal-line"><span>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</span>{job?.state==='running'?<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>:<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}</div>}</div></div>
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
   <nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
-  {horizon==='Scalp'&&<><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/><PcrSavedOpportunities key={account+':scalp'} account={account} strategy="Scalp" autoLoad refreshRevision={archiveRevision}/></>}
+  {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady}/><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/><PcrSavedOpportunities key={account+':scalp'} account={account} strategy="Scalp" autoLoad refreshRevision={archiveRevision}/></>}
   {horizon!=='Scalp'&&(visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>)}
   {horizon!=='Scalp'&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>History</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
   <PcrSavedOpportunities key={account} account={account} strategy={horizon} autoLoad refreshRevision={archiveRevision}/></>}</details>}
