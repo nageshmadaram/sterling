@@ -10,6 +10,11 @@ const dateFields=folds.flatMap(f=>[f+'_from',f+'_to']);
 const id=(s:unknown):s is string=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 type Plan=Omit<BatchRequest,'account_id'|'from_date'|'to_date'>&Record<string,string|number>;
 const ablationArms=['price_only','fresh_additions','fresh_reductions','pcr_change','premium_confirmation','combined_continuation'] as const;
+const removedFeatures=['net_additions','net_reductions','pcr_change','premium_confirmation'] as const;
+const omittedArms=['without_net_additions','without_net_reductions','without_pcr_change','without_premium_confirmation'] as const;
+type Arm=typeof ablationArms[number]|typeof omittedArms[number];
+type MatchedRetention={full_candidates:number;omitted_candidates:number;additional_candidates:number;candidate_retention:number|null;
+ additional_completed:number;additional_missed:number;additional_censored:number;additional_completed_net:number|null};
 const costNames=['low','base','high'] as const;
 type AblationSummary={eligible_windows:number;candidates:number;completed:number;missed:number;censored:number;rejected:number;
  observed_net_pnl:number|null;mean_completed_pnl:number|null;win_rate:number|null;profit_factor:number|null;
@@ -18,7 +23,9 @@ type AblationSummary={eligible_windows:number;candidates:number;completed:number
 type Ablation={version:string;qualified:false;actual_net_pnl:null;performance_verified:false;
  receipt_order_required:true;execution_causality_verified:false;costs:Record<typeof costNames[number],number>;
  captures:number;unused_tail_captures:number;windows:{status:'eligible'|'rejected';snapshot_ids:string[]}[];
- summary:Record<typeof costNames[number],Record<typeof ablationArms[number],AblationSummary>>;limitations:string[]};
+ summary:Record<typeof costNames[number],Record<Arm,AblationSummary>>;
+ matched_retention?:Record<typeof costNames[number],Record<typeof removedFeatures[number],MatchedRetention>>;limitations:string[]};
+const armsFor=(a:Ablation):readonly Arm[]=>a.version==='pcr-receipt-ordered-ablation-v2'?[...ablationArms,...omittedArms]:ablationArms;
 type Study={id:string;account_id:string;qualified:false;state:'registered'|'completed';created_ms:number;completed_ms:number|null;
  manifest:{qualified:false;plan:Plan;implementation:{version:string;calendar_policy:string;module_sha256:Record<string,string>}};
  result:null|{version:string;qualified:false;folds:Record<typeof folds[number],{from_date:string;to_date:string;snapshot_ids:string[];result:BatchReply['result'];ablation?:Ablation}>;
@@ -39,7 +46,7 @@ function validPlan(p:Plan){
 }
 function validAblation(a:Ablation|undefined,p:Plan,ids:string[]){
  if(p.cost_low_rupees===undefined)return a===undefined;
- if(!a||a.version!=='pcr-receipt-ordered-ablation-v1'||a.qualified!==false||a.actual_net_pnl!==null||
+ if(!a||!['pcr-receipt-ordered-ablation-v1','pcr-receipt-ordered-ablation-v2'].includes(a.version)||a.qualified!==false||a.actual_net_pnl!==null||
   a.performance_verified!==false||a.receipt_order_required!==true||a.execution_causality_verified!==false||
   a.costs.low!==p.cost_low_rupees||a.costs.base!==p.cost_rupees||a.costs.high!==p.cost_high_rupees||
   a.captures!==ids.length||!Number.isSafeInteger(a.unused_tail_captures)||a.unused_tail_captures<0||
@@ -49,7 +56,7 @@ function validAblation(a:Ablation|undefined,p:Plan,ids:string[]){
  const seen=a.windows.flatMap(w=>w.snapshot_ids);
  if(new Set(seen).size!==seen.length)return false;
  const eligible=a.windows.filter(w=>w.status==='eligible').length;
- return costNames.every(c=>ablationArms.every(arm=>{
+ const validSummaries=costNames.every(c=>armsFor(a).every(arm=>{
   const x=a.summary[c][arm];
   const count=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
   const num=(n:unknown)=>n===null||typeof n==='number'&&Number.isFinite(n);
@@ -58,6 +65,18 @@ function validAblation(a:Ablation|undefined,p:Plan,ids:string[]){
    x.completed+x.missed+x.censored===x.candidates&&x.confidence_interval===null&&
    [x.observed_net_pnl,x.mean_completed_pnl,x.win_rate,x.profit_factor,x.completed_trade_drawdown,x.target_achieved_rate,x.mean_mfe,x.mean_mae,x.all_candidate_net_pnl].every(num)&&
    (x.completed===0?x.observed_net_pnl===null:x.observed_net_pnl!==null);
+ }));
+ if(!validSummaries)return false;
+ if(a.version==='pcr-receipt-ordered-ablation-v1')return a.matched_retention===undefined;
+ return costNames.every(c=>removedFeatures.every((feature,i)=>{
+  const r=a.matched_retention?.[c]?.[feature],full=a.summary[c].combined_continuation,omitted=a.summary[c][omittedArms[i]];
+  if(!r||![r.full_candidates,r.omitted_candidates,r.additional_candidates,r.additional_completed,r.additional_missed,r.additional_censored].every(n=>Number.isSafeInteger(n)&&n>=0))return false;
+  return r.full_candidates===full.candidates&&r.omitted_candidates===omitted.candidates&&
+   r.additional_candidates===r.omitted_candidates-r.full_candidates&&
+   r.additional_completed===omitted.completed-full.completed&&r.additional_missed===omitted.missed-full.missed&&r.additional_censored===omitted.censored-full.censored&&
+   r.additional_completed+r.additional_missed+r.additional_censored===r.additional_candidates&&
+   r.candidate_retention===(r.omitted_candidates?r.full_candidates/r.omitted_candidates:null)&&
+   (r.additional_completed===0?r.additional_completed_net===null:typeof r.additional_completed_net==='number'&&Number.isFinite(r.additional_completed_net));
  }));
 }
 export function validStudy(s:Study,scope:ReplayScope,expectedId?:string,expectedPlan?:Plan){
@@ -153,7 +172,7 @@ export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
       {batchFields.map(f=><label key={f.key}>{f.label}<input required type="number" min={f.min} max={f.max} step={'integer' in f?'1':'any'} value={values[f.key]??''} onChange={e=>change(f.key,e.target.value)}/></label>)}
       <label>Low round-trip cost sensitivity (optional, ₹)<input type="number" min="0" step="any" value={values.cost_low_rupees??''} onChange={e=>change('cost_low_rupees',e.target.value)}/></label>
       <label>High round-trip cost sensitivity (optional, ₹)<input type="number" min="0" step="any" value={values.cost_high_rupees??''} onChange={e=>change('cost_high_rupees',e.target.value)}/></label>
-      <p>Provide both low and high costs around the base cost to freeze the receipt-ordered six-arm comparison.</p>
+      <p>Provide both low and high costs around the base cost to freeze the receipt-ordered filter and leave-one-out comparison.</p>
       <button type="submit" disabled={plan===null||busy}>Register frozen study</button>
     </fieldset></form>
     <label>Saved study ID<input value={lookup} disabled={busy} onChange={e=>{setLookup(e.target.value);setStudy(null);setError('');}}/></label>
@@ -167,7 +186,10 @@ export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
         <tbody>{folds.map(name=>{const r=study.result!.folds[name].result;return <tr key={name}><th scope="row">{name}</th><td>{r.captures}</td><td>{money(r.baseline.observed_net_pnl)}</td><td>{money(r.challenger.observed_net_pnl)}</td><td>{r.context_rejected}</td><td>{r.baseline.incomplete} / {r.challenger.incomplete}</td></tr>;})}</tbody></table></div>
         {folds.map(name=>{const a=study.result!.folds[name].ablation;return a&&<details key={name}><summary>{name}: receipt-ordered filter ablation and cost sensitivity</summary>
           <div className="pcr-coverage-scroll"><table><thead><tr><th>Arm</th><th>Cost (₹)</th><th>Complete / candidates</th><th>Net P&amp;L</th><th>Missed / censored</th><th>Drawdown</th><th>Profit factor</th></tr></thead>
-          <tbody>{costNames.flatMap(c=>ablationArms.map(arm=>{const r=a.summary[c][arm];return <tr key={c+arm}><th>{arm.replaceAll('_',' ')}</th><td>{money(a.costs[c])}</td><td>{r.completed}/{r.candidates}</td><td>{money(r.observed_net_pnl)}</td><td>{r.missed}/{r.censored}</td><td>{money(r.completed_trade_drawdown)}</td><td>{r.profit_factor?.toFixed(2)??'Unavailable'}</td></tr>;}))}</tbody></table></div>
+          <tbody>{costNames.flatMap(c=>armsFor(a).map(arm=>{const r=a.summary[c][arm];return <tr key={c+arm}><th>{arm.replaceAll('_',' ')}</th><td>{money(a.costs[c])}</td><td>{r.completed}/{r.candidates}</td><td>{money(r.observed_net_pnl)}</td><td>{r.missed}/{r.censored}</td><td>{money(r.completed_trade_drawdown)}</td><td>{r.profit_factor?.toFixed(2)??'Unavailable'}</td></tr>;}))}</tbody></table></div>
+          {a.matched_retention&&<div className="pcr-coverage-scroll"><table><caption>Matched feature-removal coverage (base costs)</caption>
+          <thead><tr><th>Omitted feature</th><th>Combined / omitted candidates</th><th>Candidate retention</th><th>Additional completed / missed / censored</th><th>Additional completed sampled net</th></tr></thead>
+          <tbody>{removedFeatures.map(feature=>{const r=a.matched_retention!.base[feature];return <tr key={feature}><th scope="row">{feature.replaceAll('_',' ')}</th><td>{r.full_candidates}/{r.omitted_candidates}</td><td>{r.candidate_retention===null?'Unavailable':(r.candidate_retention*100).toFixed(2)+'%'}</td><td>{r.additional_completed}/{r.additional_missed}/{r.additional_censored}</td><td>{money(r.additional_completed_net)}</td></tr>;})}</tbody></table><p>Eligibility retention only. No profitability, statistical independence or full B0 qualification.</p></div>}
           <p>Rejected windows: {a.windows.filter(w=>w.status==='rejected').length} · unused captures: {a.unused_tail_captures}</p>{a.limitations.map(l=><p key={l}>{l}</p>)}</details>;})}
         {study.result.limitations.map(s=><p key={s}>{s}</p>)}
         <details><summary>Full saved result and observation provenance</summary><pre>{JSON.stringify(study.result,null,2)}</pre></details></>}

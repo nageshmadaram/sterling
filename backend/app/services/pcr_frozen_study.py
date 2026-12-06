@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import time
 
-from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder, receipt_ablation
+from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder, receipt_ablation, matched_retention
 from app.services import research_workspace as store
 from app.services.kite_engine import market_hours
 
@@ -35,7 +35,7 @@ def digest(raw):
 
 def implementation():
     # Freeze the implemented comparator and session policy, not just labels.
-    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store,receipt_ablation)
+    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store,receipt_ablation,matched_retention)
     hashes={m.__name__:sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}
     hashes[__name__]=sha256(Path(__file__).read_bytes()).hexdigest()
     return {"version":VERSION,"calendar_policy":market_hours.POLICY_VERSION,

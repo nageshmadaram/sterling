@@ -9,10 +9,12 @@ from math import isfinite
 from app.engines.pcr.continuation import discover
 from app.engines.pcr.sampled_replay import ReplayError,day,selected_frame,nonnegative
 
-VERSION="pcr-receipt-ordered-ablation-v1"
+VERSION="pcr-receipt-ordered-ablation-v2"
+from app.engines.pcr.matched_retention import FEATURES, comparisons
 ARMS={"price_only":(),"fresh_additions":("net_additions",),"fresh_reductions":("net_reductions",),
       "pcr_change":("pcr_change",),"premium_confirmation":("premium_confirmation",),
-      "combined_continuation":("net_additions","net_reductions","pcr_change","premium_confirmation")}
+      "combined_continuation":FEATURES}
+ARMS.update({"without_"+feature:tuple(k for k in FEATURES if k!=feature) for feature in FEATURES})
 
 
 def costs(plan):
@@ -170,6 +172,8 @@ def evaluate(data,plan,session_allowed):
             "costs":cost_map,"arms":{k:list(v) for k,v in ARMS.items()},
             "captures":len(data),"unused_tail_captures":tails,"windows":windows,
             "summary":{c:{a:_summary(windows,a,c) for a in ARMS} for c in cost_map},
+            "matched_retention":{c:comparisons(windows,c) for c in cost_map},
             "limitations":["Shared chain admission; partial continuation ablation, not the complete six-principle B0",
+                           "Retention is combined candidate count divided by the corresponding omitted-feature candidate count; not profitability retention or a 90% result",
                            "Fixed observation-count horizon and later displayed-depth execution assumptions",
                            "No actual fills, out-of-sample independence, confidence bounds or qualification established"]}

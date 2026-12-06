@@ -68,3 +68,15 @@ def test_bad_cost_or_overlapping_receipt_fails_closed():
     data[3][2]["requested_ms"]=T+4000
     x=run(data)
     assert x["windows"][0]["status"]=="rejected"
+
+
+def test_omitted_feature_arms_use_same_frozen_window_and_outcome():
+    x=run(sample())
+    assert x["version"]=="pcr-receipt-ordered-ablation-v2"
+    assert len(x["arms"])==10
+    for c in ("low","base","high"):
+        for r in x["matched_retention"][c].values():
+            assert r["full_candidates"]==r["omitted_candidates"]==1
+            assert r["candidate_retention"]==1
+            assert r["additional_candidates"]==0
+            assert r["additional_completed_net"] is None
