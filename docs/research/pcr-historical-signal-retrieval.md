@@ -9,3 +9,5 @@ For both STERLING_PCR_AUTOMATIC_SCAN_GRANTS and STERLING_PCR_UNIVERSE_SCAN_GRANT
 Past transient evaluations cannot be recreated from these records, and Kite candle OHLC/OI alone does not establish historical full-chain depth/receipt evidence. Replaying authorized retained capture data is separate work. Full integrated and actual broker/runtime validation remain necessary.
 
 History reads stream the immutable payloads, verify digests, and keep compact page descriptors. A stopped scan waits for any already-admitted history transaction to settle before acknowledging stop; completed writes are included in counters. This is not a restart scheduler or a provider entitlement grant.
+
+The history response exposes chronological saved-receipt counts, input availability, and actual archive slot usage. This distinguishes empty source history from incomplete receipts and replay candidates. A chronological receipt alone never establishes a valid setup. Automatic compact decisions have a 16 KiB maximum, and preflight includes the worst-case payload budget for every planned evaluation plus physical SQLite headroom. Existing observations are never evicted.

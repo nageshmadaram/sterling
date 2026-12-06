@@ -180,6 +180,15 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
             stream_count=conn.execute("""SELECT COUNT(*) FROM pcr_recording_sessions
                 WHERE owner=? AND account=? AND started_ms>=? AND started_ms<? AND started_ms<=?""",
                 (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
+        # Count stored receipt metadata separately from raw observations. A
+        # valid chronology is a necessary input for replay, not a replay verdict.
+        receipt_count=conn.execute("""SELECT COUNT(*) FROM research_snapshots s
+            JOIN pcr_capture_receipts r ON r.owner=s.owner AND r.account=s.account AND r.id=s.id
+            WHERE s.owner=? AND s.account=? AND s.kind='chain' AND s.asof>=? AND s.asof<? AND s.asof<=?
+              AND r.requested_ms>0 AND r.requested_ms<=r.payload_available_ms
+              AND r.payload_available_ms<=r.ready_ms AND s.asof<=r.ready_ms
+              AND r.ready_ms<=r.persisted_ms AND r.persisted_ms<=?""",
+            (owner,account,w.start,w.end,w.snapshot,w.snapshot)).fetchone()[0]
         # Stream payloads, retain only small descriptors; fetch the at-most-50
         # selected full records again in the same transaction. The integrity
         # check still covers every owned record, not merely the visible page.
@@ -201,7 +210,11 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
             if (t,basis)!=(d["history_ms"],d["history_time_basis"]):raise store.ResearchError("Archive time changed during history read")
             selected.append({**item,"history_ms":t,"history_time_basis":basis})
     return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta,
-            "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count}
+            "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count,
+            "stored_chain_receipt_count":receipt_count,
+            "recovery_status":"no_chain_or_stream_inputs" if chain_count==0 and stream_count==0 else
+                "stored_inputs_require_replay_validation" if receipt_count or stream_count else "chain_receipt_evidence_missing",
+            "archive_record_limit":MAX_ROWS}
 
 
 def get(owner,account,identity):

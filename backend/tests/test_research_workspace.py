@@ -1235,3 +1235,33 @@ def test_prospective_study_accepts_original_receipts_and_keeps_outcomes_unknown(
     assert result['prospective_registration']['receipt_checked_observations']==1
     assert result['folds']['test']['result']['baseline']['observed_net_pnl'] is None
     assert result['performance_verified'] is result['unseen_test_verified'] is False
+
+
+def test_expanded_history_preserves_all_pages_and_scopes(api_client,monkeypatch):
+    from app.services import pcr_opportunity_ledger as ledger
+    client,_=api_client
+    now=NOW+86400000
+    monkeypatch.setattr(ledger.time,"time_ns",lambda:now*1000000)
+    expected=[]
+    with store.connection() as conn:
+        for n in range(270):
+            payload={"strategy":"Intraday","subtype":"continuation","instrument_class":"unknown",
+                "underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","status":"candidate","qualified":False,"live":False,
+                "reply":{"result":{"card":{"signal_ms":now-n-1,"number":n}},"request":{"account_id":"a"},"later_snapshot_ids":[]}}
+            expected.append(ledger._persist(conn,"owner","a",payload)["id"])
+        ledger._persist(conn,"other","a",payload)
+    url="/api/v1/kite/research-workspace/pcr/opportunities/history"
+    params={"account_id":"a","days":15}
+    actual=[]
+    while True:
+        response=client.get(url,params=params)
+        assert response.status_code==200,response.text
+        page=response.json()
+        assert page["archive_record_limit"]==4096 and page["archive_count"]==270 and page["matching_count"]==270
+        assert len(page["rows"])<=50
+        actual.extend(r["id"] for r in page["rows"])
+        assert page["stored_chain_receipt_count"]==0 and page["recovery_status"]=="no_chain_or_stream_inputs"
+        if page["next_cursor"] is None:break
+        params.update(as_of_ms=page["as_of_ms"],until_ms=page["until_ms"],cursor=page["next_cursor"])
+        assert len(actual)<270
+    assert actual==expected

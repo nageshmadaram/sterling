@@ -15,6 +15,8 @@ MODES={"continuation":"Intraday","context_continuation":"Intraday","breakout":"I
 CARD_FIELDS=("underlying","exchange","expiry","mode","side","strike","symbol","spot","ltp",
              "max_entry","entry_reference","quantity","quote_ms","signal_ms","full_loss_reference")
 MIN_FREE=1024**3
+MAX_AUTOMATIC_RECORD=16*1024
+SQLITE_RESERVE=4*1024**2
 
 def valid_policy(value):
     return (isinstance(value,dict) and set(value)=={"retention_allowed","publish_allowed","storage_root",
@@ -82,12 +84,17 @@ def preflight(owner,account,grant,current,guard,required_rows):
         raise store.ResearchError("Reviewed signal history retention permission required")
     with store.connection() as conn:
         guard(conn)
-        _storage(conn,policy)
+        physical=_storage(conn,policy)
         ledger._schema(conn)
         n,used=conn.execute("""SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0)
             FROM pcr_opportunity_results WHERE owner=? AND account=?""",(owner,account)).fetchone()
         total=conn.execute("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM pcr_opportunity_results").fetchone()[0]
-        if n+required_rows>ledger.MAX_ROWS or used>=ledger.MAX_ACCOUNT or total>=ledger.MAX_TOTAL:
+        if type(required_rows) is not int or not 1<=required_rows<=1024:
+            raise store.ResearchError("Invalid signal history evaluation budget")
+        reserve=required_rows*MAX_AUTOMATIC_RECORD
+        if (n+required_rows>ledger.MAX_ROWS or used+reserve>ledger.MAX_ACCOUNT or total+reserve>ledger.MAX_TOTAL
+                or physical["free_bytes"]<policy["min_free_bytes"]+reserve+SQLITE_RESERVE
+                or physical["database_bytes"]+reserve+SQLITE_RESERVE>policy["max_db_bytes"]):
             raise store.ResearchError("Signal history capacity unavailable; prior evidence retained")
 
 def publish(owner,account,grant,current,guard,*,job_id,ordinal,plan,result):
@@ -100,6 +107,8 @@ def publish(owner,account,grant,current,guard,*,job_id,ordinal,plan,result):
         scope={k:getattr(plan,k) for k in ("underlying","exchange","expiry","mode")}
         plan_hash=hashlib.sha256(plan.model_dump_json(exclude={"monitor_id"}).encode()).hexdigest()
         payload=build_payload(account,job_id=job_id,ordinal=ordinal,plan_hash=plan_hash,scope=scope,result=result)
+        if len(json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode())>MAX_AUTOMATIC_RECORD:
+            raise ValueError("Compact history decision exceeds record budget")
     except (ValueError,KeyError,TypeError) as exc:
         raise store.ResearchError("Automatic history evidence invalid") from exc
     with store.connection() as conn:
