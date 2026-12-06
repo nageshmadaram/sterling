@@ -90,7 +90,7 @@ def decision_payload(account,plan,group,curve,available,decision):
     req.pop("job_id");req.pop("evaluation_ordinal")
     req.update(reconstruction_id=identity,policy=POLICY,decision_ids=[r["id"] for r in group],
                curve_id=curve["id"] if curve else None,receipt_evidence=[{"id":r["id"],"receipt":r["receipt"]} for r in evidence],
-               forward_method=plan.forward_method)
+               forward_method=plan.forward_method,rules=json.loads(plan_raw))
     payload["reply"]["result"]["version"]="pcr-historical-reconstruction-v1"
     return payload
 
@@ -102,7 +102,9 @@ def recover(owner,account,grant,plans,current,guard,*,start,end,now,allowed):
             or not history.valid_policy(grant.get("signal_history")) or current()!=grant):
         raise store.ResearchError("Explicit bounded recovery range and approved retention required")
     selected=[p for p in plans if p.mode=="continuation" and p.account_id==account
-              and p.secondary is None and p.lifecycle is None and p.monitor_id is None]
+              and p.secondary is None and p.lifecycle is None and p.monitor_id is None and p.btst is None
+              and type(p.scenario_seconds) is int and 1<=p.scenario_seconds<=600
+              and (p.planning_stop_rupees is None or p.cost_rupees<p.planning_stop_rupees<=p.loss_budget)]
     if not selected:raise store.ResearchError("No approved continuation plan available for historical recovery")
     if len({(p.underlying,p.exchange,p.expiry) for p in selected})!=len(selected):
         raise store.ResearchError("Duplicate recovery plan scope")
