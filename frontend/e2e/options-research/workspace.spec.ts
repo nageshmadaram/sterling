@@ -6,7 +6,7 @@ for(const theme of ['sterling-control','sterling-control-dark'])for(const width 
   const request=route.request(),url=new URL(request.url());if(request.method()!=='GET')writes.push(request.method());
   if(url.pathname.endsWith('/signal-status'))return route.fulfill({json:{account_id:'fixture',market:'closed',connected:true,scanner_configured:false,live_entry_authorized:false}});
   if(url.pathname.endsWith('/opportunities/history'))return route.fulfill({json:{account_id:'fixture',rows:[],truncated:false,coverage:'saved_historical_results_only',qualified_count:0,
-   connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false,history_days:7,from_ms:until-7*86400000,until_ms:until,
+   connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false,history_days:15,from_ms:until-15*86400000,until_ms:until,as_of_ms:until,archive_count:0,candidate_count:0,wait_count:0,history_policy:'observed_signal_time_else_explicit_saved_time_no_backfill',
    strategy:url.searchParams.get('strategy')??'All',matching_count:0,next_cursor:null}});
   if(url.pathname.endsWith('/automatic-scan'))return route.fulfill({json:{account_id:'fixture',job:null}});
   if(url.pathname.endsWith('/status'))return route.fulfill({json:{account_id:'fixture',connected:true}});
@@ -14,7 +14,7 @@ for(const theme of ['sterling-control','sterling-control-dark'])for(const width 
  });
  await page.setViewportSize({width,height:900});await page.goto('/e2e/options-research/history.html');
  await page.evaluate(theme=>document.documentElement.dataset.appearance=theme,theme);
- await expect(page.getByText('No recorded signals match this seven-day view.')).toBeVisible();
+ await expect(page.getByText('No recorded signals match this date range and filters.')).toBeVisible();
  await expect(page.getByRole('combobox',{name:'PCR version'})).toHaveValue('extended');
  await expect(page.getByRole('navigation',{name:'PCR signal horizons'}).getByRole('button')).toHaveText(['All','Scalp','Intraday','BTST','Expiry','Dual']);
  await expect(page.getByText(/six-principle options strategy/)).toHaveCount(0);

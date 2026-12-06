@@ -10,7 +10,7 @@ export type OutcomeSummary={
 export function summarizeArchive(rows:readonly ArchiveObservation[]):OutcomeSummary[]{
  const result:OutcomeSummary[]=horizons.map(horizon=>({horizon,loaded:0,wait:0,candidates:0,
   decisionOnly:0,missed:0,incomplete:0,completed:0,positive:0,negative:0,flat:0}));
- if(rows.length>50||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Invalid loaded archive coverage');
+ if(rows.length>256||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('Invalid loaded archive coverage');
  for(const row of rows){
   const s=result.find(x=>x.horizon===row.horizon);
   if(!s)throw Error('Unknown research horizon');

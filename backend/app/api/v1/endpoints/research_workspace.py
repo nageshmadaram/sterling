@@ -753,11 +753,12 @@ def pcr_opportunities(account_id:str=Query(min_length=1,max_length=128),
 @router.get("/pcr/opportunities/history")
 def pcr_signal_history(account_id:str=Query(min_length=1,max_length=128),
                        until_ms:int|None=Query(default=None,gt=0),cursor:str=Query(default="",max_length=81),
+                       days:int=Query(default=7,ge=7,le=15),as_of_ms:int|None=Query(default=None,gt=0),
                        strategy:Literal["All","Scalp","Intraday","BTST","Expiry","Dual"]=Query(default="All"),
                        user:UserContext=Depends(get_current_user)):
     from app.services import pcr_opportunity_ledger as ledger
     owned(user,account_id)
-    return safe(lambda:ledger.history(user.user_id,account_id,until_ms=until_ms,cursor=cursor,strategy=strategy))
+    return safe(lambda:ledger.history(user.user_id,account_id,until_ms=until_ms,cursor=cursor,strategy=strategy,days=days,as_of_ms=as_of_ms))
 
 
 @router.get("/pcr/opportunities/{identity}")
@@ -1287,9 +1288,12 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except LookupError:
         market="unknown"
     configured=False
+    universe_history=False
+    automatic_history=False
     try:
         g=universe.permission(user.user_id,account_id)
         configured=g.get("allow_full_sweep") is True
+        universe_history="signal_history" in g
     except store.ResearchError:
         pass
     from app.services import pcr_automatic_scan as automatic, pcr_stream_pipeline as pipeline
@@ -1300,6 +1304,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     if connected:
         try:
             grant=automatic.permission(user.user_id,account_id)
+            automatic_history="signal_history" in grant
             plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
             if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
                 approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
@@ -1314,6 +1319,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     return {"account_id":account_id,"market":market,"connected":connected,
             "scanner_configured":configured,"approved_scopes":approved,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
+            "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
 
 

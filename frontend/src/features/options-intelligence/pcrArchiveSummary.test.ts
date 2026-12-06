@@ -16,7 +16,7 @@ it('keeps horizons separate and shows empty coverage',()=>{
 });
 it('rejects duplicate records, excessive coverage and unknown completed outcomes',()=>{
  expect(()=>summarizeArchive([row('a','wait'),row('a','wait')])).toThrow();
- expect(()=>summarizeArchive(Array.from({length:51},(_,i)=>row(String(i),'wait')))).toThrow();
+ expect(()=>summarizeArchive(Array.from({length:257},(_,i)=>row(String(i),'wait')))).toThrow();
  expect(()=>summarizeArchive([row('a','completed',null)])).toThrow();
  expect(()=>summarizeArchive([row('a','completed',Infinity)])).toThrow();
 });

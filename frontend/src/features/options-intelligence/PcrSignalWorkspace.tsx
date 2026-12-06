@@ -12,7 +12,7 @@ import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
-type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];scalp_configured?:boolean;scalp_repeat_configured?:boolean;live_entry_authorized:false};
+type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
  return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
@@ -51,6 +51,12 @@ export function PcrSignalWorkspace({account}:{account:string}){
   return x.job;
  },refetchInterval:5000,retry:false});
  const job=jobs.isError?null:jobs.data;
+ const lastSaved=useRef({id:'',count:0});
+ useEffect(()=>{
+  const id=job?.job_id??'',count=job?.saved_history_count??0;
+  if(id&&count>0&&(lastSaved.current.id!==id||count>lastSaved.current.count))setArchiveRevision(v=>v+1);
+  lastSaved.current={id,count};
+ },[account,job?.job_id,job?.saved_history_count]);
  const sessionReady=!status.isError&&status.data?.market==='open'&&status.data.connected===true;
  const ready=sessionReady&&status.data?.scanner_configured===true&&both;
  const approved=(status.isError?[]:status.data?.approved_scopes??[]).filter(s=>horizon==='All'||category(s.mode)===horizon);
@@ -83,7 +89,7 @@ export function PcrSignalWorkspace({account}:{account:string}){
   <div className="pcr-feed-status"><p role="status">{message}</p>
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>
-    <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</p>
+    <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned{job?.history_retention_enabled===true?' · '+(job.saved_history_count??0)+' saved to history':''}</p>
     {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}</div>}
    </details>
   </div>
@@ -91,8 +97,9 @@ export function PcrSignalWorkspace({account}:{account:string}){
   {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
    <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
   {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
-  <PcrSavedOpportunities key={account+':seven-day:'+horizon} account={account} strategy={horizon} autoLoad historyDays={7} refreshRevision={archiveRevision}/>
-  {horizon!=='Scalp'&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
+  {status.data&&!status.isError&&horizon!=='Scalp'&&status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true&&<p className="pcr-intel-note">Automatic scans are transient unless approved signal-history retention is configured. Past transient evaluations cannot be recovered from this archive.</p>}
+  <PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} autoLoad historyDays={15} refreshRevision={archiveRevision}/>
+  {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
 </>}</details>}
  </section>;
 }

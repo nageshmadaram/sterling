@@ -1,5 +1,6 @@
 import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
+import {validDecisionCard,type Card} from './PcrAutomaticScan';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
@@ -29,8 +30,14 @@ type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
  outcome:null|{qualified:false;status:string;reason:string;entry_ms:number|null;exit_ms:number|null;
  entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
 };
-type Row=(ContinuationRow|ScalpRow|ContextRow)&{history_ms?:number;history_time_basis?:string};
-type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null};
+type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
+ strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:'automatic_observation';
+ result:{version:'pcr-automatic-history-v1';qualified:false;live_entry_authorized:false;actual_net_pnl:null;
+ performance_verified:false;status:'candidate'|'wait';reason:string|null;evaluated_ms:number;card:Card|null};
+};
+type Row=(ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
+type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null;as_of_ms?:number;archive_count?:number;candidate_count?:number;wait_count?:number;
+ history_policy?:string;stored_chain_captures?:number;stored_stream_sessions?:number;view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
 const id=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 function validContinuation(r:ContinuationRow,account:string){
@@ -111,9 +118,35 @@ function validContext(r:ContextRow,account:string){
  return p.status==='completed'?stamp(p.entry_ms)&&stamp(p.exit_ms)&&p.exit_ms>p.entry_ms&&positive(p.entry_debit)&&positive(p.exit_credit)&&finite(p.net_pnl):
     p.net_pnl===null&&p.exit_ms===null&&p.exit_credit===null;
 }
+function isAutomatic(r:Row):r is AutomaticRow{return r.subtype==='automatic_observation';}
+function validAutomatic(r:AutomaticRow,account:string){
+ const req=r.request,x=r.result;
+ const modes:Record<string,string>={...contextModes,context_continuation:'Intraday'};
+ return id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
+   typeof r.underlying==='string'&&r.underlying.length>0&&['NFO','BFO'].includes(r.exchange)&&/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&
+   req.account_id===account&&req.underlying===r.underlying&&req.exchange===r.exchange&&req.expiry===r.expiry&&
+   typeof req.mode==='string'&&modes[req.mode]===r.strategy&&typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&
+   id(req.plan_sha256)&&typeof req.evaluation_ordinal==='number'&&Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024&&
+   req.observations===3&&Array.isArray(r.later_snapshot_ids)&&r.later_snapshot_ids.length===0&&
+   x.version==='pcr-automatic-history-v1'&&x.qualified===false&&x.live_entry_authorized===false&&x.actual_net_pnl===null&&x.performance_verified===false&&
+   x.status===r.status&&stamp(x.evaluated_ms)&&x.evaluated_ms<=r.created_ms&&
+   (x.reason===null||typeof x.reason==='string')&&
+   (r.status==='wait'?x.card===null:r.status==='candidate'&&validDecisionCard(x.card,{underlying:r.underlying,exchange:r.exchange,expiry:r.expiry,mode:req.mode,evaluated_ms:x.evaluated_ms}));
+}
+function AutomaticCard({row,comfy}:{row:AutomaticRow;comfy:boolean}){
+ const c=row.result.card;
+ return <PcrCompactSignalCard underlying={row.underlying} expiry={row.expiry} strike={c?.strike??null} side={c?.side??null}
+   horizon={row.strategy==='BTST'?'BTST':row.strategy==='Dual'?'DU':row.strategy==='Expiry'?'EX':'IN'}
+   timestamp={c?.signal_ms??row.result.evaluated_ms} premium={c?.ltp??null} change={c?c.ltp-c.entry_reference:null}
+   status={'Historical · '+(c?'Recorded research':'WAIT')} className={comfy?'pcr-lifecycle-comfy':''}>
+   <PcrCardPlanning stop={c?.mode==='btst'?null:c?.planning?.stop_reference} entry={c?.entry_reference} target={c?.planning?.target_reference} observed={c?.ltp} pair={c?.side==='dual'}/>
+   <PcrSignalIntelligence card={c}/><p>{row.result.reason}</p><p>Saved at evaluation time. No replay, actual fill, or current entry authorization.</p>
+ </PcrCompactSignalCard>;
+}
 function isContext(r:Row):r is ContextRow{return r.subtype.startsWith('context_');}
 function validRow(r:Row,account:string){
  if(!r||typeof r.subtype!=='string')return false;
+ if(isAutomatic(r))return validAutomatic(r,account);
  if(isContext(r))return validContext(r,account);
  return r.strategy==='Scalp'?validScalp(r,account):r.strategy==='Intraday'&&validContinuation(r,account);
 }
@@ -157,6 +190,7 @@ export function validOpportunityIndex(x:Index,account:string){
 function archiveObservation(r:Row):ArchiveObservation{
  const base={id:r.id,horizon:r.strategy};
  if(r.status==='wait')return {...base,outcome:'wait',sampledNet:null};
+ if(isAutomatic(r))return {...base,outcome:'decision_only',sampledNet:null};
  if(isContext(r)||r.strategy==='Scalp'){
   const p=isContext(r)?r.result.outcome:r.result.replay;
   if(p?.status==='completed'&&typeof p.net_pnl==='number')return {...base,outcome:'completed',sampledNet:p.net_pnl};
@@ -171,37 +205,78 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
 
-export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number;historyDays?:7}){
+export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number;historyDays?:7|15}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [newHistory,setNewHistory]=useState(false);const lastRevision=useRef(refreshRevision);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
   const lock=useRef(false),pending=useRef(false),alive=useRef(true);
   const binding=account+':'+(historyDays?strategy:'all-archive'),scope=useRef(binding),latestLoad=useRef<()=>void>(()=>{});scope.current=binding;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  async function load(more=false){
-    if(lock.current){pending.current=true;return;}
-    const requestedScope=binding;lock.current=true;setBusy(true);if(!more)setIndex(null);setError('');
+  async function load(mode:'refresh'|'more'|'earlier'='refresh'){
+    if(lock.current){if(mode==='refresh')pending.current=true;return;}
+    const previous=mode==='refresh'?null:index;
+    if(mode!=='refresh'&&(!historyDays||!previous||
+      (mode==='more'?!previous.next_cursor:!!previous.next_cursor)))return;
+    const requestedScope=binding;lock.current=true;setBusy(true);if(!previous){setIndex(null);setNewHistory(false);}setError('');
     try{
       const query=new URLSearchParams({account_id:account});
-      if(historyDays){query.set('strategy',strategy);if(more&&index?.next_cursor&&index.until_ms){query.set('cursor',index.next_cursor);query.set('until_ms',String(index.until_ms));}}
+      const days=mode==='earlier'?7:mode==='more'?previous!.history_days:historyDays;
+      const until=mode==='earlier'?previous!.from_ms:mode==='more'?previous!.until_ms:undefined;
+      if(historyDays){
+        query.set('strategy',strategy);query.set('days',String(days));
+        if(previous?.as_of_ms)query.set('as_of_ms',String(previous.as_of_ms));
+        if(until!==undefined)query.set('until_ms',String(until));
+        if(mode==='more')query.set('cursor',previous!.next_cursor!);
+      }
       const x=await api.get<Index>(base+(historyDays?'/history':'')+'?'+query);
       if(!validOpportunityIndex(x,account))throw new Error('Saved opportunity scope or evidence not verified');
-      if(historyDays&&(!(x.history_days===7&&stamp(x.from_ms)&&stamp(x.until_ms)&&x.until_ms-x.from_ms===7*86400000&&
-        x.strategy===strategy&&Number.isSafeInteger(x.matching_count)&&x.matching_count!<=256&&x.matching_count!>=x.rows.length&&
-        (x.next_cursor===null||typeof x.next_cursor==='string'&&/^[0-9]{1,16}:[a-f0-9]{64}$/.test(x.next_cursor))&&
-        x.truncated===(x.next_cursor!==null)&&x.rows.every(r=>stamp(r.history_ms)&&r.history_ms>=x.from_ms!&&r.history_ms<=x.until_ms!&&['signal_observation','saved_at_only'].includes(r.history_time_basis??'')))||
-        more&&(!index||x.until_ms!==index.until_ms||x.from_ms!==index.from_ms||x.rows.some(r=>index.rows.some(old=>old.id===r.id)))))throw new Error('Seven-day history window or pagination not verified');
-      if(alive.current&&scope.current===requestedScope)setIndex(more&&index?{...x,rows:[...index.rows,...x.rows]}:x);
+      if(historyDays){
+        const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=256;
+        if(!(x.history_days===days&&stamp(x.from_ms)&&stamp(x.until_ms)&&stamp(x.as_of_ms)&&
+          x.until_ms-x.from_ms===days!*86400000&&(until===undefined||x.until_ms===until)&&
+          (!previous||x.as_of_ms===previous.as_of_ms)&&x.strategy===strategy&&
+          count(x.archive_count)&&count(x.matching_count)&&count(x.candidate_count)&&count(x.wait_count)&&
+          x.candidate_count+x.wait_count===x.matching_count&&x.matching_count<=x.archive_count&&x.matching_count>=x.rows.length&&
+          x.history_policy==='observed_signal_time_else_explicit_saved_time_no_backfill'&&
+          (x.next_cursor===null||typeof x.next_cursor==='string'&&/^[0-9]{1,16}:[a-f0-9]{64}$/.test(x.next_cursor))&&
+          x.truncated===(x.next_cursor!==null)&&x.rows.every(r=>stamp(r.history_ms)&&r.history_ms>=x.from_ms!&&r.history_ms<x.until_ms!&&
+            r.created_ms<=x.as_of_ms!&&(strategy==='All'||r.strategy===strategy)&&['signal_observation','saved_at_only'].includes(r.history_time_basis??''))&&
+          (!x.next_cursor||x.rows.length===50&&x.next_cursor===x.rows[49].history_ms+':'+x.rows[49].id))||
+          previous&&(x.archive_count!==previous.archive_count||x.rows.some(r=>previous.rows.some(old=>old.id===r.id)))||
+          mode==='more'&&(x.matching_count!==previous!.matching_count||x.candidate_count!==previous!.candidate_count||x.wait_count!==previous!.wait_count))
+          throw new Error('History window or pagination not verified');
+        const same=mode==='more';
+        const next={...x,rows:previous?[...previous.rows,...x.rows]:x.rows,
+          view_from_ms:x.from_ms,view_until_ms:previous?.view_until_ms??x.until_ms,
+          view_matching:(previous?.view_matching??0)+(same?0:x.matching_count!),
+          view_candidates:(previous?.view_candidates??0)+(same?0:x.candidate_count!),
+          view_wait:(previous?.view_wait??0)+(same?0:x.wait_count!)};
+        if(next.rows.length>next.view_matching||next.view_matching>x.archive_count!||
+          (!x.next_cursor&&next.rows.length!==next.view_matching))throw new Error('Historical archive coverage inconsistent');
+        if(alive.current&&scope.current===requestedScope)setIndex(next);
+      }else if(alive.current&&scope.current===requestedScope)setIndex(x);
     }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Saved opportunity archive unavailable');}
     finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;latestLoad.current();}}}
   }
   latestLoad.current=()=>{void load();};
-  useEffect(()=>{setIndex(null);if(autoLoad)void load();},[account,autoLoad,refreshRevision,historyDays,historyDays?strategy:null]);
+  useEffect(()=>{setIndex(null);setNewHistory(false);if(autoLoad)void load();},[account,autoLoad,historyDays,historyDays?strategy:null]);
+  useEffect(()=>{
+    if(lastRevision.current===refreshRevision)return;
+    lastRevision.current=refreshRevision;
+    if(!autoLoad)return;
+    // Keep older windows and multi-page browsing stable; explicit Refresh starts a new snapshot.
+    if(historyDays&&index&&((index.view_until_ms!-index.view_from_ms!)>historyDays*86400000||index.rows.length>50)){setNewHistory(true);return;}
+    if(historyDays&&busy){setNewHistory(true);return;}
+    void load();
+  },[refreshRevision,autoLoad]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
-    <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last 7 days':'Saved historical opportunities'}</h4>
+    <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
     <button type="button" aria-label={historyDays?'Refresh history':undefined} disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh':index?'Refresh saved opportunities':'Load saved opportunities'}</button></div>
     {!historyDays&&<p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>}
     {historyDays&&busy&&<p role="status">Loading recorded signals…</p>}
+    {historyDays&&newHistory&&<p role="status">New saved evaluations available. Refresh to start a new 15/7-day history snapshot.</p>}
+    {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only previously saved evaluations; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}</div>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
       {(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
@@ -212,13 +287,13 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
       <p role="status">{rows.length} matching / {index.rows.length} loaded{historyDays?'':' · 0 qualified'}{index.truncated?(historyDays?' · More history available':' · Latest 50 saved results only'):''}</p>
       {strategy!=='All'&&!index.connected_strategies.includes(strategy)&&<p>{strategy} publication adapter not connected.</p>}
-      {historyDays&&index.from_ms&&index.until_ms&&<p>{new Date(index.from_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.until_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.matching_count} saved results in this horizon</p>}
       </details>}
-      {!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?'No recorded signals match this seven-day view.':'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations appear here. No signals have been reconstructed.</small>}</div>}
-      {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load(true)}>Load more history</button>}
+      {!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?(index.view_wait!>0&&index.view_candidates===0?'Only WAIT evaluations in this date range. Enable Include WAIT to inspect them.':'No recorded signals match this date range and filters.'):'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations appear here. No signals have been reconstructed.</small>}</div>}
+      {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('more')}>Load more results in this period</button>}
+      {historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
       <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
         {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
+        {isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
       </div>)}</div>

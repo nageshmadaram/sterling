@@ -1126,7 +1126,9 @@ def test_seven_day_signal_history_pages_boundaries_scope_and_timestamps(api_clie
             c.execute('UPDATE pcr_opportunity_results SET created_ms=? WHERE owner=? AND account=? AND id=?',(created,owner,account,out['id']))
         return out['id']
     expected=[]
-    for i in range(55):expected.append(save('owner','a',end-i*1000,end,i))
+    # The end is exclusive, including at an explicitly requested midnight.
+    for i in range(55):expected.append(save('owner','a',end-1-i*1000,end,i))
+    save('owner','a',end,end,98)
     boundary=save('owner','a',end-7*86400000,end,99)
     save('owner','a',end-7*86400000-1,end,100)
     save('other','a',end,end,101);save('owner','b',end,end,102)
@@ -1134,10 +1136,19 @@ def test_seven_day_signal_history_pages_boundaries_scope_and_timestamps(api_clie
     first=client.get(base,params={'account_id':'a','until_ms':end}).json()
     assert first['matching_count']==56 and len(first['rows'])==50 and first['truncated']
     assert [r['id'] for r in first['rows']]==expected[:50]
-    second=client.get(base,params={'account_id':'a','until_ms':end,'cursor':first['next_cursor']}).json()
+    second=client.get(base,params={'account_id':'a','until_ms':end,'as_of_ms':first['as_of_ms'],'cursor':first['next_cursor']}).json()
     assert [r['id'] for r in second['rows']]==expected[50:]+[boundary]
     assert second['next_cursor'] is None and not second['truncated']
     assert all(r['history_time_basis']=='signal_observation' for r in second['rows'])
+    # Adjacent periods must not repeat the included lower-bound record.
+    earlier=client.get(base,params={'account_id':'a','days':7,'until_ms':first['from_ms'],'as_of_ms':first['as_of_ms']}).json()
+    assert earlier['matching_count']==1 and boundary not in [r['id'] for r in earlier['rows']]
+    latest=client.get(base,params={'account_id':'a','days':15}).json()
+    assert latest['history_days']==15 and latest['until_ms']-latest['from_ms']==15*86400000
+    assert latest['matching_count']==58 and latest['as_of_ms']==end
+    assert latest['archive_count']==58 and latest['candidate_count']==58 and latest['wait_count']==0
+    latest_next=client.get(base,params={'account_id':'a','days':15,'until_ms':latest['until_ms'],'as_of_ms':latest['as_of_ms'],'cursor':latest['next_cursor']})
+    assert latest_next.status_code==200 and len(latest_next.json()['rows'])==8
     assert client.get(base,params={'account_id':'b'}).status_code==403
     assert client.get(base,params={'account_id':'a','cursor':'bad'}).status_code==422
     assert client.get(base,params={'account_id':'a','until_ms':end+60000}).status_code==422

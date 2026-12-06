@@ -15,6 +15,7 @@ import re
 import time
 
 from app.services import research_workspace as store
+from app.services.pcr_scan_history import valid_policy as valid_history_policy
 from app.services.kite_engine import market_hours as calendar
 from app.services.kite_engine.universe import load_cfg
 from app.services.kite_engine.stock_registry import HIGH_LIQUIDITY_STOCK_NAMES
@@ -38,8 +39,9 @@ def permission(owner,account):
         match=[g for g in items if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(match)!=1:raise ValueError()
         g=match[0]
-        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata","rolling_sweeps"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
+        if (set(g)-{"include_all_listed_stocks","allow_full_sweep","retain_job_metadata","rolling_sweeps","signal_history"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed",
                      "classes","page_size","assumptions"}
+                or ("signal_history" in g and not valid_history_policy(g["signal_history"]))
                 or type(g.get("include_all_listed_stocks",False)) is not bool
                 or type(g.get("allow_full_sweep",False)) is not bool
                 or type(g.get("retain_job_metadata",False)) is not bool

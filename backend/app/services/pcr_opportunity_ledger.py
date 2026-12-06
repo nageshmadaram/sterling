@@ -148,7 +148,7 @@ def index(owner,account):
 def _history_time(item):
     r=item["result"];req=item["request"]
     decision=r.get("card") or r.get("signal") or {}
-    stamps=[decision.get("signal_ms"),decision.get("callback_ms")]
+    stamps=[decision.get("signal_ms"),decision.get("callback_ms"),r.get("evaluated_ms")]
     receipts=req.get("receipt_evidence",[])
     if len(receipts)>=3 and isinstance(receipts[2],dict):
         stamps.append((receipts[2].get("receipt") or {}).get("ready_ms"))
@@ -159,35 +159,38 @@ def _history_time(item):
     return item["created_ms"],"saved_at_only"
 
 
-def history(owner,account,*,until_ms=None,cursor='',strategy='All'):
-    now=time.time_ns()//1000000
-    end=now if until_ms is None else until_ms
-    if type(end) is not int or not 7*86400000<end<=now+5000 or strategy not in ('All','Scalp','Intraday','BTST','Expiry','Dual'):
-        raise store.ResearchError("Invalid seven-day history window")
-    start=end-7*86400000
-    after=None
-    if cursor:
-        import re
-        if not isinstance(cursor,str) or not re.fullmatch(r'[0-9]{1,16}:[a-f0-9]{64}',cursor):
-            raise store.ResearchError("Invalid signal history cursor")
-        stamp,identity=cursor.split(':');after=(int(stamp),identity)
+def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_ms=None):
+    from app.services import pcr_history_window as policy
+    try:
+        w=policy.window(time.time_ns()//1000000,until_ms=until_ms,as_of_ms=as_of_ms,days=days,cursor=cursor)
+    except ValueError as exc:
+        raise store.ResearchError(str(exc)) from None
     with store.connection() as conn:
         _schema(conn)
-        raw=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? LIMIT ?",(owner,account,MAX_ROWS+1)).fetchall()
+        raw=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND created_ms<=? LIMIT ?",
+                         (owner,account,w.snapshot,MAX_ROWS+1)).fetchall()
         if len(raw)>MAX_ROWS:raise store.ResearchError("Archive exceeds bounded history capacity; no records silently omitted")
+        # These are present archive inputs, not completeness/causality proof.
+        # Legacy chain rows do not have a guaranteed save clock, so these
+        # descriptive counts are deliberately not part of the frozen cursor.
+        chain_count=conn.execute("""SELECT COUNT(*) FROM research_snapshots
+            WHERE owner=? AND account=? AND kind='chain' AND asof>=? AND asof<? AND asof<=?""",
+            (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
+        stream_count=0
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pcr_recording_sessions'").fetchone():
+            stream_count=conn.execute("""SELECT COUNT(*) FROM pcr_recording_sessions
+                WHERE owner=? AND account=? AND started_ms>=? AND started_ms<? AND started_ms<=?""",
+                (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
         rows=[]
         for record in raw:
             item=_compact(_decode(record));t,basis=_history_time(item)
-            if start<=t<=end and (strategy=='All' or item['strategy']==strategy):
-                rows.append({**item,'history_ms':t,'history_time_basis':basis})
-    rows.sort(key=lambda r:(r['history_ms'],r['id']),reverse=True)
-    total=len(rows)
-    if after is not None:rows=[r for r in rows if (r['history_ms'],r['id'])<after]
-    selected=rows[:50];more=len(rows)>50
-    return {**_index_reply(account,selected,more),'history_days':7,'from_ms':start,'until_ms':end,
-            'strategy':strategy,'matching_count':total,
-            'next_cursor':str(selected[-1]['history_ms'])+':'+selected[-1]['id'] if more else None,
-            'history_policy':'observed_signal_time_else_explicit_saved_time_no_backfill'}
+            rows.append({**item,"history_ms":t,"history_time_basis":basis})
+    try:
+        selected,meta=policy.page(rows,w,strategy)
+    except ValueError as exc:
+        raise store.ResearchError(str(exc)) from None
+    return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta,
+            "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count}
 
 
 def get(owner,account,identity):

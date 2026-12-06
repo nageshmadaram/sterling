@@ -18,6 +18,7 @@ const row={id:'a'.repeat(64),created_ms:t,strategy:'Intraday',subtype:'continuat
  stop_reference:null,target_reference:null,trail_reference:null}}};
 const waiting={...row,id:'b'.repeat(64),status:'wait',result:{...row.result,card:null,setup_state:'INVALIDATED',
  sampled_state:'not_entered',reason:'Original gate failed'}};
+const historyMeta={as_of_ms:t+1,archive_count:2,candidate_count:1,wait_count:0,history_policy:'observed_signal_time_else_explicit_saved_time_no_backfill'};
 const index={account_id:'a',rows:[row,waiting],truncated:false,coverage:'saved_historical_results_only',
  qualified_count:0,connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false};
 beforeEach(()=>{get.mockReset();get.mockResolvedValue(index);});
@@ -94,8 +95,8 @@ it('renders contextual dual outcomes separately from live or actual P&L',async()
 });
 
 it('automatically loads seven-day historical signals and labels the observed timestamp',async()=>{
- get.mockResolvedValue({...index,rows:[{...row,history_ms:t,history_time_basis:'signal_observation'}],history_days:7,
-  from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
+ get.mockResolvedValue({...index,...historyMeta,rows:[{...row,history_ms:t,history_time_basis:'signal_observation'}],history_days:7,
+  from_ms:t+1-7*86400000,until_ms:t+1,strategy:'All',matching_count:1,next_cursor:null});
  render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
  expect(await screen.findByText(contract('NIFTY NOV 100 CE'))).toBeTruthy();
  expect(screen.getByText('Historical signals · last 7 days')).toBeTruthy();
@@ -104,8 +105,41 @@ it('automatically loads seven-day historical signals and labels the observed tim
 });
 
 it('rejects a history reply outside the seven-day request instead of showing old cards',async()=>{
- get.mockResolvedValue({...index,rows:[{...row,history_ms:t-8*86400000,history_time_basis:'signal_observation'}],history_days:7,
-  from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
+ get.mockResolvedValue({...index,...historyMeta,rows:[{...row,history_ms:t-8*86400000,history_time_basis:'signal_observation'}],history_days:7,
+  from_ms:t+1-7*86400000,until_ms:t+1,strategy:'All',matching_count:1,next_cursor:null});
  render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
  await screen.findByRole('alert');expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
+});
+
+it('opens 15 days and extends the range by seven nonoverlapping days even after an empty response',async()=>{
+ const until=t+1,from=until-15*86400000;
+ get.mockResolvedValueOnce({...index,...historyMeta,rows:[],history_days:15,from_ms:from,until_ms:until,
+  strategy:'All',matching_count:0,candidate_count:0,next_cursor:null});
+ const older={...row,created_ms:from-1,history_ms:from-1,history_time_basis:'signal_observation',
+  result:{...row.result,card:{...row.result.card,signal_ms:from-1,quote_ms:from-1}}};
+ get.mockResolvedValueOnce({...index,...historyMeta,rows:[older],history_days:7,from_ms:from-7*86400000,
+  until_ms:from,strategy:'All',matching_count:1,next_cursor:null});
+ render(<PcrSavedOpportunities account="a" strategy="All" historyDays={15} autoLoad/>);
+ await screen.findByText('No recorded signals match this date range and filters.');
+ fireEvent.click(screen.getByRole('button',{name:'Load earlier 7 days'}));
+ await screen.findByText(contract('NIFTY NOV 100 CE'));
+ expect(get.mock.calls[0][0]).toContain('days=15');
+ expect(get.mock.calls[1][0]).toContain('days=7');
+ expect(get.mock.calls[1][0]).toContain('until_ms='+from);
+ expect(get.mock.calls[1][0]).toContain('as_of_ms='+(t+1));
+});
+
+
+it('renders saved automatic candidate observations with the approved card and recorded status',async()=>{
+ const auto={...row,id:'e'.repeat(64),subtype:'automatic_observation',
+  request:{...request,job_id:'1'.repeat(32),plan_sha256:'2'.repeat(64),observations:3,evaluation_ordinal:1},
+  result:{version:'pcr-automatic-history-v1',qualified:false,live_entry_authorized:false,actual_net_pnl:null,
+    performance_verified:false,status:'candidate',reason:null,evaluated_ms:t,
+    card:{underlying:'NIFTY',exchange:'NFO',expiry:row.expiry,mode:'continuation',side:'call',strike:100,
+      symbol:'FIXTURECE',spot:99,ltp:8,max_entry:12,entry_reference:8.2,quantity:50,quote_ms:t-100,signal_ms:t,
+      full_loss_reference:410}}};
+ get.mockResolvedValue({...index,rows:[auto]});
+ render(<PcrSavedOpportunities account="a" strategy="All" autoLoad/>);
+ await screen.findByText(contract('NIFTY NOV 100 CE'));
+ expect(screen.getByText('Historical · Recorded research')).toBeTruthy();
 });
