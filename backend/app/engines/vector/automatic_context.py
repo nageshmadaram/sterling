@@ -124,6 +124,139 @@ def compose(buffer,play:Play,raw:Inputs,p:Policy,now:datetime):
                          raw.historical_coverage_verified,raw.stock_supply_clear)
 
 
+@dataclass(frozen=True)
+class Supplement:
+    """Independently observed group, watchlist and higher-timeframe context."""
+    underlying:str
+    token:int
+    observed_at:datetime
+    valid_until:datetime
+    higher:Series
+    market_higher:Series
+    benchmark:Move
+    members:tuple[GroupMembership,...]
+    moves:tuple[Move,...]
+    watchlist:Watchlist
+    avwap_anchor:datetime
+    higher_coverage_verified:bool
+    stock_supply_clear:bool
+    market_supply_clear:bool
+    provenance:str
+
+
+class KiteSupplement:
+    """Actual aligned peer history plus reviewed watchlist and daily levels.
+
+    Daily higher-timeframe levels and the explicitly supplied AVWAP anchor
+    are research choices. Missing sector/watchlist data stays unavailable;
+    no absence of supply is inferred from missing pivots.
+    """
+    def __init__(self,sector_source,watchlist,*,avwap_anchor,revision,clock):
+        from .sector_source import Source
+        from .watchlists import watchlist_valid
+        if (not isinstance(sector_source,Source) or not isinstance(watchlist,Watchlist)
+                or not callable(clock) or not watchlist_valid(watchlist,clock())
+                or not _aware(avwap_anchor) or avwap_anchor>clock()
+                or not isinstance(revision,str) or not revision.strip()):
+            raise ValueError("reviewed Kite supplement required")
+        self.sector_source=sector_source
+        self.watchlist=watchlist
+        self.avwap_anchor=avwap_anchor
+        self.revision=revision
+        self.clock=clock
+
+    async def compose(self,binding,now,stock,market):
+        from .history_source import History
+        from .watchlists import watchlist_valid
+        if (not _aware(now) or not isinstance(stock,History)
+                or not isinstance(market,History) or stock.binding!=binding
+                or market.binding!=self.sector_source.benchmark
+                or not watchlist_valid(self.watchlist,now)):
+            return None
+        sector=await self.sector_source(binding)
+        at=self.clock()
+        if (sector is None or not _aware(at) or at<now
+                or not watchlist_valid(self.watchlist,at)
+                or not sector.observed_at<=at<sector.valid_until
+                or any(x.as_of>at for x in (stock.daily,market.daily))):
+            return None
+        return Supplement(binding.symbol,binding.token,at,
+            min(sector.valid_until,self.watchlist.valid_until),
+            stock.daily,market.daily,sector.benchmark,sector.members,sector.moves,
+            self.watchlist,self.avwap_anchor,True,False,False,
+            ":".join(("daily-levels-research",self.revision,sector.provenance,
+                      self.watchlist.provenance)))
+
+
+class InputsSource:
+    """Compose actual Kite history and breadth with reviewed upstream context.
+
+    No sector membership, event, watchlist or supply clearance is invented.
+    The supplement must be supplied by trusted server-side data integration.
+    """
+    def __init__(self,history_source,breadth_source,market_binding,supplement,*,clock):
+        from .history_source import Source as HistorySource
+        from .breadth_provider import Source as BreadthSource
+        if (not isinstance(history_source,HistorySource)
+                or not isinstance(breadth_source,BreadthSource)
+                or market_binding!=breadth_source.buffer.binding
+                or market_binding.asset!="INDEX"
+                or not (callable(supplement) or isinstance(supplement,KiteSupplement))
+                or not callable(clock)):
+            raise ValueError("verified context sources required")
+        self.history_source=history_source
+        self.breadth_source=breadth_source
+        self.market_binding=market_binding
+        self.supplement=supplement
+        self.clock=clock
+
+    async def __call__(self,binding,now):
+        if not _aware(now) or binding.asset!="STOCK":
+            return None
+        stock=await self.history_source(binding)
+        if stock is None:
+            return None
+        market=await self.history_source(self.market_binding)
+        if (market is None or stock.binding!=binding or market.binding!=self.market_binding
+                or stock.previous_session!=market.previous_session
+                or stock.weekly.expected_starts!=market.weekly.expected_starts
+                or stock.weekly.expected_ends!=market.weekly.expected_ends):
+            return None
+        breadth=await self.breadth_source()
+        if breadth is None or breadth.index_identity!=self.market_binding.symbol:
+            return None
+        at=self.clock()
+        if not _aware(at) or at<now:
+            return None
+        if isinstance(self.supplement,KiteSupplement):
+            extra=await self.supplement.compose(binding,at,stock,market)
+        else:
+            extra=await self.supplement(binding,at)
+        at=self.clock()
+        if (not isinstance(extra,Supplement) or extra.underlying!=binding.symbol
+                or extra.token!=binding.token
+                or not all(_aware(t) for t in (at,extra.observed_at,extra.valid_until,
+                                                extra.avwap_anchor))
+                or not extra.observed_at<=at<extra.valid_until or at<now
+                or extra.avwap_anchor>at or extra.higher_coverage_verified is not True
+                or not isinstance(extra.provenance,str) or not extra.provenance.strip()
+                or not all(valid_series(x) and x.as_of<=extra.observed_at
+                           for x in (extra.higher,extra.market_higher))):
+            return None
+        observed=max(extra.observed_at,stock.daily.as_of,market.daily.as_of,
+                     breadth.series.as_of)
+        if observed>at:
+            return None
+        return Inputs(binding.symbol,binding.token,observed,extra.valid_until,
+            stock.previous_session,stock.daily,extra.higher,stock.weekly,market.weekly,
+            breadth.series,breadth.breaks,breadth.index_identity,extra.market_higher,
+            extra.benchmark,extra.members,extra.moves,extra.watchlist,extra.avwap_anchor,
+            True,True,True,extra.stock_supply_clear is True,
+            extra.market_supply_clear is True,
+            ":".join((stock.provenance,market.provenance,breadth.volume_source_id,
+                      extra.provenance)))
+
+
 class Provider:
     """Concrete automatic context callable for vector_runtime.start.
 
@@ -145,6 +278,10 @@ class Provider:
             if not isinstance(breadth_source,Source) or not callable(clock):
                 raise ValueError("verified breadth source and receipt clock required")
         self.breadth_source=breadth_source
+        if clock is not None and not callable(clock):
+            raise ValueError("invalid receipt clock")
+        if isinstance(supplier,InputsSource) and not callable(clock):
+            raise ValueError("asynchronous context source requires receipt clock")
         self.clock=clock
 
     async def __call__(self,buffer,play,now):
@@ -155,6 +292,11 @@ class Provider:
         raw=await self.supplier(buffer.binding,now)
         if raw is None:
             return None
+        if self.clock is not None:
+            at=self.clock()
+            if not _aware(at) or not _aware(now) or at<now:
+                return None
+            now=at
         if self.breadth_source is not None:
             from .breadth_provider import Snapshot
             snap=await self.breadth_source()
