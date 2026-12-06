@@ -19,6 +19,7 @@ from app.core.quantities import exact_quantity
 from app.services.execution_service import CanonicalExecutionService, ExecutionRequest, RiskApproval, ExposureEffect
 from app.services.kite_engine import fill_ledger, order_journal
 from app.services.simulation.identity import sim_uid, sim_account_id
+from app.services.archived_strategies import enabled as archive_enabled
 from app.services.simulation.sim_client import SimulatedKiteClient, get_sim_client
 from app.services.simulation.quotes import QuoteSource
 from . import config_store, repository as repo, scanner
@@ -135,6 +136,8 @@ def _session_check(mode: str, now=None, exchange="NSE"):
 
 
 async def build_plan(uid: str, signal_id: str, expected_revision: int) -> dict:
+    if not archive_enabled(uid, "ema_trend"):
+        raise repo.Conflict("STRATEGY_ARCHIVED")
     settings = config_store.get(uid)
     if settings["revision"] != expected_revision:
         raise repo.Conflict("STALE_CONFIG_REVISION")
@@ -294,6 +297,8 @@ async def submit_action(uid: str, campaign_id: str, action_id: str, *, client=No
         return {"status":row["status"],"error":"submission requires reconciliation; never retried blindly"}
     # An operator flatten is a persistent exposure veto, including for an
     # entry already reserved but not yet sent to the virtual exchange.
+    if action.side == "BUY" and not archive_enabled(uid, "ema_trend"):
+        raise repo.Conflict("STRATEGY_ARCHIVED")
     if action.side == "BUY" and c.flatten_requested:
         raise repo.Conflict("FLATTEN_PENDING_NO_NEW_EXPOSURE")
     virtual_book=(await client.get_positions_raw()).get("net")
@@ -341,6 +346,8 @@ async def submit_action(uid: str, campaign_id: str, action_id: str, *, client=No
                 if item["state"]!="CLOSED"),D(0))
             if used+additional>min(c.budget,current_campaign_cap) or parent_used+additional>current_cfg.allocation_inr*current_cfg.strategy_risk_fraction:
                 raise repo.Conflict("CURRENT_TIGHTER_RISK_CAP_BLOCKS_ADD")
+    if action.side == "BUY" and not archive_enabled(uid, "ema_trend"):
+        raise repo.Conflict("STRATEGY_ARCHIVED")
     # A committed SUBMITTING fence precedes send. A crash in the window with
     # no canonical intent is visible UNKNOWN, never a blind duplicate.
     row = repo.put(uid,"outbox",action_id,{**row,"status":"SUBMITTING","intent_key":key},row["revision"])
