@@ -24,3 +24,17 @@ Use the native reports above as the primary evidence. For this offline utility, 
 The screen reports net and daily-close drawdown under 1x/2x/3x reported costs, baseline-to-candidate increment, and screening blockers for inadequate sample, lack of improvement, nonpositive stressed net and daily-close drawdown over 10% allocation. 60 sessions and 300 closed trades per arm are screening floors, not evidence of sufficiency. The script cannot authenticate inputs or enforce point-in-time freezing, calculate intraday drawdown, prove confidence bounds, or certify a strategy. Native promotion gates remain authoritative.
 
 Implementation status: the comparison function passed 17 in-isolate synthetic assertions prior to commit. The separately committed Node regression suite and CLI have not run on the Sterling host. Real strategy adapters, replay/capture runs, independently verified held-out results, session-clustered confidence bounds, multiple-testing control, intraday risk evidence and production deployment remain outstanding. No market evidence has been newly generated in this batch.
+
+
+## Focused execution and isolated verification
+
+The focused runner is available on this research branch. Run on an authorized Sterling research workstation with the corresponding backend dependencies and current Kite historical-data entitlement:
+
+```bash
+cd backend
+STERLING_LIVE_EXECUTION=false .venv/bin/python scripts/backtest_snapback_timeframes.py --scalp-only --output /tmp/snapback-scalp-comparison.json
+```
+
+Select an explicit eligible account with `--account-id` if necessary. Use an unused private output path. The script requires access to the existing account store and broker historical data; it does not submit orders. The current instrument master remains retrospectively selected, so even a complete result is diagnostic rather than promotion evidence.
+
+Re-fetched the committed comparison function (blob caa78f38d6f63c10606c46bc3a8bf172aa5344e9) and persisted test bodies (blob 6e12b336f032df7ad7e6ed5a73890cac590961f3). Executed all 15 cases in a JavaScript isolate with a minimal assertion adapter: 15 passed, 0 failed. The actual Node CLI/imports and node:test runner were not executed. No Kite market data or user database was accessed, and no market results or deployment were established. The cloud test environment was previously unavailable because its machine credits were exhausted.
