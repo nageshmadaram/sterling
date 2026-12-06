@@ -12,6 +12,7 @@ def state(monkeypatch):
     for name,value in (("_supervision",None),("_supervision_reason","RESEARCH_PROVISIONING_REQUIRED"),
                        ("_attempt_key",None),("_attempts",0),("_next_attempt",None),("_states",{})):
         monkeypatch.setattr(runtime,name,value)
+    monkeypatch.setattr(runtime,"archive_enabled",lambda owner, strategy: owner=="owner" and strategy=="vector")
     monkeypatch.setattr(runtime,"special_session",lambda d:None)
     monkeypatch.setattr(runtime,"is_trading_day",lambda d,e:True)
     monkeypatch.setattr(runtime,"continuous_close",lambda d,e:time(15,30))
