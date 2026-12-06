@@ -23,6 +23,7 @@ from app.engines.vector.research_cycle import Cycle,_option_policy
 from app.engines.vector.publication import Approval,signals as project_signals
 from app.engines.vector.automatic_management import Provider as ManagementProvider
 from app.services.vector_worker import Plan,Worker
+from app.services.archived_strategies import enabled as archive_enabled
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -103,6 +104,8 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
     client to source evidence. They are not client-configurable callbacks.
     """
     async with _lock:
+        if not archive_enabled(owner, "vector"):
+            raise ValueError("STRATEGY_ARCHIVED")
         if any(not s.task.done() or s.worker.cleanup_required for s in _states.values()):
             raise ValueError("existing VECTOR worker or cleanup required")
         a=_active(owner,account)
@@ -148,10 +151,13 @@ async def start(owner,account,*,stocks,indices,last_holding_dates,strikes_per_si
             universe.contracts,session,quote_age_seconds,idle_seconds,
             worker_poll_seconds,exit_buffer_seconds=exit_buffer_seconds,
             expected_login_stamp=stamp),
-            sampled,clock=clock,cycle=cycle)
+            sampled,clock=clock,cycle=cycle,
+            archive_permission=lambda: archive_enabled(owner, "vector"))
         reads.current()
         if not session.start<=clock()<session.end:
             raise ValueError("session ended during discovery")
+        if not archive_enabled(owner, "vector"):
+            raise ValueError("STRATEGY_ARCHIVED")
         stop=asyncio.Event()
         task=asyncio.create_task(worker.run(stop),name="vector-research")
         def consume_result(t):
@@ -200,6 +206,9 @@ async def supervision_step(clock=lambda:datetime.now(IST)):
         _supervision_reason="CAPTURE_CLEANUP_REQUIRED"
         return
     if any(not s.task.done() for s in _states.values()):
+        return
+    if not archive_enabled(p.owner, "vector"):
+        _supervision_reason="STRATEGY_ARCHIVED"
         return
     now=clock()
     if not _aware(now):
@@ -283,6 +292,8 @@ def status(owner,account):
 
 def published(owner,account,rows,now):
     """Only expose approved rows from the actual live capture generation."""
+    if not archive_enabled(owner, "vector"):
+        return None
     s=_states.get(owner)
     if s is None or s.account!=account or s.task.done() or s.approval is None:
         return None
