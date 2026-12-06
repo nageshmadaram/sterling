@@ -95,16 +95,17 @@ def features(bins, *, side, option_tick, stock_tick, lot):
     bins = tuple(bins)
     if len(bins) != HISTORY_BINS:
         raise ValueError("WARMING")
+    if not all(isinstance(b, CompletedBin) for b in bins):
+        raise ValueError("INVALID_BIN")
     first = bins[0]
     ids = set()
     for i, b in enumerate(bins):
-        if not isinstance(b, CompletedBin):
-            raise ValueError("INVALID_BIN")
         b.validate(option_tick, stock_tick)
         if (b.boundary_ms != first.boundary_ms + i*BIN_MS or b.epoch != first.epoch
                 or b.contract_id != first.contract_id or b.quantity != lot
                 or b.option_source_id in ids
                 or (i and (b.boundary_utc_ms < bins[i-1].boundary_utc_ms
+                           or b.option_receipt_ms <= bins[i-1].option_receipt_ms
                            or b.volume_units < bins[i-1].volume_units))):
             raise ValueError("DISCONTINUOUS_HISTORY")
         ids.add(b.option_source_id)
