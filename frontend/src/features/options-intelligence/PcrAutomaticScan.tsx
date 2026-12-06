@@ -15,11 +15,17 @@ type UniverseCoverage={universe_id:string;market_date:string;listed_families:num
 type SweepCoverage=Omit<UniverseCoverage,'page_index'|'page_count'|'page_size'|'not_enrolled_this_job'>;
 export type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
- provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;planned_sweeps?:number;completed_sweeps?:number;completed_evaluations?:number;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;planned_sweeps?:number;completed_sweeps?:number;completed_evaluations?:number;history_retention_enabled?:boolean;saved_history_count?:number;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
 const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
 const modes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
+export function validDecisionCard(c:Card|null,r:{underlying:string;exchange:string;expiry:string;mode:string;evaluated_ms:number|null}){
+ return stamp(r.evaluated_ms)&&!!c&&c.underlying===r.underlying&&c.exchange===r.exchange&&c.expiry===r.expiry&&c.mode===r.mode&&
+    (r.mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&c.symbol.length>0&&
+    [c.strike,c.spot,c.ltp,c.max_entry,c.entry_reference,c.quantity,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
+    c.entry_reference<=c.max_entry&&stamp(c.quote_ms)&&stamp(c.signal_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=r.evaluated_ms&&validPlanning(c.planning,c.entry_reference,c.quantity,c.mode);
+}
 export function validAutomaticJob(j:Job,account:string){
  try{
   if(j.version!=='pcr-automatic-scan-v1'||j.account_id!==account||!/^[a-f0-9]{32}$/.test(j.job_id)||
@@ -29,6 +35,8 @@ export function validAutomaticJob(j:Job,account:string){
    j.market_wide!==false||j.qualified!==false||j.live_entry_authorized!==false||j.provider_capacity_verified!==false||
    j.performance_verified!==false||j.retention!=='transient_memory_only'||j.automatic_restart!==false||
    new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
+  if((j.history_retention_enabled!==undefined&&typeof j.history_retention_enabled!=='boolean')||
+   (j.saved_history_count!==undefined&&(!integer(j.saved_history_count)||j.saved_history_count<0||j.saved_history_count>(j.completed_evaluations??0)||(!j.history_retention_enabled&&j.saved_history_count!==0))))return false;
   const sw=j.sweep_coverage;
   if(sw!=null&&(j.universe_coverage!=null||!(/^[a-f0-9]{64}$/.test(sw.universe_id))||!/^\d{4}-\d{2}-\d{2}$/.test(sw.market_date)||
    ![sw.listed_families,sw.eligible_families,sw.excluded_families,sw.unidentified_option_rows,sw.selected_families].every(v=>integer(v)&&v>=0)||
@@ -55,11 +63,7 @@ export function validAutomaticJob(j:Job,account:string){
     !['pending','collecting','candidate','wait','incomplete'].includes(r.state)||
     (j.state!=='running'&&['pending','collecting'].includes(r.state)))return false;
    if(r.state!=='candidate')return r.card===null;
-   const c=r.card;
-   return r.observations===3&&stamp(r.evaluated_ms)&&!!c&&c.underlying===r.underlying&&c.exchange===r.exchange&&c.expiry===r.expiry&&c.mode===r.mode&&
-    (r.mode==='dual'?c.side==='dual':['call','put'].includes(c.side))&&typeof c.symbol==='string'&&c.symbol.length>0&&
-    [c.strike,c.spot,c.ltp,c.max_entry,c.entry_reference,c.quantity,c.full_loss_reference].every(positive)&&integer(c.quantity)&&
-    c.entry_reference<=c.max_entry&&stamp(c.quote_ms)&&stamp(c.signal_ms)&&c.quote_ms<=c.signal_ms&&c.signal_ms<=r.evaluated_ms&&validPlanning(c.planning,c.entry_reference,c.quantity,c.mode);
+   return r.observations===3&&validDecisionCard(r.card,r);
   });
  }catch{return false;}
 }

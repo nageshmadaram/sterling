@@ -148,7 +148,7 @@ def index(owner,account):
 def _history_time(item):
     r=item["result"];req=item["request"]
     decision=r.get("card") or r.get("signal") or {}
-    stamps=[decision.get("signal_ms"),decision.get("callback_ms")]
+    stamps=[decision.get("signal_ms"),decision.get("callback_ms"),r.get("evaluated_ms")]
     receipts=req.get("receipt_evidence",[])
     if len(receipts)>=3 and isinstance(receipts[2],dict):
         stamps.append((receipts[2].get("receipt") or {}).get("ready_ms"))

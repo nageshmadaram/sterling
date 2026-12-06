@@ -12,7 +12,7 @@ import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
-type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];scalp_configured?:boolean;scalp_repeat_configured?:boolean;live_entry_authorized:false};
+type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
  return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
@@ -91,6 +91,7 @@ export function PcrSignalWorkspace({account}:{account:string}){
   {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
    <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
   {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
+  {status.data&&!status.isError&&horizon!=='Scalp'&&status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true&&<p className="pcr-intel-note">Automatic scans are transient unless approved signal-history retention is configured. Past transient evaluations cannot be recovered from this archive.</p>}
   <PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} autoLoad historyDays={15} refreshRevision={archiveRevision}/>
   {horizon!=='Scalp'&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
 </>}</details>}

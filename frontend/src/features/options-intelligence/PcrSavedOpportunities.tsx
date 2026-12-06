@@ -1,5 +1,6 @@
 import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
+import {validDecisionCard,type Card} from './PcrAutomaticScan';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
@@ -29,7 +30,12 @@ type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
  outcome:null|{qualified:false;status:string;reason:string;entry_ms:number|null;exit_ms:number|null;
  entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
 };
-type Row=(ContinuationRow|ScalpRow|ContextRow)&{history_ms?:number;history_time_basis?:string};
+type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
+ strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:'automatic_observation';
+ result:{version:'pcr-automatic-history-v1';qualified:false;live_entry_authorized:false;actual_net_pnl:null;
+ performance_verified:false;status:'candidate'|'wait';reason:string|null;evaluated_ms:number;card:Card|null};
+};
+type Row=(ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
 type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null;as_of_ms?:number;archive_count?:number;candidate_count?:number;wait_count?:number;
  history_policy?:string;view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
@@ -112,9 +118,34 @@ function validContext(r:ContextRow,account:string){
  return p.status==='completed'?stamp(p.entry_ms)&&stamp(p.exit_ms)&&p.exit_ms>p.entry_ms&&positive(p.entry_debit)&&positive(p.exit_credit)&&finite(p.net_pnl):
     p.net_pnl===null&&p.exit_ms===null&&p.exit_credit===null;
 }
+function isAutomatic(r:Row):r is AutomaticRow{return r.subtype==='automatic_observation';}
+function validAutomatic(r:AutomaticRow,account:string){
+ const req=r.request,x=r.result;
+ const modes:Record<string,string>={...contextModes,context_continuation:'Intraday'};
+ return id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
+   req.account_id===account&&req.underlying===r.underlying&&req.exchange===r.exchange&&req.expiry===r.expiry&&
+   typeof req.mode==='string'&&modes[req.mode]===r.strategy&&typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&
+   id(req.plan_sha256)&&typeof req.evaluation_ordinal==='number'&&Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024&&
+   req.observations===3&&Array.isArray(r.later_snapshot_ids)&&r.later_snapshot_ids.length===0&&
+   x.version==='pcr-automatic-history-v1'&&x.qualified===false&&x.live_entry_authorized===false&&x.actual_net_pnl===null&&x.performance_verified===false&&
+   x.status===r.status&&stamp(x.evaluated_ms)&&x.evaluated_ms<=r.created_ms&&
+   (x.reason===null||typeof x.reason==='string')&&
+   (r.status==='wait'?x.card===null:r.status==='candidate'&&validDecisionCard(x.card,{underlying:r.underlying,exchange:r.exchange,expiry:r.expiry,mode:req.mode,evaluated_ms:x.evaluated_ms}));
+}
+function AutomaticCard({row,comfy}:{row:AutomaticRow;comfy:boolean}){
+ const c=row.result.card;
+ return <PcrCompactSignalCard underlying={row.underlying} expiry={row.expiry} strike={c?.strike??null} side={c?.side??null}
+   horizon={row.strategy==='BTST'?'BTST':row.strategy==='Dual'?'DU':row.strategy==='Expiry'?'EX':'IN'}
+   timestamp={c?.signal_ms??row.result.evaluated_ms} premium={c?.ltp??null} change={c?c.ltp-c.entry_reference:null}
+   status={'Historical · '+(c?'Recorded research':'WAIT')} className={comfy?'pcr-lifecycle-comfy':''}>
+   <PcrCardPlanning stop={c?.mode==='btst'?null:c?.planning?.stop_reference} entry={c?.entry_reference} target={c?.planning?.target_reference} observed={c?.ltp} pair={c?.side==='dual'}/>
+   <PcrSignalIntelligence card={c}/><p>{row.result.reason}</p><p>Saved at evaluation time. No replay, actual fill, or current entry authorization.</p>
+ </PcrCompactSignalCard>;
+}
 function isContext(r:Row):r is ContextRow{return r.subtype.startsWith('context_');}
 function validRow(r:Row,account:string){
  if(!r||typeof r.subtype!=='string')return false;
+ if(isAutomatic(r))return validAutomatic(r,account);
  if(isContext(r))return validContext(r,account);
  return r.strategy==='Scalp'?validScalp(r,account):r.strategy==='Intraday'&&validContinuation(r,account);
 }
@@ -158,6 +189,7 @@ export function validOpportunityIndex(x:Index,account:string){
 function archiveObservation(r:Row):ArchiveObservation{
  const base={id:r.id,horizon:r.strategy};
  if(r.status==='wait')return {...base,outcome:'wait',sampledNet:null};
+ if(isAutomatic(r))return {...base,outcome:'decision_only',sampledNet:null};
  if(isContext(r)||r.strategy==='Scalp'){
   const p=isContext(r)?r.result.outcome:r.result.replay;
   if(p?.status==='completed'&&typeof p.net_pnl==='number')return {...base,outcome:'completed',sampledNet:p.net_pnl};
@@ -249,7 +281,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       {historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
       <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
         {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
+        {isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
       </div>)}</div>

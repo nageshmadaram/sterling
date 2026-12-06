@@ -15,6 +15,7 @@ from copy import deepcopy
 from app.services import research_workspace as store
 from app.services import pcr_foreground_monitor as monitor
 from app.services import pcr_job_journal as journal
+from app.services import pcr_scan_history as history
 
 ENV="STERLING_PCR_AUTOMATIC_SCAN_GRANTS"
 MAX_PLANS=32
@@ -41,7 +42,8 @@ def permission(owner,account):
         matches=[g for g in rows if isinstance(g,dict) and (g.get("owner"),g.get("account"))==(owner,account)]
         if len(matches)!=1:raise ValueError()
         g=matches[0]
-        if (set(g)!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed","plans"}
+        if (set(g)-{"signal_history"}!={"owner","account","evidence_id","valid_until_ms","extended_allowed","transient_allowed","plans"}
+                or ("signal_history" in g and not history.valid_policy(g["signal_history"]))
                 or g["extended_allowed"] is not True or g["transient_allowed"] is not True
                 or not isinstance(g["evidence_id"],str) or not 1<=len(g["evidence_id"])<=128
                 or type(g["valid_until_ms"]) is not int or not now_ms()<g["valid_until_ms"]<4102444800000
@@ -75,6 +77,7 @@ class Job:
     planned_sweeps:int=1
     completed_sweeps:int=0
     completed_evaluations:int=0
+    saved_history_count:int=0
 
 
 _jobs={}
@@ -94,6 +97,7 @@ def public(j):
             "sweep_coverage":deepcopy(j.sweep_coverage),
             "planned_sweeps":j.planned_sweeps,"completed_sweeps":j.completed_sweeps,
             "completed_evaluations":j.completed_evaluations,
+            "history_retention_enabled":"signal_history" in j.grant,"saved_history_count":j.saved_history_count,
             "market_wide":False,"qualified":False,"live_entry_authorized":False,
             "provider_capacity_verified":False,"performance_verified":False,
             "retention":"transient_memory_only","automatic_restart":False}
@@ -168,6 +172,11 @@ async def _run(j,plans,read,check):
                             if (decision["status"] not in ("candidate","wait") or
                                     (decision["status"]=="candidate")!=(decision["card"] is not None)):
                                 raise store.ResearchError("Unexpected research decision")
+                            if "signal_history" in j.grant:
+                                await asyncio.to_thread(history.publish,j.owner,j.account,j.grant,lambda:_current_grant(j),
+                                    getattr(check,"write_guard",None),job_id=j.identity,ordinal=j.completed_evaluations+1,
+                                    plan=p,result=result)
+                                j.saved_history_count+=1
                             # Retain only compact card and reason, not chain data,
                             # full model diagnostics, or a broker/order credential.
                             row.update(state=decision["status"],reason=decision["reason"],
@@ -244,6 +253,8 @@ def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_
           sweep_coverage=deepcopy(sweep_coverage),planned_sweeps=sweeps)
     j.rows=[{"underlying":p.underlying,"exchange":p.exchange,"expiry":p.expiry,"mode":p.mode,
              "observations":0,"state":"pending","reason":None,"card":None,"evaluated_ms":None} for p in plans]
+    if "signal_history" in grant:
+        history.preflight(owner,account,grant,lambda:_current_grant(j),getattr(check,"write_guard",None),len(plans)*sweeps)
     if sweep_coverage is not None and grant.get("retain_job_metadata") is True:
         j.journal_guard=getattr(check,"write_guard",None)
         journal.open_job(owner,account,"universe_sweep",j.identity,grant,len(plans)*sweeps,j.journal_guard)
