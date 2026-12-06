@@ -1287,6 +1287,23 @@ async def pcr_recover_history(body:PcrHistoryRecovery,request:Request,user:UserC
         now=int(time.time()*1000),allowed=_stream_session_allowed)))
 
 
+@router.post("/pcr/opportunities/recover-scalp")
+async def pcr_recover_scalp_history(body:PcrHistoryRecovery,request:Request,user:UserContext=Depends(get_current_user)):
+    """Read stopped owned stream archives; never acquire new broker data."""
+    from app.services import pcr_stream_pipeline as pipeline,pcr_scalp_history_recovery as recovery
+    owned(user,body.account_id)
+    grant=safe(lambda:pipeline.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    try:
+        return await recovery.recover(user.user_id,body.account_id,grant,start=body.from_ms,end=body.until_ms,
+            now=int(time.time()*1000),check=check,guard=check.write_guard,session_allowed=_stream_session_allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
+
+
 @router.get("/pcr/job-metadata")
 async def pcr_job_metadata(account_id:str=Query(min_length=1,max_length=128),
                            kind:Literal["universe_sweep","stream_repeat"]=Query(...),

@@ -187,7 +187,7 @@ function ScalpCard({row,comfy}:{row:ScalpRow;comfy:boolean}){
      <div><dt>Net premium points</dt><dd>{fmt(p?.net_points)}</dd></div>
      <div><dt>Last mark / MFE / MAE (points)</dt><dd>{fmt(p?.last_mark_net_points)} / {fmt(p?.mfe_points)} / {fmt(p?.mae_points)}</dd></div>
      <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div>
-   </dl><p>Archived callback observations, not current prices. PCR context, packet completeness and performance unverified.</p>
+   </dl><p>Archived callback research under the saved rule specification, not current prices or an original live signal. PCR context, packet completeness and performance unverified.</p>
  </PcrScalpObservationCard>;
 }
 export function validOpportunityIndex(x:Index,account:string){
@@ -284,6 +284,22 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Historical recovery unavailable');}
     finally{if(alive.current)setRecovering(false);}
   }
+  async function recoverScalp(){
+    if(!index||busy||recovering||lock.current)return;
+    const requestedScope=binding;setRecovering(true);setRecoveryMessage('');setError('');
+    try{
+      const x=await api.post<{account_id:string;policy:string;from_ms:number;until_ms:number;input_sessions:number;previously_published:number;skipped_sessions:number;eligible_sessions:number;completed_sessions:number;remaining_sessions:number;retained_decisions:number;candidates:number;wait:number;live_entry_authorized:false;performance_verified:false}>(base+'/recover-scalp',
+        {account_id:account,from_ms:index.from_ms,until_ms:index.until_ms});
+      if(x.account_id!==account||x.policy!=='owned_stopped_stream_current_rules_v1'||x.from_ms!==index.from_ms||x.until_ms!==index.until_ms||
+        x.live_entry_authorized!==false||x.performance_verified!==false||
+        ![x.input_sessions,x.previously_published,x.skipped_sessions,x.eligible_sessions,x.completed_sessions,x.remaining_sessions,x.retained_decisions,x.candidates,x.wait].every(n=>Number.isSafeInteger(n)&&n>=0)||
+        x.input_sessions!==x.previously_published+x.skipped_sessions+x.eligible_sessions||x.eligible_sessions!==x.completed_sessions+x.remaining_sessions||
+        x.completed_sessions>8||x.retained_decisions>x.completed_sessions*32||x.retained_decisions<x.completed_sessions||
+        x.retained_decisions!==x.candidates+x.wait)throw Error('Scalp recovery response scope or evidence not verified');
+      if(alive.current&&scope.current===requestedScope){setRecoveryMessage(x.retained_decisions+' scalp research decisions retained ('+x.candidates+' candidates, '+x.wait+' WAIT); '+x.previously_published+' sessions already published, '+x.skipped_sessions+' skipped, '+x.remaining_sessions+' eligible sessions remaining. Refresh to include new results.');setNewHistory(x.retained_decisions>0);}
+    }catch(e){if(alive.current&&scope.current===requestedScope)setError(e instanceof Error?e.message:'Stored stream recovery unavailable');}
+    finally{if(alive.current)setRecovering(false);}
+  }
   latestLoad.current=()=>{void load();};
   useEffect(()=>{setIndex(null);setNewHistory(false);setRecoveryMessage('');if(autoLoad)void load();},[account,autoLoad,historyDays,historyDays?strategy:null]);
   useEffect(()=>{
@@ -304,6 +320,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     {historyDays&&newHistory&&<p role="status">New saved evaluations available. Refresh to start a new 15/7-day history snapshot.</p>}
     {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only saved evaluations or explicitly reconstructed research; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}{typeof index.stored_chain_receipt_count==='number'&&<small>{index.stored_chain_receipt_count} chain observations with chronological saved receipts. {index.recovery_status==='no_chain_or_stream_inputs'?'No stored inputs to recover from in this period.':index.recovery_status==='chain_receipt_evidence_missing'?'Chain receipt evidence missing; no receipt-aware reconstruction.':'Stored inputs require replay validation before historical reconstruction.'} {index.archive_count}/{index.archive_record_limit??4096} account result slots used.</small>}</div>}
     {historyDays&&index&&(strategy==='All'||strategy==='Intraday')&&typeof index.stored_chain_receipt_count==='number'&&index.stored_chain_receipt_count>=3&&<><button type="button" disabled={busy||recovering} onClick={()=>void recover()}>{recovering?'Recovering saved inputs…':'Recover continuation from saved inputs'}</button><small>Current approved continuation rules only; retrospective results are labeled separately.</small></>}
+    {historyDays&&index&&(strategy==='All'||strategy==='Scalp')&&typeof index.stored_stream_sessions==='number'&&index.stored_stream_sessions>0&&<><button type="button" disabled={busy||recovering} onClick={()=>void recoverScalp()}>{recovering?'Recovering saved inputs…':'Recover stored scalp research'}</button><small>Normally stopped owned recordings under current approved contract rules only. No original live-signal or new broker-data claim.</small></>}
     {recoveryMessage&&<p role="status">{recoveryMessage}</p>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
