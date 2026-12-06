@@ -222,7 +222,7 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
     const search=within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
     fireEvent.change(search,{target:{value:'Options Intelligence'}});
-    expect(within(drawer).getByRole('button',{name:'Options Intelligence'})).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
     fireEvent.change(search,{target:{value:'pcr'}});
     expect(within(drawer).getByText('1 matching page')).toBeInTheDocument();
     expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);

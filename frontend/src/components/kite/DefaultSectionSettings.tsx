@@ -11,7 +11,6 @@ const OPTIONS: Array<{ value: NavItem; label: string; desc: string }> = [
   { value: 'holdings', label: 'Holdings', desc: 'Long-term portfolio & equity holdings' },
   { value: 'astro', label: 'Astrology', desc: 'Financial astrology & planetary cycles' },
   { value: 'pcr', label: 'PCR', desc: 'Put-Call Ratio analysis' },
-  { value: 'options-intelligence', label: 'Options Intelligence', desc: 'Options chain, All F&O and futures research' },
   { value: 'backtest', label: 'Backtest', desc: 'Historical candle & strategy backtest' },
   { value: 'data', label: 'Data', desc: 'Offline data lake & downloads' },
   { value: 'connect', label: 'Connect', desc: 'Kite & TrueData credentials & settings' },

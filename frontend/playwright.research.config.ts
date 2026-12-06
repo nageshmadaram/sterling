@@ -5,7 +5,6 @@ import {defineConfig} from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: ["**/options-research/*.spec.ts"],
-  testIgnore: ["**/chain-positioning.spec.ts"],
   workers: 2,
   timeout: 30_000,
   reporter: [["list"], ["json", {outputFile: "test-results/research/results.json"}]],

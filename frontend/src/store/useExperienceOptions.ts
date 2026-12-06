@@ -5,13 +5,13 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Releases'], ['release-tracker','Release Tracker'],
+  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Releases'], ['release-tracker','Release Tracker'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
   ['dashboard','Home'],['signals','Signals'],['watchlist','Watchlist'],
   ['terminal','Terminal'],['replay','Replay'],['orders','Orders'],
-  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],['options-intelligence','Options'],
+  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],
   ['backtest','Backtest'],['data','Data'],['more','More'],['astro','Astrology'],
   ['connect','Settings'],['help','Help'],
 ] as const;

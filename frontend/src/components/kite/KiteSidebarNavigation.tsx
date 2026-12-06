@@ -9,7 +9,7 @@ import type {NavItem} from './KiteLayout';
 
 const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
   {id: 'trading', label: 'Trading', pages: ['dashboard', 'positions', 'orders', 'holdings', 'more']},
-  {id: 'research', label: 'Research', pages: ['pcr', 'options-intelligence', 'backtest', 'data', 'astro']},
+  {id: 'research', label: 'Research', pages: ['pcr', 'backtest', 'data', 'astro']},
   {id: 'workspace', label: 'Workspace', pages: ['connect', 'help', 'changelog', 'todo', 'pr-report']},
 ];
 

@@ -27,5 +27,13 @@ for(const theme of ['sterling-control','sterling-control-dark'])for(const width 
  const scan=await new AxeBuilder({page}).include('main').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(scan.violations).toEqual([]);
  await page.getByText('Scan controls',{exact:true}).click();await expect(page.getByRole('button',{name:'Scan all eligible'})).toBeDisabled();
  await expect(page.getByText('History filters and details',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Analysis',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Extended PCR analysis'})).toBeVisible();
+ for(const label of ['All F&O','All F&O underlyings','Futures Flow','Options Intelligence','Opportunity radar'])await expect(page.getByText(label,{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('navigation',{name:'PCR workspace views'}).getByRole('button')).toHaveText(['Positioning','Data coverage','Replay / Studies']);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('analysis.png'),fullPage:true});
+ await page.getByRole('button',{name:'Replay / Studies'}).click();await page.getByRole('button',{name:'Frozen research studies'}).click();
+ await expect(page.getByLabel('Require registration before the test period')).toBeVisible();
  expect(writes).toEqual([]);
 });

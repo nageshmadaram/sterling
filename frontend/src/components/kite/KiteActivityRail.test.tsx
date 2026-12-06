@@ -10,13 +10,13 @@ describe('Independent collapsible navigation',()=>{
    const onNav=vi.fn();
    const view=render(<KiteActivityRail activeNav="dashboard" onNavClick={onNav} onOpenCommandPalette={()=>{}} onOpenCustomizeLayout={()=>{}}/>);
    expect(view.container.querySelector('aside')?.style.width).toBe('48px');
-   expect(screen.getByRole('button',{name:'Options Intelligence'})).toBeTruthy();
+   expect(screen.queryByRole('button',{name:'Options Intelligence'})).toBeNull();
    fireEvent.click(screen.getByRole('button',{name:'Expand Kite navigation'}));
    expect(view.container.querySelector('aside')?.style.width).toBe('230px');
    act(()=>useExperienceOptions.getState().update({pcrVersion:'extended'}));
    expect(view.container.querySelector('aside')?.style.width).toBe('230px');
-   fireEvent.click(screen.getByRole('button',{name:'Options Intelligence'}));
-   expect(onNav).toHaveBeenCalledWith('options-intelligence');
+   fireEvent.click(screen.getByRole('button',{name:'PCR'}));
+   expect(onNav).toHaveBeenCalledWith('pcr');
    fireEvent.click(screen.getByRole('button',{name:'Collapse Kite navigation'}));
    expect(view.container.querySelector('aside')?.style.width).toBe('48px');
  });

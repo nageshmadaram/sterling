@@ -6,4 +6,4 @@ import '../../src/sdl/tokens.css';
 import './fixture.css';
 useExperienceOptions.setState(state=>({options:{...state.options,pcrVersion:'extended'}}));
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><main><OptionsIntelligencePane researchSurface="pcr"/></main></QueryClientProvider>);
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><main><OptionsIntelligencePane/></main></QueryClientProvider>);

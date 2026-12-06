@@ -11,7 +11,7 @@ import './ClassicMobileNavigation.css';
 
 const GROUPS=[
   {id:'trading',label:'Trading',ids:['dashboard','positions','orders','holdings','more']},
-  {id:'research',label:'Research',ids:['pcr','options-intelligence','backtest','data','astro']},
+  {id:'research',label:'Research',ids:['pcr','backtest','data','astro']},
   {id:'system',label:'System',ids:['changelog','todo','pr-report']},
 ] as const;
 const FOOTER_IDS=new Set<string>(['connect','help']);
