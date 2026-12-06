@@ -753,11 +753,12 @@ def pcr_opportunities(account_id:str=Query(min_length=1,max_length=128),
 @router.get("/pcr/opportunities/history")
 def pcr_signal_history(account_id:str=Query(min_length=1,max_length=128),
                        until_ms:int|None=Query(default=None,gt=0),cursor:str=Query(default="",max_length=81),
+                       days:int=Query(default=7,ge=7,le=15),as_of_ms:int|None=Query(default=None,gt=0),
                        strategy:Literal["All","Scalp","Intraday","BTST","Expiry","Dual"]=Query(default="All"),
                        user:UserContext=Depends(get_current_user)):
     from app.services import pcr_opportunity_ledger as ledger
     owned(user,account_id)
-    return safe(lambda:ledger.history(user.user_id,account_id,until_ms=until_ms,cursor=cursor,strategy=strategy))
+    return safe(lambda:ledger.history(user.user_id,account_id,until_ms=until_ms,cursor=cursor,strategy=strategy,days=days,as_of_ms=as_of_ms))
 
 
 @router.get("/pcr/opportunities/{identity}")
