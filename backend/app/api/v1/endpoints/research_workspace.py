@@ -1446,7 +1446,14 @@ async def pcr_stream_job_start(body:PcrAutomaticStart,request:Request,user:UserC
     async def cycle():
         return await _durable_stream_cycle(user,account_id,g,check)
     try:
+        safe(lambda:jobs.check_idle(user.user_id))
+        if "repeat" not in g:
+            raise store.ResearchError("Explicit repeat authorization required")
+        await pipeline.preflight(user.user_id,account_id,g,cycles=g["repeat"]["cycles"],
+                                 check=check,write_check=check.write_guard)
         return await jobs.start(user.user_id,account_id,g,cycle,check,_stream_session_allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
     except store.ResearchError as exc:
         raise HTTPException(422,str(exc)) from None
 

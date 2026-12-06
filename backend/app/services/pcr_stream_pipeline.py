@@ -84,6 +84,39 @@ async def enroll(client,g):
     return grant,rules
 
 
+async def preflight(owner,account,g,*,cycles,check,write_check):
+    """Check necessary archive headroom without promising future payload capacity."""
+    from app.services import pcr_opportunity_ledger as ledger, pcr_stream_archive as archive
+    from app.services.pcr_capture_capacity import Capacity, blocker
+    await check()
+    def inspect():
+        with store.connection() as conn:
+            if permission(owner,account)!=g:
+                raise store.ResearchError("Durable stream authorization changed")
+            write_check(conn)
+            storage._storage(conn,g)
+            ledger._schema(conn)
+            archive._schema(conn)
+            rec._schema(conn)
+            def usage(table):
+                # Table names are fixed internal constants, never user input.
+                n,used=conn.execute(f"""SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0)
+                    FROM {table} WHERE owner=? AND account=?""",(owner,account)).fetchone()
+                total=conn.execute(f"SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM {table}").fetchone()[0]
+                return n,used,total
+            n,u,t=usage("pcr_opportunity_results")
+            batches,bu,bt=usage("pcr_stream_batches")
+            sessions=conn.execute("SELECT COUNT(*) FROM pcr_recording_sessions").fetchone()[0]
+            cap=Capacity(ledger.MAX_ROWS-n,rec.MAX_SESSIONS-sessions,archive.MAX_BATCHES-batches,
+                         ledger.MAX_ACCOUNT-u,ledger.MAX_TOTAL-t,
+                         archive.MAX_ACCOUNT_BYTES-bu,archive.MAX_TOTAL_BYTES-bt)
+            reason=blocker(cap,len(g["contracts"]),cycles)
+            if reason is not None:
+                raise store.ResearchError(reason+"; existing evidence retained")
+    await asyncio.to_thread(inspect)
+    await check()
+
+
 async def run(owner,account,g,grant,rules,*,check,write_check,session_allowed):
     """Evaluate and publish all enrolled results once, including WAIT."""
     if (permission(owner,account)!=g or not callable(check) or not callable(write_check)
@@ -108,6 +141,7 @@ async def run(owner,account,g,grant,rules,*,check,write_check,session_allowed):
         await check()
         await asyncio.to_thread(check_storage)
         return grant
+    await preflight(owner,account,g,cycles=1,check=check,write_check=write_check)
     from app.services import pcr_scalp_progress as progress
     binding=None
     def started(cid):
