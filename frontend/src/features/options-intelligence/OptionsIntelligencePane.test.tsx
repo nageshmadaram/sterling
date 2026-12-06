@@ -288,6 +288,7 @@ it('opens Extended PCR directly on signals without loading instrument or chain r
  render(<QueryClientProvider client={client}><OptionsIntelligencePane researchSurface="pcr" initialScreen="chain"/></QueryClientProvider>);
  expect(await screen.findByText('Market closed. No fresh signals.')).toBeTruthy();
  expect(screen.getByRole('heading',{name:'PCR Signals'})).toBeTruthy();
+ fireEvent.click(screen.getByText('Scan controls'));
  expect(screen.getByRole('button',{name:'Scan all eligible'})).toBeDisabled();
  expect(screen.queryByRole('button',{name:'Load All F&O'})).toBeNull();
  expect(screen.queryByText('Options Intelligence')).toBeNull();
@@ -306,6 +307,7 @@ it('exposes only configured approved horizon scans and connects Scalp to saved r
  writeKiteExchanges(['NSE','NFO','BFO']);
  render(<QueryClientProvider client={client}><OptionsIntelligencePane researchSurface="pcr" initialScreen="chain"/></QueryClientProvider>);
  await screen.findByText('Ready for authorized research.');
+ fireEvent.click(screen.getByText('Scan controls'));
  fireEvent.click(screen.getByRole('button',{name:'BTST'}));
  await waitFor(()=>expect(screen.getByRole('button',{name:'Scan approved BTST'})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:'Expiry'}));
@@ -315,6 +317,7 @@ it('exposes only configured approved horizon scans and connects Scalp to saved r
  act(()=>{writeKiteExchanges(['NSE','NFO']);});
  expect(screen.getByRole('button',{name:'Scan approved Dual'})).toBeDisabled();
  fireEvent.click(screen.getByRole('button',{name:'Scalp'}));
+ fireEvent.click(screen.getByText('Capture controls'));
  expect(screen.getByRole('button',{name:'Run approved durable stream cycle'})).toBeDisabled();
  expect(await screen.findByText('No recorded signals match this seven-day view.')).toBeTruthy();
 });

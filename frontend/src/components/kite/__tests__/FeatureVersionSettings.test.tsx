@@ -14,6 +14,11 @@ describe('PCR-only Feature Versions',()=>{
   expect(screen.queryByText(/Commercial Use|F&O instrument discovery|Futures positioning/)).toBeNull();
   expect(screen.getByText(/six-principle/)).toBeTruthy();
  });
+ it('keeps the compact workspace selector free of the settings description',()=>{
+  render(<PcrVersionSelector compact/>);
+  expect(screen.getByRole('combobox',{name:'PCR version'})).toBeTruthy();
+  expect(screen.queryByText(/six-principle/)).toBeNull();
+ });
  it('shares the same persisted PCR selection across both entry points',()=>{
   render(<><FeatureVersionSettings/><PcrVersionSelector/></>);
   const [settings,workspace]=screen.getAllByRole('combobox') as HTMLSelectElement[];

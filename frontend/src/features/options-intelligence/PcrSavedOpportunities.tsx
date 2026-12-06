@@ -197,14 +197,14 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
   latestLoad.current=()=>{void load();};
   useEffect(()=>{setIndex(null);if(autoLoad)void load();},[account,autoLoad,refreshRevision,historyDays,historyDays?strategy:null]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
-  return <section className="pcr-coverage" aria-label="Saved historical opportunities">
-    <h4>{historyDays?'Historical signals · last 7 days':'Saved historical opportunities'}</h4>
-    {historyDays&&<p>Saved signal observations from the previous seven days, including closed-market periods. This view does not reconstruct signals that were never recorded.</p>}
+  return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
+    <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last 7 days':'Saved historical opportunities'}</h4>
+    <button type="button" aria-label={historyDays?'Refresh history':undefined} disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh':index?'Refresh saved opportunities':'Load saved opportunities'}</button></div>
     {!historyDays&&<p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>}
-    <button type="button" disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh history':index?'Refresh saved opportunities':'Load saved opportunities'}</button>
+    {historyDays&&busy&&<p role="status">Loading recorded signals…</p>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
-      <nav aria-label="Saved opportunity instrument class">
+      {(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
         {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
       </nav>
       {historyDays?<details><summary>Outcome coverage</summary><PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/></details>:<PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>}
@@ -212,8 +212,9 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       <button type="button" aria-pressed={comfy} onClick={()=>setComfy(v=>!v)}>{comfy?'Compact':'Comfy'} view</button>
       <p role="status">{rows.length} matching / {index.rows.length} loaded{historyDays?'':' · 0 qualified'}{index.truncated?(historyDays?' · More history available':' · Latest 50 saved results only'):''}</p>
       {strategy!=='All'&&!index.connected_strategies.includes(strategy)&&<p>{strategy} publication adapter not connected.</p>}
-      {!rows.length&&<p>{historyDays?'No recorded signals match this seven-day view.':'No matching saved research outcomes.'}</p>}
       {historyDays&&index.from_ms&&index.until_ms&&<p>{new Date(index.from_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.until_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.matching_count} saved results in this horizon</p>}
+      </details>}
+      {!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?'No recorded signals match this seven-day view.':'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations appear here. No signals have been reconstructed.</small>}</div>}
       {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load(true)}>Load more history</button>}
       <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
         {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
