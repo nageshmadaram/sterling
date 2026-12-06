@@ -10,7 +10,7 @@ const folds=['train','validation','test'] as const;
 const dateFields=folds.flatMap(f=>[f+'_from',f+'_to']);
 const id=(s:unknown):s is string=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 type B0Comparisons={alternative_strike:'one_step_itm';activation_rupees:number;giveback_rupees:number};
-type Plan=Omit<BatchRequest,'account_id'|'from_date'|'to_date'>&{b0_policy?:B0Policy;b0_comparisons?:B0Comparisons}&Record<string,string|number|B0Policy|B0Comparisons|undefined>;
+type Plan=Omit<BatchRequest,'account_id'|'from_date'|'to_date'>&{b0_policy?:B0Policy;b0_comparisons?:B0Comparisons;require_prospective_test?:boolean}&Record<string,string|number|boolean|B0Policy|B0Comparisons|undefined>;
 const ablationArms=['price_only','fresh_additions','fresh_reductions','pcr_change','premium_confirmation','combined_continuation'] as const;
 const removedFeatures=['net_additions','net_reductions','pcr_change','premium_confirmation'] as const;
 const omittedArms=['without_net_additions','without_net_reductions','without_pcr_change','without_premium_confirmation'] as const;
@@ -28,13 +28,15 @@ type Ablation={selection_exit_summary?:Record<string,Record<string,AblationSumma
  summary:Record<typeof costNames[number],Record<Arm,AblationSummary>>;
  matched_retention?:Record<typeof costNames[number],Record<typeof removedFeatures[number],MatchedRetention>>;limitations:string[]};
 const armsFor=(a:Ablation):readonly Arm[]=>a.version==='pcr-receipt-ordered-ablation-v2'?[...ablationArms,...omittedArms]:ablationArms;
+type Prospective={version:string;required:boolean;registered_ms:number;test_start_ms:number;test_observations:number;receipt_checked_observations:number;status:string;independent_unseen_test_verified:false;performance_verified:false};
 type Study={id:string;account_id:string;qualified:false;state:'registered'|'completed';created_ms:number;completed_ms:number|null;
  manifest:{qualified:false;plan:Plan;implementation:{version:string;calendar_policy:string;module_sha256:Record<string,string>}};
- result:null|{version:string;qualified:false;folds:Record<typeof folds[number],{from_date:string;to_date:string;snapshot_ids:string[];result:BatchReply['result'];ablation?:Ablation;b0?:Ablation}>;
+ result:null|{prospective_registration?:Prospective;version:string;qualified:false;folds:Record<typeof folds[number],{from_date:string;to_date:string;snapshot_ids:string[];result:BatchReply['result'];ablation?:Ablation;b0?:Ablation}>;
  capture_count:number;embargo_snapshot_ids:string[];observations:{id:string;source_ms:number;receipt:unknown}[];
  limitations:string[];receipt_causality_verified:false;walk_forward_verified:false;unseen_test_verified:false;performance_verified:false}};
 const money=(v:number|null)=>v===null?'Unavailable':v.toLocaleString('en-IN',{style:'currency',currency:'INR'});
 function validPlan(p:Plan){
+  if(p.require_prospective_test!==undefined&&typeof p.require_prospective_test!=='boolean')return false;
   if(p.b0_policy!==undefined&&(!validB0Policy(p.b0_policy)||p.cost_low_rupees===undefined||p.cost_high_rupees===undefined))return false;
   const dates=dateFields.map(k=>dateMs(String(p[k]??''))),expiry=dateMs(p.expiry);
   if(dates.some(d=>d===null)||expiry===null)return false;
@@ -116,6 +118,17 @@ function validB0(a:Ablation|undefined,p:Plan,ids:string[]){
   });
  });
 }
+// Date-only form values use UTC for ordering; registration uses midnight IST.
+const testStartIST=(value:string)=>{const day=dateMs(value);return day===null?null:day-19800000;};
+function validProspective(x:Prospective,s:Study,p:Plan,count:number){
+ const expected=testStartIST(String(p.test_from));
+ return x.version==='pcr-prospective-registration-v1'&&x.required===(p.require_prospective_test??false)&&
+  x.registered_ms===s.created_ms&&x.test_start_ms===expected&&x.test_observations===count&&
+  Number.isSafeInteger(x.receipt_checked_observations)&&x.receipt_checked_observations>=0&&
+  x.independent_unseen_test_verified===false&&x.performance_verified===false&&
+  (x.required?x.receipt_checked_observations===count&&x.status===(count?'registration_and_receipts_checked':'no_test_observations'):
+   x.receipt_checked_observations===0&&x.status==='not_required');
+}
 export function validStudy(s:Study,scope:ReplayScope,expectedId?:string,expectedPlan?:Plan){
   try{
     const p=s.manifest.plan,m=s.manifest.implementation;
@@ -125,6 +138,8 @@ export function validStudy(s:Study,scope:ReplayScope,expectedId?:string,expected
       m.version!=='pcr-frozen-continuation-study-v1'||typeof m.calendar_policy!=='string'||
       !m.module_sha256||Object.keys(m.module_sha256).length<1||!Object.values(m.module_sha256).every(id)||
       !Number.isSafeInteger(s.created_ms)||s.created_ms<=0)return false;
+    const testStart=testStartIST(String(p.test_from));
+    if(p.require_prospective_test&&testStart!==null&&s.created_ms>=testStart)return false;
     if(s.state==='registered')return s.result===null&&s.completed_ms===null;
     const r=s.result;
     if(s.state!=='completed'||typeof s.completed_ms!=='number'||s.completed_ms<s.created_ms||!r||
@@ -134,6 +149,9 @@ export function validStudy(s:Study,scope:ReplayScope,expectedId?:string,expected
       !Array.isArray(r.observations)||r.observations.length!==r.capture_count||r.capture_count>120||
       !r.observations.every(o=>id(o.id)&&Number.isSafeInteger(o.source_ms)&&o.source_ms>0)||
       !Array.isArray(r.embargo_snapshot_ids)||!r.embargo_snapshot_ids.every(id))return false;
+    const prospective=r.prospective_registration;
+    if(p.require_prospective_test&&!prospective)return false;
+    if(prospective&&(!validProspective(prospective,s,p,r.folds.test.snapshot_ids.length)))return false;
     const assigned=[...r.embargo_snapshot_ids];
     for(const name of folds){
       const fold=r.folds[name],req={...p,account_id:scope.account,from_date:String(p[name+'_from']),to_date:String(p[name+'_to'])} as BatchRequest;
@@ -184,6 +202,10 @@ export function parseStudyPlan(values:Record<string,string>,scope:ReplayScope):P
     if(!plan.b0_policy||activation===null||giveback===null)return null;
     plan.b0_comparisons={alternative_strike:'one_step_itm',activation_rupees:activation,giveback_rupees:giveback};
   }
+  if(values.require_prospective_test==='yes'){
+    const start=testStartIST(plan.test_from as string);if(start===null||start<=Date.now())return null;
+    plan.require_prospective_test=true;
+  }
   return validPlan(plan)?plan:null;
 }
 
@@ -213,6 +235,8 @@ export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
     <p>Register fixed assumptions before evaluation. Three ordered date folds with calendar-day gaps; at most 120 saved captures across 31 days. No training, optimization or independently unseen test claim.</p>
     <form onSubmit={e=>{e.preventDefault();void request('register');}}><fieldset disabled={busy} className="pcr-replay-form">
       {dateFields.map(k=><label key={k}>{k.replace('_',' ')}<input type="date" required value={values[k]??''} onChange={e=>change(k,e.target.value)}/></label>)}
+      <label><input type="checkbox" checked={values.require_prospective_test==='yes'} onChange={e=>change('require_prospective_test',e.target.checked?'yes':'')}/> Require registration before the test period</label>
+      {values.require_prospective_test==='yes'&&<p>The test date must start in the future (IST). Test observations require original acquisition receipts after registration. This does not establish independently unseen data or sufficient evidence.</p>}
       <label>Study expiry<input type="date" required value={values.expiry??''} onChange={e=>change('expiry',e.target.value)}/></label>
       <label>Embargo days<input type="number" required min="1" max="7" step="1" value={values.embargo_days??''} onChange={e=>change('embargo_days',e.target.value)}/></label>
       {batchFields.map(f=><label key={f.key}>{f.label}<input required type="number" min={f.min} max={f.max} step={'integer' in f?'1':'any'} value={values[f.key]??''} onChange={e=>change(f.key,e.target.value)}/></label>)}
@@ -238,6 +262,7 @@ export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
     {study&&<div aria-live="polite"><h4>{study.state==='registered'?'Registered — not evaluated':'Completed — unqualified research'}</h4>
       <p>Study ID: {study.id}</p>
       {study.state==='registered'&&<button type="button" disabled={busy} onClick={()=>void request('run')}>Evaluate frozen study</button>}
+      {study.result?.prospective_registration&&<p>Prospective registration: {study.result.prospective_registration.status==='no_test_observations'?'No test observations recorded':study.result.prospective_registration.status==='registration_and_receipts_checked'?'Registration and receipt chronology checked':'Not required for this study'}. {study.result.prospective_registration.receipt_checked_observations} of {study.result.prospective_registration.test_observations} test receipts checked. Independent unseen-test access and performance remain unverified.</p>}
       {study.result&&<><p>{study.result.capture_count} captures · {study.result.embargo_snapshot_ids.length} excluded by date gaps. Missing outcomes are not zero-filled.</p>
         <div className="pcr-coverage-scroll"><table><caption>Complete-case observed outcomes</caption><thead><tr><th>Fold</th><th>Captures</th><th>Baseline P&amp;L</th><th>PCR P&amp;L</th><th>Rejected</th><th>Censored (baseline / PCR)</th></tr></thead>
         <tbody>{folds.map(name=>{const r=study.result!.folds[name].result;return <tr key={name}><th scope="row">{name}</th><td>{r.captures}</td><td>{money(r.baseline.observed_net_pnl)}</td><td>{money(r.challenger.observed_net_pnl)}</td><td>{r.context_rejected}</td><td>{r.baseline.incomplete} / {r.challenger.incomplete}</td></tr>;})}</tbody></table></div>
