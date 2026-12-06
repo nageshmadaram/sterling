@@ -6,8 +6,8 @@ export GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?Pass the reviewed target SHA}"
 [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "BLOCKED: Pass an exact lowercase 40-character commit SHA"; exit 2; }
 BRANCH="${2:-main}"
-case "$BRANCH" in main|engineering/pcr-final-acceptance-20261205|engineering/pcr-completion-20261205|engineering/pcr-scalp-observation-feed-20261206|engineering/pcr-history-window-20261206) ;; *) echo "BLOCKED: Unsupported PCR validation ref"; exit 2;; esac
-MEDIA="/run/media/$USER/3331-6535"
+case "$BRANCH" in main|engineering/pcr-final-acceptance-20261205|engineering/pcr-completion-20261205|engineering/pcr-scalp-observation-feed-20261206|engineering/pcr-history-window-20261206|engineering/pcr-operational-hardening-20261206) ;; *) echo "BLOCKED: Unsupported PCR validation ref"; exit 2;; esac
+MEDIA="${PCR_VALIDATION_MEDIA:-/run/media/$USER/3331-6535}"
 MOUNT="$MEDIA/SterlingHQ/Development"
 DEV="$MOUNT/PCR"
 ROOT="$(realpath "$HOME/Sterling")"
@@ -47,7 +47,7 @@ clean_env() {
 cd "$WORK/frontend"
 clean_env ./node_modules/.bin/tsc --noEmit 2>&1 | tee "$EVIDENCE/typescript.log"
 clean_env npm run test -- --run --maxWorkers=2 src/features/options-intelligence 2>&1 | tee "$EVIDENCE/frontend.log"
-if [[ "$BRANCH" == engineering/pcr-history-window-20261206 ]]; then
+if [[ "$BRANCH" == engineering/pcr-history-window-20261206 || "$BRANCH" == engineering/pcr-operational-hardening-20261206 ]]; then
     clean_env env VITE_API_BASE_URL= STERLING_BUILD_SHA="$TARGET" npm run build 2>&1 | tee "$EVIDENCE/build.log"
 fi
 cd "$WORK/backend"

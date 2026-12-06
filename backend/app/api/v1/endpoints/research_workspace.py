@@ -1225,7 +1225,16 @@ class PcrAutomaticStop(PcrAutomaticStart):
 
 
 class PcrApprovedAutomaticStart(PcrAutomaticStart):
+    repeat: bool = False
     modes: list[Literal["continuation","context_continuation","breakout","reversal","directional","dual","hero_zero","btst"]] | None = Field(default=None,min_length=1,max_length=8)
+
+
+def _pcr_regular_scan_deadline(check):
+    from datetime import time as clock
+    now=datetime.now(store.IST)
+    # Existing foreground acquisition uses the regular 15:30 IST cutoff.
+    close=int(datetime.combine(now.date(),clock(15,30),tzinfo=store.IST).timestamp()*1000)
+    return min(close,getattr(check,"session_expires_ms",close))
 
 
 @router.post("/pcr/automatic-scan")
@@ -1250,7 +1259,49 @@ async def pcr_automatic_start(body:PcrApprovedAutomaticStart,request:Request,use
         raise HTTPException(422,"Operator research plan schema or distinct scope invalid") from None
     async def read(plan,identity):
         return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
-    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check))
+    deadline=_pcr_regular_scan_deadline(check)
+    return safe(lambda:scan.start(user.user_id,body.account_id,grant,plans,read,check,
+        repeat_approved=getattr(body,"repeat",False),session_deadline_ms=deadline))
+
+
+class PcrHistoryRecovery(PcrAutomaticStart):
+    from_ms: int = Field(gt=0,le=4102444800000)
+    until_ms: int = Field(gt=0,le=4102444800000)
+
+
+@router.post("/pcr/opportunities/recover")
+async def pcr_recover_history(body:PcrHistoryRecovery,request:Request,user:UserContext=Depends(get_current_user)):
+    """Explicit account-scoped research reconstruction, no broker acquisition."""
+    from pydantic import ValidationError
+    from app.services import pcr_automatic_scan as scan,pcr_history_recovery as recovery
+    owned(user,body.account_id)
+    grant=safe(lambda:scan.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    try:
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+    except (ValidationError,ValueError):
+        raise HTTPException(422,"Approved recovery plan schema invalid") from None
+    return await run_in_threadpool(lambda:safe(lambda:recovery.recover(user.user_id,body.account_id,grant,plans,
+        lambda:scan.permission(user.user_id,body.account_id),check.write_guard,start=body.from_ms,end=body.until_ms,
+        now=int(time.time()*1000),allowed=_stream_session_allowed)))
+
+
+@router.post("/pcr/opportunities/recover-scalp")
+async def pcr_recover_scalp_history(body:PcrHistoryRecovery,request:Request,user:UserContext=Depends(get_current_user)):
+    """Read stopped owned stream archives; never acquire new broker data."""
+    from app.services import pcr_stream_pipeline as pipeline,pcr_scalp_history_recovery as recovery
+    owned(user,body.account_id)
+    grant=safe(lambda:pipeline.permission(user.user_id,body.account_id))
+    check=_background_research_check(request,user,body.account_id)
+    await check()
+    try:
+        return await recovery.recover(user.user_id,body.account_id,grant,start=body.from_ms,end=body.until_ms,
+            now=int(time.time()*1000),check=check,guard=check.write_guard,session_allowed=_stream_session_allowed)
+    except store.ResearchUnavailable as exc:
+        raise HTTPException(503,str(exc)) from None
+    except store.ResearchError as exc:
+        raise HTTPException(422,str(exc)) from None
 
 
 @router.get("/pcr/job-metadata")
@@ -1299,25 +1350,28 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     from app.services import pcr_automatic_scan as automatic, pcr_stream_pipeline as pipeline
     from pydantic import ValidationError
     approved=[]
+    approved_rolling_sweeps=1
     scalp=False
     scalp_repeat=False
-    if connected:
-        try:
-            grant=automatic.permission(user.user_id,account_id)
+    # Configuration is independent of present connectivity. Do not report
+    # a missing retention grant just because the broker is disconnected.
+    try:
+        grant=automatic.permission(user.user_id,account_id)
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
             automatic_history="signal_history" in grant
-            plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
-            if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
-                approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
-        except (store.ResearchError,ValidationError,ValueError):
-            pass
-        try:
-            stream_grant=pipeline.permission(user.user_id,account_id)
-            scalp=True
-            scalp_repeat="repeat" in stream_grant
-        except store.ResearchError:
-            pass
+            approved_rolling_sweeps=grant.get("rolling_sweeps",1)
+            approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
+    except (store.ResearchError,ValidationError,ValueError):
+        pass
+    try:
+        stream_grant=pipeline.permission(user.user_id,account_id)
+        scalp=True
+        scalp_repeat="repeat" in stream_grant
+    except store.ResearchError:
+        pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"approved_scopes":approved,
+            "scanner_configured":configured,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
@@ -1375,6 +1429,7 @@ def _background_research_check(request,user,account_id):
                 or account is None or account[0]!=1 or account[1]!=0 or not account[2]):
             raise store.ResearchError("Persisted research session or account authorization changed")
     check.write_guard=write_guard
+    check.session_expires_ms=expires*1000
     return check
 
 
@@ -1574,7 +1629,8 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
         # acquisition interval before starting the first scope; no bypass.
         return safe(lambda:scan.start(user.user_id,body.account_id,g,plans,read,check,
             permission_check=universe.permission,universe_coverage=None if body.scan_all else coverage,
-            sweep_coverage=coverage if body.scan_all else None,initial_delay=35))
+            sweep_coverage=coverage if body.scan_all else None,initial_delay=35,
+            session_deadline_ms=_pcr_regular_scan_deadline(check)))
     except TimeoutError:
         raise HTTPException(503,"Broker universe discovery timed out; no automatic retry") from None
     finally:

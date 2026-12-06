@@ -15,7 +15,7 @@ type UniverseCoverage={universe_id:string;market_date:string;listed_families:num
 type SweepCoverage=Omit<UniverseCoverage,'page_index'|'page_count'|'page_size'|'not_enrolled_this_job'>;
 export type Job={version:string;account_id:string;job_id:string;state:'running'|'completed'|'interrupted'|'stopped';reason:string|null;
  started_ms:number;ended_ms:number|null;enrolled:number;rows:Row[];market_wide:false;qualified:false;live_entry_authorized:false;
- provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;planned_sweeps?:number;completed_sweeps?:number;completed_evaluations?:number;history_retention_enabled?:boolean;saved_history_count?:number;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
+ provider_capacity_verified:false;performance_verified:false;retention:'transient_memory_only';automatic_restart:false;deadline_ms?:number|null;planned_sweeps?:number;completed_sweeps?:number;completed_evaluations?:number;history_retention_enabled?:boolean;saved_history_count?:number;universe_coverage?:UniverseCoverage|null;sweep_coverage?:SweepCoverage|null};
 const integer=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n);
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
 const stamp=(n:unknown):n is number=>integer(n)&&n>0&&n<4102444800000;
@@ -37,6 +37,12 @@ export function validAutomaticJob(j:Job,account:string){
    new Set(j.rows.map(r=>JSON.stringify([r.underlying,r.exchange,r.expiry,r.mode]))).size!==j.enrolled)return false;
   if((j.history_retention_enabled!==undefined&&typeof j.history_retention_enabled!=='boolean')||
    (j.saved_history_count!==undefined&&(!integer(j.saved_history_count)||j.saved_history_count<0||j.saved_history_count>(j.completed_evaluations??0)||(!j.history_retention_enabled&&j.saved_history_count!==0))))return false;
+  if(j.deadline_ms!==undefined&&j.deadline_ms!==null&&(!stamp(j.deadline_ms)||j.deadline_ms<=j.started_ms))return false;
+  if(j.planned_sweeps!==undefined&&(!integer(j.planned_sweeps)||j.planned_sweeps<1||j.planned_sweeps>32||j.planned_sweeps*j.enrolled>1024))return false;
+  if(j.completed_sweeps!==undefined&&(!integer(j.completed_sweeps)||j.completed_sweeps<0||j.completed_sweeps>(j.planned_sweeps??1)))return false;
+  if(j.completed_evaluations!==undefined&&(!integer(j.completed_evaluations)||j.completed_evaluations<0||j.completed_evaluations>(j.planned_sweeps??1)*j.enrolled||
+     j.completed_evaluations<(j.completed_sweeps??0)*j.enrolled||
+     j.state==='completed'&&j.completed_evaluations!==(j.planned_sweeps??1)*j.enrolled))return false;
   const sw=j.sweep_coverage;
   if(sw!=null&&(j.universe_coverage!=null||!(/^[a-f0-9]{64}$/.test(sw.universe_id))||!/^\d{4}-\d{2}-\d{2}$/.test(sw.market_date)||
    ![sw.listed_families,sw.eligible_families,sw.excluded_families,sw.unidentified_option_rows,sw.selected_families].every(v=>integer(v)&&v>=0)||

@@ -1,8 +1,8 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
-const {get}=vi.hoisted(()=>({get:vi.fn()}));
-vi.mock('../../utils/api',()=>({api:{get}}));
+const {get,post}=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
+vi.mock('../../utils/api',()=>({api:{get,post}}));
 const contract=(text:string)=>(_content:string,element:Element|null)=>element?.tagName==='STRONG'&&element.textContent===text;
 const t=1794889800000;
 const request={account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',mode:'continuation',cost_rupees:10};
@@ -21,7 +21,7 @@ const waiting={...row,id:'b'.repeat(64),status:'wait',result:{...row.result,card
 const historyMeta={as_of_ms:t+1,archive_count:2,candidate_count:1,wait_count:0,history_policy:'observed_signal_time_else_explicit_saved_time_no_backfill'};
 const index={account_id:'a',rows:[row,waiting],truncated:false,coverage:'saved_historical_results_only',
  qualified_count:0,connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false};
-beforeEach(()=>{get.mockReset();get.mockResolvedValue(index);});
+beforeEach(()=>{get.mockReset();post.mockReset();get.mockResolvedValue(index);});
 afterEach(cleanup);
 
 it('filters actual archived results without labeling unknown classes as stocks or indices',async()=>{
@@ -142,4 +142,38 @@ it('renders saved automatic candidate observations with the approved card and re
  render(<PcrSavedOpportunities account="a" strategy="All" autoLoad/>);
  await screen.findByText(contract('NIFTY NOV 100 CE'));
  expect(screen.getByText('Historical · Recorded research')).toBeTruthy();
+});
+
+
+it('labels retrospective research separately and never identifies it as a live recorded signal',async()=>{
+ const ids=['1','2','3'].map(x=>x.repeat(64));
+ const reconstructed={...row,id:'e'.repeat(64),created_ms:t+500,subtype:'historical_reconstruction',
+  request:{...request,reconstruction_id:'4'.repeat(64),plan_sha256:'5'.repeat(64),observations:3,decision_ids:ids,
+    forward_method:'parity',curve_id:null,policy:'current_approved_rules_retroactive_nonoverlapping_v1',
+    rules:{mode:'continuation'},receipt_evidence:ids.map((id,i)=>({id,receipt:{requested_ms:t-1000+i*100,
+      payload_available_ms:t-900+i*100,ready_ms:t-800+i*100,persisted_ms:t-700+i*100}}))},
+  result:{version:'pcr-historical-reconstruction-v1',qualified:false,live_entry_authorized:false,actual_net_pnl:null,
+    performance_verified:false,status:'candidate',reason:null,evaluated_ms:t,
+    card:{underlying:'NIFTY',exchange:'NFO',expiry:row.expiry,mode:'continuation',side:'call',strike:100,
+      symbol:'FIXTURECE',spot:99,ltp:8,max_entry:12,entry_reference:8.2,quantity:50,quote_ms:t-100,signal_ms:t,
+      full_loss_reference:410}}};
+ get.mockResolvedValue({...index,rows:[reconstructed]});
+ render(<PcrSavedOpportunities account="a" strategy="All" autoLoad/>);
+ await screen.findByText(contract('NIFTY NOV 100 CE'));
+ expect(screen.getByText('Reconstructed research · Candidate')).toBeTruthy();
+ expect(screen.queryByText('Historical · Recorded research')).toBeNull();
+});
+
+it('requests explicit retrospective reconstruction only for the displayed owned period',async()=>{
+ const until=t+1,from=until-15*86400000;
+ get.mockResolvedValue({...index,...historyMeta,rows:[],history_days:15,from_ms:from,until_ms:until,
+  strategy:'All',matching_count:0,candidate_count:0,next_cursor:null,stored_chain_captures:3,
+  stored_chain_receipt_count:3,stored_stream_sessions:0,recovery_status:'stored_inputs_require_replay_validation'});
+ post.mockResolvedValue({account_id:'a',policy:'current_approved_rules_retroactive_nonoverlapping_v1',
+    from_ms:from,until_ms:until,retained_decisions:1,candidates:0,wait:1,skipped_windows:0,windows:1,
+    unpaired_captures:0,live_entry_authorized:false,performance_verified:false});
+ render(<PcrSavedOpportunities account="a" strategy="All" historyDays={15} autoLoad/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Recover continuation from saved inputs'}));
+ expect(await screen.findByText(/1 retrospective decisions retained/)).toBeTruthy();
+ expect(post).toHaveBeenCalledWith(expect.stringContaining('/opportunities/recover'),{account_id:'a',from_ms:from,until_ms:until});
 });

@@ -1235,3 +1235,58 @@ def test_prospective_study_accepts_original_receipts_and_keeps_outcomes_unknown(
     assert result['prospective_registration']['receipt_checked_observations']==1
     assert result['folds']['test']['result']['baseline']['observed_net_pnl'] is None
     assert result['performance_verified'] is result['unseen_test_verified'] is False
+
+
+def test_expanded_history_preserves_all_pages_and_scopes(api_client,monkeypatch):
+    from app.services import pcr_opportunity_ledger as ledger
+    client,_=api_client
+    now=NOW+86400000
+    monkeypatch.setattr(ledger.time,"time_ns",lambda:now*1000000)
+    expected=[]
+    with store.connection() as conn:
+        for n in range(270):
+            payload={"strategy":"Intraday","subtype":"continuation","instrument_class":"unknown",
+                "underlying":"NIFTY","exchange":"NFO","expiry":"2026-11-26","status":"candidate","qualified":False,"live":False,
+                "reply":{"result":{"card":{"signal_ms":now-n-1,"number":n}},"request":{"account_id":"a"},"later_snapshot_ids":[]}}
+            expected.append(ledger._persist(conn,"owner","a",payload)["id"])
+        ledger._persist(conn,"other","a",payload)
+    url="/api/v1/kite/research-workspace/pcr/opportunities/history"
+    params={"account_id":"a","days":15}
+    actual=[]
+    while True:
+        response=client.get(url,params=params)
+        assert response.status_code==200,response.text
+        page=response.json()
+        assert page["archive_record_limit"]==4096 and page["archive_count"]==270 and page["matching_count"]==270
+        assert len(page["rows"])<=50
+        actual.extend(r["id"] for r in page["rows"])
+        assert page["stored_chain_receipt_count"]==0 and page["recovery_status"]=="no_chain_or_stream_inputs"
+        if page["next_cursor"] is None:break
+        params.update(as_of_ms=page["as_of_ms"],until_ms=page["until_ms"],cursor=page["next_cursor"])
+        assert len(actual)<270
+    assert actual==expected
+
+
+def test_history_recovery_requires_owned_scope_and_current_explicit_grant(api_client,monkeypatch):
+    from app.services import pcr_automatic_scan as scan
+    client,user=api_client
+    monkeypatch.delenv(scan.ENV,raising=False)
+    url="/api/v1/kite/research-workspace/pcr/opportunities/recover"
+    body={"account_id":"a","from_ms":NOW-86400000,"until_ms":NOW}
+    assert client.post(url,json=body).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"candidate":True}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
+
+
+def test_scalp_history_recovery_rejects_missing_grant_and_cross_account(api_client,monkeypatch):
+    from app.services import pcr_stream_pipeline as pipeline
+    client,user=api_client
+    monkeypatch.delenv(pipeline.ENV,raising=False)
+    url="/api/v1/kite/research-workspace/pcr/opportunities/recover-scalp"
+    body={"account_id":"a","from_ms":NOW-86400000,"until_ms":NOW}
+    assert client.post(url,json=body).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403

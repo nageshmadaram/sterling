@@ -166,3 +166,66 @@ async def test_explicit_rolling_sweeps_are_fair_bounded_and_fresh(monkeypatch):
     with pytest.raises(store.ResearchError):
         scan.start('u','a',g,plans,read,check,permission_check=lambda *a:g,
                    sweep_coverage={'eligible_families':2,'selected_families':2})
+
+
+@pytest.mark.asyncio
+async def test_stop_awaits_admitted_history_write(monkeypatch):
+    import threading
+    g,plans=enroll(monkeypatch)
+    g={**g,"signal_history":{}}
+    entered=threading.Event();release=threading.Event()
+    calls=[]
+    monkeypatch.setattr(scan.history,"preflight",lambda *a:None)
+    def publish(*a,**kw):
+        entered.set()
+        if not release.wait(5):raise RuntimeError("fixture timeout")
+        calls.append(kw["ordinal"])
+    monkeypatch.setattr(scan.history,"publish",publish)
+    async def check():pass
+    reads=[]
+    async def read(p,identity):
+        reads.append(p.underlying)
+        return response(p,len(reads))
+    x=scan.start("u","a",g,plans,read,check,permission_check=lambda *_:g)
+    try:
+        assert await asyncio.to_thread(entered.wait,5)
+        stopping=asyncio.create_task(scan.stop("u","a",x["job_id"]))
+        await asyncio.sleep(0)
+        assert not stopping.done() and calls==[]
+    finally:
+        release.set()
+    await stopping
+    result=scan.get("u","a")
+    assert result["state"]=="stopped" and calls==[1]
+    assert result["saved_history_count"]==result["completed_evaluations"]==1
+    assert [r["state"] for r in result["rows"]]==["wait","incomplete"]
+
+
+@pytest.mark.asyncio
+async def test_explicit_approved_rolling_scan_respects_scope_retention_and_deadline(monkeypatch):
+    g,plans=enroll(monkeypatch)
+    g={**g,"rolling_sweeps":2,"signal_history":{}}
+    monkeypatch.setattr(scan.history,"preflight",lambda *a:None)
+    saved=[]
+    monkeypatch.setattr(scan.history,"publish",lambda *a,**kw:saved.append(kw["ordinal"]))
+    reads=[]
+    async def check():pass
+    async def read(p,identity):
+        reads.append(p.underlying)
+        return response(p,(reads.count(p.underlying)-1)%3+1)
+    args=("u","a",g,plans,read,check)
+    kw={"permission_check":lambda *_:g,"repeat_approved":True}
+    with pytest.raises(store.ResearchError,match="cannot fit"):
+        scan.start(*args,**kw,session_deadline_ms=T+1000)
+    with pytest.raises(store.ResearchError,match="cannot fit"):
+        scan.start(*args,permission_check=lambda *_:g,session_deadline_ms=T+1000)
+    x=scan.start(*args,**kw,session_deadline_ms=T+900000)
+    assert x["planned_sweeps"]==2 and x["deadline_ms"]==T+900000
+    await scan._jobs["u"].task
+    out=scan.get("u","a")
+    assert out["completed_sweeps"]==2 and out["saved_history_count"]==out["completed_evaluations"]==4
+    assert saved==[1,2,3,4] and reads==["NIFTY"]*3+["AXISBANK"]*3+["NIFTY"]*3+["AXISBANK"]*3
+    monkeypatch.setattr(scan,"_jobs",{})
+    plans[0].mode="btst"
+    with pytest.raises(store.ResearchError,match="rolling plan"):
+        scan.start(*args,**kw)
