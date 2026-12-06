@@ -6,6 +6,7 @@ import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrDurableStream} from './PcrDurableStream';
 import {PcrScalpProgress} from './PcrScalpProgress';
 import {useKiteExchanges} from '../../hooks/useKiteExchanges';
+import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import './pcrSignalWorkspace.css';
 
@@ -23,24 +24,13 @@ const fmt=(x:number|null|undefined)=>x==null?'—':x.toLocaleString('en-IN',{max
 const isFresh=(c:Card,now:number)=>c.quote_ms<=now&&now-c.quote_ms<=30000;
 export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;historical?:boolean}){
  const fresh=!historical&&isFresh(c,now);
- const side=c.side==='call'?'CE':c.side==='put'?'PE':'CE + PE';
- const month=new Date(c.expiry+'T00:00:00Z').toLocaleString('en-GB',{month:'short',timeZone:'UTC'}).toUpperCase();
  const mode=category(c.mode),short=mode==='Intraday'?'IN':mode==='Expiry'?'EX':mode==='Dual'?'DU':mode==='Scalp'?'SC':'BTST';
- const stop=c.planning?.stop_reference,target=c.planning?.target_reference,entry=c.entry_reference;
- const levels=typeof stop==='number'&&typeof target==='number'&&stop<entry&&entry<target;
- const delta=Number((c.ltp-entry).toFixed(2)),price=(v:number)=>v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
- const position=(v:number)=>levels?Math.min(100,Math.max(0,(v-stop!)/(target!-stop!)*100)):0;
- return <details className="pcr-signal-card">
-  <summary>
-   <div className="pcr-intel-head pcr-intel-contract-head"><strong title={c.expiry}>{c.underlying} {month} {fmt(c.strike)} <span data-tone={c.side==='call'?'up':c.side==='put'?'down':'neutral'}>{side}</span></strong><span>{short} · <time>{new Date(c.signal_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time></span></div>
-   <div className="pcr-intel-head"><div className="pcr-intel-value"><span className="pcr-intel-quote" title={c.side==='dual'?'Combined CE + PE premium':'Observed premium'}>{price(c.ltp)}</span><span data-tone={delta>0?'up':delta<0?'down':'neutral'} title="Observed premium minus entry reference">{delta>0?'+':delta<0?'−':''}{price(Math.abs(delta))}</span></div><svg className="pcr-intel-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.65"/></svg></div>
-   <small>{fresh?'Research candidate':'Expired candidate'} · {c.side==='dual'?'combined premium · ':''}not a confirmed trade</small>
-  </summary>
-  <div className="pcr-intel-levels"><span>{c.side==='dual'?'Pair SL':'SL'} <span data-tone="down">{stop==null?'—':price(stop)}</span></span><span>Entry <span data-tone="entry">{price(entry)}</span></span><span>Target <span data-tone="up">{target==null?'—':price(target)}</span></span></div>
-  {levels&&<div className="pcr-intel-track" role="img" aria-label="Conditional stop, entry and target scale; marker is observed premium"><div className="pcr-intel-bar"><i data-tone="down" style={{width:position(entry)+'%'}}/><i data-tone="up" style={{width:100-position(entry)+'%'}}/></div><span className="pcr-intel-tick" data-tone="entry" style={{left:position(entry)+'%'}}/><span className="pcr-intel-marker" style={{left:position(c.ltp)+'%'}} title={price(c.ltp)}/></div>}
+ return <PcrCompactSignalCard underlying={c.underlying} expiry={c.expiry} strike={c.strike} side={c.side} horizon={short}
+  timestamp={c.signal_ms} premium={c.ltp} change={c.ltp-c.entry_reference} status={historical?'Historical':fresh?'Current research':'Expired research'} premiumLabel={c.side==='dual'?'Combined CE + PE':undefined}>
+  <PcrCardPlanning stop={c.mode==='btst'?null:c.planning?.stop_reference} entry={c.entry_reference} target={c.planning?.target_reference} observed={c.ltp} pair={c.side==='dual'}/>
   <PcrSignalIntelligence card={c}/>
-  <p className="pcr-intel-foot">{c.side==='dual'?'Equal-quantity pair; combined per-unit references. ':''}Expiry {c.expiry} · Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional references, not actual fills or guaranteed stops.</p>
- </details>;
+  <p className="pcr-intel-foot">{c.symbol} · Expiry {c.expiry} · {c.mode==='btst'?'Overnight research; no guaranteed overnight stop. ':''}{c.side==='dual'?'Equal-unit pair; combined references, no atomic fill assumption. ':''}Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional research, not actual fills or guaranteed stops.</p>
+ </PcrCompactSignalCard>;
 }
 export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalysis:()=>void}){
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
@@ -92,7 +82,7 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
   <nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
   {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady}/><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></>}
-  {horizon!=='Scalp'&&(visible.length?visible.map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>):<div className="pcr-signal-empty">{'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>)}
+  {horizon!=='Scalp'&&(visible.length?<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>:<div className="pcr-signal-empty">{'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>)}
   <PcrSavedOpportunities key={account+':seven-day:'+horizon} account={account} strategy={horizon} autoLoad historyDays={7} refreshRevision={archiveRevision}/>
   {horizon!=='Scalp'&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
 </>}</details>}

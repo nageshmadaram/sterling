@@ -1,5 +1,6 @@
 import type {Card} from './PcrAutomaticScan';
 
+export type EvidenceCard=Pick<Card,'underlying'|'exchange'|'expiry'|'symbol'|'strike'|'side'|'ltp'|'spot'|'quote_ms'|'signal_ms'|'intelligence'>;
 type Sides={call:number;put:number};
 export type Intelligence={
  version:'pcr-card-intelligence-v1';qualified:false;scope:{underlying:string;exchange:string;expiry:string;symbol:string;strike:number;side:'call'|'put'|'dual'};source_ms:number;prior_ms:number;strike_count:number;
@@ -12,7 +13,7 @@ const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 const units=(x:unknown):x is number=>finite(x)&&Number.isSafeInteger(x)&&x>=0;
 const positive=(x:unknown):x is number=>finite(x)&&x>0;
 const sides=['call','put'] as const;
-export function readIntelligence(c:Card):Intelligence|null{
+export function readIntelligence(c:EvidenceCard):Intelligence|null{
  try{
   const e=c.intelligence as Intelligence|undefined|null;
   if(!e||e.version!=='pcr-card-intelligence-v1'||e.qualified!==false||!['call','put','dual'].includes(c.side)||

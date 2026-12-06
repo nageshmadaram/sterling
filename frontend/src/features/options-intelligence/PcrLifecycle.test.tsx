@@ -25,11 +25,12 @@ it('keeps entry and exit references outside the compact summary',()=>{
  const details=container.querySelector('details')!,summary=details.querySelector('summary')!;
  expect(details.open).toBe(false);
  expect(summary.textContent).toContain('NIFTY');
- expect(summary.textContent).toContain('+1.80 pts');
+ expect(summary.textContent).toContain('+1.80');
  expect(summary.textContent).not.toContain('ENTRY');
  expect(summary.textContent).not.toContain('at signal');
  fireEvent.click(summary);
- expect(container.querySelector('[data-entry=true]')?.textContent).toContain('ENTRY');
+ expect(parseFloat((container.querySelector('[data-entry=true]') as HTMLElement).style.left)).toBeCloseTo(60);
+ expect(screen.getAllByText('Observation data unavailable.')).toHaveLength(7);
  expect(screen.getByText('Actual P&L')).toBeTruthy();
  expect(screen.getByText(/T2 unavailable/)).toBeTruthy();
 });

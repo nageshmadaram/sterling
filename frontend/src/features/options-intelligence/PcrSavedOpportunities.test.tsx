@@ -3,6 +3,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 const {get}=vi.hoisted(()=>({get:vi.fn()}));
 vi.mock('../../utils/api',()=>({api:{get}}));
+const contract=(text:string)=>(_content:string,element:Element|null)=>element?.tagName==='STRONG'&&element.textContent===text;
 const t=1794889800000;
 const request={account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',mode:'continuation',cost_rupees:10};
 const row={id:'a'.repeat(64),created_ms:t,strategy:'Intraday',subtype:'continuation',instrument_class:'unknown',
@@ -26,7 +27,7 @@ it('filters actual archived results without labeling unknown classes as stocks o
  const {rerender}=render(<PcrSavedOpportunities account="a" strategy="All"/>);
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
  await screen.findByText(/1 matching \/ 2 loaded/);
- expect(screen.getByText('100 CE')).toBeTruthy();
+ expect(screen.getByText(contract('NIFTY NOV 100 CE'))).toBeTruthy();
  fireEvent.click(screen.getByLabelText('Include WAIT'));
  expect(screen.getByText(/2 matching \/ 2 loaded/)).toBeTruthy();
  expect(screen.getByText(/WAIT · Original gate failed/)).toBeTruthy();
@@ -43,11 +44,11 @@ it('rejects mixed account evidence and qualified or live records',async()=>{
  render(<PcrSavedOpportunities account="a" strategy="All"/>);
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
  await screen.findByRole('alert');
- expect(screen.queryByText('100 CE')).toBeNull();
+ expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
  get.mockResolvedValue({...index,rows:[{...row,live:true}]});
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
  await screen.findByRole('alert');
- expect(screen.queryByText('100 CE')).toBeNull();
+ expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
 });
 
 
@@ -63,12 +64,12 @@ it('shows saved scalp outcomes under the stock filter and retains missing P&L',a
  get.mockResolvedValue({...index,rows:[row,scalp]});
  render(<PcrSavedOpportunities account="a" strategy="Scalp"/>);
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
- await screen.findByText('AXIS-FIXTURE-CE');
+ await screen.findByText(/AXIS-FIXTURE-CE · Expiry/);
  fireEvent.click(screen.getByRole('button',{name:'Stocks'}));
  expect(screen.getByText(/1 matching \/ 2 loaded/)).toBeTruthy();
  expect(screen.getByText('Insufficient later observations for replay')).toBeTruthy();
  expect(screen.getByText('Actual P&L')).toBeTruthy();
- expect(screen.queryByText('100 CE')).toBeNull();
+ expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
 });
 
 
@@ -86,17 +87,17 @@ it('renders contextual dual outcomes separately from live or actual P&L',async()
  get.mockResolvedValue({...index,rows:[row,dual]});
  render(<PcrSavedOpportunities account="a" strategy="Dual"/>);
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
- await screen.findByText('100 CE + PE');
+ await screen.findByText(contract('NIFTY NOV 100 CE + PE'));
  expect(screen.getByText('190')).toBeTruthy();
  expect(screen.getByText('Actual P&L')).toBeTruthy();
- expect(screen.queryByText('100 CE')).toBeNull();
+ expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
 });
 
 it('automatically loads seven-day historical signals and labels the observed timestamp',async()=>{
  get.mockResolvedValue({...index,rows:[{...row,history_ms:t,history_time_basis:'signal_observation'}],history_days:7,
   from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
  render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
- expect(await screen.findByText('100 CE')).toBeTruthy();
+ expect(await screen.findByText(contract('NIFTY NOV 100 CE'))).toBeTruthy();
  expect(screen.getByText('Historical signals · last 7 days')).toBeTruthy();
  expect(get.mock.calls[0][0]).toContain('/opportunities/history?');
  expect(screen.getByText(/Signal observation:/)).toBeTruthy();
@@ -106,5 +107,5 @@ it('rejects a history reply outside the seven-day request instead of showing old
  get.mockResolvedValue({...index,rows:[{...row,history_ms:t-8*86400000,history_time_basis:'signal_observation'}],history_days:7,
   from_ms:t-7*86400000,until_ms:t,strategy:'All',matching_count:1,next_cursor:null});
  render(<PcrSavedOpportunities account="a" strategy="All" historyDays={7} autoLoad/>);
- await screen.findByRole('alert');expect(screen.queryByText('100 CE')).toBeNull();
+ await screen.findByRole('alert');expect(screen.queryByText(contract('NIFTY NOV 100 CE'))).toBeNull();
 });

@@ -1,3 +1,5 @@
+import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
+import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import {useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {explicitNumber,type ReplayIndexRow} from './pcrReplaySelection';
@@ -66,28 +68,12 @@ export function validLifecycle(x:LifecycleReply,req:Record<string,unknown>,decis
 export function PcrLifecycleCard({result,comfy=false}:{result:LifecycleResult;comfy?:boolean}){
   const c=result.card;
   if(!c)return <p role="status">WAIT · {result.reason}</p>;
-  const reference=c.entry_vwap??c.entry_reference;
-  const movement=c.ltp===null?null:c.ltp-reference;
-  const levels=[{label:'SL',value:c.stop_reference},{label:'ENTRY',value:c.entry_vwap},{label:'T1',value:c.target_reference}]
-    .filter((v):v is {label:string;value:number}=>positive(v.value));
-  const low=Math.min(...levels.map(l=>l.value)),high=Math.max(...levels.map(l=>l.value));
-  const x=(v:number)=>12+296*(v-low)/(high-low||1);
-  return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
-    <summary>
-      <div className="pcr-radar-top"><strong>{c.underlying} <small>{price(c.spot_at_last_observation)}</small></strong>
-        <time dateTime={new Date(c.signal_ms).toISOString()}>{time(c.signal_ms)}</time></div>
-      <div className="pcr-radar-main"><div><strong className={c.side==='call'?'pcr-radar-ce':'pcr-radar-pe'}>{c.strike} {c.side==='call'?'CE':'PE'}</strong><small>{c.expiry} · Intraday continuation</small></div>
-        <div><strong>{price(c.ltp)}</strong><small>{movement===null?'Movement unavailable':(movement>=0?'+':'')+movement.toFixed(2)+' pts'}</small></div></div>
-      <small>{result.setup_state} · {result.sampled_state} · Historical</small>
-    </summary>
-    {levels.length===3&&<div className="pcr-lifecycle-levels" aria-label="Hypothetical premium references">
-      <svg className="pcr-lifecycle-track" viewBox="0 0 320 24" role="img" aria-label="Relative stop, entry and target premium levels">
-        <line x1="12" y1="12" x2="308" y2="12" stroke="currentColor" strokeOpacity=".3" strokeWidth="2"/>
-        {levels.map(l=>l.label==='ENTRY'?<rect key={l.label} x={x(l.value)-4} y="4" width="8" height="16" fill="currentColor"/>:
-          <circle key={l.label} cx={x(l.value)} cy="12" r="4" fill="currentColor" fillOpacity=".65"/>)}
-      </svg>
-      {levels.map(level=><span key={level.label} data-entry={level.label==='ENTRY'}><strong>{level.label}</strong> {price(level.value)}</span>)}
-    </div>}
+  return <PcrCompactSignalCard underlying={c.underlying} expiry={c.expiry} strike={c.strike} side={c.side} horizon="IN"
+    timestamp={c.quote_ms} premium={c.ltp} change={c.ltp===null?null:c.ltp-c.entry_reference}
+    status={'Historical · '+result.sampled_state} className={comfy?'pcr-lifecycle-comfy':''}>
+    <PcrCardPlanning stop={c.stop_reference} entry={c.entry_reference} target={c.target_reference} observed={c.ltp}/>
+    <PcrSignalIntelligence card={null}/>
+    <p>Original signal: {time(c.signal_ms)} IST · {c.symbol}. Latest archived quote shown above; intelligence context was not captured in this legacy record.</p>
     <p>Scenario exit references only. T2 unavailable. No stop or trailing fill guarantee.</p>
     <dl>
       <div><dt>Underlying at signal / last observation</dt><dd>{price(c.spot_at_signal)} / {price(c.spot_at_last_observation)}</dd></div>
@@ -104,7 +90,7 @@ export function PcrLifecycleCard({result,comfy=false}:{result:LifecycleResult;co
     </dl>
     <p>{result.reason}. Source-time research only; receipt causality unverified. LTP is not an executable quote.</p>
     <ol>{result.events.map((e,i)=><li key={i}>{time(e.source_ms)} · {e.state} · {e.reason}</li>)}</ol>
-  </details>;
+  </PcrCompactSignalCard>;
 }
 
 export function PcrLifecycle({request,decision,rows}:{request:Record<string,unknown>;decision:unknown;rows:ReplayIndexRow[]}){

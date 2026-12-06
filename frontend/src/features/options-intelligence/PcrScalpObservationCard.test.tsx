@@ -11,12 +11,12 @@ const card=(signal:ScalpSignal|null)=>render(<PcrScalpObservationCard underlying
 it('renders observed bid changes and no synthetic chain values',()=>{
  const view=card(s);
  const details=view.container.querySelector('details')!;
- expect(screen.getByText('EXACTCE')).toBeTruthy();
- expect(within(details.querySelector('summary')!).getByText('+0.50')).toBeTruthy();
+ expect(screen.getByText(/EXACTCE · Expiry/)).toBeTruthy();
+ expect(within(details.querySelector('summary')!).getByText('−0.20')).toBeTruthy();
  details.open=true;
- expect(within(screen.getByRole('region',{name:'Scalp market intelligence'})).getByText('+1.00')).toBeTruthy();
+ expect(within(screen.getByRole('region',{name:'Market Intelligence'})).getByText('+1.00')).toBeTruthy();
  expect(screen.getByText(/PCR, OI, IV and chain price levels are unavailable/)).toBeTruthy();
- expect(screen.getByText(/Captured research, not live entry/)).toBeTruthy();
+ expect(screen.getByText(/Captured research/)).toBeTruthy();
 });
 it('keeps legacy capture data readable without invented changes or references',()=>{
  card({...s,evidence:undefined});
