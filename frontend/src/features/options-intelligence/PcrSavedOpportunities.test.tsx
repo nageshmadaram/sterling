@@ -128,3 +128,18 @@ it('opens 15 days and extends the range by seven nonoverlapping days even after 
  expect(get.mock.calls[1][0]).toContain('until_ms='+from);
  expect(get.mock.calls[1][0]).toContain('as_of_ms='+(t+1));
 });
+
+
+it('renders saved automatic candidate observations with the approved card and recorded status',async()=>{
+ const auto={...row,id:'e'.repeat(64),subtype:'automatic_observation',
+  request:{...request,job_id:'1'.repeat(32),plan_sha256:'2'.repeat(64),observations:3,evaluation_ordinal:1},
+  result:{version:'pcr-automatic-history-v1',qualified:false,live_entry_authorized:false,actual_net_pnl:null,
+    performance_verified:false,status:'candidate',reason:null,evaluated_ms:t,
+    card:{underlying:'NIFTY',exchange:'NFO',expiry:row.expiry,mode:'continuation',side:'call',strike:100,
+      symbol:'FIXTURECE',spot:99,ltp:8,max_entry:12,entry_reference:8.2,quantity:50,quote_ms:t-100,signal_ms:t,
+      full_loss_reference:410}}};
+ get.mockResolvedValue({...index,rows:[auto]});
+ render(<PcrSavedOpportunities account="a" strategy="All" autoLoad/>);
+ await screen.findByText(contract('NIFTY NOV 100 CE'));
+ expect(screen.getByText('Historical · Recorded research')).toBeTruthy();
+});

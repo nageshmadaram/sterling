@@ -170,6 +170,17 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
         raw=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND created_ms<=? LIMIT ?",
                          (owner,account,w.snapshot,MAX_ROWS+1)).fetchall()
         if len(raw)>MAX_ROWS:raise store.ResearchError("Archive exceeds bounded history capacity; no records silently omitted")
+        # These are present archive inputs, not completeness/causality proof.
+        # Legacy chain rows do not have a guaranteed save clock, so these
+        # descriptive counts are deliberately not part of the frozen cursor.
+        chain_count=conn.execute("""SELECT COUNT(*) FROM research_snapshots
+            WHERE owner=? AND account=? AND kind='chain' AND asof>=? AND asof<? AND asof<=?""",
+            (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
+        stream_count=0
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pcr_recording_sessions'").fetchone():
+            stream_count=conn.execute("""SELECT COUNT(*) FROM pcr_recording_sessions
+                WHERE owner=? AND account=? AND started_ms>=? AND started_ms<? AND started_ms<=?""",
+                (owner,account,w.start,w.end,w.snapshot)).fetchone()[0]
         rows=[]
         for record in raw:
             item=_compact(_decode(record));t,basis=_history_time(item)
@@ -178,7 +189,8 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
         selected,meta=policy.page(rows,w,strategy)
     except ValueError as exc:
         raise store.ResearchError(str(exc)) from None
-    return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta}
+    return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta,
+            "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count}
 
 
 def get(owner,account,identity):

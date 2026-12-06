@@ -173,9 +173,13 @@ async def _run(j,plans,read,check):
                                     (decision["status"]=="candidate")!=(decision["card"] is not None)):
                                 raise store.ResearchError("Unexpected research decision")
                             if "signal_history" in j.grant:
-                                await asyncio.to_thread(history.publish,j.owner,j.account,j.grant,lambda:_current_grant(j),
-                                    getattr(check,"write_guard",None),job_id=j.identity,ordinal=j.completed_evaluations+1,
-                                    plan=p,result=result)
+                                try:
+                                    await asyncio.to_thread(history.publish,j.owner,j.account,j.grant,lambda:_current_grant(j),
+                                        getattr(check,"write_guard",None),job_id=j.identity,ordinal=j.completed_evaluations+1,
+                                        plan=p,result=result)
+                                except Exception:
+                                    j.reason="Signal history publication failed; prior evidence retained; no retry"
+                                    raise
                                 j.saved_history_count+=1
                             # Retain only compact card and reason, not chain data,
                             # full model diagnostics, or a broker/order credential.
@@ -203,7 +207,7 @@ async def _run(j,plans,read,check):
     except Exception:
         # Do not expose raw broker errors or retry implicitly.
         j.state="interrupted"
-        j.reason="Acquisition, authorization, session or timeout failure; no automatic retry"
+        j.reason=j.reason or "Acquisition, authorization, session or timeout failure; no automatic retry"
     finally:
         if monitor_id is not None:
             monitor.close(j.owner,j.account,monitor_id)

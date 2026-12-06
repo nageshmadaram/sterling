@@ -37,7 +37,7 @@ type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
 };
 type Row=(ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
 type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null;as_of_ms?:number;archive_count?:number;candidate_count?:number;wait_count?:number;
- history_policy?:string;view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
+ history_policy?:string;stored_chain_captures?:number;stored_stream_sessions?:number;view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
 const id=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 function validContinuation(r:ContinuationRow,account:string){
@@ -123,6 +123,7 @@ function validAutomatic(r:AutomaticRow,account:string){
  const req=r.request,x=r.result;
  const modes:Record<string,string>={...contextModes,context_continuation:'Intraday'};
  return id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
+   typeof r.underlying==='string'&&r.underlying.length>0&&['NFO','BFO'].includes(r.exchange)&&/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&
    req.account_id===account&&req.underlying===r.underlying&&req.exchange===r.exchange&&req.expiry===r.expiry&&
    typeof req.mode==='string'&&modes[req.mode]===r.strategy&&typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&
    id(req.plan_sha256)&&typeof req.evaluation_ordinal==='number'&&Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024&&
@@ -206,6 +207,7 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
 
 export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;autoLoad?:boolean;refreshRevision?:number;historyDays?:7|15}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [newHistory,setNewHistory]=useState(false);const lastRevision=useRef(refreshRevision);
   const [asset,setAsset]=useState<Asset>('All'),[wait,setWait]=useState(false),[comfy,setComfy]=useState(false);
   const lock=useRef(false),pending=useRef(false),alive=useRef(true);
   const binding=account+':'+(historyDays?strategy:'all-archive'),scope=useRef(binding),latestLoad=useRef<()=>void>(()=>{});scope.current=binding;
@@ -215,7 +217,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     const previous=mode==='refresh'?null:index;
     if(mode!=='refresh'&&(!historyDays||!previous||
       (mode==='more'?!previous.next_cursor:!!previous.next_cursor)))return;
-    const requestedScope=binding;lock.current=true;setBusy(true);if(!previous)setIndex(null);setError('');
+    const requestedScope=binding;lock.current=true;setBusy(true);if(!previous){setIndex(null);setNewHistory(false);}setError('');
     try{
       const query=new URLSearchParams({account_id:account});
       const days=mode==='earlier'?7:mode==='more'?previous!.history_days:historyDays;
@@ -257,14 +259,24 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     finally{lock.current=false;if(alive.current){setBusy(false);if(pending.current){pending.current=false;latestLoad.current();}}}
   }
   latestLoad.current=()=>{void load();};
-  useEffect(()=>{setIndex(null);if(autoLoad)void load();},[account,autoLoad,refreshRevision,historyDays,historyDays?strategy:null]);
+  useEffect(()=>{setIndex(null);setNewHistory(false);if(autoLoad)void load();},[account,autoLoad,historyDays,historyDays?strategy:null]);
+  useEffect(()=>{
+    if(lastRevision.current===refreshRevision)return;
+    lastRevision.current=refreshRevision;
+    if(!autoLoad)return;
+    // Keep older windows and multi-page browsing stable; explicit Refresh starts a new snapshot.
+    if(historyDays&&index&&((index.view_until_ms!-index.view_from_ms!)>historyDays*86400000||index.rows.length>50)){setNewHistory(true);return;}
+    if(historyDays&&busy){setNewHistory(true);return;}
+    void load();
+  },[refreshRevision,autoLoad]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
     <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
     <button type="button" aria-label={historyDays?'Refresh history':undefined} disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh':index?'Refresh saved opportunities':'Load saved opportunities'}</button></div>
     {!historyDays&&<p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>}
     {historyDays&&busy&&<p role="status">Loading recorded signals…</p>}
-    {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only previously saved evaluations; absent dates do not prove that no opportunity occurred.'}</small></div>}
+    {historyDays&&newHistory&&<p role="status">New saved evaluations available. Refresh to start a new 15/7-day history snapshot.</p>}
+    {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only previously saved evaluations; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}</div>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
       {(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
