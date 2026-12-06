@@ -144,6 +144,50 @@ class Supplement:
     provenance:str
 
 
+class KiteSupplement:
+    """Actual aligned peer history plus reviewed watchlist and daily levels.
+
+    Daily higher-timeframe levels and the explicitly supplied AVWAP anchor
+    are research choices. Missing sector/watchlist data stays unavailable;
+    no absence of supply is inferred from missing pivots.
+    """
+    def __init__(self,sector_source,watchlist,*,avwap_anchor,revision,clock):
+        from .sector_source import Source
+        from .watchlists import watchlist_valid
+        if (not isinstance(sector_source,Source) or not isinstance(watchlist,Watchlist)
+                or not callable(clock) or not watchlist_valid(watchlist,clock())
+                or not _aware(avwap_anchor) or avwap_anchor>clock()
+                or not isinstance(revision,str) or not revision.strip()):
+            raise ValueError("reviewed Kite supplement required")
+        self.sector_source=sector_source
+        self.watchlist=watchlist
+        self.avwap_anchor=avwap_anchor
+        self.revision=revision
+        self.clock=clock
+
+    async def compose(self,binding,now,stock,market):
+        from .history_source import History
+        from .watchlists import watchlist_valid
+        if (not _aware(now) or not isinstance(stock,History)
+                or not isinstance(market,History) or stock.binding!=binding
+                or market.binding!=self.sector_source.benchmark
+                or not watchlist_valid(self.watchlist,now)):
+            return None
+        sector=await self.sector_source(binding)
+        at=self.clock()
+        if (sector is None or not _aware(at) or at<now
+                or not watchlist_valid(self.watchlist,at)
+                or not sector.observed_at<=at<sector.valid_until
+                or any(x.as_of>at for x in (stock.daily,market.daily))):
+            return None
+        return Supplement(binding.symbol,binding.token,at,
+            min(sector.valid_until,self.watchlist.valid_until),
+            stock.daily,market.daily,sector.benchmark,sector.members,sector.moves,
+            self.watchlist,self.avwap_anchor,True,False,False,
+            ":".join(("daily-levels-research",self.revision,sector.provenance,
+                      self.watchlist.provenance)))
+
+
 class InputsSource:
     """Compose actual Kite history and breadth with reviewed upstream context.
 
@@ -157,7 +201,8 @@ class InputsSource:
                 or not isinstance(breadth_source,BreadthSource)
                 or market_binding!=breadth_source.buffer.binding
                 or market_binding.asset!="INDEX"
-                or not callable(supplement) or not callable(clock)):
+                or not (callable(supplement) or isinstance(supplement,KiteSupplement))
+                or not callable(clock)):
             raise ValueError("verified context sources required")
         self.history_source=history_source
         self.breadth_source=breadth_source
@@ -183,7 +228,10 @@ class InputsSource:
         at=self.clock()
         if not _aware(at) or at<now:
             return None
-        extra=await self.supplement(binding,at)
+        if isinstance(self.supplement,KiteSupplement):
+            extra=await self.supplement.compose(binding,at,stock,market)
+        else:
+            extra=await self.supplement(binding,at)
         at=self.clock()
         if (not isinstance(extra,Supplement) or extra.underlying!=binding.symbol
                 or extra.token!=binding.token
