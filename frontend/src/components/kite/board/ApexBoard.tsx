@@ -300,7 +300,7 @@ export function ApexBoard(){
         <div className="apx-metric"><dt>Entry windows</dt><dd>{active?signals.length:'—'}</dd></div>
         <div className="apx-metric"><dt>Feed connection</dt><dd>{s?.capture?.connected===true?'Connected':s?'Not connected':'—'}</dd></div>
       </dl>
-      <p className="apx-mode-note">Observation view · APEX automation authority: {s?.automation_authority==='LIVE_AUTOMATION_ENABLED'?'Authorized (entry revalidated)':s?.automation_authority==='DISABLED'?'Disabled for this account':s?.automation_authority==='BLOCKED_OR_UNKNOWN'?'Blocked or unverified':'Unknown'} · {today||'Session unknown'} · IST</p>
+      <p className="apx-mode-note">Observation view · APEX automation authority: {s?.automation_authority==='LIVE_AUTOMATION_ENABLED'?'Authorized at last check; entry still requires revalidation':s?.automation_authority==='DISABLED'?'Disabled for this account':s?.automation_authority==='BLOCKED_OR_UNKNOWN'?'Blocked or unverified':'Unknown'} · {today||'Session unknown'} · IST</p>
     </header>
     <div className="apx-section">
       {status.isError?<p className="apx-notice" role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Live scanner status unavailable. Recorded history can still be read.'}</p>:reconnect?<div role="status" className="apx-notice"><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" className="apx-primary" onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p className="apx-notice" role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
