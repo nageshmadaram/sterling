@@ -128,3 +128,33 @@ def test_chase_and_duplicate_bin_and_cooldown():
     assert not can_rearm(now_ms=61999, terminal_ms=32000, consecutive_nonqualifying_bins=5)
     assert not can_rearm(now_ms=62000, terminal_ms=32000, consecutive_nonqualifying_bins=4)
     assert can_rearm(now_ms=62000, terminal_ms=32000, consecutive_nonqualifying_bins=5)
+
+
+def test_account_budget_refusal_preserves_market_qualification():
+    from app.engines.apex.fixed_time_admission import BudgetSnapshot, evaluate
+    p = calculate(series())
+    snapshot = BudgetSnapshot(
+        account_scope="owner-account", as_of_ms=30000, valid_until_ms=32000,
+        available_cash_after_reservations=D("60000"),cash_buffer=D("100"),
+        entry_charge_reserve=D("50"),per_trade_stop_budget=D("1000"),
+        per_trade_premium_budget=D("20000"),aggregate_stop_budget=D("5000"),
+        aggregate_premium_budget=D("100000"),existing_reserved_stop=D("0"),
+        existing_reserved_premium=D("0"),daily_loss=D("0"),daily_loss_limit=D("1000"),
+        existing_apex_exposure=False,existing_underlying_exposure=False,
+        concentration_permitted=True,settlement_margin_sufficient=True,authority_permitted=True)
+    d = evaluate(p,snapshot,account_scope="owner-account",now_ms=31000,exchange_lot=500)
+    assert not p.failed_gates
+    assert d.state == "BLOCKED" and d.quantity == 0
+    assert d.failed_gates == ("PREMIUM_BUDGET_EXCEEDED",)
+    assert d.minimum_cash_required == D("50200")
+    d = evaluate(p,replace(snapshot,per_trade_premium_budget=D("55000")),
+                 account_scope="owner-account",now_ms=31000,exchange_lot=500)
+    assert d.state == "BUDGET_CHECK_PASSED" and d.quantity == 500
+    d = evaluate(p,replace(snapshot,existing_underlying_exposure=True,
+                           authority_permitted=None,available_cash_after_reservations=None),
+                 account_scope="owner-account",now_ms=32000,exchange_lot=1000)
+    assert {"ACCOUNT_SNAPSHOT_STALE","EXACTLY_ONE_LOT_REQUIRED",
+            "UNKNOWN_AVAILABLE_CASH_AFTER_RESERVATIONS","UNDERLYING_EXPOSURE_EXISTS",
+            "UNKNOWN_AUTHORITY_PERMITTED","PREMIUM_BUDGET_EXCEEDED"} <= set(d.failed_gates)
+    assert d.quantity == 0
+    assert evaluate(p,snapshot,account_scope="other",now_ms=31000,exchange_lot=500).failed_gates == ("ACCOUNT_SCOPE_MISMATCH",)
