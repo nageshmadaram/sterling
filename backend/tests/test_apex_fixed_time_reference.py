@@ -96,3 +96,35 @@ def test_nonlinear_fees_target_is_first_satisfying_tick():
 def test_missing_target_limit_refuses():
     with pytest.raises(ValueError,match="TARGET_NOT_FEASIBLE"):
         calculate(series(), limit=D("102"))
+
+
+def test_confirmation_and_refresh_never_extend_original_opportunity():
+    from app.engines.apex.fixed_time_episode import arm, advance, admission_deadline
+    p = calculate(series())
+    episode = arm("episode", "contract", "CE", 31000, p, TICK)
+    assert episode.chase_ceiling == D("100.20")
+    confirmed = advance(episode, contract_id="contract", side="CE", boundary_ms=32000, plan=p)
+    assert confirmed.state == "QUALIFIED" and confirmed.valid_until_ms == 47000
+    revised = advance(confirmed, contract_id="contract", side="CE", boundary_ms=33000, plan=p)
+    assert revised.valid_until_ms == confirmed.valid_until_ms
+    assert revised.episode_id == episode.episode_id
+    assert admission_deadline(revised, decision_ms=33500, quote_valid_until_ms=34200) == 34200
+    assert admission_deadline(revised, decision_ms=46900, quote_valid_until_ms=47900) == 47000
+    with pytest.raises(ValueError, match="ADMISSION_EXPIRED"):
+        admission_deadline(revised, decision_ms=33500, quote_valid_until_ms=33500)
+    with pytest.raises(ValueError, match="OPPORTUNITY_NOT_CURRENT"):
+        admission_deadline(revised, decision_ms=47000, quote_valid_until_ms=47900)
+
+
+def test_chase_and_duplicate_bin_and_cooldown():
+    from app.engines.apex.fixed_time_episode import arm, advance, can_rearm
+    p = calculate(series())
+    episode = arm("episode", "contract", "CE", 31000, p, TICK)
+    with pytest.raises(ValueError, match="NEW_COMPLETED_BIN_REQUIRED"):
+        advance(episode, contract_id="contract", side="CE", boundary_ms=31000, plan=p)
+    invalid = advance(episode, contract_id="contract", side="CE", boundary_ms=32000,
+                      plan=replace(p, entry=D("100.25")))
+    assert invalid.state == "INVALIDATED"
+    assert not can_rearm(now_ms=61999, terminal_ms=32000, consecutive_nonqualifying_bins=5)
+    assert not can_rearm(now_ms=62000, terminal_ms=32000, consecutive_nonqualifying_bins=4)
+    assert can_rearm(now_ms=62000, terminal_ms=32000, consecutive_nonqualifying_bins=5)
