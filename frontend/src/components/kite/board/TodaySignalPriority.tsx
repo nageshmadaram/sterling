@@ -34,6 +34,9 @@ export const TODAY_STRATEGIES: readonly TodaySignalStrategy[] = [
   'SuperTrend', 'Snapback', 'Gamma-Unwind', 'EMA Trend',
 ];
 
+// Archived boards retain diagnostic reads, but must not gate the active workspace.
+const ACTIVE_HISTORY_STRATEGIES: readonly TodaySignalStrategy[] = ['SuperTrend', 'Snapback'];
+
 const IST_DAY_FORMAT=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 export function istDay(date: Date): string {
   // Do not assume locale punctuation/order: browsers can format en-CA as
@@ -67,8 +70,8 @@ function activeJob(data: unknown): boolean {
 
 /**
  * A single cross-strategy, current-IST-day read barrier. All four read-only
- * snapshots start concurrently even when their boards are hidden. Older
- * history/backfill is not requested until each current-day read has completed.
+ * snapshots retain their diagnostics even when their boards are hidden. Only
+ * active SuperTrend/Snapback current-day reads gate older history/backfill.
  * This does NOT change entry authorization or trigger broker orders.
  */
 export function TodaySignalPriorityProvider({ children }: { children: React.ReactNode }) {
@@ -76,7 +79,7 @@ export function TodaySignalPriorityProvider({ children }: { children: React.Reac
   const view = useView();
   // Live and simulation have separate caches, but one live view can contain
   // multiple Kite accounts. Releasing history for account A must never be
-  // reused as proof the four current-day reads loaded for account B.
+  // reused as proof the active current-day reads loaded for account B.
   const { data: kiteStatus } = useKiteStatus();
   const activeAccountId = kiteStatus?.account_id || 'no-active-account';
   const [day, setDay] = React.useState(() => istDay(new Date()));
@@ -107,7 +110,7 @@ export function TodaySignalPriorityProvider({ children }: { children: React.Reac
     'EMA Trend': stageOf(ema, activeJob(ema.data), dayStart, failedJob(ema.data)),
   };
 
-  // Once today's four snapshots have passed, a later intraday scan must not
+  // Once today's active snapshots have passed, a later intraday scan must not
   // hide history all over again. At the next IST date, gate anew.
   // The workspace may switch between live and simulation views without
   // reloading the page. A complete live-account read cannot release historical
@@ -116,9 +119,9 @@ export function TodaySignalPriorityProvider({ children }: { children: React.Reac
   const [releasedScope, setReleasedScope] = React.useState('');
   // An unavailable strategy must not freeze ALL other boards' history
   // indefinitely. Its current-day read was attempted and failed; preserve
-  // the red error state while allowing older read-only rows once every
-  // source has finished or failed. Never mistake a failed scan for a pass.
-  const allLoaded = TODAY_STRATEGIES.every(name =>
+  // the red error state while allowing older read-only rows once active sources
+  // have finished or failed. Archive diagnostics do not block active history.
+  const allLoaded = ACTIVE_HISTORY_STRATEGIES.every(name =>
     stages[name] === 'ready' || stages[name] === 'error');
   React.useEffect(() => {
     if (!replay && allLoaded) setReleasedScope(scope);
@@ -162,7 +165,8 @@ export function TodaySignalPriorityStatus() {
       <div className="today-priority-expanded">
         <p>IST {state.day} · {parts.join(' · ')}</p>
         <p>A response only confirms that the API responded, not that a fresh scan
-          generated a signal. A failed strategy does not hide other boards' history.</p>
+          generated a signal. Only active SuperTrend and Snapback responses gate history;
+          archived Gamma-Unwind and EMA Trend statuses are diagnostic.</p>
         {failures.length > 0 && <p role="alert">
           Unavailable: {failures.join(', ')}. Review the API and scan status.
         </p>}
