@@ -32,7 +32,7 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
   <p className="pcr-intel-foot">{c.symbol} · Expiry {c.expiry} · {c.mode==='btst'?'Overnight research; no guaranteed overnight stop. ':''}{c.side==='dual'?'Equal-unit pair; combined references, no atomic fill assumption. ':''}Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional research, not actual fills or guaranteed stops.</p>
  </PcrCompactSignalCard>;
 }
-export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalysis:()=>void}){
+export function PcrSignalWorkspace({account}:{account:string}){
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
  const [archiveRevision,setArchiveRevision]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false),alive=useRef(true);
@@ -77,14 +77,22 @@ export function PcrSignalWorkspace({account,onAnalysis}:{account:string;onAnalys
  }
  const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No configured research scope for this view.';
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
-  <header className="pcr-signal-line"><div><h2>PCR Signals</h2><small>Zerodha Kite · scoped research candidates</small></div><button type="button" onClick={onAnalysis}>Analysis</button></header>
-  <div className="pcr-signal-status"><p role="status">{message}</p><div className="pcr-signal-line"><span>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</span>{job?.state==='running'?<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>:<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}</div>}</div></div>
+  <h2 className="pcr-screen-reader">PCR Signals</h2>
+  <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
+  </div>
+  <div className="pcr-feed-status"><p role="status">{message}</p>
+   {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
+   <details className="pcr-feed-controls"><summary>Scan controls</summary>
+    <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned</p>
+    {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}</div>}
+   </details>
+  </div>
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
-  <nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
-  {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady}/><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></>}
-  {horizon!=='Scalp'&&(visible.length?<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>:<div className="pcr-signal-empty">{'No current '+(horizon==='All'?'PCR':horizon)+' candidates.'}</div>)}
+  {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
+   <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
+  {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
   <PcrSavedOpportunities key={account+':seven-day:'+horizon} account={account} strategy={horizon} autoLoad historyDays={7} refreshRevision={archiveRevision}/>
-  {horizon!=='Scalp'&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
+  {horizon!=='Scalp'&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
 </>}</details>}
  </section>;
 }

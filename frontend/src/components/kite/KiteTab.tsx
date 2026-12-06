@@ -366,8 +366,7 @@ export function KiteTab() {
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr') {
       content = <section aria-label="PCR workspace">
-        <header style={{padding:'12px 16px'}}><PcrVersionSelector/></header>
-        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane key="default-pcr" />}
+        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" initialScreen="chain" researchSurface="pcr" /> : <><header style={{padding:'12px 16px'}}><PcrVersionSelector/></header><PcrPane key="default-pcr" /></>}
       </section>;
     }
     else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;

@@ -4,7 +4,7 @@ import {api} from '../../utils/api';
 import {PcrScalpObservationCard} from './PcrScalpObservationCard';
 import {freshScalpRows,validScalpProgress,type ScalpProgress} from './pcrScalpProgress';
 
-export function PcrScalpProgress({account,enabled}:{account:string;enabled:boolean}){
+export function PcrScalpProgress({account,enabled,compact=false}:{account:string;enabled:boolean;compact?:boolean}){
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{
   const update=()=>setNow(Date.now());
@@ -25,8 +25,8 @@ export function PcrScalpProgress({account,enabled}:{account:string;enabled:boole
  const data=enabled&&!progress.isError?progress.data:undefined;
  const fresh=freshScalpRows(data,now);
  return <section className="pcr-signal-workspace" aria-label="Provisional Scalp observations">
-  <div className="pcr-signal-line"><h3>Scalp capture observations</h3><small>{fresh.length} provisional</small></div>
-  <p className="pcr-intel-note">First decision window of each authorized active capture. Observations expire after 3 seconds. Not confirmed trades or final saved outcomes.</p>
+  {!compact&&<><div className="pcr-signal-line"><h3>Scalp capture observations</h3><small>{fresh.length} provisional</small></div>
+  <p className="pcr-intel-note">First decision window of each authorized active capture. Observations expire after 3 seconds. Not confirmed trades or final saved outcomes.</p></>}
   {!enabled?<p role="status">Regular session and approved capture required.</p>:
    progress.isError?<p role="status">Capture progress unavailable. No current observations shown.</p>:
    progress.isPending?<p role="status">Checking active capture…</p>:

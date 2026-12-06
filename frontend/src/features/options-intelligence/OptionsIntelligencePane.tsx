@@ -11,6 +11,7 @@ import {FuturesFlowPane} from './FuturesFlowPane';
 type ResearchSurface = 'pcr'|'chain-oi'|'instrument-oi';
 import {indiaMarketDate, isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
+import {PcrVersionSelector} from '../../components/kite/FeatureVersionSettings';
 import {PcrSignalWorkspace} from './PcrSignalWorkspace';
 import {PcrResearchRadar} from './PcrResearchRadar';
 import {ResearchSourceShell} from '../brokers/ResearchSourceShell';
@@ -41,8 +42,12 @@ function ExtendedPcrLanding(props:PaneProps){
 }
 function ExtendedPcrAccount({account,connected,...props}:PaneProps&{account:string;connected:boolean}){
   const [analysis,setAnalysis]=useState(false);
-  if(!connected)return <section className="pcr-signal-workspace"><h2>PCR Signals</h2><p role="status">Connect an authorized Zerodha Kite account in the Broker book.</p></section>;
-  return analysis?<><div className="pcr-signal-workspace"><h2>Extended PCR · Analysis</h2><p>Positioning and research tools. The main signal workspace and seven-day history are one level back.</p><button type="button" onClick={()=>setAnalysis(false)}>Back to PCR signals</button></div><KiteResearchPane {...props} initialScreen="chain"/></>:<PcrSignalWorkspace account={account} onAnalysis={()=>setAnalysis(true)}/>;
+  return <>
+   <header className="pcr-workspace-header"><PcrVersionSelector compact/>{connected&&<button type="button" onClick={()=>setAnalysis(v=>!v)}>{analysis?'Back to PCR signals':'Analysis'}</button>}</header>
+   {!connected?<section className="pcr-signal-workspace"><h2 className="pcr-screen-reader">PCR Signals</h2><p role="status">Connect an authorized Zerodha Kite account in the Broker book.</p></section>:
+    analysis?<><div className="pcr-signal-workspace"><h2>Extended PCR · Analysis</h2><p>Positioning and research tools.</p></div><KiteResearchPane {...props} initialScreen="chain"/></>:<PcrSignalWorkspace account={account}/>}
+  </>;
+
 }
 
 function KiteResearchPane(props:PaneProps={}) {
