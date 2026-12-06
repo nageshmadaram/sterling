@@ -24,7 +24,7 @@ export function PcrScalpObservationCard({underlying,symbol,expiry,side,strike,si
   </summary>
   <div className="pcr-intel-levels"><span>Entry reference <span data-tone="entry">{price(e?.entry_reference)}</span></span><span>Entry cap {price(s?.entry_cap)}</span><span>Qty {fmt(s?.quantity)}</span></div>
   {s&&<div className="pcr-intelligence">
-   <section className="pcr-intel-section" aria-label="Scalp market intelligence"><div className="pcr-intel-head"><h3>Market Intelligence</h3><span className="pcr-intel-direction" data-tone="neutral" title="No independently confirmed PCR direction">ND</span></div>
+   <section className="pcr-intel-section" aria-label="Scalp market intelligence"><div className="pcr-intel-head"><h3>Market Intelligence</h3><span className="pcr-intel-direction" data-tone="neutral" title="No independently confirmed PCR direction"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h14m-4-4 4 4-4 4M17 14H3m4-4-4 4 4 4"/></svg>ND</span></div>
     <div className="pcr-intel-two">
      <div className="pcr-intel-cell"><span>Stock Price</span><div className="pcr-intel-value">{price(s.spot)} {e&&<Change value={s.spot-e.prior_spot}/>}</div></div>
      <div className="pcr-intel-cell"><span>Decision Ask</span><div className="pcr-intel-value">{price(s.ask)} {e&&<Change value={s.ask-e.prior_ask}/>}</div></div>

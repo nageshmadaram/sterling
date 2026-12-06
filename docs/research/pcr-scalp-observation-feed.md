@@ -1,0 +1,11 @@
+# Scalp observation cards and repeat reconnection
+
+This change extends the current bounded stock-stream research path, not execution. Both transient and newly saved durable results project only the last two of the first three decision ticks. The projection exposes a prior observed stock price, bid and ask, the conditional entry VWAP, and the existing evaluator's sell-VWAP velocity and acceleration. Later observations must not change the decision evidence. No broker requests, subscriptions, new orders, or changes to rules and live-entry authorization.
+
+The frontend uses a compact expandable card consistent with the approved PCR design, with exact symbol, expiry, historical decision bid, signed observed changes and separate entry cap. It does not relabel bid as LTP or replay as actual P&L. Missing OI, IV, price-level and earlier-observation data remains unavailable. Old archived records are not automatically republished or backfilled; the immutable archive identity includes the full result payload. Newly captured outcomes carry optional versioned evidence.
+
+Opening the Scalp landing tab reconnects through the existing account-scoped read-only job status endpoint. Active repeats poll every 5 seconds; idle status every 30 seconds and on focus. A newly discovered completed capture triggers the existing saved-opportunity refresh. This does not start, restart, resume, or retry an acquisition. Captures still require configured operator grants, regular market hours and existing full-mode subscriptions.
+
+Isolated validation at the two implementation revisions: four Python tests passed using hash-matched pure projection source and test files; twelve standalone Node assertions and strict TypeScript compilation passed on the hash-matched pure frontend evidence model. React rendering, backend integration and full application build are not verified. Added regression fixtures and validation script inclusion. Continuous low-latency stock-stream scanning across the market is still pending; captured results are historical research and no performance claim is made.
+
+Production remains on the previously published frontend until its existing build failure is corrected. This branch is intentionally not merged or deployed. The precise production compiler/build diagnostic is not available from this environment.
