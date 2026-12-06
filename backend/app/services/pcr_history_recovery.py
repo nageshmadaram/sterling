@@ -13,7 +13,7 @@ from app.engines.pcr.sampled_replay import day, ReplayError
 from app.engines.pcr.strike_comparison import Rules
 from app.engines.pcr.execution_economics import planning_levels, EconomicsError
 from app.services import research_workspace as store, pcr_foreground_monitor as monitor
-from app.services import pcr_opportunity_ledger as ledger, pcr_scan_history as history
+from app.services import pcr_opportunity_ledger as ledger, pcr_scan_history as history, pcr_card_intelligence
 from app.services.pcr_durable_recorder import _storage
 
 MAX_INPUTS=240
@@ -147,10 +147,17 @@ def recover(owner,account,grant,plans,current,guard,*,start,end,now,allowed):
                     session_allowed=allowed,forward_method=p.forward_method,mode="continuation")
                 if decision["status"]=="candidate":
                     c=decision["card"]
-                    c["planning"]=planning_levels(debit=c["debit"],size=c["quantity"],round_trip_cost=p.cost_rupees,
-                        target_rupees=p.target_rupees,stop_rupees=p.planning_stop_rupees,overnight=False)
-                    if p.planning_stop_rupees is not None and c["planning"]["stop_reference"] is None:
-                        raise EconomicsError("Configured stop reference unavailable")
+                    try:
+                        c["intelligence"]=pcr_card_intelligence.build([r["frame"] for r in group],c,session_allowed=allowed)
+                    except ReplayError:
+                        c["intelligence"]=None
+                    try:
+                        c["planning"]=planning_levels(debit=c["debit"],size=c["quantity"],round_trip_cost=p.cost_rupees,
+                            target_rupees=p.target_rupees,stop_rupees=p.planning_stop_rupees,overnight=False)
+                        if p.planning_stop_rupees is not None and c["planning"]["stop_reference"] is None:
+                            raise EconomicsError("Configured stop reference unavailable")
+                    except EconomicsError as exc:
+                        decision={"status":"wait","card":None,"reason":str(exc)}
                 payload=decision_payload(account,p,group,curve,available,decision)
                 if len(json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode())>history.MAX_AUTOMATIC_RECORD:
                     raise ValueError("Recovery record budget exceeded")

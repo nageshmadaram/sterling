@@ -1336,22 +1336,23 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     approved_rolling_sweeps=1
     scalp=False
     scalp_repeat=False
-    if connected:
-        try:
-            grant=automatic.permission(user.user_id,account_id)
+    # Configuration is independent of present connectivity. Do not report
+    # a missing retention grant just because the broker is disconnected.
+    try:
+        grant=automatic.permission(user.user_id,account_id)
+        plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
+        if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
             automatic_history="signal_history" in grant
             approved_rolling_sweeps=grant.get("rolling_sweeps",1)
-            plans=[PcrForegroundScan.model_validate(p) for p in grant["plans"]]
-            if len({(p.underlying,p.exchange,p.expiry,p.mode) for p in plans})==len(plans):
-                approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
-        except (store.ResearchError,ValidationError,ValueError):
-            pass
-        try:
-            stream_grant=pipeline.permission(user.user_id,account_id)
-            scalp=True
-            scalp_repeat="repeat" in stream_grant
-        except store.ResearchError:
-            pass
+            approved=[{"mode":m,"exchange":e} for m,e in sorted({(p.mode,p.exchange) for p in plans})]
+    except (store.ResearchError,ValidationError,ValueError):
+        pass
+    try:
+        stream_grant=pipeline.permission(user.user_id,account_id)
+        scalp=True
+        scalp_repeat="repeat" in stream_grant
+    except store.ResearchError:
+        pass
     return {"account_id":account_id,"market":market,"connected":connected,
             "scanner_configured":configured,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,

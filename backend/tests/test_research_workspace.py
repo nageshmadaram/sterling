@@ -1265,3 +1265,16 @@ def test_expanded_history_preserves_all_pages_and_scopes(api_client,monkeypatch)
         params.update(as_of_ms=page["as_of_ms"],until_ms=page["until_ms"],cursor=page["next_cursor"])
         assert len(actual)<270
     assert actual==expected
+
+
+def test_history_recovery_requires_owned_scope_and_current_explicit_grant(api_client,monkeypatch):
+    from app.services import pcr_automatic_scan as scan
+    client,user=api_client
+    monkeypatch.delenv(scan.ENV,raising=False)
+    url="/api/v1/kite/research-workspace/pcr/opportunities/recover"
+    body={"account_id":"a","from_ms":NOW-86400000,"until_ms":NOW}
+    assert client.post(url,json=body).status_code==422
+    assert client.post(url,json={**body,"account_id":"b"}).status_code==403
+    assert client.post(url,json={**body,"candidate":True}).status_code==422
+    user.view="simulation"
+    assert client.post(url,json=body).status_code==403
