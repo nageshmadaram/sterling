@@ -233,7 +233,14 @@ def _halt_new_entries(uid: str, client, reason: str) -> bool:
     return True
 
 
+def _archive_enabled(uid: str) -> bool:
+    from app.services.archived_strategies import enabled
+    return enabled(uid, "gamma_move")
+
+
 def auto_execute(uid: str) -> bool:
+    if not is_sim_uid(uid) or not _archive_enabled(uid):
+        return False
     try:
         from app.services.kite_engine import state as engine_state
         shared = bool(getattr(engine_state.get_config(uid), "auto_execute", False))
@@ -279,7 +286,7 @@ def has_tick_work(uid: str) -> bool:
         from app.services import gamma_move_scanner as scanner
         # Memory first: an idle tenant must not cost a config read on every tick batch.
         return positions or (
-            scanner.has_watchers(uid) and bool(get_config(uid).enabled)
+            scanner.has_watchers(uid) and _archive_enabled(uid) and bool(get_config(uid).enabled)
         )
     except Exception:
         return positions
@@ -288,7 +295,7 @@ def has_tick_work(uid: str) -> bool:
 async def _subscribe_watched(uid: str, session: Session) -> None:
     from app.services import gamma_move_scanner as scanner
     tokens: set[int] = set()
-    if bool(get_config(uid).enabled):
+    if _archive_enabled(uid) and bool(get_config(uid).enabled):
         for rt in scanner.runtimes(uid).values():
             try:
                 tokens.add(int(rt.contract.instrument.instrument_id))
@@ -350,10 +357,14 @@ async def scan_once(
     slot from historical data instead of selecting contracts from the current
     spot/OI state.
     """
+    if not _archive_enabled(uid):
+        return {"watching": 0, "signals": [], "message": "strategy archived"}
     cfg = get_config(uid)
     if not cfg.enabled:
         return {"watching": 0, "signals": [], "message": "engine disabled"}
     async with _lock_for(uid):
+        if not _archive_enabled(uid):
+            return {"watching": 0, "signals": [], "message": "strategy archived"}
         session = session_for(uid, cfg)
         from app.services import gamma_move_scanner as scanner
         now = _now()
@@ -401,7 +412,7 @@ async def _paper_poll_ticks(uid: str) -> list[dict]:
     if is_paper(uid) is not True:
         return []
     from app.services import gamma_move_scanner as scanner
-    rts = scanner.runtimes(uid)
+    rts = scanner.runtimes(uid) if _archive_enabled(uid) else {}
     positions = positions_store.open_positions(uid)
     if not rts and not positions:
         return []
@@ -443,7 +454,7 @@ async def _paper_poll_ticks(uid: str) -> list[dict]:
 
 
 async def _register_signals(uid: str, signals: list[GammaSignal]) -> None:
-    if not signals:
+    if not signals or not _archive_enabled(uid):
         return
     session = session_for(uid)
     fresh: list[GammaSignal] = []
@@ -616,6 +627,8 @@ def gamma_entry_book_refusal(*, bid: float, ask: float, ask_qty: int, quantity: 
 
 
 async def arm(uid: str, signal_id: str) -> dict:
+    if not _archive_enabled(uid) or not is_sim_uid(uid):
+        return {"ok": False, "code": "strategy_archived", "message": "Gamma Unwind is available for restored virtual research only"}
     cfg = get_config(uid)
     if not cfg.enabled:
         return {"ok": False, "message": "Gamma Unwind is switched off"}
@@ -2191,7 +2204,7 @@ async def _manage_position_tick(uid: str, pos: PositionState,
 async def on_ticks(uid: str, ticks: list) -> str:
     from app.services import gamma_move_scanner as scanner
     signals: list[GammaSignal] = []
-    if bool(get_config(uid).enabled):
+    if _archive_enabled(uid) and bool(get_config(uid).enabled):
         signals = scanner.process_ticks(uid, ticks)
         await _register_signals(uid, signals)
 
@@ -2568,7 +2581,7 @@ async def _scan_uid(uid: str, now: datetime, out: dict[str, dict]) -> None:
     async def _upkeep() -> bool:
         if (
             is_paper(uid) is True
-            and (scanner.has_watchers(uid) or positions_store.open_positions(uid))
+            and ((_archive_enabled(uid) and scanner.has_watchers(uid)) or positions_store.open_positions(uid))
         ):
             ticks = await _paper_poll_ticks(uid)
             if ticks:
@@ -2589,7 +2602,9 @@ async def _scan_uid(uid: str, now: datetime, out: dict[str, dict]) -> None:
         # Scheduled history/selection work belongs to verified exchange days.
         # This is scan admission only: broker truth and owned-position upkeep
         # above keep running when the market is closed or its calendar is unknown.
-        scan_enabled = cfg.enabled
+        scan_enabled = cfg.enabled and _archive_enabled(uid)
+        if not _archive_enabled(uid):
+            out.setdefault(uid, {})["scan_skipped"] = "strategy_archived"
         if scan_enabled:
             try:
                 from app.core.session_calendar import is_trading_session
