@@ -28,7 +28,7 @@ for(const width of [320,1440])test(`seven-day history is visible on closed marke
  await page.setViewportSize({width,height:1000});await page.goto('/e2e/options-research/history.html');
  await expect(page.getByText('Market closed. No fresh signals.')).toBeVisible();
  await expect(page.getByRole('heading',{name:'Historical signals · last 7 days'})).toBeVisible();
- await expect(page.getByText('100 CE',{exact:true})).toBeVisible();
+ await expect(page.getByText('NIFTY DEC 100 CE',{exact:true})).toBeVisible();
  await expect(page.getByText(/Signal observation:/)).toBeVisible();
  expect(writes).toEqual([]);
 });

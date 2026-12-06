@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import type {Card} from './PcrAutomaticScan';
+import type {EvidenceCard} from './pcrCardEvidence';
 
 import {readIntelligence,formatChange,type Intelligence} from './pcrCardEvidence';
 export {readIntelligence,type Intelligence} from './pcrCardEvidence';
@@ -23,7 +23,7 @@ function Metric({label,children}:{label:string;children:ReactNode}){
 }
 function Note({children}:{children:ReactNode}){return <p className="pcr-intel-note">{children}</p>;}
 const sections=['Market Intelligence','Price & Open Interest','Fresh Positions','Positioning Balance','Option Volatility','Key Price Levels','Stock Movement'];
-function priceDirection(c:Card,e:Intelligence):Direction{
+function priceDirection(c:EvidenceCard,e:Intelligence):Direction{
  if(e.premium_change<=0)return 'ND';
  return c.side==='call'&&e.spot_change>0?'CE':c.side==='put'&&e.spot_change<0?'PE':'ND';
 }
@@ -32,7 +32,7 @@ function growthText(ce:number,pe:number){
  if(ce===pe)return 'Both sides recorded equal net OI changes.';
  return 'Net OI '+(ce>=0&&pe>=0?'increased more on the '+(ce>pe?'call':'put')+' side.':'changes are shown above; they do not identify buying or writing.');
 }
-function PriceLevels({c,e}:{c:Card;e:Intelligence}){
+function PriceLevels({c,e}:{c:EvidenceCard;e:Intelligence}){
  // Tied strikes are shown in full. Never choose an arbitrary wall or max-pain strike.
  const entries=[{name:'PE OI Wall',values:e.put_walls},{name:'Max Pain',values:e.max_pain},{name:'CE OI Wall',values:e.call_walls}];
  const all=[c.spot,...entries.flatMap(x=>x.values)],lo=Math.min(...all),hi=Math.max(...all);
@@ -44,9 +44,14 @@ function PriceLevels({c,e}:{c:Card;e:Intelligence}){
  {nearest.length>0&&<div className="pcr-intel-track" role="img" aria-label={'Stock price '+fmt(c.spot)+' on the returned strike reference scale'}>{entries.flatMap((x,i)=>x.values.map(v=><span key={i+':'+v} className="pcr-intel-tick" data-tone={i===0?'down':i===2?'up':'neutral'} style={{left:at(v)+'%'}}/>))}<span className="pcr-intel-marker" style={{left:at(c.spot)+'%'}} title={'Stock price '+fmt(c.spot)}/></div>}
  <Note>{ties.length?ties.length===1?'Nearest reference: '+fmt(ties[0])+' · '+fmt(distance!)+' pts '+(ties[0]>c.spot?'above':ties[0]<c.spot?'below':'away')+'.':'Equally near references: '+ties.map(fmt).join(', ')+' · '+fmt(distance!)+' pts away.':'Price-level references unavailable.'}</Note></>;
 }
-export function PcrSignalIntelligence({card:c}:{card:Card}){
- const e=readIntelligence(c);
- if(!e)return <div className="pcr-intelligence">{sections.map(name=><Section key={name} title={name} wave={name==='Option Volatility'}><Note>Observation data unavailable.</Note></Section>)}</div>;
+export type PartialObservation={spot:number;spot_change:number|null;premium_change:number|null;side:'call'|'put';premiumLabel:string};
+export function PcrSignalIntelligence({card:c,partial}:{card:EvidenceCard|null;partial?:PartialObservation}){
+ const e=c?readIntelligence(c):null;
+ if(!c||!e)return <div className="pcr-intelligence">{sections.map(name=>{
+ const direction:Direction=partial&&partial.premium_change!==null&&partial.premium_change>0&&partial.spot_change!==null?(partial.side==='call'&&partial.spot_change>0?'CE':partial.side==='put'&&partial.spot_change<0?'PE':'ND'):'ND';
+ return <Section key={name} title={name} wave={name==='Option Volatility'} direction={name==='Market Intelligence'?direction:name==='Stock Movement'&&partial&&partial.spot_change!==null?(partial.spot_change>0?'CE':partial.spot_change<0?'PE':'ND'):'ND'}>
+ {partial&&name==='Market Intelligence'?<><div className="pcr-intel-two"><Metric label="Stock Price"><Change value={partial.spot_change} fixed/></Metric><Metric label={partial.premiumLabel}><Change value={partial.premium_change} fixed/></Metric></div><Note>{partial.spot_change===null?'Previous decision observation unavailable.':'Previous aligned decision tick comparison; PCR context unavailable.'}</Note></>:partial&&name==='Stock Movement'?<div className="pcr-intel-value">{price(partial.spot)} <Change value={partial.spot_change} suffix=" pts" fixed/></div>:<Note>Observation data unavailable.</Note>}
+ </Section>;})}</div>;
  const label=c.side==='dual'?'Pair':c.side==='call'?'Call':'Put',direction=priceDirection(c,e);
  const ce=e.totals.call,pe=e.totals.put,total=ce+pe,oldPcr=e.prior_totals.call?e.prior_totals.put/e.prior_totals.call:null,pcr=ce?pe/ce:null;
  const ceNet=ce-e.prior_totals.call,peNet=pe-e.prior_totals.put,maxNet=Math.max(Math.abs(ceNet),Math.abs(peNet));
@@ -59,14 +64,14 @@ export function PcrSignalIntelligence({card:c}:{card:Card}){
  <div className="pcr-intel-two"><Metric label={label+' Premium'}>{price(c.ltp)} <Change value={e.premium_change} fixed/></Metric><Metric label={label+' OI'}>{fmt(e.oi)} <Change value={e.oi_change}/></Metric></div>
  <Note>{label+' premium '+(e.premium_change>0?'rose':e.premium_change<0?'fell':'was unchanged')+' as '+(c.side==='dual'?'combined selected-strike OI ':'outstanding OI ')+(e.oi_change>0?'increased':e.oi_change<0?'decreased':'was unchanged')+'.'}</Note></Section>
  <Section title="Fresh Positions">
- {sides.map((side,i)=>{const net=side==='call'?ceNet:peNet;return <div className="pcr-intel-fresh" key={side}><div className="pcr-intel-fresh-row"><span>{side==='call'?'CE':'PE'}</span><div className="pcr-intel-bar" aria-hidden="true"><i data-tone={i===0?'up':'down'} style={{width:(maxNet?Math.abs(net)/maxNet*100:0)+'%'}}/></div><Change value={net}/></div><div className="pcr-intel-fresh-detail"><span>Added {fmt(e.additions[side])}</span><span>Reduced {fmt(e.reductions[side])}</span></div></div>;})}
+ {sides.map((side,i)=>{const net=side==='call'?ceNet:peNet;return <div className="pcr-intel-fresh" key={side}><div className="pcr-intel-fresh-row"><span>{side==='call'?'CE':'PE'}</span><div className="pcr-intel-bar" aria-hidden="true"><i data-tone={i===0?'up':'down'} style={{width:(maxNet?Math.abs(net)/maxNet*100:0)+'%'}}/></div><Change value={net}/></div><div className="pcr-intel-fresh-detail"><span>Added <Change value={e.additions[side]}/></span><span>Reduced <Change value={-e.reductions[side]}/></span></div></div>;})}
  <Note>{growthText(ceNet,peNet)}</Note></Section>
  <Section title="Positioning Balance"><div className="pcr-intel-value">PCR {pcr===null?'—':pcr.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})} <Change value={pcr!==null&&oldPcr!==null?pcr-oldPcr:null}/></div>
  {total>0&&<div className="pcr-intel-comparison"><span>CE {(ce/total*100).toFixed(1)}%</span><div className="pcr-intel-bar"><i data-tone="up" style={{width:ce/total*100+'%'}}/><i data-tone="down" style={{width:pe/total*100+'%'}}/></div><span>{(pe/total*100).toFixed(1)}% PE</span></div>}
  <Note>{!ce?'Call OI is zero; PCR is unavailable.':pe===ce?'Put and Call OI are equal.':'Put OI is '+fmt(balance!)+'% '+(pe>ce?'higher':'lower')+' than Call OI.'}</Note></Section>
  <Section title="Option Volatility" wave>
  <div className="pcr-intel-two">{([{label:'CE Volatility',v:e.call_iv,d:e.call_iv_change},{label:'PE Volatility',v:e.put_iv,d:e.put_iv_change}]).map(x=><Metric key={x.label} label={x.label}>{x.v===null?'—':fmt(x.v)+'%'} <Change value={x.d} suffix=" pp"/></Metric>)}</div>
- <Note>{e.call_iv_change===null||e.put_iv_change===null?'Reported ATM volatility change unavailable.':e.call_iv_change>0&&e.put_iv_change>0?'Volatility is rising for both options. A drop could reduce both premiums.':e.call_iv_change<0&&e.put_iv_change<0?'Volatility is falling for both options, which can reduce premiums.':'ATM volatility changes do not establish a CE or PE direction.'}</Note></Section>
+ <Note>{e.call_iv_change===null||e.put_iv_change===null?'Reported ATM volatility change unavailable.':e.call_iv_change>0&&e.put_iv_change>0?'Volatility is rising on both sides. Direction unclear.':e.call_iv_change<0&&e.put_iv_change<0?'Volatility is falling for both options, which can reduce premiums.':'ATM volatility changes do not establish a CE or PE direction.'}</Note></Section>
  <Section title="Key Price Levels"><PriceLevels c={c} e={e}/></Section>
  <Section title="Stock Movement" direction={e.spot_change>0?'CE':e.spot_change<0?'PE':'ND'}><div className="pcr-intel-value">{price(c.spot)} <Change value={e.spot_change} suffix=" pts" fixed/></div></Section>
  <p className="pcr-intel-foot">Captured at signal · {fmt((e.source_ms-e.prior_ms)/1000)}s change · {e.strike_count} returned strikes · OI in provider units · Reported IV at ATM {fmt(e.atm_strike)}. Direction is descriptive, not entry approval.</p>

@@ -1,5 +1,6 @@
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {afterEach,expect,it} from 'vitest';
+import {PcrCardPlanning} from './PcrCompactSignalCard';
 import {SignalCard} from './PcrSignalWorkspace';
 import {readIntelligence,PcrSignalIntelligence,type Intelligence} from './PcrSignalIntelligence';
 import type {Card} from './PcrAutomaticScan';
@@ -15,12 +16,12 @@ const card:Card={underlying:'AXISBANK',exchange:'NFO',expiry:'2026-11-26',mode:'
  target_reference:26.5,stop_reference:22.5,stop_reason:null,round_trip_cost:50,target_rupees:150,stop_rupees:250,
  reference_only:true,actual_fill:false}};
 const section=(name:string)=>within(screen.getByRole('region',{name}));
-it('renders the approved compact header and all six principles after one expansion',()=>{
+it('renders the approved compact header and all seven intelligence sections after one expansion',()=>{
  render(<SignalCard card={card} now={now}/>);
  const header=screen.getByTitle(card.expiry);
  const details=header.closest('details')!;
  expect(details.open).toBe(false);
- expect(screen.getByText('Research candidate · not a confirmed trade')).toBeTruthy();
+ expect(screen.getByText('Current research')).toBeTruthy();
  fireEvent.click(details.querySelector('summary')!);
  expect(details.open).toBe(true);
  expect(screen.getByText('26.50')).toBeTruthy();
@@ -36,8 +37,8 @@ it('renders the approved compact header and all six principles after one expansi
 });
 it('does not present previous candidates as fresh even when their timestamp is recent',()=>{
  render(<SignalCard card={card} now={now} historical/>);
- expect(screen.getByText('Expired candidate · not a confirmed trade')).toBeTruthy();
- expect(screen.queryByText('Research candidate · not a confirmed trade')).toBeNull();
+ expect(screen.getByText('Historical')).toBeTruthy();
+ expect(screen.queryByText('Current research')).toBeNull();
 });
 it('rejects inconsistent totals, chronology and invalid IV without generating fallback numbers',()=>{
  for(const invalid of [{...e,totals:{call:1,put:1}},{...e,source_ms:now+1},{...e,call_iv:501},{...e,scope:{...e.scope,symbol:'OTHER'}},{...e,oi_change:9000}]){
@@ -63,4 +64,45 @@ it('keeps a dual pair neutral and identifies the combined premium',()=>{
  expect(section('Market Intelligence').getByText('ND')).toBeTruthy();
  expect(section('Market Intelligence').getByText('Pair Premium')).toBeTruthy();
  expect(section('Price & Open Interest').getByText('Pair OI')).toBeTruthy();
+});
+
+it('reproduces the handover scales and signed position arithmetic',()=>{
+ const {container}=render(<SignalCard card={card} now={now}/>);
+ (container.querySelector('details') as HTMLDetailsElement).open=true;
+ const left=(selector:string)=>parseFloat((container.querySelector(selector) as HTMLElement).style.left);
+ expect(left('[data-entry=true]')).toBeCloseTo(50);
+ expect(left('[data-observed=true]')).toBeCloseTo(65);
+ expect(left('.pcr-intel-section[aria-label="Key Price Levels"] .pcr-intel-marker')).toBeCloseTo(42);
+ const bars=container.querySelectorAll('.pcr-intel-fresh-row i');
+ expect(parseFloat((bars[0] as HTMLElement).style.width)).toBeCloseTo(30.1587,3);
+ expect((bars[1] as HTMLElement).style.width).toBe('100%');
+ expect(bars[1].getAttribute('data-tone')).toBe('down');
+ expect(section('Fresh Positions').getByText('−4,200')).toBeTruthy();
+ expect(section('Fresh Positions').getByText('+8,000')).toBeTruthy();
+ expect(section('Positioning Balance').getByText('CE 47.2%')).toBeTruthy();
+ expect(section('Positioning Balance').getByText('52.8% PE')).toBeTruthy();
+ expect(section('Key Price Levels').getByText('Nearest reference: 1,400 · 1.6 pts above.')).toBeTruthy();
+ expect(within(container.querySelector('summary')!).getByText('+0.60')).toBeTruthy();
+ expect(section('Market Intelligence').getByText('+0.59')).toBeTruthy();
+});
+it('keeps tiny nonzero header changes signed instead of rounding into zero',()=>{
+ const {container}=render(<SignalCard card={{...card,ltp:card.entry_reference+.001}} now={now}/>);
+ expect(within(container.querySelector('summary')!).getByText('+<0.01')).toBeTruthy();
+});
+
+it('omits invalid conditional scales and never invents an overnight stop',()=>{
+ const {container,rerender}=render(<PcrCardPlanning stop={25} entry={24.5} target={26.5} observed={25.1}/>);
+ expect(container.querySelector('.pcr-planning-track')).toBeNull();
+ rerender(<PcrCardPlanning stop={22.5} entry={24.5} target={26.5} observed={30}/>);
+ expect((container.querySelector('[data-observed]') as HTMLElement).style.left).toBe('100%');
+ rerender(<SignalCard card={{...card,mode:'btst'}} now={now}/>);
+ expect(container.querySelector('.pcr-planning-track')).toBeNull();
+});
+it('renders zero denominators, no fresh positions and equally near ties without directional claims',()=>{
+ const zero={...e,oi:0,oi_change:0,totals:{call:0,put:0},prior_totals:{call:0,put:0},additions:{call:0,put:0},reductions:{call:0,put:0},call_walls:[1410],put_walls:[1390],max_pain:[]};
+ render(<PcrSignalIntelligence card={{...card,spot:1400,intelligence:zero}}/>);
+ expect(section('Positioning Balance').getByText('Call OI is zero; PCR is unavailable.')).toBeTruthy();
+ expect(section('Key Price Levels').getByText('Equally near references: 1,390, 1,410 · 10 pts away.')).toBeTruthy();
+ expect(section('Price & Open Interest').getByText('ND')).toBeTruthy();
+ expect(section('Fresh Positions').getByText('Both sides recorded equal net OI changes.')).toBeTruthy();
 });

@@ -1,3 +1,5 @@
+import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
+import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrLifecycleCard,validLifecycle,type LifecycleResult} from './PcrLifecycle';
@@ -118,15 +120,17 @@ function validRow(r:Row,account:string){
 function ContextCard({row,comfy}:{row:ContextRow;comfy:boolean}){
  const r=row.result,s=r.selection,p=r.outcome;
  const fmt=(n:number|null|undefined)=>n==null?'Unavailable':n.toLocaleString('en-IN',{maximumFractionDigits:2});
- return <details className={'pcr-radar-card pcr-lifecycle-card'+(comfy?' pcr-lifecycle-comfy':'')}>
-   <summary><div className="pcr-radar-top"><strong>{row.underlying}</strong><small>{row.subtype.replace('context_','').replace('_',' ')}</small></div>
-   <div className="pcr-radar-main"><div><strong>{s.strike??'—'} {s.side==='call'?'CE':s.side==='put'?'PE':s.side==='dual'?'CE + PE':''}</strong>
-   <small>{row.expiry} · {row.strategy}</small></div><div><strong>{fmt(p?.net_pnl)}</strong><small>Sampled net ₹</small></div></div>
-   <small>{row.status==='wait'?'WAIT':p?.status??'Decision only'} · Historical</small></summary>
+ return <PcrCompactSignalCard underlying={row.underlying} expiry={row.expiry} strike={s.strike} side={s.side}
+   horizon={row.strategy==='BTST'?'BTST':row.strategy==='Dual'?'DU':row.strategy==='Expiry'?'EX':'IN'}
+   timestamp={null} premium={null} change={null} status={'Historical · '+(row.status==='wait'?'WAIT':p?.status??'Decision only')}
+   className={comfy?'pcr-lifecycle-comfy':''}>
+   <PcrCardPlanning stop={null} entry={null} target={null} observed={null}/>
+   <PcrSignalIntelligence card={null}/>
+   <p>Quote, entry reference and intelligence context unavailable in this legacy archive. Saved at {new Date(row.created_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST.</p>
    <p>{r.reason}</p><dl><div><dt>Hypothetical entry debit / exit credit (₹)</dt><dd>{fmt(p?.entry_debit)} / {fmt(p?.exit_credit)}</dd></div>
-   <div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div></dl>
+   <div><dt>Sampled net P&amp;L (₹)</dt><dd>{fmt(p?.net_pnl)}</dd></div><div><dt>Actual P&amp;L</dt><dd>Unavailable</dd></div></dl>
    <p>Trusted context interface only; provider authority and receipt causality unverified. No live or qualified signal.</p>
- </details>;
+ </PcrCompactSignalCard>;
 }
 function ScalpCard({row,comfy}:{row:ScalpRow;comfy:boolean}){
  const c=row.request.contract as Record<string,unknown>,s=row.result.signal,p=row.result.replay;
@@ -211,12 +215,12 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       {!rows.length&&<p>{historyDays?'No recorded signals match this seven-day view.':'No matching saved research outcomes.'}</p>}
       {historyDays&&index.from_ms&&index.until_ms&&<p>{new Date(index.from_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.until_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.matching_count} saved results in this horizon</p>}
       {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load(true)}>Load more history</button>}
-      {rows.map(r=><div key={r.id}>
+      <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
         {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
-      </div>)}
+      </div>)}</div>
     </>}
   </section>;
 }

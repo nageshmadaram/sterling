@@ -1,0 +1,23 @@
+import {expect,test} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+for(const theme of ['sterling-control','sterling-control-dark'])for(const width of [320,360,390,480,1440])test(`handover card ${theme} ${width}`,async({page},testInfo)=>{
+ await page.setViewportSize({width,height:1000});
+ await page.goto('/e2e/options-research/approved-cards.html');
+ await page.evaluate(theme=>document.documentElement.dataset.appearance=theme,theme);
+ const cards=page.locator('.pcr-signal-card'),first=cards.first(),summary=first.locator('summary');
+ await expect(first).not.toHaveAttribute('open','');
+ await expect(summary).toContainText('AXISBANK NOV 1400 CE');
+ await expect(summary).toContainText('+0.60');
+ await expect(summary).not.toContainText('1,398.40');
+ await expect(summary).not.toContainText('Entry');
+ await page.screenshot({path:testInfo.outputPath('collapsed.png'),fullPage:true});
+ await summary.focus();await page.keyboard.press('Enter');await expect(first).toHaveAttribute('open','');
+ await expect(first.locator('section h3')).toHaveText(['Market Intelligence','Price & Open Interest','Fresh Positions','Positioning Balance','Option Volatility','Key Price Levels','Stock Movement']);
+ await page.screenshot({path:testInfo.outputPath('expanded.png'),fullPage:true});
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);expect(overflow).toBe(false);
+ const problems=await new AxeBuilder({page}).include('.pcr-card-grid').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+ expect(problems.violations).toEqual([]);
+ await page.getByRole('button',{name:'Refresh same observation'}).click();await expect(first).toHaveAttribute('open','');
+ await cards.nth(1).locator('summary').focus();await page.keyboard.press('Space');await expect(cards.nth(1)).toHaveAttribute('open','');await expect(first).not.toHaveAttribute('open','');
+ await page.getByRole('button',{name:'Change account'}).click();await expect(page.locator('.pcr-signal-card[open]')).toHaveCount(0);
+});
