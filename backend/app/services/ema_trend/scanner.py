@@ -248,10 +248,13 @@ async def scan_symbol(uid: str, symbol: str, mode: str, *, client=None, now=None
 
 
 async def run_job(uid: str, job_id: str):
+    from app.services.archived_strategies import enabled as archive_enabled
     job = await _off_loop(repo.get, uid, "scan", job_id)
     job = await _off_loop(repo.put, uid, "scan", job_id, {**job, "status": "RUNNING"}, job["revision"])
     cfg = await _off_loop(config_store.config, uid)
     try:
+        if not await _off_loop(archive_enabled, uid, "ema_trend"):
+            raise repo.Conflict("STRATEGY_ARCHIVED")
         client = await market_client(uid)
         selected = watch_symbols(cfg)
         total = max(1, len(selected) * len(job["modes"]))
@@ -261,6 +264,8 @@ async def run_job(uid: str, job_id: str):
                 latest = await _off_loop(repo.get, uid, "scan", job_id)
                 if latest["status"] == "CANCELLED":
                     return
+                if not await _off_loop(archive_enabled, uid, "ema_trend"):
+                    raise repo.Conflict("STRATEGY_ARCHIVED")
                 if (await _off_loop(config_store.get, uid))["revision"] != job["config_revision"]:
                     raise repo.Conflict("SCAN_CONFIG_SUPERSEDED")
                 try:
@@ -283,6 +288,9 @@ async def run_job(uid: str, job_id: str):
 
 
 def start_scan(uid: str, modes: list[str] | None, expected_revision: int):
+    from app.services.archived_strategies import enabled as archive_enabled
+    if not archive_enabled(uid, "ema_trend"):
+        raise repo.Conflict("STRATEGY_ARCHIVED")
     current = config_store.get(uid)
     if current["revision"] != expected_revision:
         raise repo.Conflict("STALE_REVISION")

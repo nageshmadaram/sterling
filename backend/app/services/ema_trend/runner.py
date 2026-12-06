@@ -16,6 +16,7 @@ from app.engines.ema_trend.contracts import Bar
 from app.engines.ema_trend.features import build_features,aggregate_completed_bars
 from app.engines.ema_trend.state_machine import decide,make_action,propose_stop
 from app.services.execution_service import CanonicalExecutionService
+from app.services.archived_strategies import enabled as archive_enabled
 from . import config_store,execution,repository as repo,scanner,health,replay
 from datetime import date
 
@@ -55,7 +56,8 @@ async def manage_campaign(uid,document,client):
             settings=(await run_blocking(config_store.get, uid))
             expired=repo.now_ms()>int(row.get("expires_ms",repo.now_ms()+1))
             if pending_action and pending_action.side=="BUY" and (c.mode != ORIGINAL_MODE or c.flatten_requested or expired or settings.get("paused") or
-                    (pending_action.kind=="ENTRY" and settings["revision"]!=c.config_revision)):
+                    (pending_action.kind=="ENTRY" and settings["revision"]!=c.config_revision)
+                    or not await run_blocking(archive_enabled, uid, "ema_trend")):
                 pending_action.status="CANCELLED"
                 if c.pending and c.pending.id==pending_id:
                     c.pending=None
@@ -132,7 +134,8 @@ async def manage_campaign(uid,document,client):
         allowed_add=(c.mode == ORIGINAL_MODE and settings["config"]["enabled"] and settings["config"]["auto_execute"]
                      and bool(shared_state.get_config(c.uid).auto_execute)
                      and not settings.get("paused") and c.mode in settings["config"]["modes"]
-                     and c.symbol in settings["config"]["symbols"] and not risk_codes)
+                     and c.symbol in settings["config"]["symbols"] and not risk_codes
+                     and await run_blocking(archive_enabled, uid, "ema_trend"))
         try:
             features=(await run_blocking(_features, uid,c))
         except repo.NotFound:
@@ -204,12 +207,14 @@ async def run_user(uid:str):
         interval=300000
         scans=(await run_blocking(repo.list_documents, uid,"scan",limit=1))
         scanning=bool(scans and scans[0]["status"] in {"QUEUED","RUNNING"})
+        if not await run_blocking(archive_enabled, uid, "ema_trend"):
+            return {"status":"PAPER_ONLY","open_campaigns":len(docs),"errors":errors}
         if cfg.enabled and selected and scanner.watch_symbols(cfg) and not scanning and now-_last_scan.get(uid,0)>=interval:
             _last_scan[uid]=now
             scanner.start_scan(uid,selected,settings["revision"])
         from app.services.kite_engine import state as shared_state
         master=bool(shared_state.get_config(execution.sim_uid(uid)).auto_execute)
-        if cfg.enabled and cfg.auto_execute and master and not settings.get("paused"):
+        if cfg.enabled and cfg.auto_execute and master and not settings.get("paused") and await run_blocking(archive_enabled, uid, "ema_trend"):
             for row in (await run_blocking(repo.list_documents, uid,"signal",limit=100)):
                 if row.get("mode") != ORIGINAL_MODE or row.get("watch_only") or row.get("signal_source")=="INDEX_SPOT_WATCH_ONLY":
                     continue  # Spot indices are evidence only; no virtual or live order.

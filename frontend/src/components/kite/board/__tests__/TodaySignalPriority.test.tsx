@@ -88,14 +88,14 @@ describe('cross-strategy today priority', () => {
     expect(stageOf(fresh, false, 10, true)).toBe('error');
   });
 
-  it('releases history only after four live snapshots complete', async () => {
+  it('releases active history and retains four-source diagnostics', async () => {
     wrap(<Display />);
     // The shared first-load Snapback request must explicitly select its
     // smaller today-only response, not eagerly load closed/historical rows.
     expect(source.snapbackTodayOnlyCalls).toContain(true);
     expect(source.gammaTodayOnlyCalls).toContain(true);
     await waitFor(() => expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
-    expect(screen.getByRole('status')).toHaveTextContent('Today · 4/4 API responses · history ready');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Today · 4/4 API responses · history ready'));
     expect(screen.getByRole('status')).toHaveTextContent('EMA Trend: response received');
     expect(screen.getByRole('status')).toHaveTextContent('▾');
     expect(screen.getByRole('status')).toHaveTextContent('A response only confirms that the API responded');
@@ -141,7 +141,22 @@ describe('cross-strategy today priority', () => {
     await waitFor(() => expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
   });
 
-  it("releases older read-only history after all today's checks settle, while showing the failed strategy", async () => {
+  it('releases active history even when the archived Gamma scan is still running', async () => {
+    source.gamma = { ...source.gamma, data: { scan: { status: 'RUNNING' } } };
+    wrap(<Display />);
+    await waitFor(() => expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
+    expect(screen.getByRole('status')).toHaveTextContent('Gamma-Unwind: scanning today');
+    expect(screen.getByRole('status')).toHaveTextContent('history ready');
+  });
+
+  it('releases active history when an archived source has not responded', async () => {
+    source.gamma = { ...source.gamma, isSuccess: false, dataUpdatedAt: 0 };
+    wrap(<Display />);
+    await waitFor(() => expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
+    expect(screen.getByRole('status')).toHaveTextContent('Gamma-Unwind: loading today');
+  });
+
+  it("releases older read-only history after active checks settle, while showing the failed archived strategy", async () => {
     source.gamma = { ...source.gamma, isError: true };
     wrap(<Display />);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Gamma-Unwind: unavailable'));

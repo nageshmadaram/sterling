@@ -1176,17 +1176,17 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'What happens when the algo places an order.' },
   { id: 'engine', label: 'SuperTrend', eyebrow: 'Scan, entry & exit', group: 'Signal engines',
     pageDescription: 'Scan, entry and exit for the SuperTrend engine.' },
-  { id: 'gammaMove', label: 'Gamma Unwind', eyebrow: 'Zones, E2, E1 & gates', group: 'Signal engines',
-    pageDescription: 'Daily zones, HOI-1 watchlists, 5-minute E2, E1 breakout and four-gate tiering.' },
   { id: 'snapback', label: 'Snapback', eyebrow: 'Stretched-breakout fade', group: 'Signal engines',
     pageDescription: 'Daily and intraday Snapback scans, history and replay.' },
-  { id: 'emaTrend', label: 'EMA Trend', eyebrow: '10/21 EMA · ST10,3', group: 'Signal engines', pageDescription: 'Original Daily/Weekly EMA strategy, partial exits and add-backs. Practice only.' },
   { id: 'apex', label: 'APEX', eyebrow: 'Stock-option momentum', group: 'Signal engines',
     pageDescription: 'Quote-only signals, scanner diagnostics and account preferences.' },
   { id: 'priceRules', label: 'Price Rules', eyebrow: 'Manual & one-shot entries', group: 'Signal engines',
     pageDescription: 'Exact option contracts, individually armed price conditions and owned exits.' },
-  { id: 'archived', label: 'Archived', eyebrow: 'Optional strategy scanners', group: 'Signal engines',
+  { id: 'archived', label: 'Archived', eyebrow: 'Optional strategy scanners', group: 'Archived strategies',
     pageDescription: 'Enable or disable archived strategies for your account.' },
+  { id: 'gammaMove', label: 'Gamma Unwind', eyebrow: 'Zones, E2, E1 & gates', group: 'Archived strategies',
+    pageDescription: 'Daily zones, HOI-1 watchlists, 5-minute E2, E1 breakout and four-gate tiering.' },
+  { id: 'emaTrend', label: 'EMA Trend', eyebrow: '10/21 EMA · ST10,3', group: 'Archived strategies', pageDescription: 'Original Daily/Weekly EMA strategy, partial exits and add-backs. Practice only.' },
   { id: 'markets', label: 'Markets & Tools', eyebrow: 'Funds & live data', group: 'Platform',
     pageDescription: 'Exchanges, funds, charges and live ticker tools.' },
   { id: 'notifications', label: 'Notifications', eyebrow: 'Kite Telegram alerts', group: 'Platform',
@@ -1464,7 +1464,14 @@ export function ConnectPane() {
 
             {section === 'priceRules' && <PriceRulesPanel />}
 
-            {section === 'archived' && <ArchivedStrategiesPanel />}
+            {section === 'archived' && <>
+              <section aria-label="Deferred strategy workspace" style={S.card}>
+                <h3>Deferred strategies</h3>
+                <p>Gamma Unwind, EMA Trend and VECTOR are grouped in Signals → Archive. This navigation change does not disable an engine or change its execution permissions.</p>
+                <div style={S.actions}><button type="button" style={S.btn} onClick={() => select('gammaMove')}>Gamma Unwind settings</button><button type="button" style={S.btn} onClick={() => select('emaTrend')}>EMA Trend settings</button></div>
+              </section>
+              <ArchivedStrategiesPanel />
+            </>}
 
             {section === 'markets' && (
               <>

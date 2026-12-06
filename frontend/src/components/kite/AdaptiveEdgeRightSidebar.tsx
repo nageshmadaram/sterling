@@ -58,6 +58,8 @@ interface Props {
 }
 
 /** Which engine each nav destination should land on. */
+const DEFERRED_ENGINES = new Set<string>(['gamma_move', 'ema_trend', 'vector']);
+
 const NAV_TARGET: Record<string, EngineId> = {
   gammaMove: 'gamma_move',
   snapback: 'snapback',
@@ -83,6 +85,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
     notificationEngineHandled.current = true;
     setEngine(requested as EngineId);
   }, [setEngine]);
+  const archivedView = DEFERRED_ENGINES.has(engine);
   const engineOn = useReleaseEngineEnabled();
   const openChartFor = React.useCallback(
     (quoteKey: string) => onOpenChart?.(quoteKey, 'chart'),
@@ -118,10 +121,10 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
    * now or in twenty seconds.
    */
   const scanOrder = useMemo<ScannableEngine[]>(() => {
-    const all: ScannableEngine[] = ['supertrend', 'gamma_move', 'snapback', 'ema_trend'];
+    const all: ScannableEngine[] = archivedView ? [] : ['supertrend', 'snapback'];
     const first = all.filter((e) => e === engine);
     return [...first, ...all.filter((e) => e !== engine)];
-  }, [engine]);
+  }, [engine, archivedView]);
 
   /**
    * The engines a press will ACTUALLY scan.
@@ -210,6 +213,8 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
     if (!present(engine)) setEngine(tabs[0].id);
   }, [tabs, engine, preferredEngine, priceRulesOn]);
 
+  const visibleTabs = tabs.filter(tab => DEFERRED_ENGINES.has(tab.id) === archivedView);
+
   const selectEngine = React.useCallback((id: EngineId) => {
     touched.current = true;
     setEngine(id);
@@ -247,19 +252,20 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   return (
     <div className="signals-workspace" style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', background: k.bg }}>
       <div className="signal-engine-tabs" style={{ display: 'flex', flexShrink: 0, borderBottom: `1px solid ${k.border}`, background: k.bg }}>
-        <EngineTabs tabs={tabs} active={engine as EngineId} onSelect={selectEngine} trailingTab={<>{priceRulesOn ? (
+        <EngineTabs tabs={visibleTabs} active={engine as EngineId} onSelect={selectEngine} trailingTab={<>{!archivedView && priceRulesOn ? (
         <button type="button" role="tab" aria-selected={engine === 'price_rules'} title="Price Rules signals — published and armed entry plans"
           aria-label="Open Price Rules strategy" onClick={() => { touched.current = true; setEngine('price_rules'); }}
           className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'price_rules' ? '2px solid var(--k-brand)' : '2px solid transparent',
             background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
           PRICE RULES
         </button>) : null}
-        <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex signals strategy" title="Apex quote-derived stock-option signals"
+        {!archivedView && <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex signals strategy" title="Apex quote-derived stock-option signals"
           onClick={() => { touched.current = true; setEngine('apex'); }}
-          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>APEX</button>
-        <button type="button" role="tab" aria-selected={engine === 'vector'} aria-label="Open Vector signals strategy" title="Vector stock and index option signals"
+          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>APEX</button>}
+        {archivedView && <button type="button" role="tab" aria-selected={engine === 'vector'} aria-label="Open Vector signals strategy" title="Vector stock and index option signals"
           onClick={() => { touched.current = true; setEngine('vector'); }}
-          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'vector' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>VECTOR</button></>} />
+          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'vector' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>VECTOR</button>}</>} />
+        <button type="button" className="sb-tab" aria-label={archivedView ? "Return to active strategies" : "Open archived strategies"} onClick={() => { touched.current = true; setEngine(archivedView ? 'snapback' : 'gamma_move'); }} style={{ flexShrink: 0, padding: '7px 8px', border: 0, background: 'transparent', color: k.text, cursor: 'pointer' }}>{archivedView ? 'Active' : 'Archive'}</button>
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">
@@ -285,14 +291,14 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             >
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2" /></svg>
             </ToolbarButton>
-          ) : (
+          ) : !archivedView ? (
             <ToolbarButton title={scanTitle} disabled={scanPending} onClick={() => { void scanAll(enabledToScan); }}>
               <ScanCountdownRing generatedMs={sig?.generated_ms ?? 0}
                 nextScanMs={sig?.next_scan_ms ?? 0}
                 autoScan={!!sig?.auto_scan && sig?.market_open !== false}
                 scanning={scanPending} />
             </ToolbarButton>
-          ))}
+          ) : null)}
           <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
             onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' ? undefined : engine})}>
             <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
@@ -309,6 +315,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         </PaneHeaderActions>
       </div>
 
+      {archivedView && <div role="note" style={{ padding: '6px 10px', color: 'var(--k-ink-3)', fontSize: 11, borderBottom: `1px solid ${k.border}` }}>Deferred strategies · Workspace grouping only. Existing scanner and execution settings remain in effect. <button type="button" onClick={() => openSettingsSection('archived')}>Archive settings</button></div>}
       {engine !== 'apex' && engine !== 'vector' && settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>

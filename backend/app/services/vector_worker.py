@@ -43,7 +43,8 @@ class Worker:
     """Single coroutine; all detector/database work outside shared tick reader."""
     def __init__(self,plan:Plan,consumer,*,clock=lambda:datetime.now(IST),
                  ticker=ticker_manager,account_store=accounts,
-                 phase=session_phase,entry_gate=entry_block_reason,cycle=None):
+                 phase=session_phase,entry_gate=entry_block_reason,cycle=None,
+                 archive_permission=None):
         if (not all(isinstance(x,str) and x.strip() for x in
                     (plan.owner,plan.account,plan.revision))
                 or not callable(consumer) or (cycle is not None and not callable(cycle))
@@ -73,6 +74,7 @@ class Worker:
         self.accounts=account_store
         self.phase=phase
         self.entry_gate=entry_gate
+        self.archive_permission=archive_permission
         self.feed=Feed(plan.underlyings,plan.contracts)
         names={u.symbol for u in plan.underlyings}
         if len(names)!=len(plan.underlyings) or not names or not plan.contracts:
@@ -115,6 +117,8 @@ class Worker:
                       now<self.plan.session.end-timedelta(seconds=self.plan.exit_buffer_seconds))))
 
     def entry_allowed(self,now):
+        if self.archive_permission is not None and not self.archive_permission():
+            return False
         if not self._same_account() or not self._eligible_time(now):
             return False
         # Re-read actual capture state after each awaited provider/context
@@ -143,6 +147,10 @@ class Worker:
         p=self.plan
         started=False
         try:
+            if self.archive_permission is not None and not self.archive_permission():
+                self.state="BLOCKED"
+                self.reason="STRATEGY_ARCHIVED"
+                return
             a=self._account()
             if a is None or not self._session_open(self.clock()):
                 self.state="BLOCKED"

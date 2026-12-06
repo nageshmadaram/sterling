@@ -8,11 +8,20 @@ CATALOG = {
     "intraday": ("Intraday Pack", "Pivot Break, MA Ribbon and VWAP SuperTrend; unattended entries require validation."),
     "opening_volume_leaders": ("Opening Volume Leaders", "Opening-volume scanner; live entries require approved economic evidence and shared AUTO."),
     "navigator": ("Value-Flow Navigator", "Advisory value/flow scanner; enabling does not authorize standalone live orders."),
+    "gamma_move": ("Gamma Unwind", "Restore scanning and virtual research only; live new entries remain outside release scope."),
+    "ema_trend": ("EMA Trend", "Restore virtual research only; existing campaign management remains available."),
+    "vector": ("VECTOR", "Restore explicitly provisioned research only; no live order authority."),
 }
 
 def _key(uid: str, strategy: str) -> str:
     if strategy not in CATALOG or not str(uid).strip():
         raise ValueError("Unknown archived strategy or missing user")
+    if strategy in {"gamma_move", "ema_trend", "vector"}:
+        # The authenticated owner controls real and virtual research permissions.
+        from app.services.simulation.identity import owner_uid
+        uid = owner_uid(uid)
+        if not uid:
+            raise ValueError("Missing archive owner")
     return f"archived_strategy_enabled:{uid}:{strategy}"
 
 def enabled(uid: str, strategy: str) -> bool:
@@ -47,6 +56,10 @@ def set_enabled(uid: str, strategy: str, value: bool) -> list[dict]:
         from app.services.opening_volume_execution import get_config
         cfg = asdict(get_config(uid)); cfg["enabled"] = value
         db.set_config_strict(f"opening_volume_execution_config:{uid}", json.dumps(cfg))
+    elif strategy in {"gamma_move", "ema_trend", "vector"}:
+        # Restore the archive permission only. Keep native settings intact;
+        # the independent release scope must continue to deny real origination.
+        pass
     else:
         from app.services.navigator import config_store
         current = config_store.get(uid, default_underlyings=["NIFTY", "BANKNIFTY"])

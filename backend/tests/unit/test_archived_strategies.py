@@ -105,3 +105,85 @@ async def test_settings_require_owner_identity():
     with pytest.raises(HTTPException) as exc:
         await config.archived_strategies(SimpleNamespace())
     assert exc.value.status_code == 401
+
+def test_gamma_archive_restore_is_virtual_only():
+    assert not may_originate("gamma_move", "alice")
+    assert not may_originate("gamma_move", "sim:alice")
+    archive.set_enabled("alice", "gamma_move", True)
+    assert archive.enabled("sim:alice", "gamma_move")
+    assert may_originate("gamma_move", "sim:alice")
+    assert not may_originate("gamma_move", "alice")
+    assert not may_originate("gamma_move", "sim:bob")
+    archive.set_enabled("alice", "gamma_move", False)
+    assert not may_originate("gamma_move", "sim:alice")
+
+
+@pytest.mark.asyncio
+async def test_gamma_archive_denies_scan_and_arm_before_native_config(monkeypatch):
+    from app.services import gamma_move_runner as runner
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("archived strategy must not begin new activity")
+
+    monkeypatch.setattr(runner, "get_config", unexpected)
+    assert (await runner.scan_once("alice"))["message"] == "strategy archived"
+    assert (await runner.arm("alice", "old-signal"))["code"] == "strategy_archived"
+    assert runner.auto_execute("alice") is False
+
+
+@pytest.mark.asyncio
+async def test_gamma_archived_tick_still_manages_owned_position(monkeypatch):
+    from app.services import gamma_move_runner as runner
+
+    position = SimpleNamespace(
+        instrument=SimpleNamespace(instrument_id=123, tradingsymbol="OPTION")
+    )
+    seen = []
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("archived strategy must not process new setup ticks")
+
+    async def manage(uid, pos, ltp):
+        seen.append((uid, pos, ltp))
+        return "managed"
+
+    monkeypatch.setattr(runner, "get_config", unexpected)
+    monkeypatch.setattr(runner.positions_store, "open_positions", lambda uid: [position])
+    monkeypatch.setattr(runner, "_manage_position_tick", manage)
+    result = await runner.on_ticks("alice", [{"instrument_token": 123, "last_price": 42}])
+    assert result == "managed"
+    assert seen == [("alice", position, 42.0)]
+
+
+@pytest.mark.parametrize("sid", ["ema_trend", "vector"])
+def test_new_archive_permission_is_owner_scoped_and_virtual_alias_normalized(sid):
+    assert not archive.enabled("alice", sid)
+    assert not archive.enabled("sim:alice", sid)
+    archive.set_enabled("alice", sid, True)
+    assert archive.enabled("sim:alice", sid)
+    assert not archive.enabled("bob", sid)
+    assert not may_originate(sid, "alice")
+    assert may_originate(sid, "sim:alice") is (sid == "ema_trend")
+    archive.set_enabled("alice", sid, False)
+    assert not may_originate(sid, "sim:alice")
+
+
+@pytest.mark.asyncio
+async def test_archived_ema_denies_scan_and_new_plan_before_native_state(monkeypatch):
+    from app.services.ema_trend import scanner, execution, repository
+    def unexpected(*args, **kwargs):
+        pytest.fail("archived strategy must not read native admission state")
+    monkeypatch.setattr(scanner.config_store, "get", unexpected)
+    with pytest.raises(repository.Conflict, match="STRATEGY_ARCHIVED"):
+        scanner.start_scan("alice", None, 1)
+    with pytest.raises(repository.Conflict, match="STRATEGY_ARCHIVED"):
+        await execution.build_plan("alice", "old-signal", 1)
+
+
+def test_archived_vector_rejects_new_references_and_publication(monkeypatch):
+    from app.services import vector_runtime
+    from app.services.vector_worker import Worker
+    worker = object.__new__(Worker)
+    worker.archive_permission = lambda: archive.enabled("alice", "vector")
+    assert worker.entry_allowed(None) is False
+    assert vector_runtime.published("alice", "account", [], None) is None
