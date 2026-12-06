@@ -24,9 +24,9 @@ class ExitContext:
     structure: D
     tick: D
     entry_friction: D
-    breakeven: D
-    one_r_bid: D
-    peak_bid: D
+    breakeven: D | None
+    one_r_bid: D | None
+    peak_bid: D | None
     current_bid: D | None  # independently validated residual depth
     stock_bins: tuple  # latest two consecutive valid completed bins, or ()
     momentum_bins: tuple  # latest two consecutive (M5,U5) pairs, or ()
@@ -62,13 +62,11 @@ def decide(c):
         return ExitDecision("RECONCILE", "BROKER_RECONCILIATION_REQUIRED")
     if c.remaining == 0:
         return ExitDecision("NONE", "NO_OWNED_RESIDUAL")
-    for x in (c.initial_stop,c.desired_stop,c.target,c.structure,c.tick,
-              c.entry_friction,c.breakeven,c.one_r_bid,c.peak_bid):
+    for x in (c.initial_stop,c.desired_stop,c.target,c.structure,c.tick,c.entry_friction):
         if _amount(x) <= 0:
             raise ValueError("INVALID_FROZEN_EXIT_INPUT")
     if (c.desired_stop < c.initial_stop or c.target <= c.initial_stop
-            or any(x%c.tick for x in (c.initial_stop,c.desired_stop,c.target,
-                                      c.breakeven,c.one_r_bid,c.peak_bid))):
+            or any(x%c.tick for x in (c.initial_stop,c.desired_stop,c.target))):
         raise ValueError("INVALID_STOP_OR_PRICE_GRID")
     bid = c.current_bid
     if bid is not None and (_amount(bid)<=0 or bid%c.tick):
@@ -98,6 +96,11 @@ def decide(c):
         return ExitDecision("RECOVERY", "MANAGEMENT_DATA_UNAVAILABLE")
     if not c.entry_settled or bid is None:
         return ExitDecision("NONE", "AWAIT_RECONCILED_ENTRY_OR_BID")
+    if c.breakeven is None or c.one_r_bid is None or c.peak_bid is None:
+        return ExitDecision("NONE", "TRAIL_BASIS_UNAVAILABLE")
+    for price in (c.breakeven,c.one_r_bid,c.peak_bid):
+        if _amount(price)<=0 or price%c.tick:
+            raise ValueError("INVALID_TRAIL_PRICE")
     peak=max(c.peak_bid,bid)
     if not (c.one_r_observed or peak>=c.one_r_bid) or c.current_noise is None:
         return ExitDecision("NONE", "TRAIL_NOT_ELIGIBLE")
