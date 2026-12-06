@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import time
 
-from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder, receipt_ablation, matched_retention, b0_experiment, six_principles
+from app.engines.pcr import continuation_batch, continuation, sampled_replay, archive_evidence, recorder, receipt_ablation, matched_retention, b0_experiment, six_principles, prospective_study
 from app.services import research_workspace as store
 from app.services.kite_engine import market_hours
 
@@ -35,7 +35,7 @@ def digest(raw):
 
 def implementation():
     # Freeze the implemented comparator and session policy, not just labels.
-    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store,receipt_ablation,matched_retention,b0_experiment,six_principles)
+    modules=(continuation_batch,continuation,sampled_replay,archive_evidence,market_hours,recorder,store,receipt_ablation,matched_retention,b0_experiment,six_principles,prospective_study)
     hashes={m.__name__:sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}
     hashes[__name__]=sha256(Path(__file__).read_bytes()).hexdigest()
     return {"version":VERSION,"calendar_policy":market_hours.POLICY_VERSION,
@@ -121,9 +121,12 @@ def register(owner,account,plan):
         _schema(conn)
         if not conn.execute("SELECT 1 FROM pcr_frozen_studies WHERE owner=? AND account=? AND id=?",
                             (owner,account,identity)).fetchone():
+            created=now_ms()
+            try:prospective_study.validate_registration(plan,created,store.IST)
+            except ValueError as exc:raise store.ResearchError(str(exc)) from None
             _quota(conn,owner,account,len(raw.encode("utf-8")),creating=True)
             conn.execute("INSERT INTO pcr_frozen_studies VALUES (?,?,?,?,?,NULL,NULL,NULL)",
-                         (owner,account,identity,raw,now_ms()))
+                         (owner,account,identity,raw,created))
         return _read(conn,owner,account,identity)
 
 
@@ -162,6 +165,11 @@ def run(owner,account,identity):
     if datetime.now(store.IST).date()<=spans["test"][1]:
         raise store.ResearchError("The full test date range must have elapsed")
     data=_dataset(owner,account,plan,spans)
+    test_data=[row for row in data if spans['test'][0]<=datetime.fromtimestamp(row[1]['asof_ms']/1000,store.IST).date()<=spans['test'][1]]
+    try:
+        prospective=prospective_study.evidence(plan,record['created_ms'],test_data,now_ms=now_ms(),timezone=store.IST)
+    except ValueError as exc:
+        raise store.ResearchError(str(exc)) from None
     rules={k:plan[k] for k in ("expiry","window_size","min_spot_bps","min_imbalance","lots","cost_rupees",
           "target_rupees","stop_rupees","max_gap_ms","min_delay_ms","max_entry_delay_ms")}
     def allowed(stamp,exchange):
@@ -183,10 +191,12 @@ def run(owner,account,identity):
     result={"version":VERSION,"qualified":False,"folds":folds,"capture_count":len(data),
             "embargo_snapshot_ids":excluded,
             "observations":[{"id":i,"source_ms":f["asof_ms"],"receipt":r} for i,f,r in data],
+            "prospective_registration":prospective,
             "receipt_causality_verified":False,"walk_forward_verified":False,
             "unseen_test_verified":False,"performance_verified":False,
             "limitations":["Fixed chronological folds with calendar-day embargo; no tuning or walk-forward fitting",
-                           "Original price-only versus partial PCR continuation comparator; not full six-principle B0",
+                           "Original continuation comparison is partial; optional frozen B0 results are reported separately",
+                           "Prospective registration checks local plan and receipt chronology, not independent unseen-test access or adequate sample size",
                            "Source-time sampled outcomes; receipt metadata preserved but not used to establish causal fills",
                            "Saved captures only; empty, rejected, censored and unused windows remain explicit"]}
     raw=canonical(result)

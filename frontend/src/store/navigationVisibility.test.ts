@@ -31,7 +31,7 @@ describe('navigation shortcut visibility versus destination eligibility', () => 
   it('does not couple navigation eligibility to PCR selection',()=>{
     for(const pcrVersion of ['default','extended']){
       const options=normalizeExperienceOptions({navHidden:['options-intelligence'],pcrVersion});
-      expect(canOpenKiteNavigation('options-intelligence',options)).toBe(true);
+      expect(canOpenKiteNavigation('options-intelligence',options)).toBe(false);
       expect(orderedNavigation([{id:'options-intelligence'}],options)).toEqual([]);
     }
   });

@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {PcrFrozenStudy,parseStudyPlan} from './PcrFrozenStudy';
+import {PcrFrozenStudy,parseStudyPlan,validStudy} from './PcrFrozenStudy';
 
 const {get,post}=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
 vi.mock('../../utils/api',()=>({api:{get,post}}));
@@ -125,4 +125,40 @@ it('requires both explicit cost bounds and freezes them in the study plan',async
  fireEvent.click(button);
  await screen.findByText('Registered — not evaluated');
  expect(post.mock.calls[0][1]).toMatchObject({cost_low_rupees:5,cost_rupees:10,cost_high_rupees:20});
+});
+
+it('uses the actual IST midnight boundary for prospective registration',()=>{
+ vi.useFakeTimers({toFake:['Date']});
+ try{
+  vi.setSystemTime(new Date('2026-11-22T18:29:59.999Z'));
+  const button=fill();
+  fireEvent.click(screen.getByLabelText('Require registration before the test period'));
+  expect(button.disabled).toBe(false);
+  vi.setSystemTime(new Date('2026-11-22T18:30:00Z'));
+  // Trigger validation after IST midnight, while the UTC date is still Nov 22.
+  fireEvent.change(screen.getByLabelText('Net target (₹)'),{target:{value:'51'}});
+  expect(button.disabled).toBe(true);
+ }finally{vi.useRealTimers();}
+});
+
+it('validates prospective evidence, retains legacy studies and rejects forged claims',()=>{
+ let request:Record<string,unknown>={underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',
+  train_from:'2026-11-17',train_to:'2026-11-17',validation_from:'2026-11-19',validation_to:'2026-11-19',
+  test_from:'2026-11-23',test_to:'2026-11-23',embargo_days:1,window_size:5,min_spot_bps:10,min_imbalance:.2,
+  lots:1,cost_rupees:10,target_rupees:50,stop_rupees:50,max_gap_ms:60000,min_delay_ms:1000,max_entry_delay_ms:30000};
+ const legacy=complete(registered({account_id:'a',...request}));
+ expect(validStudy(legacy as never,scope)).toBe(true);
+ request={...request,require_prospective_test:true};
+ const start=Date.parse('2026-11-22T18:30:00Z');
+ const saved={...registered({account_id:'a',...request}),created_ms:start-1};
+ const completeStudy={...complete(saved),completed_ms:start+86400000};
+ const evidence={version:'pcr-prospective-registration-v1',required:true,registered_ms:start-1,test_start_ms:start,
+  test_observations:0,receipt_checked_observations:0,status:'no_test_observations',independent_unseen_test_verified:false,performance_verified:false};
+ const result={...completeStudy,result:{...completeStudy.result,prospective_registration:evidence}};
+ expect(validStudy(result as never,scope)).toBe(true);
+ expect(validStudy(completeStudy as never,scope)).toBe(false);
+ for(const change of [{test_start_ms:start+19800000},{registered_ms:start},{receipt_checked_observations:1},
+  {status:'registration_and_receipts_checked'},{performance_verified:true},{independent_unseen_test_verified:true}]){
+  expect(validStudy({...result,result:{...result.result,prospective_registration:{...evidence,...change}}} as never,scope)).toBe(false);
+ }
 });

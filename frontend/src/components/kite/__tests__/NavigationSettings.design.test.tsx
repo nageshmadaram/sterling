@@ -26,7 +26,7 @@ describe('NavigationSettings accessible redesign', () => {
   it('shows every destination, preserving non-hideable Settings, Help and Changelog', () => {
     render(<NavigationSettings />);
     const list = screen.getByRole('list', { name: 'Navigation destinations' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(NAV_OPTIONS.filter(([id])=>id!=='options-intelligence' && id!=='release-tracker').length);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(NAV_OPTIONS.filter(([id])=>id!=='release-tracker').length);
     expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
     for (const label of ['Settings', 'Help', 'Release notes', 'Releases']) {
       expect(screen.getByRole('checkbox', { name: label })).toBeDisabled();

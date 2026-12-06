@@ -84,7 +84,6 @@ export function KiteCommandPalette({
     { id: 'nav-orders', category: 'Navigation', title: 'Orders & Executions', subtitle: 'Order log, basket & pending GTTs', icon: '📝', onSelect: () => onNavClick('orders') },
     { id: 'nav-holdings', category: 'Navigation', title: 'Portfolio Holdings', subtitle: 'Demat portfolio & long term holdings', icon: '🏛', onSelect: () => onNavClick('holdings') },
     { id: 'nav-astro', category: 'Navigation', title: 'Astrology Cycle Dock', subtitle: 'Astro time turns & planetary cycles', icon: '🔮', onSelect: () => onNavClick('astro') },
-    { id: 'nav-options-intelligence', category: 'Navigation', title: 'Options Intelligence', subtitle: 'All F&O universe and strike-level options analysis', icon: '📊', onSelect: () => onNavClick('options-intelligence') },
     { id: 'nav-pcr', category: 'Navigation', title: 'PCR Analytics', subtitle: 'Put-Call Ratio live sentiment & strike distribution', icon: '📈', onSelect: () => onNavClick('pcr') },
     { id: 'nav-backtest', category: 'Navigation', title: 'Unified Backtest Engine', subtitle: 'Historical strategy backtester', icon: '🔬', onSelect: () => onNavClick('backtest') },
     { id: 'nav-data', category: 'Navigation', title: 'Data Lake & TrueData', subtitle: 'Data feeds, historical ticks & market storage', icon: '💾', onSelect: () => onNavClick('data') },

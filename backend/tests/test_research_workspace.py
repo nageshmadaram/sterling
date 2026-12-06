@@ -1166,3 +1166,61 @@ def test_archive_export_is_readonly_scoped_paginated_and_integrity_checked(api_c
     assert export.inventory('owner','a')['counts']==inventory['counts']
     with store.connection() as c:c.execute('UPDATE research_snapshots SET payload=? WHERE owner=? AND account=? AND id=?',('{}','owner','a',ids[0]))
     assert client.get(base+'archive-export',params={'account_id':'a','kind':'snapshots'}).status_code==422
+
+
+def test_prospective_study_registration_boundary_and_empty_result(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    from app.engines.pcr import prospective_study
+    client,_=api_client
+    base='/api/v1/kite/research-workspace/pcr/studies'
+    body={**frozen_study_body(),'require_prospective_test':True}
+    start=prospective_study.test_start_ms(body,store.IST)
+    monkeypatch.setattr(studies,'now_ms',lambda:start)
+    assert client.post(base,json=body).status_code==422
+    monkeypatch.setattr(studies,'now_ms',lambda:start-1)
+    registered=client.post(base,json=body)
+    assert registered.status_code==200,registered.text
+    saved=registered.json()
+    # Repeating registration after the boundary retrieves the original frozen plan.
+    monkeypatch.setattr(studies,'now_ms',lambda:NOW+20*86400000)
+    assert client.post(base,json=body).json()==saved
+    completed=client.post(base+'/run',json={'account_id':'a','study_id':saved['id']})
+    assert completed.status_code==200,completed.text
+    result=completed.json()['result']
+    assert result['prospective_registration']['test_start_ms']==start
+    assert result['prospective_registration']['status']=='no_test_observations'
+    assert result['performance_verified'] is result['unseen_test_verified'] is False
+    assert client.get(base+'/'+saved['id'],params={'account_id':'b'}).status_code==403
+
+
+def test_prospective_study_rejects_backfilled_archive_without_receipts(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    client,_=api_client
+    base='/api/v1/kite/research-workspace/pcr/studies'
+    monkeypatch.setattr(studies,'now_ms',lambda:NOW)
+    saved=client.post(base,json={**frozen_study_body(),'require_prospective_test':True}).json()
+    store.archive('owner','a',snapshot(NOW+6*86400000))
+    monkeypatch.setattr(studies,'now_ms',lambda:NOW+20*86400000)
+    out=client.post(base+'/run',json={'account_id':'a','study_id':saved['id']})
+    assert out.status_code==422 and 'original server acquisition receipts' in out.text
+    assert studies.get('owner','a',saved['id'])['state']=='registered'
+
+
+def test_prospective_study_accepts_original_receipts_and_keeps_outcomes_unknown(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    from app.engines.pcr.recorder import Receipt
+    client,_=api_client
+    base='/api/v1/kite/research-workspace/pcr/studies'
+    monkeypatch.setattr(studies,'now_ms',lambda:NOW)
+    saved=client.post(base,json={**frozen_study_body(),'require_prospective_test':True}).json()
+    source=NOW+6*86400000
+    monkeypatch.setattr(store.time,'time',lambda:(source+30)/1000)
+    store.archive('owner','a',snapshot(source),receipt=Receipt(source,source+10,source+20))
+    monkeypatch.setattr(studies,'now_ms',lambda:NOW+20*86400000)
+    out=client.post(base+'/run',json={'account_id':'a','study_id':saved['id']})
+    assert out.status_code==200,out.text
+    result=out.json()['result']
+    assert result['prospective_registration']['status']=='registration_and_receipts_checked'
+    assert result['prospective_registration']['receipt_checked_observations']==1
+    assert result['folds']['test']['result']['baseline']['observed_net_pnl'] is None
+    assert result['performance_verified'] is result['unseen_test_verified'] is False

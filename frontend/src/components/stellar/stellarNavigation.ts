@@ -8,7 +8,6 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'positions',label:'Positions',icon:'activity',group:'Trading',description:'Open positions and protection'},
   {id:'orders',label:'Orders',icon:'list',group:'Trading',description:'Orders, trades, baskets and GTT'},
   {id:'holdings',label:'Holdings',icon:'holdings',group:'Trading',description:'Portfolio holdings and performance'},
-  {id:'options-intelligence',label:'Options Intelligence',icon:'chart',group:'Research',description:'All F&O instruments, option-chain open interest and strike analysis'},
   {id:'pcr',label:'PCR analytics',icon:'chart',group:'Research',description:'Put-call ratio and strike distribution'},
   {id:'astro',label:'Astrology',icon:'sparkles',group:'Research',description:'Market cycles and timing research'},
   {id:'backtest',label:'Backtest',icon:'replay',group:'Research',description:'Historical strategy validation'},

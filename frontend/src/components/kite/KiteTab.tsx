@@ -178,7 +178,7 @@ export function KiteTab() {
   const params = new URLSearchParams(window.location.search);
   // An opaque native-broker callback hint selects only the research screen.
   // ResearchSourceShell independently verifies the signed-in owner and account.
-  const brokerResearchHint = /^BRK-[a-f0-9]{24}$/.test(params.get('broker_connection')||'') ? 'options-intelligence' : null;
+  const brokerResearchHint = /^BRK-[a-f0-9]{24}$/.test(params.get('broker_connection')||'') ? 'pcr' : null;
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
   const userNavigatedRef = useRef(Boolean(brokerResearchHint||notificationNav||routePage) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
   const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', brokerResearchHint||notificationNav||routePage);
@@ -364,12 +364,11 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') {
+    else if (nav === 'pcr' || nav === 'options-intelligence') {
       content = <section aria-label="PCR workspace">
-        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" initialScreen="chain" researchSurface="pcr" /> : <><header style={{padding:'12px 16px'}}><PcrVersionSelector/></header><PcrPane key="default-pcr" /></>}
+        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><header style={{padding:'12px 16px'}}><PcrVersionSelector/></header><PcrPane key="default-pcr" /></>}
       </section>;
     }
-    else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;
