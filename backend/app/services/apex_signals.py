@@ -16,6 +16,7 @@ from app.core.state_paths import state_path
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
 from app.services import apex_signal_history
+from app.services.apex_commit_barrier import SignalCommitBarrier
 from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase, is_trading_day, calendar_covers
@@ -135,13 +136,15 @@ def status(owner):
             and state.get("login_stamp") == getattr(acct,"last_login_at_ms",None)):
         engine = state.get("engine")
         health = ticker.apex_capture_status(owner,account) if state.get("captured") else {}
-        connected = bool(market=="continuous" and state["phase"]=="RUNNING" and health.get("connected")
+        barrier = state.get("commit_barrier")
+        publishable = barrier is None or barrier.publishable
+        connected = bool(publishable and market=="continuous" and state["phase"]=="RUNNING" and health.get("connected")
                          and engine is not None and engine.epoch==health.get("epoch"))
         # A connected socket is not evidence of a synchronized scanner epoch.
         capture = {**health, "transport_connected": bool(health.get("connected")),
                    "connected": connected} if health else None
         result.update(phase=state["phase"],reason=state.get("reason"),capture=capture,
-                      data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None,
+                      data=engine.snapshot(int(now.timestamp()*1000),connected) if engine and publishable else None,
                       reference_stocks=state.get("reference_stocks"),
                       fresh_reference_stocks=state.get("fresh_reference_stocks"),
                       eligible_stocks=state.get("eligible_stocks"),eligible_contracts=state.get("eligible_contracts"),
@@ -178,8 +181,10 @@ def _record_duration(diagnostics, prefix, elapsed_ns):
 
 
 def _timed_persistence(state, kind, callback, *args):
-    # Keep the existing durable acknowledgement and failure propagation.
-    # These measurements distinguish ledger I/O from feature calculation.
+    # With the opt-in barrier this callback stages only; flush timings are
+    # recorded separately. Existing writer timings retain their meaning.
+    if state.get("commit_barrier") is not None:
+        kind = "stage_" + kind
     diagnostics = state["engine"].diagnostics
     started = perf_counter_ns()
     try:
@@ -190,6 +195,22 @@ def _timed_persistence(state, kind, callback, *args):
     finally:
         _record_duration(diagnostics, "persistence_" + kind,
                          perf_counter_ns() - started)
+
+
+async def _flush_signal_batch(state):
+    barrier = state.get("commit_barrier")
+    if barrier is None or not barrier.pending_count:
+        return
+    diagnostics = state["engine"].diagnostics
+    started = perf_counter_ns()
+    try:
+        count = await barrier.flush()
+        diagnostics["persistence_batch_operations"] += count
+    except BaseException:
+        diagnostics["persistence_batch_failed"] += 1
+        raise
+    finally:
+        _record_duration(diagnostics, "persistence_batch_commit", perf_counter_ns()-started)
 
 
 async def _consume_scan_batch(owner, state, frames, health):
@@ -250,10 +271,14 @@ async def _consume_scan_batch(owner, state, frames, health):
             engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
                            epoch=health["epoch"])
             offset += 1
+            barrier = state.get("commit_barrier")
+            if barrier is not None and barrier.pending_count >= 32:
+                break
             if perf_counter_ns() - started >= SCAN_PROCESS_BUDGET_NS:
                 if offset < end:
                     engine.diagnostics["processing_time_budget_yields"] += 1
                 break
+        await _flush_signal_batch(state)
         if recorded is not None:
             tape.offer(recorded)
         _record_duration(engine.diagnostics, "processing_quantum",
@@ -303,11 +328,19 @@ async def _scan(owner, state):
                 return
             raise
         scope = scope_key(owner, account)
-        if os.environ.get("STERLING_APEX_DURABLE_WRITER") == "1":
+        barrier = None
+        if os.environ.get("STERLING_APEX_ATOMIC_BATCH") == "1":
+            barrier = SignalCommitBarrier(apex_signal_history._path(), day)
+            state["commit_barrier"] = barrier
+        elif os.environ.get("STERLING_APEX_DURABLE_WRITER") == "1":
             writer = apex_signal_history.DurableSignalWriter(scope,day)
-        emit = writer.record if writer is not None else lambda row: apex_signal_history.record(scope,day,row)
-        progress_write = (writer.record_progress if writer is not None else
-                          lambda sid,row: apex_signal_history.record_progress(scope,day,sid,row))
+        if barrier is not None:
+            emit = lambda row: barrier.record(scope,row)
+            progress_write = lambda sid,row: barrier.progress(scope,sid,row)
+        else:
+            emit = writer.record if writer is not None else lambda row: apex_signal_history.record(scope,day,row)
+            progress_write = (writer.record_progress if writer is not None else
+                              lambda sid,row: apex_signal_history.record_progress(scope,day,sid,row))
         callbacks = {
             "on_signal":lambda row: _timed_persistence(state,"emission",emit,row),
             "on_progress":lambda sid,row: _timed_persistence(state,"progress",progress_write,sid,row),
@@ -321,12 +354,16 @@ async def _scan(owner, state):
             state["engine"] = SignalEngine(universe,day,min_lot=min_lot,**callbacks)
         else:
             preview_scope = _preview_scope(scope)
-            if writer is not None:
-                preview_writer = apex_signal_history.DurableSignalWriter(preview_scope,day)
-            preview_emit = (preview_writer.record if preview_writer is not None else
-                            lambda row: apex_signal_history.record(preview_scope,day,row))
-            preview_progress = (preview_writer.record_progress if preview_writer is not None else
-                                lambda sid,row: apex_signal_history.record_progress(preview_scope,day,sid,row))
+            if barrier is not None:
+                preview_emit = lambda row: barrier.record(preview_scope,row)
+                preview_progress = lambda sid,row: barrier.progress(preview_scope,sid,row)
+            else:
+                if writer is not None:
+                    preview_writer = apex_signal_history.DurableSignalWriter(preview_scope,day)
+                preview_emit = (preview_writer.record if preview_writer is not None else
+                                lambda row: apex_signal_history.record(preview_scope,day,row))
+                preview_progress = (preview_writer.record_progress if preview_writer is not None else
+                                    lambda sid,row: apex_signal_history.record_progress(preview_scope,day,sid,row))
             state["engine"] = LiveAdaptivePreview(
                 universe,day,policy=preview_policy,**callbacks,
                 on_preview_signal=lambda row: _timed_persistence(state,"preview_emission",preview_emit,row),
@@ -417,6 +454,7 @@ async def _scan(owner, state):
             if tape is not None:
                 tape.offer([{"kind":"clock", "now_ms":clock_ms}])
             engine.advance_clock(clock_ms)
+            await _flush_signal_batch(state)
             if engine.frames>before_frames:
                 last_fresh=monotonic()
             if engine.diagnostics['option_frame']>before_options:
@@ -459,10 +497,17 @@ async def _scan(owner, state):
         _log.error("Apex scanner stopped on an unexpected internal error")
     finally:
         tape = state.get("research_tape")
-        if state.get("engine"):
+        barrier = state.get("commit_barrier")
+        if barrier is not None and not barrier.publishable:
+            # A partially processed group is not safe to finalize. Existing
+            # committed observing rows remain unresolved; never invent exits.
+            barrier.abort()
+            state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+        elif state.get("engine"):
             try:
                 reason = "SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED"
                 state["engine"].reset(reason=reason)
+                await _flush_signal_batch(state)
                 if tape is not None:
                     tape.offer([{"kind":"reset", "reason":reason}])
             except (sqlite3.Error, OSError):
@@ -472,6 +517,9 @@ async def _scan(owner, state):
                 # Cleanup must still run even when an invariant fails in reset.
                 state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
                 _log.error("Apex outcome finalization failed during shutdown")
+        if barrier is not None and not barrier.publishable:
+            barrier.abort()
+            state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
         for connection in (preview_writer,writer):
             if connection is not None:
                 try:
