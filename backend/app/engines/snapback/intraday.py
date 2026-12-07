@@ -240,6 +240,9 @@ def make_plan(premium: float, lot_size: int, cfg: SnapbackConfig,
         premium_budget = capital * cfg.premium_pct_of_capital / 100
         cap = min(cap, max(0, math.floor((premium_budget - fixed) / ((premium + cost) * lot_size))))
     lots = min(cap, risk_lots, cash_lots)
+    binding_limits = [name for name, limit in (
+        ("stop_risk", risk_lots), ("cash", cash_lots), ("allocation_or_lot_cap", cap)
+    ) if limit < 1]
     if lots < 1:
         rejected.append("One lot exceeds the cash, premium allocation or stop-risk budget")
     qty = max(0, lots) * int(lot_size)
@@ -266,6 +269,9 @@ def make_plan(premium: float, lot_size: int, cfg: SnapbackConfig,
             "estimated_stop_loss_inr": round((effective_stop + cost) * qty + fixed, 6),
             "net_reward_risk": round((target_points - unit_cost) / (max(effective_stop, 0) + unit_cost), 8),
             "risk_budget_inr": risk_budget, "premium_outlay_inr": premium * qty,
+            "one_lot_risk_inr": round((effective_stop + cost) * lot_size + fixed, 6),
+            "one_lot_cash_inr": round((premium + cost) * lot_size + fixed, 6),
+            "binding_admission_limits": binding_limits,
             "risk_note": "Stop-risk estimate; gaps and execution costs can exceed it"}
 
 
@@ -416,6 +422,9 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
     last_exit_index = -10 ** 9
     rejected = 0
     challenger_rejections: dict[str, int] = {}
+    admission_rejections: dict[str, int] = {}
+    sizing_limits: dict[str, int] = {}
+    attempted_plans = 0
     unresolved_reason = None
     session_start_index = 0
     for i, ts_raw in enumerate(underlying.time):
@@ -439,6 +448,7 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
             bounded_risk_pct = min(cfg.scalp_risk_pct, remaining_daily_risk / capital * 100)
             plan = make_plan(float(premium_bars.open[i]), lot_size,
                              replace(cfg, capital_inr=capital, scalp_risk_pct=bounded_risk_pct))
+            attempted_plans += 1
             if candidate_policy == CHALLENGER_ID and plan["accepted"]:
                 # i is the NEXT option bar. Only strictly earlier *closed*
                 # option candles may inform this independent challenger.
@@ -461,6 +471,10 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
                 entries_today += 1
             else:
                 rejected += 1
+                for reason in plan.get("rejection_reasons", []):
+                    admission_rejections[reason] = admission_rejections.get(reason, 0) + 1
+                for limit in plan.get("binding_admission_limits", []):
+                    sizing_limits[limit] = sizing_limits.get(limit, 0) + 1
                 if candidate_policy == CHALLENGER_ID:
                     for reason in plan.get("rejection_reasons", []):
                         challenger_rejections[reason] = (
@@ -520,6 +534,15 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
             "candidate_policy": candidate_policy,
             "candidate_policy_is_independent": candidate_policy == CHALLENGER_ID,
             "challenger_rejections": challenger_rejections,
+            "admission_diagnostics": {"attempted_plans": attempted_plans,
+                                      "accepted_plans": len(plans),
+                                      "rejected_plans": rejected,
+                                      "rejection_reasons": admission_rejections,
+                                      "binding_sizing_limits": sizing_limits,
+                                      "lot_size": int(lot_size),
+                                      "initial_capital_inr": initial,
+                                      "configured_risk_pct": cfg.scalp_risk_pct,
+                                      "allow_fade_down": cfg.allow_fade_down},
             "pricing_basis": "observed synchronized option OHLC; all-in estimated round-trip costs",
             "cost_assumption": "Observed OHLC fill prices are reference prices; estimated round-trip spread, slippage and variable fees plus fixed fees are deducted once from each closed trade's gross P&L",
             "fill_assumption": "Next-bar open entries; existing stop first, gap at open; soft target continuation assessed at close; updated trail effective next bar",
