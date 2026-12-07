@@ -1,4 +1,6 @@
 from datetime import date, datetime
+
+import pytest
 from decimal import Decimal as D
 from types import SimpleNamespace as NS
 from zoneinfo import ZoneInfo
@@ -108,7 +110,9 @@ def test_standard_authenticated_user_routes_are_not_admin_or_paper_gated(monkeyp
                 assert response.headers["cache-control"]=="no-store, private"
 
 
-def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,tmp_path):
+@pytest.mark.parametrize("atomic_batch", ["0", "1"])
+def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,tmp_path,atomic_batch):
+    monkeypatch.setenv("STERLING_APEX_ATOMIC_BATCH",atomic_batch)
     monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
     monkeypatch.setattr(scanner,"_controls",{})
     monkeypatch.setattr(scanner,"_pauses",{})
