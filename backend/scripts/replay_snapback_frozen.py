@@ -28,6 +28,10 @@ def arguments():
     parser.add_argument("--end", type=date.fromisoformat, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--account-id")
+    parser.add_argument("--ce-experiment", action="store_true",
+                        help="Research only: enable bullish fade for frozen CE contracts")
+    parser.add_argument("--option-only", action="store_true",
+                        help="Research only: explicitly disable unmodeled futures hedge")
     return parser.parse_args()
 
 
@@ -130,7 +134,12 @@ async def main(args):
                 for s in cov["sessions"] if s["complete"]
             ]
             for mode in rows:
-                cfg = base.validate({"trading_mode": mode})
+                settings = {"trading_mode": mode}
+                if args.ce_experiment and opt_type == "CE":
+                    settings["allow_fade_down"] = True
+                if args.option_only:
+                    settings["hedge_mode"] = "none"
+                cfg = base.validate(settings)
                 earliest = min(closes)
                 if cfg.scalp_square_off_minute > earliest.hour * 60 + earliest.minute:
                     rows[mode].append({**shared, "skipped": "strategy square-off exceeds shared session", "replay_complete": False})
@@ -172,10 +181,12 @@ async def main(args):
     report = {
         "policy": POLICY_VERSION, "promotion_eligible": False,
         "research_only": True, "start": args.start.isoformat(), "end": args.end.isoformat(),
+        "ce_experiment": args.ce_experiment, "option_only": args.option_only,
         "frozen_report_sha256": hashlib.sha256(frozen_bytes).hexdigest(),
         "instrument_master": current_instrument_master_provenance(selected, datetime.now(base.IST).isoformat()),
         "limitations": ["retrospective universe; current metadata; incomplete sessions excluded",
                         "option-only simulated fills; no hedged portfolio or forward certification",
+                        "direction experiment is exploratory, not an independent holdout",
                         "independent contract allocations are not a deployable portfolio"],
         "rows": rows, "summary": summary,
     }
