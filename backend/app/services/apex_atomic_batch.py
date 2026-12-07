@@ -14,6 +14,8 @@ from . import apex_signal_history as history
 
 MAX_OPERATIONS = 64
 MAX_PAYLOAD_BYTES = 512 * 1024
+MAX_SCANNER_OPERATIONS = 1024
+MAX_SCANNER_PAYLOAD_BYTES = 8 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -26,7 +28,13 @@ class Operation:
 
 
 class AtomicSignalBatchWriter:
-    def __init__(self, path):
+    def __init__(self, path, *, max_operations=MAX_OPERATIONS,
+                 max_payload_bytes=MAX_PAYLOAD_BYTES):
+        if (type(max_operations) is not int or not 1 <= max_operations <= MAX_SCANNER_OPERATIONS
+                or type(max_payload_bytes) is not int or not 1 <= max_payload_bytes <= MAX_SCANNER_PAYLOAD_BYTES):
+            raise ValueError("invalid transaction bounds")
+        self.max_operations = max_operations
+        self.max_payload_bytes = max_payload_bytes
         path = Path(path)
         if path.is_symlink():
             raise ValueError("symlink ledger refused")
@@ -43,7 +51,7 @@ class AtomicSignalBatchWriter:
 
     def commit(self, operations):
         """Return ordered IDs only after the entire transaction is durable."""
-        if not isinstance(operations, (list, tuple)) or not 1 <= len(operations) <= MAX_OPERATIONS:
+        if not isinstance(operations, (list, tuple)) or not 1 <= len(operations) <= self.max_operations:
             raise ValueError("invalid bounded batch size")
         prepared = []
         total_bytes = 0
@@ -54,7 +62,7 @@ class AtomicSignalBatchWriter:
                 raise ValueError("invalid batch operation")
             raw = json.dumps(op.payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
             total_bytes += len(raw.encode("utf-8"))
-            if total_bytes > MAX_PAYLOAD_BYTES:
+            if total_bytes > self.max_payload_bytes:
                 raise ValueError("batch payload limit")
             payload = json.loads(raw)
             if op.kind == "emission":
