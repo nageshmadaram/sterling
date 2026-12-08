@@ -43,7 +43,7 @@
     "qrcode": "1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-resizable-panels": "^4.22.1",
+    "react-resizable-panels": "^4.27.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
