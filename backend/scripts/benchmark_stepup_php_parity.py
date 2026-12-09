@@ -67,7 +67,7 @@ async def main(args: argparse.Namespace) -> None:
                 try:
                     resp = await client.get_historical(
                         tokens[sym], "minute", day + " 09:15:00",
-                        day + " 15:30:00", continuous=False, oi=False)
+                        day + " 15:40:00", continuous=False, oi=False)
                     bars = resp.get("candles", []) if isinstance(resp, dict) else []
                 except Exception as exc:
                     failure = type(exc).__name__
