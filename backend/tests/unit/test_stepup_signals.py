@@ -501,3 +501,51 @@ def test_hydration_consumed_observation_is_not_reapplied():
     assert state.entry_label == "open"
     assert not runner.tick_queue and not runner.replayed_observation_ids
     assert runner.live_ticks_applied == 0
+
+
+def test_runtime_session_warms_today_before_open_without_changing_historical_resolver(monkeypatch):
+    monkeypatch.setattr(stepup_signals, "is_trading_day", lambda d, exchange: d.weekday() < 5)
+    assert stepup_signals._resolve_session_date(_at("09:10:00")) == date(2026, 12, 8)
+    assert stepup_signals._runtime_session_date(_at("09:09:59")) == date(2026, 12, 8)
+    assert stepup_signals._runtime_session_date(_at("09:10:00")) == date(2026, 12, 9)
+    assert stepup_signals._runtime_session_date(_at("09:15:00")) == date(2026, 12, 9)
+    holiday = datetime.fromisoformat("2026-12-12T09:10:00+05:30")
+    assert stepup_signals._runtime_session_date(holiday) == date(2026, 12, 11)
+
+
+def test_preopen_hydration_subscribes_without_historical_calls_and_captures_opening(monkeypatch):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(f"{DAY}T09:10:30+05:30").astimezone(tz)
+    monkeypatch.setattr(stepup_signals, "datetime", FixedClock)
+    runner = _runner()
+    runner.tokens["NIFTY"] = 256265
+    runner.token_to_sym[256265] = "NIFTY"
+    stepup_signals._runners[(runner.user_id, runner.account_id)] = runner
+
+    async def subscribe(r):
+        r.ticker_subscribed = True
+
+    class NoHistory:
+        async def get_historical(self, *args, **kwargs):
+            pytest.fail("Historical request before opening")
+
+    monkeypatch.setattr(stepup_signals, "_ensure_ticker_subscription", subscribe)
+    monkeypatch.setattr(stepup_signals, "_account_matches", lambda *a: True)
+    asyncio.run(stepup_signals._hydrate_session(runner, NoHistory()))
+    assert runner.ticker_subscribed and runner.tick_tape is not None
+    assert not runner.hydrated
+    for clock in ("09:14:59", "09:15:22"):
+        stepup_signals.on_ticker_ticks(
+            runner.user_id, runner.account_id,
+            [{"instrument_token": 256265, "last_price": 25942.0,
+              "exchange_timestamp": f"{DAY}T{clock}+05:30",
+              "ohlc": {"open": 25937.9}}],
+            unix_ms=int(_at(clock).timestamp()) * 1000 + 123)
+    assert len(runner.next_queue) == 1
+    stepup_signals._drain_next_ticks(runner)
+    assert "NIFTY" in runner.next_book.symbols
+    runner.tick_tape.flush_and_close(timeout_s=5)
+    tape = stepup_tape.load_session_tape(DAY, runner.user_id, runner.account_id)
+    assert [t.hms for t in tape.by_symbol["NIFTY"].ticks] == ["09:15:22"]
