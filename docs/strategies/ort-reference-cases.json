@@ -1,0 +1,114 @@
+{
+  "purpose": "Author/reference chart registry. These are evidence labels, NOT executed trades or successful replay results.",
+  "cases": [
+    {
+      "case_id": "2026-05-18-nifty-index",
+      "session_date": "2026-05-18",
+      "source": "Uploaded May 18 Noa Telegram chart",
+      "market": "NIFTY",
+      "chart_context": "Bullish reversal; marked index reference 23336.80; displayed later 23646.60",
+      "expected": {
+        "symbol": null,
+        "side": "CE",
+        "strike": null,
+        "expiry": null,
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    },
+    {
+      "case_id": "2026-05-18-nifty-23350-ce",
+      "session_date": "2026-05-18",
+      "source": "Uploaded Telegram 8% risk / 60% reward screenshot",
+      "market": "NIFTY",
+      "chart_context": "23350 CE, 19 May expiry; exact executed prices and timestamp unavailable",
+      "expected": {
+        "symbol": null,
+        "side": "CE",
+        "strike": 23350,
+        "expiry": "2026-05-19",
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    },
+    {
+      "case_id": "2026-07-24-nifty-ce",
+      "session_date": "2026-07-24",
+      "source": "Options Range Theory final.pdf pp.3–4",
+      "market": "NIFTY",
+      "chart_context": "Index SMT, CE Turtle Soup, PE SMT; alternate CE configuration",
+      "expected": {
+        "symbol": null,
+        "side": "CE",
+        "strike": null,
+        "expiry": null,
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    },
+    {
+      "case_id": "2026-09-11-sensex-74600-pe",
+      "session_date": "2026-09-11",
+      "source": "Uploaded Fyers snapshot, 13:11 IST",
+      "market": "SENSEX",
+      "chart_context": "17 Sep 74600 PE; marked levels 696.00,470.15,452.20; displayed premium 500.55; snapshot not entry",
+      "expected": {
+        "symbol": null,
+        "side": "PE",
+        "strike": 74600,
+        "expiry": "2026-09-17",
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    },
+    {
+      "case_id": "2026-09-11-sensex-74500-ce",
+      "session_date": "2026-09-11",
+      "source": "Uploaded paired CE snapshot, 13:11 IST",
+      "market": "SENSEX",
+      "chart_context": "17 Sep 74500 CE displayed 499.50; not evidence of a separate executed CE trade",
+      "expected": {
+        "symbol": null,
+        "side": null,
+        "strike": 74500,
+        "expiry": "2026-09-17",
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    },
+    {
+      "case_id": "2026-11-13-sensex-pe-morning",
+      "session_date": "2026-11-13",
+      "source": "Noa Telegram #12023",
+      "market": "SENSEX",
+      "chart_context": "30M CRT before 11, opening-range targets and ATM premium focus; exact contract and entry missing from text",
+      "expected": {
+        "symbol": null,
+        "side": "PE",
+        "strike": null,
+        "expiry": null,
+        "timestamp_ms": null,
+        "entry": null,
+        "stop": null,
+        "target": null
+      },
+      "status": "UNVERIFIABLE"
+    }
+  ],
+  "verification_status": "NO_HISTORICAL_REPLAY_PERFORMED"
+}
