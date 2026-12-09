@@ -379,6 +379,7 @@ def _ensure_tape_writer(runner: SessionRunner) -> stepup_tape.SessionTickTape:
         runner.tick_tape = stepup_tape.SessionTickTape(
             runner.session_date, runner.user_id, runner.account_id
         )
+    runner.next_book.signal_sink = runner.tick_tape.record_next_signal
     return runner.tick_tape
 
 
