@@ -429,6 +429,8 @@ def replay(spot,contracts,histories,day,cutoff,*,previous_spot=None,previous_his
                 outcome="AMBIGUOUS_SAME_BAR" if stop and target else "STOP_TOUCHED" if stop else "TARGET_TOUCHED"
                 break
         row["outcome"]=outcome
+        from app.engines.ort_continuation import observations
+        row["continuation_research"]=observations(row,subsequent,cutoff)
         last=subsequent.get(cutoff-5)
         row["last_closed_price"]=last.close if last else None
     if stats["missing_aligned_candles"] or stats["missing_range_candles"]:
