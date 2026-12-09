@@ -447,7 +447,7 @@ def _drain_next_ticks(runner: SessionRunner) -> None:
         return
     try:
         # Keep each drain bounded even during a burst.
-        for _ in range(min(len(runner.next_queue), 4096)):
+        for _ in range(min(len(runner.next_queue), 512)):
             sym, sample = runner.next_queue.popleft()
             book.observe(sym, sample)
     except Exception:
