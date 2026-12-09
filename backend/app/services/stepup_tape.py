@@ -165,6 +165,8 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                         )
                         all_ts.append(ts_s)
                 elif kind == "tick":
+                    if hms < "09:15:00" or hms > "16:00:00":
+                        continue
                     s_open = rec.get("open")
                     c_note = rec.get("close_note")
                     bucket.ticks.append(

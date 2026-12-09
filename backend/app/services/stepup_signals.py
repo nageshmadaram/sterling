@@ -56,7 +56,9 @@ class SessionRunner:
     data_sources: dict[str, str] = field(default_factory=dict)
     close_settled_labels: dict[str, tuple[str, str]] = field(default_factory=dict)
     last_bar_ts_s: dict[str, int] = field(default_factory=dict)
-    tick_queue: deque[tuple[int, float, str, int]] = field(default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS))
+    tick_queue: deque[tuple[int, float, str, int, bool, Optional[str]]] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
+    )
     hydrate_task: Optional[asyncio.Task[None]] = None
     hydrate_error: Optional[str] = None
     last_updated_hms: Optional[str] = None
@@ -192,22 +194,26 @@ def on_ticker_ticks(
         return
     fallback_dt = datetime.fromtimestamp(unix_ms / 1000.0, tz=IST)
     fallback_hms = fallback_dt.strftime("%H:%M:%S")
-    fallback_s = int(unix_ms // 1000)
+    fallback_same_day = fallback_dt.date().isoformat() == runner.session_date
     for tick in ticks:
         tok = tick.get("instrument_token")
         ltp = tick.get("last_price")
         if type(tok) is not int or tok not in runner.token_to_sym or not isinstance(ltp, (int, float)) or ltp <= 0:
             continue
+        ltt_dt = _parse_ts(tick.get("last_trade_time"))
         ex_ts = _parse_ts(tick.get("exchange_timestamp"))
-        if ex_ts is not None and ex_ts.date().isoformat() == runner.session_date:
-            hms = ex_ts.strftime("%H:%M:%S")
-            ts_s = int(ex_ts.timestamp())
-        elif fallback_dt.date().isoformat() == runner.session_date:
-            hms = fallback_hms
-            ts_s = fallback_s
-        else:
+        # Drop stale ticks explicitly tagged with a non-session date (e.g. previous day's cache)
+        if ltt_dt is not None and ltt_dt.date().isoformat() != runner.session_date:
+            if ex_ts is None or ex_ts.date().isoformat() != runner.session_date:
+                continue
+        elif ex_ts is not None and ex_ts.date().isoformat() != runner.session_date:
             continue
-        runner.tick_queue.append((tok, float(ltp), hms, ts_s))
+        elif (ltt_dt is None and ex_ts is None) and (not fallback_same_day or fallback_hms < "09:15:00"):
+            continue
+        hms, ts_s, note, post_close_tick = _extract_quote_timing(
+            tick, runner.session_date, fallback_hms
+        )
+        runner.tick_queue.append((tok, float(ltp), hms, ts_s, post_close_tick, note))
 
 
 async def _resolve_tokens(client: Any) -> dict[str, int]:
@@ -273,21 +279,29 @@ def _extract_quote_timing(
     session_date: str,
     default_hms: str,
 ) -> tuple[str, int, Optional[str], bool]:
-    """Extract (engine_hms, ts_s, note_or_none, is_post_close_index_snapshot)."""
+    """Extract (engine_hms, ts_s, note_or_none, is_post_close_snapshot)."""
     ltt_dt = _parse_ts(q.get("last_trade_time"))
     if ltt_dt is not None and ltt_dt.date().isoformat() == session_date:
         hms = ltt_dt.strftime("%H:%M:%S")
+        if hms > "16:00:00":
+            return (
+                "15:40:00",
+                _hms_to_epoch(session_date, "15:40:00"),
+                f"Settled after 15:30 market close (Kite feed {hms})",
+                True,
+            )
         note = f"NSE post-close session fill at {hms}" if hms > "15:40:00" else None
         return hms, int(ltt_dt.timestamp()), note, False
 
-    ts_dt = _parse_ts(q.get("timestamp"))
+    ts_raw = q.get("exchange_timestamp") if q.get("exchange_timestamp") is not None else q.get("timestamp")
+    ts_dt = _parse_ts(ts_raw)
     if ts_dt is not None and ts_dt.date().isoformat() == session_date:
         hms = ts_dt.strftime("%H:%M:%S")
         if ts_dt.time() > time(15, 40, 0):
             return (
                 "15:40:00",
                 _hms_to_epoch(session_date, "15:40:00"),
-                f"Settled after 15:30 market close (Kite index feed {hms})",
+                f"Settled after 15:30 market close (Kite feed {hms})",
                 True,
             )
         return hms, int(ts_dt.timestamp()), None, False
@@ -296,10 +310,29 @@ def _extract_quote_timing(
         return (
             "15:40:00",
             _hms_to_epoch(session_date, "15:40:00"),
-            f"Settled after close (polled {default_hms})",
+            f"Settled after 15:30 market close (Kite feed {default_hms})",
             True,
         )
     return default_hms, _hms_to_epoch(session_date, default_hms), None, False
+
+
+def _update_close_settled_label(
+    runner: SessionRunner,
+    sym: str,
+    engine_hms: str,
+    post_close_idx: bool,
+    note: Optional[str],
+) -> None:
+    """Record clean close-settlement label/tooltip or clear override on normal intraday trigger."""
+    if post_close_idx:
+        runner.close_settled_labels[sym] = (
+            "15:30+ Close",
+            note or "Settled after 15:30 market close",
+        )
+    elif note:
+        runner.close_settled_labels[sym] = (engine_hms, note)
+    else:
+        runner.close_settled_labels.pop(sym, None)
 
 
 def _ensure_tape_writer(runner: SessionRunner) -> stepup_tape.SessionTickTape:
@@ -342,12 +375,7 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
         return
 
     if events:
-        if post_close_idx and note:
-            runner.close_settled_labels[sym] = ("15:30+ Close", note)
-        elif note:
-            runner.close_settled_labels[sym] = (engine_hms, note)
-        else:
-            runner.close_settled_labels.pop(sym, None)
+        _update_close_settled_label(runner, sym, engine_hms, post_close_idx, note)
 
     if "09:15:00" <= engine_hms <= "16:00:00":
         tape = _ensure_tape_writer(runner)
@@ -366,7 +394,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
     """Apply buffered KiteTicker live ticks chronologically onto hydrated states & persist to tape."""
     tape = _ensure_tape_writer(runner) if runner.hydrated else None
     while runner.tick_queue:
-        tok, ltp, hms, ts_s = runner.tick_queue.popleft()
+        tok, ltp, hms, ts_s, post_close_tick, c_note = runner.tick_queue.popleft()
         sym = runner.token_to_sym.get(tok)
         if not sym or sym not in runner.hydrated:
             continue
@@ -388,7 +416,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             if runner.data_sources.get(sym) == "backfill_1m":
                 runner.data_sources[sym] = "hybrid_tape_and_1m"
             if events:
-                runner.close_settled_labels.pop(sym, None)
+                _update_close_settled_label(runner, sym, hms, post_close_tick, c_note)
             if tape is not None and "09:15:00" <= hms <= "16:00:00":
                 tape.record_tick(
                     sym=sym,
@@ -396,6 +424,8 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                     hms=hms,
                     ts_s=ts_s,
                     session_open=float(st.session_open),
+                    post_close_feed=post_close_tick,
+                    close_note=c_note,
                 )
         except ValueError:
             pass
@@ -560,15 +590,7 @@ def _replay_symbol_hybrid(
                 day_low=dl,
             )
             if evs and kind_pri == 1:
-                if post_close_tick:
-                    runner.close_settled_labels[sym] = (
-                        "15:30+ Close",
-                        c_note or "Settled after 15:30 market close",
-                    )
-                elif c_note:
-                    runner.close_settled_labels[sym] = (use_hms, c_note)
-                else:
-                    runner.close_settled_labels.pop(sym, None)
+                _update_close_settled_label(runner, sym, use_hms, post_close_tick, c_note)
         last_hms = use_hms
         last_ts_s = ts_s
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
@@ -409,3 +409,100 @@ def test_stepup_opening_minute_live_seed_preserved_across_0916_bar():
     assert ok2 is True
     st_after = runner.engine.get_state("NIFTY")
     assert st_after is not None and st_after.direction == "BUY" and st_after.entry_label == "high1"
+
+
+def test_stepup_post_close_ticker_tick_maps_to_close_label_and_filters_stale_tape(monkeypatch):
+    day_s = "2026-12-09"
+    acct = SimpleNamespace(
+        id="acc-1", user_id="default", is_paper=False, connected=True,
+        token_is_live=True, last_login_at_ms=1700000000000,
+    )
+
+    class _AfterHoursKiteClient:
+        def __init__(self):
+            self.price = 1001.0
+
+        async def get_quote(self, keys):
+            return {
+                k: {
+                    "last_price": self.price,
+                    "ohlc": {"open": 1000.0, "high": 1004.0, "low": 995.0, "close": 1000.0},
+                    "timestamp": f"{day_s} 17:35:05",
+                }
+                for k in keys
+            }
+
+        async def get_pcr_instrument_master(self, exch):
+            if exch == "NSE":
+                rows = [
+                    {"tradingsymbol": "NIFTY 50", "segment": "INDICES", "instrument_token": 256265},
+                    {"tradingsymbol": "NIFTY BANK", "segment": "INDICES", "instrument_token": 260105},
+                ]
+                for idx, s in enumerate(STEPUP_UNIVERSE_42[3:], 1000):
+                    rows.append({"tradingsymbol": s, "segment": "NSE", "instrument_token": idx})
+                return rows
+            return [{"tradingsymbol": "SENSEX", "segment": "INDICES", "instrument_token": 265}]
+
+        async def get_historical(self, token, interval, frm, to, continuous=False, oi=False):
+            return {
+                "candles": [
+                    [f"{day_s}T09:15:00+05:30", 1000.0, 1002.0, 998.0, 1000.0, 100],
+                    [f"{day_s}T15:29:00+05:30", 1000.0, 1002.0, 999.0, 1000.0, 120],
+                ]
+            }
+
+    # Seed legacy polluted 21:00:58 tick in tape and verify loader skips it
+    tape_path = stepup_tape.tape_file_path(day_s, "default", "acc-1")
+    tape_path.parent.mkdir(parents=True, exist_ok=True)
+    bad_rec = '{"kind":"tick","sym":"NIFTY","ltp":1005.0,"hms":"21:00:58","ts_s":1796830258,"open":1000.0}\n'
+    tape_path.write_text(bad_rec, encoding="utf-8")
+    loaded = stepup_tape.load_session_tape(day_s, "default", "acc-1")
+    assert loaded.tick_count == 0
+
+    fake_client = _AfterHoursKiteClient()
+    monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct if uid == "default" else None)
+    monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
+    monkeypatch.setattr(stepup_signals.accounts, "client_is_current", lambda c, user_id=None: user_id == "default")
+    async def _acq(_acct):
+        return fake_client
+    monkeypatch.setattr(stepup_signals.accounts, "acquire_client", _acq)
+    monkeypatch.setattr(stepup_signals, "_HISTORICAL_INTERVAL_DELAY_S", 0.0)
+    monkeypatch.setattr(stepup_signals, "_resolve_session_date", lambda _now=None: date.fromisoformat(day_s))
+
+    async def _run():
+        real_user = UserContext(user_id="default", role="operator", view="live")
+        await stepup_signals.get_signals(real_user)
+        runner = stepup_signals._runners[("default", "acc-1")]
+        if runner.hydrate_task is not None:
+            await runner.hydrate_task
+
+        # Simulate KiteTicker initial snapshot arriving after hours at 21:00:58 without exchange_timestamp
+        late_ms = int(datetime.fromisoformat(f"{day_s}T21:00:58+05:30").timestamp() * 1000)
+        # Plus a stale prior-day exchange_timestamp snapshot (must be ignored) and pre-market tick (< 09:15:00, ignored)
+        pre_ms = int(datetime.fromisoformat(f"{day_s}T09:05:00+05:30").timestamp() * 1000)
+        stepup_signals.on_ticker_ticks("default", "acc-1", [{"instrument_token": 256265, "last_price": 990.0}], unix_ms=pre_ms)
+        stepup_signals.on_ticker_ticks(
+            "default",
+            "acc-1",
+            [{"instrument_token": 256265, "last_price": 991.0, "exchange_timestamp": "2026-12-08T15:29:59+05:30"}],
+            unix_ms=late_ms,
+        )
+        # Actual post-close snapshot crossing high2=1005.0 -> triggers at post-close snapshot
+        fake_client.price = 1005.5
+        stepup_signals.on_ticker_ticks("default", "acc-1", [{"instrument_token": 256265, "last_price": 1005.5}], unix_ms=late_ms)
+
+        res = await stepup_signals.get_signals(real_user)
+        if runner.tick_tape:
+            runner.tick_tape.flush_and_close()
+        nifty = next(r for r in res["buy_rows"] + res["sell_rows"] + res["pending_rows"] if r["symbol"] == "NIFTY")
+        assert nifty["signal_time"] == "15:30+ Close"
+        assert "21:00:58" in (nifty.get("signal_time_note") or "")
+        assert all("21:" not in str(r.get("signal_time") or "") for r in res["buy_rows"] + res["sell_rows"] + res["pending_rows"])
+
+        # Re-read tape from disk and confirm clean normalization persisted (15:40:00, post_close_feed=True)
+        reloaded = stepup_tape.load_session_tape(day_s, "default", "acc-1")
+        nifty_ticks = reloaded.by_symbol["NIFTY"].ticks
+        assert any(t.hms == "15:40:00" and t.from_post_close_feed for t in nifty_ticks)
+
+    asyncio.run(_run())
+
