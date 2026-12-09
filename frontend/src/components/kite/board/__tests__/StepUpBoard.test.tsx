@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
 
@@ -26,7 +26,7 @@ const sampleResponse = {
     live_tick_symbols: 42,
     recorded_ticks_replayed: 1200,
     live_ticks_applied: 50,
-    backfill_1m_bars: 0,
+    backfill_1m_bars: 42,
   },
   buy_count: 1,
   sell_count: 1,
@@ -46,8 +46,8 @@ const sampleResponse = {
       high: 26041.85,
       low: 25840.2,
       direction: 'BUY' as const,
-      signal_time: '15:30+ Close',
-      signal_time_note: 'Settled after 15:30 market close (Kite index feed 17:35:05)',
+      signal_time: '15:30:00',
+      signal_time_note: 'Completed candle close proxy',
       entry: 25937.9,
       entry_level: 'open',
       exit: 25998,
@@ -84,7 +84,7 @@ const sampleResponse = {
       unavailable_reason: null,
     },
   ],
-  pending_rows: [],
+  pending_rows: [{ symbol: 'PAYTM', unavailable_reason: 'Missing completed symbol candles', data_source: 'incomplete_history' }],
 };
 
 let currentSim = false;
@@ -126,14 +126,17 @@ describe('StepUpBoard', () => {
       expect(screen.getAllByRole('columnheader', { name: hdr })).toHaveLength(2);
     }
     expect(screen.getByText('O-H same')).toBeTruthy();
-    expect(screen.getByText('42/42 Live')).toBeTruthy();
-    expect(screen.getByText('15:30+ Close').closest('td')?.getAttribute('title')).toContain('17:35:05');
+    expect(screen.getByText('1m close proxy + observed quotes')).toBeTruthy();
+    expect(screen.getByText('PAYTM')).toBeTruthy();
+    expect(screen.getByText('Missing completed symbol candles')).toBeTruthy();
+    expect(screen.getByText('15:30:00').closest('td')?.getAttribute('title')).toContain('Completed candle');
 
     fireEvent.click(screen.getByRole('button', { name: '1.NIFTY' }));
     expect(onOpenChart).toHaveBeenCalledWith('NSE:NIFTY 50');
 
     const htmlLink = screen.getByRole('link', { name: 'HTML View' });
     expect(htmlLink.getAttribute('href')).toBe('/stepup-signals.html');
+    expect(htmlLink.getAttribute('target')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Sterling Theme/i }));
     expect(container.querySelector('.stepup-board')?.getAttribute('data-php-theme')).toBe('true');
@@ -143,6 +146,15 @@ describe('StepUpBoard', () => {
     });
     expect(screen.queryByRole('button', { name: '1.NIFTY' })).toBeNull();
     expect(screen.getByRole('button', { name: '1.ADANIENSOL' })).toBeTruthy();
+  });
+
+  it('displays failed resync and removes cached actionable rows', async () => {
+    mockResync.mockRejectedValueOnce(new Error('network unavailable'));
+    renderBoard();
+    fireEvent.click(screen.getByRole('button', { name: 'Resync 09:15' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('network unavailable'));
+    expect(screen.queryByRole('button', { name: '1.NIFTY' })).toBeNull();
+    expect(screen.getByText('PAYTM')).toBeTruthy();
   });
 
   it('refuses live broker quotes inside simulation workspace', () => {
