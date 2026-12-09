@@ -30,3 +30,15 @@ Implementation: ort_reference.py, ort_continuation.py, ort_management.py, OrtBoa
 ## Reference v4 additions
 
 Noa #7566/#11037: range-completion profit-taking; #9815: alternative hold until reverse Model #1; #5388/#5450/#5454/#8921: other-pair completion calls for renewed attention to SMT. The fixed range and reverse observations are independent; missing correlated bars make reverse status unknown, and same-bar stop/target touches remain unordered. Noa #8684/#8612/#8741 distinguish entry geometry, but selection boundaries remain unknown. Record purge and confirmation OHLC, per-pair closing timestamps, and explicitly provisional last-confirmation-close entry reference. Expiry-day context is flagged based on actual contract expiry, not a new trade filter. Noa #709/#1162/#1163 warn that expiry-day premium behavior may require index-led analysis; that separate rule is not implemented as an authoritative entry algorithm. No execution, fills or profitability claims.
+
+## Historical evidence capture
+
+Authenticated ORT scans now archive the exact normalized closed OHLC inputs, current nearest-expiry master subset, observed prior-session data, coverage failures and engine version into private content-addressed gzip snapshots under data/ort-evidence/ (or STERLING_ORT_ARCHIVE_DIR). Configure any override outside the repository. Directory must be private (0700); files are created with 0600 permissions, and a 1 GiB free-space reserve is enforced. Default path is gitignored. No automatic deletion or external publication. The archive is scan-driven, not continuous or a backfill for expired instruments; no historical captures have been observed on the user's deployment. Current-session master provenance is not equivalent to a previously archived point-in-time master. Replay may be affected by missing, revised or unavailable data. Integrity is content-digest verification, not proof of exchange authenticity.
+
+Offline use (from backend): python -m app.engines.ort_verify ../data/ort-evidence/<digest>.json.gz --registry ../docs/strategies/ort-reference-cases.json
+
+The verifier carries forward acquisition coverage, reports missing GIFT data, filters registry by market/date, checks the paired strike and expiry, and reports approximate chart timestamp/level differences separately. No exact author alignment claimed.
+
+Five focused evidence tests passed locally in an isolated Python check with the committed archive module (blob 877be48d6a731a79782cea4100139a4c47b16e3c) and test file (ee9df9dbefbe3b5727277bbfa53d550c40acf7fe); the dependency was an extracted subset of the current reference engine (Bar, Contract, parse_bars and constants), not the full Sterling application. Tests were synthetic. Scanner, frontend, historical and integrated runtime remain unverified. No deployment or live execution.
+
+Additional source check: #9615–9617 confirms weekly candle selection and KOD near its target; #9776–9777 discusses weekly/monthly expiry alignment and decay. Neither provides deterministic expiry selection or HTF entry boundary. Do not invent those rules or assume every expiring premium goes to zero.
