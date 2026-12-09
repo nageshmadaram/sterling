@@ -176,7 +176,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                         )
                         all_ts.append(ts_s)
                 elif kind == "tick":
-                    if hms < "09:15:00" or hms > "16:00:00":
+                    if hms < "09:15:00" or (hms > "16:00:00" and not (rec.get("schema") == 2 and rec.get("post_close_feed") is True)):
                         continue
                     s_open = rec.get("open")
                     c_note = rec.get("close_note")
@@ -207,7 +207,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
 
 
 class SessionTickTape:
-    """Non-blocking daemon-threaded JSONL tick recorder with consecutive-LTP deduplication."""
+    """Non-blocking daemon-threaded JSONL recorder preserving repeated observations."""
 
     def __init__(self, session_date: str, user_id: str, account_id: str) -> None:
         self.session_date = session_date
