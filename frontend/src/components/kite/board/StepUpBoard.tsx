@@ -36,6 +36,21 @@ function fmtLevel(label: string | null | undefined): string {
   return label === 'open' ? 'Open' : label;
 }
 
+function ohlSameLabel(
+  open: number | null | undefined,
+  high: number | null | undefined,
+  low: number | null | undefined,
+): string | null {
+  if (typeof open !== 'number' || !Number.isFinite(open)) return null;
+  const oText = fmtPx(open);
+  const sameHigh = typeof high === 'number' && Number.isFinite(high) && fmtPx(high) === oText;
+  const sameLow = typeof low === 'number' && Number.isFinite(low) && fmtPx(low) === oText;
+  if (sameHigh && sameLow) return 'O-H-L same';
+  if (sameHigh) return 'O-H same';
+  if (sameLow) return 'O-L same';
+  return null;
+}
+
 function StepUpSideTable({
   title,
   countText,
@@ -79,6 +94,7 @@ function StepUpSideTable({
                 const cellCls = row.direction === 'SELL' ? 'stepup-cell-sell' : 'stepup-cell-buy';
                 const moveCls = row.chg == null ? '' : row.chg > 0 ? 'stepup-pos' : row.chg < 0 ? 'stepup-neg' : '';
                 const chartKey = `${row.exchange}:${row.tradingsymbol}`;
+                const sameNote = ohlSameLabel(row.open, row.high, row.low);
                 return (
                   <tr key={`${row.side_table}-${row.symbol}`}>
                     <td>
@@ -119,6 +135,7 @@ function StepUpSideTable({
                       <span>O:{fmtPx(row.open)}</span>
                       <span className="stepup-sub">H:{fmtPx(row.high)}</span>
                       <span className="stepup-sub">L:{fmtPx(row.low)}</span>
+                      {sameNote && <span className="stepup-sub">{sameNote}</span>}
                     </td>
                     <td>{row.last_signal ?? '—'}</td>
                   </tr>

@@ -61,6 +61,17 @@
     return label === 'open' ? 'Open' : label;
   }
 
+  function ohlSameLabel(open, high, low) {
+    if (typeof open !== 'number' || !isFinite(open)) return '';
+    var oText = fmtPx(open);
+    var sameHigh = typeof high === 'number' && isFinite(high) && fmtPx(high) === oText;
+    var sameLow = typeof low === 'number' && isFinite(low) && fmtPx(low) === oText;
+    if (sameHigh && sameLow) return 'O-H-L same';
+    if (sameHigh) return 'O-H same';
+    if (sameLow) return 'O-L same';
+    return '';
+  }
+
   function setBanner(tone, message, actionHref, actionLabel) {
     if (!message) {
       bannerEl.hidden = true;
@@ -94,6 +105,7 @@
       var abstain = r.active === false && r.unavailable_reason
         ? '<span class="abstain-badge" title="' + escapeHtml(r.unavailable_reason) + '">OUT OF BOUNDS</span>'
         : '';
+      var sameNote = ohlSameLabel(r.open, r.high, r.low);
       out.push(
         '<tr>' +
           '<td><strong>' + escapeHtml(r.rank + '.' + r.symbol) + '</strong>' + abstain + '</td>' +
@@ -106,7 +118,8 @@
           '<td class="' + cls + ' num"><strong>' + escapeHtml(fmtPx(r.exit)) + '</strong>' +
             '<span class="sub">(' + escapeHtml(fmtLevel(r.exit_level)) + ')</span></td>' +
           '<td class="num"><strong>' + escapeHtml(fmtPx(r.stoploss)) + '</strong></td>' +
-          '<td class="num">O:' + escapeHtml(fmtPx(r.open)) + '<br />H:' + escapeHtml(fmtPx(r.high)) + '<br />L:' + escapeHtml(fmtPx(r.low)) + '</td>' +
+          '<td class="num">O:' + escapeHtml(fmtPx(r.open)) + '<br />H:' + escapeHtml(fmtPx(r.high)) + '<br />L:' + escapeHtml(fmtPx(r.low)) +
+            (sameNote ? '<span class="sub">' + escapeHtml(sameNote) + '</span>' : '') + '</td>' +
           '<td>' + escapeHtml(r.last_signal || '—') + '</td>' +
         '</tr>'
       );

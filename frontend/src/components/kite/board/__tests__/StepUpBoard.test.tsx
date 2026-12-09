@@ -59,7 +59,7 @@ const sampleResponse = {
       chg: -54.2,
       pct_chg: -4.2,
       open: 1343.4,
-      high: 1349.2,
+      high: 1343.4,
       low: 1286.3,
       direction: 'SELL' as const,
       signal_time: '15:25:20',
@@ -114,6 +114,7 @@ describe('StepUpBoard', () => {
     for (const hdr of ['Indices', 'Ltp', 'signal', 'Entry', 'Exit', 'stoploss', 'OHL', 'Last signal']) {
       expect(screen.getAllByRole('columnheader', { name: hdr })).toHaveLength(2);
     }
+    expect(screen.getByText('O-H same')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '1.NIFTY' }));
     expect(onOpenChart).toHaveBeenCalledWith('NSE:NIFTY 50');
