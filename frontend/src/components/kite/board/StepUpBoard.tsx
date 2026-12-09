@@ -228,6 +228,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
       {version === 'next' ? (
         <div className="stepup-version-panel" id="stepup-next-panel" role="tabpanel" aria-labelledby="stepup-next-tab">
           <StepUpNextPane data={data?.next_strategy} sessionDate={data?.session_date}
+            referenceRows={[...(data?.buy_rows ?? []), ...(data?.sell_rows ?? [])]}
             blocked={blockerMessage || (query.isError ? 'Market data unavailable' : resyncError)}
             loading={query.isLoading} marketOpen={data?.market_open === true} />
         </div>
