@@ -61,14 +61,16 @@ async def run(args):
 
     accounts.bootstrap()
     eligible = [a for a in accounts.live_accounts()
-                if a.is_active and not a.is_paper and a.access_token_enc]
+                if a.is_active and not a.is_paper and a.access_token_enc
+                and a.connected and a.token_is_live is True]
     if len(eligible) != 1:
         raise SystemExit("Exactly one eligible real broker account required")
     account = eligible[0]
     client = await accounts.acquire_client(account)
     keys = [stepup_signals._quote_key(sym) for sym in STEPUP_UNIVERSE_42]
     args.output.mkdir(parents=True, mode=0o700, exist_ok=True)
-    count = complete = 0
+    count = complete = consecutive_missing = 0
+    max_consecutive_missing = 0
     started = clock()
 
     try:
@@ -88,19 +90,40 @@ async def run(args):
                           "source_error": type(source).__name__ if isinstance(source, BaseException) else None,
                           "source_http_status": source.code if isinstance(source, HTTPError) else None,
                           "kite_error": type(kite).__name__ if isinstance(kite, BaseException) else None}
+                if isinstance(source, dict) and isinstance(kite, dict):
+                    source_clock = datetime.fromisoformat(source["response_received"])
+                    kite_clock = datetime.fromisoformat(kite["response_received"])
+                    record["receipt_skew_ms"] = round(abs(
+                        (source_clock - kite_clock).total_seconds()) * 1000)
                 log.write(json.dumps(record, default=str, allow_nan=False) + "\n")
                 log.flush()
                 count += 1
                 valid = (isinstance(source, dict) and source.get("complete") is True
                          and isinstance(kite, dict) and kite.get("count") == 42)
                 complete += int(valid)
+                consecutive_missing = 0 if valid else consecutive_missing + 1
+                max_consecutive_missing = max(max_consecutive_missing, consecutive_missing)
                 if count == 1 or count % 12 == 0 or not valid:
                     print("PAIR", count, "COMPLETE=", complete,
                           "SOURCE=", source.get("page_update_times") if isinstance(source, dict) else record["source_error"],
                           "KITE=", kite.get("count") if isinstance(kite, dict) else record["kite_error"],
                           "AT=", record["pair_completed"], flush=True)
-                if not valid:
-                    raise SystemExit("STOP: Incomplete reference or broker capture; no retry storm or access bypass")
+                # Access restrictions are terminal. Transient partial rows and
+                # network errors are retained and never retried faster than the
+                # configured interval. A sustained outage is not a valid session.
+                if isinstance(source, HTTPError) and source.code in (401, 403, 429):
+                    raise SystemExit(f"STOP: Reference access restriction HTTP {source.code}")
+                if isinstance(kite, BaseException) and type(kite).__name__ in (
+                    "KiteTokenError", "KitePermissionError", "TokenException", "PermissionException"
+                ):
+                    raise SystemExit("STOP: Broker authentication or permission failure")
+                if args.probe:
+                    if not valid:
+                        raise SystemExit("PROBE_FAILED: incomplete synchronized pair")
+                    print("PAIRED_COLLECTOR_PROBE=PASS", "RECEIPT_SKEW_MS=", record["receipt_skew_ms"], flush=True)
+                    break
+                if consecutive_missing >= 10:
+                    raise SystemExit("STOP: ten consecutive incomplete pairs; inspect capture log")
                 # Never issue requests faster than the chosen start-to-start
                 # interval; never catch up missed observations with bursts.
                 remaining = min(args.interval - (time.monotonic() - tic),
@@ -111,7 +134,9 @@ async def run(args):
         await accounts.release_client(str(account.id))
         (args.output / "capture-summary.json").write_text(json.dumps(
             {"started": started, "ended": clock(), "pairs": count,
-             "complete_pairs": complete, "interval_seconds": args.interval,
+             "complete_pairs": complete, "incomplete_pairs": count - complete,
+             "max_consecutive_incomplete_pairs": max_consecutive_missing,
+             "probe": args.probe, "interval_seconds": args.interval,
              "scheduled_end": end.isoformat(), "live_execution": False,
              "qualification": "Snapshot observations only; exact source sampling and tick completeness not established."},
             indent=2) + "\n")
@@ -125,4 +150,5 @@ if __name__ == "__main__":
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--authorized", action="store_true")
     parser.add_argument("--allow-five-second", action="store_true")
+    parser.add_argument("--probe", action="store_true", help="Validate one real pair and exit")
     asyncio.run(run(parser.parse_args()))
