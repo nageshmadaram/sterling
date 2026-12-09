@@ -72,6 +72,7 @@ class SessionRunner:
     backfill_1m_bars_used: int = 0
     recorded_ticks_used: int = 0
     live_ticks_applied: int = 0
+    live_observed_symbols: set[str] = field(default_factory=set)
     tick_queue_overflow: bool = False
 
 
@@ -372,7 +373,8 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
         engine_hms, ts_s, note, post_close_idx = _extract_quote_timing(q, runner.session_date, default_hms)
     except ValueError:
         return
-    if engine_hms < "09:15:00" or ts_s > int(datetime.now(IST).timestamp()):
+    if (engine_hms < "09:15:00" or ts_s > int(datetime.now(IST).timestamp())
+            or (runner.quote_received_ms is not None and ts_s * 1000 > runner.quote_received_ms)):
         return
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
@@ -431,6 +433,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 st.unavailable_reason = "Live queue overflow; resync required"
         runner.hydrate_error = "TICK_QUEUE_OVERFLOW"
         runner.tick_queue.clear()
+        runner.replayed_observation_ids.clear()
         return
     deferred = []
     # Bound the drain to a snapshot of the queue, since ticker callbacks can
@@ -471,6 +474,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 ts=hms,
             )
             runner.live_ticks_applied += 1
+            runner.live_observed_symbols.add(sym)
             if runner.data_sources.get(sym) == "backfill_1m":
                 runner.data_sources[sym] = "hybrid_tape_and_1m"
             if events:
@@ -801,7 +805,9 @@ async def get_signals(
         if refresh or _runner_needs_refresh(runner, session_str, stamp):
             prev_tokens = list(runner.tokens.values()) if (runner and runner.ticker_subscribed) else []
             prev_uid = runner.user_id if runner else None
-            previous_tokens = dict(runner.tokens) if runner is not None and runner.login_stamp == stamp else {}
+            previous_tokens = (dict(runner.tokens) if runner is not None
+                               and runner.login_stamp == stamp
+                               and set(runner.tokens) == set(STEPUP_UNIVERSE_42) else {})
             if runner is not None:
                 _close_runner_resources(runner)
             runner = SessionRunner(
@@ -869,10 +875,7 @@ async def get_signals(
     buy_rows, sell_rows, pending_rows = sort_stepup_rows(rows)
     abstained = len(pending_rows)
     hydrating = bool(runner.hydrate_task is not None and not runner.hydrate_task.done())
-    live_tick_syms = sum(
-        1 for src in runner.data_sources.values()
-        if src in ("live_open", "live_ticks")
-    )
+    live_tick_syms = len(runner.live_observed_symbols)
     return {
         **base,
         "updated_time": runner.last_updated_hms or base["updated_time"],
