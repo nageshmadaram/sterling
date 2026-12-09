@@ -15,6 +15,7 @@ from app.engines.ort_reference import (
     candidate_references, replay, select_pair,
 )
 from app.services.ort_evidence import capture_payload, save_capture
+from app.engines.ort_htf import context as htf_context, daily_rows
 from app.services.exchanges.kite.client import BACKGROUND_CALLS, _research_option_matches_underlying
 from app.services.exchanges.kite.errors import KiteError, KiteTokenError
 from app.services.kite_engine import market_hours
@@ -92,6 +93,32 @@ def previous_regular_session(day,exchange):
         if market_hours.is_trading_day(candidate,exchange) and market_hours.special_session(candidate) is None:
             return candidate
     return None
+
+
+async def acquire_htf(client,market,day,cutoff,spot,spot_token,exchange,history):
+    """Separate calendar-range context, never a gate on existing ORT signals."""
+    # Bank Nifty is explicitly mentioned as a HTF comparison for NIFTY/SENSEX.
+    # Reverse comparison for BANKNIFTY is a descriptive research choice.
+    peer_market="NIFTY" if market=="BANKNIFTY" else "BANKNIFTY"
+    peer_exchange,peer_token=_binding(peer_market)
+    peer,_=await history(peer_token)
+    frm=f"{day-timedelta(days=75)} 00:00:00"
+    to=f"{day-timedelta(days=1)} 23:59:59"
+    a=daily_rows(await client.get_historical(spot_token,"day",frm,to),day)
+    b=daily_rows(await client.get_historical(peer_token,"day",frm,to),day)
+    def regular(d):
+        if market_hours.special_session(d) is not None:
+            raise ValueError("HTF special session not modeled")
+        return (market_hours.is_trading_day(d,exchange)
+                and market_hours.is_trading_day(d,peer_exchange))
+    result=htf_context(day,cutoff,spot,peer,a,b,regular)
+    result["peer_market"]=peer_market
+    evidence={"peer_market":peer_market,"peer_token":peer_token,
+              "spot_daily":{d.isoformat():list(v) for d,v in a.items()},
+              "peer_daily":{d.isoformat():list(v) for d,v in b.items()},
+              "peer_intraday":[[m,x.open,x.high,x.low,x.close] for m,x in sorted(peer.items())],
+              "observation":result}
+    return result,evidence
 
 
 async def acquire(client,market,day,cutoff,account):
@@ -174,6 +201,17 @@ async def acquire(client,market,day,cutoff,account):
         coverage.update(missing)
         if gift_status!="OBSERVED":
             coverage.add("GIFT_HISTORY_INCOMPLETE")
+        htf={"status":"UNAVAILABLE","author_verified":False,"as_of_minute":cutoff}
+        htf_evidence=None
+        try:
+            htf,htf_evidence=await asyncio.wait_for(
+                acquire_htf(client,market,day,cutoff,spot,spot_token,exchange,history),
+                timeout=12,
+            )
+        except KiteTokenError:
+            raise
+        except (asyncio.TimeoutError,KiteError,ValueError,LookupError,TypeError,OverflowError):
+            pass
         archive_digest=None
         try:
             payload=capture_payload(market=market,day=day,cutoff=cutoff,
@@ -182,6 +220,8 @@ async def acquire(client,market,day,cutoff,account):
                                     gift=gift,prior=prior,previous_spot=previous_spot,
                                     previous_histories=previous_histories,
                                     previous_gift=previous_gift,coverage=coverage)
+            if htf_evidence is not None:
+                payload["htf_context_evidence"]=htf_evidence
             archive_digest=await asyncio.to_thread(save_capture,payload)
         except (OSError,ValueError,TypeError,EOFError):
             coverage.add("ARCHIVE_WRITE_FAILED")
@@ -193,7 +233,7 @@ async def acquire(client,market,day,cutoff,account):
         return {**reply,"signals":rows,"coverage":sorted(coverage),
                 "gift_nifty":gift_status,"previous_session_date":prior.isoformat() if prior else None,
                 "archive_status":"SAVED" if archive_digest else "UNAVAILABLE",
-                "archive_digest":archive_digest,
+                "archive_digest":archive_digest,"htf_context":htf,
                 "status":"INCOMPLETE" if coverage else "OBSERVED",
                 "diagnostics":{**stats,"spot_candles":len(spot),
                                "required_contracts":len(wanted),
@@ -270,9 +310,11 @@ async def status(owner,account,market,now,run):
     job=_JOBS.get(key)
     if job and job.cutoff==cutoff and job.task.done():
         result=job.task.result()
-        if result.get("status")=="UNAVAILABLE":
+        if result.get("status")!="UNAVAILABLE":
+            return result
+        if age-job.created<30:
             return _with_previous(result,job.previous,cutoff)
-        return result
+        # Retry transient failures at the same cutoff (including after close).
     if job and not job.task.done():
         return _with_previous({**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]},job.previous,cutoff)
     if len(_JOBS)>=MAX_JOBS and key not in _JOBS:
