@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from scripts.stepup_option_quotes import choose_contracts, summarize_option_quote
-from scripts.evaluate_stepup_next_options import Policy, depth
+from scripts.evaluate_stepup_next_options import Policy, depth, premium_confirmation
 
 DAY = "2026-12-10"
 
@@ -65,3 +65,44 @@ def test_paper_fill_requires_future_request_and_deducts_costs():
     assert result["closed_trades"] == 1
     assert result["trades"][0]["gross"] == 250
     assert 0 < result["net_closed_pnl"] < 250
+
+def test_premium_confirmation_requires_new_full_lot_strength():
+    contract = {"instrument_token": 1, "lot_size": 50}
+    prev = (option_quote("09:20:00"), dt("09:20:01"))
+    now = dt("09:20:16")
+    assert premium_confirmation(prev, option_quote("09:20:15", bid=101, ask=102), contract, now)
+    assert not premium_confirmation(prev, option_quote("09:20:15", bid=100, ask=101), contract, now)
+    assert not premium_confirmation(prev, option_quote("09:20:15", bid=101, ask=102, quantity=49), contract, now)
+    assert not premium_confirmation(prev, option_quote("09:20:00", bid=101, ask=102), contract, dt("09:20:10"))
+    assert not premium_confirmation(prev, option_quote("09:20:15", bid=101, ask=105), contract, now)
+    assert not premium_confirmation(None, option_quote("09:20:15"), contract, now)
+
+
+def test_premium_challenger_buys_put_with_fixed_exit():
+    contract = {"key": "NFO:INFYTESTPE", "symbol": "INFY", "side": "PE",
+                "lot_size": 50, "instrument_token": 1}
+    row = {"symbol": "INFY", "direction": "SELL", "data_eligible": True,
+           "trigger_time": "09:19:50", "transitions": 1, "status": "WATCH",
+           "ltp": 999, "stop": 1005, "target": 981, "reward_risk": 3}
+    rows = {"INFY": row}
+    key = contract["key"]
+    policy = Policy("confirmed_premium", 20000, 0)
+    contracts = {("INFY", "PE"): contract}
+    policy.decide(rows, contracts, dt("09:20:01"))
+    assert policy.pending is None
+    policy.decide(rows, contracts, dt("09:20:16"),
+                  previous_options={key: (option_quote("09:20:00"), dt("09:20:01"))},
+                  options={key: option_quote("09:20:15", bid=101, ask=102)})
+    assert policy.pending is not None
+    policy.fill_frame(rows, {key: option_quote("09:20:30", bid=102, ask=103)},
+                      dt("09:20:30"), dt("09:20:31"))
+    assert policy.position is not None
+    assert policy.position.contract["side"] == "PE"
+    assert policy.position.premium_protection is None
+    policy.request_exit("test", int(dt("09:20:32").timestamp() * 1000))
+    policy.fill_frame(rows, {key: option_quote("09:20:45", bid=108, ask=109)},
+                      dt("09:20:45"), dt("09:20:46"))
+    trade = policy.result()["trades"][0]
+    assert trade["entry_action"] == "BUY PE"
+    assert trade["exit_action"] == "SELL_TO_CLOSE PE"
+    assert trade["gross"] == 250
