@@ -57,6 +57,39 @@ class StepUpNextBook:
         self.invalid: dict[str, str] = {}
         self.overflow = False
         self.last_watches: dict[str, dict[str, Any]] = {}
+        # One signal per observed ladder transition, not one per poll or tick.
+        self.signal_ledger: dict[str, dict[str, Any]] = {}
+        self.pending_signals: dict[str, set[str]] = {}
+        self.replay_coverage: dict[str, Any] = {}
+
+    def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
+        pending = self.pending_signals.get(symbol, set())
+        for key in tuple(pending):
+            row = self.signal_ledger[key]
+            sign = 1 if row["watch_side"] == "CE" else -1
+            if gap:
+                outcome = "UNRESOLVED_GAP"
+            elif sign * (price - row["stop"]) <= 0:
+                outcome = "STOP_OBSERVED"
+            elif sign * (row["target"] - price) <= 0:
+                outcome = "TARGET_OBSERVED"
+            else:
+                continue
+            row.update(outcome=outcome,
+                       outcome_price=None if gap else price,
+                       outcome_at=datetime.fromtimestamp(receipt / 1000, IST).isoformat(timespec="milliseconds"))
+            pending.discard(key)
+
+    def _remember_signal(self, symbol: str, row: dict[str, Any], receipt: int) -> None:
+        key = f"{self.session_date}:{symbol}:{row['transitions']}"
+        if key in self.signal_ledger:
+            return
+        record = {**row, "signal_id": key, "status": "HISTORICAL", "data_eligible": False,
+                  "qualified_at": datetime.fromtimestamp(receipt / 1000, IST).isoformat(timespec="milliseconds"),
+                  "outcome": "PENDING", "outcome_price": None, "outcome_at": None,
+                  "evidence_kind": "TICKER_QUALIFICATION"}
+        self.signal_ledger[key] = record
+        self.pending_signals.setdefault(symbol, set()).add(key)
 
     def observe(self, symbol: str, sample: Any) -> None:
         """Use timestamped ticker observations only, never candle extrema."""
@@ -96,13 +129,16 @@ class StepUpNextBook:
         if epoch < evidence.last_epoch or receipt < evidence.last_receipt:
             return
         if _price(opening) and float(opening) != evidence.opening:
+            self._settle_signals(symbol, price, receipt, gap=True)
             self.invalid[symbol] = "Opening price changed"
             return
         if receipt - evidence.last_receipt > MAX_RECEIPT_GAP_MS:
+            self._settle_signals(symbol, price, receipt, gap=True)
             self.invalid[symbol] = "Observation gap exceeded 75 seconds; state uncertain"
             return
         if evidence.unavailable:
             return
+        self._settle_signals(symbol, price, receipt)
         state, events, diag = self.engine.on_tick(
             symbol=symbol, session_date=self.session_date, session_open=evidence.opening,
             ltp=price, ts=sample.hms)
@@ -132,10 +168,13 @@ class StepUpNextBook:
             row = self.snapshot(seen, market_open=True, only_symbol=symbol)["rows"][0]
             if row["status"] == "WATCH":
                 self.last_watches[symbol] = {**row, "qualified_at": seen.isoformat(timespec="milliseconds")}
+                self._remember_signal(symbol, row, receipt)
 
     def restore_history(self, loaded: Any) -> None:
         """Restore historical evidence only, never re-enable live admission after a gap."""
         replay = StepUpNextBook(self.session_date)
+        recorded_symbols = set()
+        recorded_count = 0
         for sym, bucket in loaded.by_symbol.items():
             seen_ids: set[str] = set()
             # Receipt order, not OHLC or an assumed intraminute path.
@@ -147,7 +186,17 @@ class StepUpNextBook:
                 if tick.observation_id in seen_ids:
                     continue
                 seen_ids.add(tick.observation_id)
+                recorded_symbols.add(sym)
+                recorded_count += 1
                 replay.observe(sym, tick)
+        self.replay_coverage = {"recorded_ticker_symbols": len(recorded_symbols),
+                                "recorded_ticker_ticks": recorded_count,
+                                "seeded_symbols": len(replay.symbols),
+                                "invalid_symbols": dict(replay.invalid)}
+        for key, record in replay.signal_ledger.items():
+            if key not in self.signal_ledger:
+                self.signal_ledger[key] = {**record, "replayed": True,
+                                           "evidence_kind": "RECORDED_TICKER_REPLAY"}
         for sym, row in replay.last_watches.items():
             previous = self.last_watches.get(sym)
             if previous is None or row["qualified_at"] > previous["qualified_at"]:
@@ -224,6 +273,12 @@ class StepUpNextBook:
                 "option_economics_verified": False, "profitability_verified": False,
                 "observed_symbols": len(self.symbols),
                 "watch_count": sum(r["status"] == "WATCH" for r in rows), "rows": rows,
+                "signal_ledger": ([] if only_symbol is not None else
+                    sorted(({**r, "outcome": ("UNRESOLVED_GAP" if (self.overflow or feed_blocked) else "UNRESOLVED_CLOSE")
+                             if r["outcome"] == "PENDING" and not open_now else r["outcome"]}
+                            for r in self.signal_ledger.values()),
+                           key=lambda r: (r["qualified_at"], r["signal_id"]), reverse=True)),
+                "replay_coverage": self.replay_coverage,
                 "historical_watches": ([] if only_symbol is not None else
                     [{**r, "status": "HISTORICAL", "data_eligible": False}
                      for r in self.last_watches.values()])}
