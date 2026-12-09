@@ -376,3 +376,76 @@ def test_replay_uses_only_causal_tail_after_completed_bar():
     assert st.last_ts == "09:16:05"
     assert runner.recorded_ticks_used == 1
     assert runner.data_sources["NIFTY"] == "hybrid_tape_and_1m"
+
+
+@pytest.mark.parametrize("symbol,opening,direction,rung,ltp,expected", [
+    ("NIFTY", 25937.9, "SELL", 0, 25963.35, ("BUY", 25937.9, 25998, 25912.9)),
+    ("BSE", 4050, "SELL", 1, 4114.5, ("BUY", 4088, 4126, 4078)),
+    ("COFORGE", 2269.4, "SELL", 0, 2278, ("BUY", 2269.4, 2291, 2261.4)),
+    ("BHARTIARTL", 2033.8, "SELL", -1, 2030.9, ("BUY", 2015, 2033.8, 2007)),
+    ("HINDZINC", 546, "BUY", 1, 556, ("BUY", 556, 561, 553)),
+    ("MCX", 4103, "BUY", 0, 4146.9, ("BUY", 4141, 4180, 4131)),
+    ("TVSMOTOR", 4355.5, "BUY", 0, 4404.1, ("BUY", 4396, 4437, 4386)),
+    ("RELIANCE", 1322.1, "BUY", -1, 1324.9, ("BUY", 1322.1, 1334, 1316.1)),
+])
+def test_reported_closing_price_crossings_recover_expected_levels(
+        monkeypatch, symbol, opening, direction, rung, ltp, expected):
+    # Conditional transition checks, not end-to-end source parity: initial
+    # states and LTP are the user's recorded Sterling snapshot; broker time
+    # below is a synthetic observation clock for the test.
+    from decimal import Decimal
+    from app.engines.stepup import resolve_instrument_type
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(f"{DAY}T23:34:08+05:30").astimezone(tz)
+    monkeypatch.setattr(stepup_signals, "datetime", FixedClock)
+    runner = _runner()
+    runner.hydrated.add(symbol)
+    engine = runner.engine
+    engine._states[symbol] = engine._build_state(
+        symbol, resolve_instrument_type(symbol), DAY, Decimal(str(opening)),
+        direction, rung, "14:00:00", None, "15:30:00", None, None)
+    q = {"last_price": ltp, "ohlc": {"open": opening},
+         "last_trade_time": f"{DAY}T15:29:59+05:30",
+         "timestamp": f"{DAY}T17:35:05+05:30"}
+    stepup_signals._apply_quote_sample(runner, symbol, q, "23:34:08")
+    st = engine.get_state(symbol)
+    assert (st.direction, float(st.entry_price), float(st.target_price),
+            float(st.initial_stop)) == expected
+    assert st.signal_time == "17:35:05"
+    assert runner.close_settled_labels[symbol][0] == "17:35:05"
+    assert "not an executable trade" in runner.close_settled_labels[symbol][1]
+    # The same observation is not re-applied at a fictional newer time.
+    stepup_signals._apply_quote_sample(runner, symbol, q, "23:34:09")
+    assert engine.get_state(symbol) is st
+
+
+def test_intraminute_recorded_tick_changes_state_before_completed_close():
+    runner = _runner()
+    writer = stepup_tape.SessionTickTape(DAY, "default", "acc-1")
+    writer.record_tick(sym="NIFTY", ltp=26005, hms="09:16:20",
+                       ts_s=int(_at("09:16:20").timestamp()), session_open=25937.9)
+    writer.flush_and_close(timeout_s=5)
+    tape = stepup_tape.load_session_tape(DAY, "default", "acc-1")
+    assert stepup_signals._replay_symbol_hybrid(
+        runner, "NIFTY", [_bar("09:15:00"),
+                         _bar("09:16:00", 25942, 26005, 25940, 25995)],
+        tape, {}, _at("09:17:05"))
+    st = runner.engine.get_state("NIFTY")
+    assert st.entry_label == "high1"
+    assert st.signal_time == "09:16:20"
+    assert st.last_ts == "09:17:00"
+    assert runner.recorded_ticks_used == 1
+
+
+def test_settlement_observation_survives_restart_without_legacy_clock():
+    writer = stepup_tape.SessionTickTape(DAY, "default", "acc-1")
+    writer.record_tick(sym="NIFTY", ltp=25963.35, hms="17:35:05",
+                       ts_s=int(_at("17:35:05").timestamp()),
+                       session_open=25937.9, post_close_feed=True,
+                       close_note="Broker closing observation")
+    writer.flush_and_close(timeout_s=5)
+    tape = stepup_tape.load_session_tape(DAY, "default", "acc-1")
+    assert tape.by_symbol["NIFTY"].ticks[0].hms == "17:35:05"
+    assert tape.by_symbol["NIFTY"].ticks[0].causal

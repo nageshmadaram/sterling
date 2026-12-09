@@ -207,7 +207,7 @@ def on_ticker_ticks(
                 tick, runner.session_date, receipt.strftime("%H:%M:%S"))
         except ValueError:
             continue
-        if ts_s > int(receipt.timestamp()) or post_close_tick or hms < "09:15:00":
+        if ts_s > int(receipt.timestamp()) or hms < "09:15:00":
             continue
         if len(runner.tick_queue) == runner.tick_queue.maxlen:
             runner.tick_queue_overflow = True
@@ -281,7 +281,8 @@ def _extract_quote_timing(
     session_date: str,
     default_hms: str,
 ) -> tuple[str, int, Optional[str], bool]:
-    """Preserve real source time; missing/invalid source clocks are not tradable."""
+    """Use actual broker clocks. A late quote is a settlement observation, not a trade time."""
+    clocks = {}
     for key in ("last_trade_time", "exchange_timestamp", "timestamp"):
         raw = q.get(key)
         if raw is None or raw == "":
@@ -289,9 +290,24 @@ def _extract_quote_timing(
         dt = _parse_ts(raw)
         if dt is None or dt.date().isoformat() != session_date:
             raise ValueError("Invalid or previous-session quote timestamp")
-        hms = dt.strftime("%H:%M:%S")
-        return hms, int(dt.timestamp()), None, hms > "15:30:00"
-    raise ValueError("No observed source timestamp")
+        clocks[key] = dt
+    if not clocks:
+        raise ValueError("No observed source timestamp")
+    trade = clocks.get("last_trade_time")
+    exchange = clocks.get("exchange_timestamp") or clocks.get("timestamp")
+    if trade is not None and exchange is not None and trade > exchange:
+        raise ValueError("Inconsistent quote clocks")
+    # During regular trading, LTP belongs to the last trade, not a newer
+    # transport clock. After regular close, explicitly timestamp the broker
+    # settlement snapshot at its observed exchange clock, without claiming
+    # a fill, trade trigger, or the PHP publisher's observation time.
+    dt = trade or exchange
+    if exchange is not None and exchange.time() > time(15, 30):
+        dt = exchange
+    hms = dt.strftime("%H:%M:%S")
+    post = hms > "15:30:00"
+    note = "Broker closing observation; not an executable trade or verified source trigger time" if post else None
+    return hms, int(dt.timestamp()), note, post
 
 
 def _update_close_settled_label(
@@ -304,8 +320,8 @@ def _update_close_settled_label(
     """Record clean close-settlement label/tooltip or clear override on normal intraday trigger."""
     if post_close_idx:
         runner.close_settled_labels[sym] = (
-            "15:30+ Close",
-            note or "Settled after 15:30 market close",
+            engine_hms,
+            note or "Broker closing observation; not an executable trade",
         )
     elif note:
         runner.close_settled_labels[sym] = (engine_hms, note)
@@ -335,10 +351,13 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
         engine_hms, ts_s, note, post_close_idx = _extract_quote_timing(q, runner.session_date, default_hms)
     except ValueError:
         return
-    if post_close_idx or engine_hms < "09:15:00" or ts_s > int(datetime.now(IST).timestamp()):
+    if engine_hms < "09:15:00" or ts_s > int(datetime.now(IST).timestamp()):
         return
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
+        return
+    # Do not let a late quote bridge a large unreconstructed regular-session gap.
+    if post_close_idx and (not st.last_ts or st.last_ts < "15:29:00"):
         return
     # Polling snapshots are not an ordered tick stream. Never reapply an
     # equal-time snapshot or replace the completed-bar boundary observation.
@@ -365,7 +384,7 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     if events:
         _update_close_settled_label(runner, sym, engine_hms, post_close_idx, note)
 
-    if "09:15:00" <= engine_hms <= "16:00:00":
+    if "09:15:00" <= engine_hms <= "23:59:59":
         tape = _ensure_tape_writer(runner)
         tape.record_tick(
             sym=sym,
@@ -405,9 +424,17 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             deferred.append((tok, ltp, hms, ts_s, post_close_tick, c_note))
             continue
         st = runner.engine.get_state(sym)
-        if st is None or not st.active:
+        if st is None:
             continue
-        if post_close_tick or (st.last_ts and hms < st.last_ts):
+        # Persist broker observations even when a completed-bar hydration
+        # boundary already advanced past them. Never move the live state back.
+        if tape is not None and "09:15:00" <= hms <= "23:59:59":
+            tape.record_tick(sym=sym, ltp=ltp, hms=hms, ts_s=ts_s,
+                             session_open=float(st.session_open),
+                             post_close_feed=post_close_tick, close_note=c_note)
+        if not st.active or (st.last_ts and hms < st.last_ts):
+            continue
+        if post_close_tick and (not st.last_ts or st.last_ts < "15:29:00"):
             continue
         try:
             _, events, _ = runner.engine.on_tick(
@@ -422,16 +449,6 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 runner.data_sources[sym] = "hybrid_tape_and_1m"
             if events:
                 _update_close_settled_label(runner, sym, hms, post_close_tick, c_note)
-            if tape is not None and "09:15:00" <= hms <= "16:00:00":
-                tape.record_tick(
-                    sym=sym,
-                    ltp=ltp,
-                    hms=hms,
-                    ts_s=ts_s,
-                    session_open=float(st.session_open),
-                    post_close_feed=post_close_tick,
-                    close_note=c_note,
-                )
         except ValueError:
             pass
     # Retain observations for symbols whose hydration is still pending.
@@ -448,7 +465,7 @@ def _parse_1m_candles(session_date: str, candles: list[Any]) -> list[tuple[int, 
         dt = _parse_ts(raw[0])
         if (dt is None or dt.date().isoformat() != session_date
                 or dt.second != 0 or dt.microsecond != 0
-                or not time(9, 15) <= dt.time() < time(15, 30)):
+                or not time(9, 15) <= dt.time() < time(15, 40)):
             continue
         o, h, l, c = raw[1:5]
         if not all(_valid_price(v) for v in (o, h, l, c)) or not l <= min(o, c) <= max(o, c) <= h:
@@ -466,7 +483,7 @@ def _replay_symbol_hybrid(
     quote: Mapping[str, Any],
     now_ist: datetime,
 ) -> bool:
-    """Completed-bar close proxy plus causal observed tail; never infer intrabar ordering.
+    """Completed-bar close proxy interleaved with causal ticks; never infer intrabar ordering.
 
     Historical source parity is unverified. Cross-symbol online windows and
     legacy tapes with rewritten clocks cannot certify per-symbol history.
@@ -477,12 +494,22 @@ def _replay_symbol_hybrid(
     expected = list(range(start, cutoff - 59, 60))
     if not expected:
         return False
-    parsed = [b for b in _parse_1m_candles(runner.session_date, candles) if b[0] + 60 <= cutoff]
+    available = [b for b in _parse_1m_candles(runner.session_date, candles)
+                 if b[0] + 60 <= int(now_ist.timestamp())]
+    parsed = [b for b in available if b[0] + 60 <= cutoff]
     if [b[0] for b in parsed] != expected:
         runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
         runner.data_sources[sym] = "incomplete_history"
         return False
 
+    # Closing-session bars are optional observed market data, not proof of
+    # a continuous executable session. Reject duplicate closing timestamps.
+    late = [b for b in available if b[0] >= stop]
+    if len({b[0] for b in late}) != len(late):
+        runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+        runner.data_sources[sym] = "incomplete_history"
+        return False
+    parsed.extend(late)
     _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
     local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
     close_ts = start + 60
@@ -490,29 +517,49 @@ def _replay_symbol_hybrid(
         symbol=sym, session_date=runner.session_date, session_open=session_open,
         bar0_close=bar0_c, ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
         day_high=bar0_h, day_low=bar0_l)
+    # Merge actual timestamped observations *inside* completed candles before
+    # their closing observation. Retain bar close as an explicit proxy for
+    # missing tick coverage; never synthesize high/low chronology.
     run_high, run_low = bar0_h, bar0_l
-    for ts_s, _, o, h, l, c in parsed[1:]:
-        close_ts = ts_s + 60
-        run_high, run_low = max(run_high, h), min(run_low, l)
-        local_engine.on_tick(
-            symbol=sym, ltp=c, session_open=session_open, session_date=runner.session_date,
-            ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
-            day_high=run_high, day_low=run_low)
     ticks_replayed = 0
     sym_tape = loaded_tape.by_symbol.get(sym)
     last_ts_s = close_ts
+    observed_cutoff = int(now_ist.timestamp())
+    events_stream = []
+    for ts_s, _, o, h, l, c in parsed[1:]:
+        events_stream.append((ts_s + 60, 0, 0, c, h, l, None))
     if sym_tape:
-        for tick in sym_tape.ticks:
-            if (not tick.causal or tick.from_post_close_feed
-                    or not close_ts < tick.ts_s <= cutoff
-                    or tick.ts_s < last_ts_s
+        for seq, tick in enumerate(sym_tape.ticks):
+            if (not tick.causal
+                    or not close_ts <= tick.ts_s <= observed_cutoff
                     or (tick.session_open is not None and tick.session_open != session_open)):
                 continue
-            local_engine.on_tick(
-                symbol=sym, ltp=tick.ltp, session_open=session_open,
-                session_date=runner.session_date, ts=tick.hms)
+            if tick.ts_s > stop and cutoff < stop:
+                continue
+            events_stream.append((tick.ts_s, 1, seq, tick.ltp, None, None, tick))
+    # A candle ending at T is available at T; observed ticks at T belong
+    # to the next minute. Stable tape sequence breaks ties between ticks.
+    events_stream.sort(key=lambda event: event[:3])
+    for ts_s, kind, _, px, h, l, tick in events_stream:
+        hms = datetime.fromtimestamp(ts_s, IST).strftime("%H:%M:%S")
+        if kind == 0:
+            run_high, run_low = max(run_high, h), min(run_low, l)
+        _, evs, _ = local_engine.on_tick(
+            symbol=sym, ltp=px, session_open=session_open,
+            session_date=runner.session_date, ts=hms,
+            day_high=run_high, day_low=run_low)
+        if tick is not None:
             ticks_replayed += 1
-            last_ts_s = tick.ts_s
+            if evs:
+                _update_close_settled_label(
+                    runner, sym, hms, ts_s > stop, tick.close_note)
+        elif evs:
+            if ts_s > stop:
+                _update_close_settled_label(runner, sym, hms, True,
+                    "Completed closing-session candle; exact trigger and execution time unknown")
+            else:
+                runner.close_settled_labels.pop(sym, None)
+        last_ts_s = ts_s
     replayed = local_engine.get_state(sym)
     if replayed is not None:
         runner.engine._states[sym] = replayed
@@ -528,7 +575,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     """Hydrate all StepUp symbols from real recorded tick tape + gap-only 1m Kite candles."""
     sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
     frm = f"{runner.session_date} 09:15:00"
-    to = f"{runner.session_date} 15:35:00"
+    to = f"{runner.session_date} 15:40:00"
     loaded_tape = await asyncio.to_thread(
         stepup_tape.load_session_tape, runner.session_date, runner.user_id, runner.account_id
     )
@@ -764,7 +811,9 @@ async def get_signals(
                 st,
                 runner.quotes.get(_quote_key(sym)),
                 signal_time_override=close_override[0] if close_override else None,
-                signal_time_note=close_override[1] if close_override else None,
+                signal_time_note=close_override[1] if close_override else (
+                    "Reconstructed from completed bar closes and available timestamped observations; exact intraminute trigger unknown"
+                    if runner.data_sources.get(sym) in ("backfill_1m", "hybrid_tape_and_1m") else None),
                 data_source=runner.data_sources.get(sym),
             )
         if st is None and runner.data_sources.get(sym) == "incomplete_history":
