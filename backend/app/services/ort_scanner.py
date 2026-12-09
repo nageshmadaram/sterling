@@ -148,6 +148,24 @@ class Job:
     cutoff: int
     task: asyncio.Task
     created: float
+    previous: dict | None = None
+
+
+def _observed_snapshot(job):
+    if job is None:
+        return None
+    if job.task.done():
+        result=job.task.result()
+        if result.get('status') in ('OBSERVED','INCOMPLETE'):
+            return result
+    return job.previous
+
+
+def _with_previous(reply,previous,requested):
+    if not previous or previous.get('session_date')!=reply.get('session_date'):
+        return reply
+    return {**previous,'status':reply['status'],'requested_cutoff_minute':requested,
+            'coverage':list(dict.fromkeys([*previous.get('coverage',[]),*reply.get('coverage',[])]))}
 
 
 async def _safe_run(run,base):
@@ -189,12 +207,16 @@ async def status(owner,account,market,now,run):
             _JOBS.pop(old,None)
     job=_JOBS.get(key)
     if job and job.cutoff==cutoff and job.task.done():
-        return job.task.result()
+        result=job.task.result()
+        if result.get("status")=="UNAVAILABLE":
+            return _with_previous(result,job.previous,cutoff)
+        return result
     if job and not job.task.done():
-        return {**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]}
+        return _with_previous({**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]},job.previous,cutoff)
     if len(_JOBS)>=MAX_JOBS and key not in _JOBS:
         return {**reply,"status":"UNAVAILABLE","coverage":["SCAN_CAPACITY_REACHED"]}
     # Captured cutoff is passed into acquisition and remains fixed for the job.
     task=asyncio.create_task(_safe_run(lambda:run(day,cutoff),reply),name="ort-read-only-scan")
-    _JOBS[key]=Job(cutoff,task,age)
-    return {**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]}
+    previous=_observed_snapshot(job)
+    _JOBS[key]=Job(cutoff,task,age,previous)
+    return _with_previous({**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]},previous,cutoff)
