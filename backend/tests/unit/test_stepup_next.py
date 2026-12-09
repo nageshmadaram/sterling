@@ -65,3 +65,20 @@ def test_no_stale_or_invalid_feed_watch_and_no_price_clock_rewrite():
     assert row(book, "09:15:26")["ltp"] == 1009.1
     assert row(book, "09:15:40")["reason"] == "Current observation stale"
     assert row(book, "09:15:26", feed_blocked=True)["reason"] == "Observation integrity unavailable"
+
+
+def test_standalone_opening_minute_does_not_change_frozen_baseline():
+    from datetime import time
+    original = StepUpNextBook(DAY)
+    challenger = StepUpNextBook(DAY, seed_end=time(9, 16), include_initial=True)
+    for book in (original, challenger):
+        book.observe("INFY", tick("09:15:45", 1000.1))
+    assert "INFY" in original.invalid
+    observed = row(challenger, "09:15:46")
+    assert observed["data_eligible"] is True
+    assert observed["transitions"] == 1
+    assert observed["trigger_time"] == "09:15:45"
+    assert observed["status"] == "WAIT"
+    late = StepUpNextBook(DAY, seed_end=time(9, 16), include_initial=True)
+    late.observe("INFY", tick("09:16:01", 1000.1))
+    assert "INFY" in late.invalid
