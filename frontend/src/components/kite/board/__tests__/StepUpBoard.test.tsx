@@ -177,6 +177,14 @@ describe('StepUpBoard', () => {
     expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
   });
 
+  it('suppresses long CE and PE watch actions outside market hours', () => {
+    renderBoard();
+    fireEvent.click(screen.getByRole('tab', { name: /StepUp Next New/ }));
+    expect(screen.queryByText('BUY CE WATCH')).toBeNull();
+    expect(screen.queryByText('BUY PE WATCH')).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Adaptive exit (underlying)' })).toBeTruthy();
+  });
+
   it('displays failed resync and removes cached actionable rows', async () => {
     mockResync.mockRejectedValueOnce(new Error('network unavailable'));
     renderBoard();
