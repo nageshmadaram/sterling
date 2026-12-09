@@ -111,16 +111,58 @@ def analyze(sym, day, inp):
                     pending.append(nxt)
         return ends
 
+    def sampled_reach(prior, h, l, c, force_close):
+        # A polling publisher need not observe any given exchange extremum,
+        # opening trade, or even candle close. Optional in-range samples
+        # form a finite closure; this is a possibility bound, not inference
+        # of the source publisher's actual sample schedule.
+        prices = candidates(l, h)
+        visited = set(prior)
+        pending = deque(visited)
+        while pending:
+            key = pending.popleft()
+            for px in prices:
+                nxt = advance(key, px)
+                if nxt not in visited:
+                    visited.add(nxt)
+                    pending.append(nxt)
+        return {advance(k, c) for k in visited} if force_close else visited
+
+    def confirmed_extreme(key, price, fraction):
+        # Exploratory uniform excursion filter. O/C and closing quotes are
+        # always observed in this proxy; H/L are included only when the
+        # first active threshold is crossed by the specified fraction of
+        # the current stop distance. No source labels enter this rule.
+        st = representatives[key]
+        if not st.active:
+            return key
+        margin = abs(st.entry_price - st.initial_stop) * fraction
+        if st.direction == "BUY":
+            qualifies = (price <= st.initial_stop - margin
+                         or price >= st.target_price + margin)
+        else:
+            qualifies = (price >= st.initial_stop + margin
+                         or price <= st.target_price - margin)
+        return advance(key, price) if qualifies else key
+
     initial = register(first)
     possible = {initial}
+    sampled = {initial}
+    sampled_with_closes = {initial}
     paths = {"close_only": initial, "O_H_L_C": initial, "O_L_H_C": initial}
+    fractions = tuple(map(Decimal, ("0.025", "0.05", "0.075", "0.1", "0.125", "0.2", "0.25", "0.5")))
+    for order in ("HL", "LH"):
+        for fraction in fractions:
+            paths[f"excursion_{order}_{fraction}"] = initial
     ambiguous_minutes = 0
     evidence = []
     for ts, hms, o, h, l, c in bars[1:]:
         o, h, l, c = map(lambda p: Decimal(str(p)), (o, h, l, c))
         previous = possible
         possible = bar_reach(previous, o, h, l, c)
-        assert possible, (sym, hms)
+        sampled = sampled_reach(sampled, h, l, c, False)
+        sampled_with_closes = sampled_reach(sampled_with_closes, h, l, c, True)
+        assert possible and sampled and sampled_with_closes, (sym, hms)
         if len(possible) > 1:
             ambiguous_minutes += 1
         if len(possible) != len(previous) or possible != previous:
@@ -133,6 +175,13 @@ def analyze(sym, day, inp):
         ):
             for price in sequence:
                 paths[policy] = advance(paths[policy], price)
+        for order, extremes in (("HL", (h,l)), ("LH", (l,h))):
+            for fraction in fractions:
+                policy = f"excursion_{order}_{fraction}"
+                key = advance(paths[policy], o)
+                for extreme in extremes:
+                    key = confirmed_extreme(key, extreme, fraction)
+                paths[policy] = advance(key, c)
 
     # Include the real closing quote only at its validated source clock.
     q = inp.get("quote") or {}
@@ -145,6 +194,8 @@ def analyze(sym, day, inp):
                 and service._valid_price(qopen) and Decimal(str(qopen)) == opening):
             px = Decimal(str(px))
             possible = {advance(k, px) for k in possible}
+            sampled = {advance(k, px) for k in sampled}
+            sampled_with_closes = {advance(k, px) for k in sampled_with_closes}
             paths = {name: advance(k, px) for name, k in paths.items()}
             quote_used = True
     except (ValueError, TypeError):
@@ -154,6 +205,8 @@ def analyze(sym, day, inp):
         "symbol": sym, "status": "ANALYZED", "bars": len(bars),
         "quote_used": quote_used, "ambiguous_minutes": ambiguous_minutes,
         "possible_final_core_states": keys_to_core(possible),
+        "sampled_possible_final_core_states": keys_to_core(sampled),
+        "sampled_with_closes_final_core_states": keys_to_core(sampled_with_closes),
         "policy_results": {name: core(representatives[k]) for name, k in paths.items()},
         "last_state_set_changes": evidence[-15:],
     }
@@ -176,6 +229,8 @@ def main():
         result["expected"] = wanted
         result["expected_reachable"] = wanted in possible
         result["expected_unique"] = possible == [wanted]
+        result["sampled_expected_reachable"] = wanted in result.get("sampled_possible_final_core_states", [])
+        result["sampled_with_closes_expected_reachable"] = wanted in result.get("sampled_with_closes_final_core_states", [])
         result["policy_matches"] = {name: state == wanted
             for name, state in result.get("policy_results", {}).items()}
         rows.append(result)
@@ -187,14 +242,18 @@ def main():
         "analyzed": sum(r["status"] == "ANALYZED" for r in rows),
         "expected_reachable": sum(r["expected_reachable"] for r in rows),
         "expected_unique": sum(r["expected_unique"] for r in rows),
+        "sampled_expected_reachable": sum(r["sampled_expected_reachable"] for r in rows),
+        "sampled_with_closes_expected_reachable": sum(r["sampled_with_closes_expected_reachable"] for r in rows),
         "policy_matches": {p: sum(r["policy_matches"].get(p, False) for r in rows)
-            for p in ("close_only", "O_H_L_C", "O_L_H_C")},
-        "qualification": "Conditional on opening seed and price-observation model. Reachable is not actual or probable. Fixed extreme-order policies are sensitivity tests, never production evidence.",
+            for p in sorted({p for r in rows for p in r["policy_matches"]})},
+        "policy_mismatches": {p: [r["symbol"] for r in rows if not r["policy_matches"].get(p, False)]
+            for p in sorted({p for r in rows for p in r["policy_matches"]})},
+        "qualification": "Conditional on opening seed and price-observation model. Reachable is not actual or probable. Fixed extreme-order and excursion-filter policies are in-sample sensitivity tests, never production evidence. Sampled reachability is an outer bound, not the true source sampling schedule.",
     }
     args.output.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
     print(json.dumps(summary, indent=2))
     for r in rows:
-        if r["symbol"] in ("ADANIENSOL", "JSWSTEEL"):
+        if r["symbol"] in ("ADANIENT", "TITAN", "ADANIENSOL", "JSWSTEEL"):
             print(json.dumps(r, indent=2))
 
 
