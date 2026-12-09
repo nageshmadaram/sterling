@@ -61,7 +61,12 @@ vi.mock('../../../hooks/useSnapback', () => ({
   useRunSnapbackScan: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useUpdateSnapback: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock('../../../hooks/useStepUp', () => ({
+  useStepUpSignals: () => ({ isSuccess: true, isLoading: false, isError: false, data: { buy_count: 1, sell_count: 0, reason: null } }),
+  resyncStepUpSignals: vi.fn(),
+}));
 vi.mock('../SterlingKiteEngineWithExpiry', () => ({ SterlingKiteEngineWithExpiry: () => <div /> }));
+vi.mock('../board/StepUpBoard', () => ({ StepUpBoard: () => <div data-testid="stepup-board" /> }));
 vi.mock('../board/GammaMoveBoard', () => ({ GammaMoveBoard: () => <div data-testid="gamma-board" /> }));
 vi.mock('../board/PriceRulesBoard', () => ({ PriceRulesBoard: () => <div data-testid="price-rules-board" /> }));
 vi.mock('../board/EmaTrendBoard', () => ({ EmaTrendBoard: () => <div data-testid="ema-board" /> }));
@@ -102,12 +107,22 @@ describe('the dock follows the running switches', () => {
     expect(screen.getByRole('tab', { name: 'Open Price Rules strategy' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('shows the registered scanners and Price Rules', () => {
+  it('opens StepUp board immediately when StepUp tab is selected', async () => {
     renderPane();
-    for (const name of ['SuperTrend', 'Gamma Unwind', 'Snapback', 'EMA Trend']) {
+    fireEvent.click(screen.getByRole('tab', { name: /StepUp signals strategy/i }));
+    expect(await screen.findByTestId('stepup-board')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /StepUp signals strategy/i }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows the registered scanners, StepUp right next to SuperTrend, and Price Rules', () => {
+    renderPane();
+    for (const name of ['SuperTrend', 'StepUp', 'Gamma Unwind', 'Snapback', 'EMA Trend']) {
       expect(tab(name).length, name).toBeGreaterThan(0);
     }
-    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    const allTabs = screen.getAllByRole('tab');
+    expect(allTabs).toHaveLength(8);
+    expect(allTabs[0].getAttribute('aria-label')).toMatch(/^SuperTrend/i);
+    expect(allTabs[1].getAttribute('aria-label')).toMatch(/StepUp/i);
     expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
   });
 

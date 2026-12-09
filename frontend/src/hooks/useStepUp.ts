@@ -1,0 +1,83 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../utils/api';
+import { useKiteStatus } from './useKite';
+import { useIsSimulation } from '../store/useViewStore';
+
+export interface StepUpRow {
+  rank: number;
+  side_table: 'BUY' | 'SELL';
+  symbol: string;
+  exchange: string;
+  tradingsymbol: string;
+  instrument_type: 'index' | 'stock';
+  ltp: number | null;
+  chg: number | null;
+  pct_chg: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  direction: 'BUY' | 'SELL' | null;
+  signal_time: string | null;
+  entry: number | null;
+  entry_level: string | null;
+  exit: number | null;
+  exit_level: string | null;
+  stoploss: number | null;
+  last_signal: string | null;
+  active: boolean;
+  unavailable_reason: string | null;
+}
+
+export interface StepUpSignalsResponse {
+  mode: 'SIGNALS';
+  live_execution: false;
+  account_id: string | null;
+  session_date: string;
+  session_phase: string;
+  market_open: boolean;
+  updated_time: string;
+  hydrated_count: number;
+  total_count: number;
+  hydrating: boolean;
+  reason: string | null;
+  hydrate_error: string | null;
+  buy_count: number;
+  sell_count: number;
+  abstained_count: number;
+  buy_rows: StepUpRow[];
+  sell_rows: StepUpRow[];
+  pending_rows: StepUpRow[];
+}
+
+const isAuthDenied = (err: unknown): boolean =>
+  [401, 403].includes((err as { status?: number } | null)?.status ?? 0);
+
+/** Read-only StepUp V4 ladder signals query backed by active Zerodha Kite data. */
+export function useStepUpSignals(enabled = true) {
+  const isSim = useIsSimulation();
+  const broker = useKiteStatus();
+  const brokerConnected = broker.isSuccess && broker.data?.connected === true;
+  const accountId = (broker.data as { account_id?: string | null } | undefined)?.account_id ?? null;
+
+  return useQuery<StepUpSignalsResponse>({
+    queryKey: ['stepup-signals', accountId ?? 'active', isSim ? 'sim' : 'live'],
+    enabled: enabled && !isSim && brokerConnected,
+    retry: false,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: (query) => {
+      if (isAuthDenied(query.state.error)) return false;
+      return query.state.data?.hydrating ? 1800 : 5000;
+    },
+    queryFn: ({ signal }) => {
+      const qs = accountId ? `?account_id=${encodeURIComponent(accountId)}` : '';
+      return api.get<StepUpSignalsResponse>(`/api/v1/stepup/signals${qs}`, { signal });
+    },
+  });
+}
+
+export async function resyncStepUpSignals(accountId: string | null): Promise<StepUpSignalsResponse> {
+  const params = new URLSearchParams({ refresh: 'true' });
+  if (accountId) params.set('account_id', accountId);
+  return api.get<StepUpSignalsResponse>(`/api/v1/stepup/signals?${params.toString()}`);
+}

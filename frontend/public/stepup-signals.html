@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StepUp Automated Buy-Sell Signals · SterlingHQ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14;
+      --surface: #121821;
+      --surface-2: #18212e;
+      --border: #253244;
+      --text: #eef3f8;
+      --muted: #93a4b8;
+      --buy-cell: #0d3b66;
+      --buy-text: #dbeafe;
+      --sell-cell: #6b141a;
+      --sell-text: #fee2e2;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --hdr-title: #22c55e;
+      --focus: 2px solid #10b981;
+    }
+    body[data-style="light"] {
+      color-scheme: light;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #d5dce6;
+      --text: #0f172a;
+      --muted: #475569;
+      --buy-cell: #e0edff;
+      --buy-text: #1d4ed8;
+      --sell-cell: #fee2e2;
+      --sell-text: #b91c1c;
+      --accent: #1d4ed8;
+      --hdr-title: #15803d;
+    }
+    body[data-style="php"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #000000;
+      --surface-2: #0a0a0a;
+      --border: #ffffff;
+      --text: #ffffff;
+      --muted: #cbd5e1;
+      --buy-cell: #0000ff;
+      --buy-text: #ffffff;
+      --sell-cell: #ff0000;
+      --sell-text: #ffffff;
+      --accent: #00ff00;
+      --hdr-title: #00ff00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+    a, button, input, select { font: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: var(--focus);
+      outline-offset: 2px;
+    }
+    .page {
+      max-width: 1720px;
+      margin: 0 auto;
+      padding: 12px 16px 28px;
+      display: grid;
+      gap: 12px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .brand {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-title {
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+      color: var(--hdr-title);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn, .input {
+      min-height: 34px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .btn {
+      cursor: pointer;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn[aria-pressed="true"] {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .banner[hidden] { display: none; }
+    .banner[data-tone="error"] { border-color: var(--bad); color: var(--bad); }
+    .banner[data-tone="warn"] { border-color: var(--warn); color: var(--warn); }
+    .tables-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .tables-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .panel-banner {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-title {
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      color: var(--hdr-title);
+    }
+    .panel-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      width: 100%;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 7px;
+      vertical-align: top;
+      text-align: left;
+    }
+    th {
+      background: var(--surface-2);
+      font-weight: 700;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+    }
+    .cell-buy {
+      background: var(--buy-cell);
+      color: var(--buy-text);
+      font-weight: 700;
+    }
+    .cell-sell {
+      background: var(--sell-cell);
+      color: var(--sell-text);
+      font-weight: 700;
+    }
+    .num { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .sub { display: block; font-size: 11px; font-weight: 500; opacity: 0.92; }
+    .pos { color: var(--good); }
+    .neg { color: var(--bad); }
+    .abstain-badge {
+      display: inline-block;
+      margin-top: 3px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .empty-row {
+      text-align: center;
+      padding: 22px 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body data-style="php">
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">STERLINGHQ · STEPUP AUTOMATED BUY-SELL SIGNALS</span>
+        <div class="meta">
+          <span>Updated Time: <strong id="updated-time">--:--:--</strong></span>
+          <span>Session: <strong id="session-date">----</strong></span>
+          <span>Hydrated: <strong id="hydrated-count">0/42</strong></span>
+          <span>Mode: <strong>Read-only (V4 Kite)</strong></span>
+        </div>
+      </div>
+      <div class="controls">
+        <input id="filter-input" name="stepup-html-filter" class="input" type="search" placeholder="Filter symbol..." aria-label="Filter StepUp symbols" />
+        <button id="theme-toggle" type="button" class="btn" aria-pressed="true">Theme: Classic PHP</button>
+        <button id="refresh-btn" type="button" class="btn">Refresh</button>
+        <button id="resync-btn" type="button" class="btn">Resync 09:15</button>
+        <a href="/kite" class="btn">Back to SterlingHQ</a>
+      </div>
+    </header>
+
+    <div id="status-banner" class="banner" role="status" hidden></div>
+
+    <section class="tables-grid" aria-label="StepUp Buy and Sell Signal Tables">
+      <div class="panel">
+        <div class="panel-banner">
+          <span class="panel-title">NIFTY &amp; WEIGHTAGE STOCKS (BUY)</span>
+          <span class="panel-sub" id="buy-meta">0 active</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Indices</th>
+                <th>Ltp</th>
+                <th>signal</th>
+                <th>Entry</th>
+                <th>Exit</th>
+                <th>stoploss</th>
+                <th>OHL</th>
+                <th>Last signal</th>
+              </tr>
+            </thead>
+            <tbody id="buy-body">
+              <tr><td colspan="8" class="empty-row">Loading StepUp signals…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-banner">
+          <span class="panel-title">BANKNIFTY &amp; WEIGHTAGE STOCKS (SELL)</span>
+          <span class="panel-sub" id="sell-meta">0 active</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Indices</th>
+                <th>Ltp</th>
+                <th>signal</th>
+                <th>Entry</th>
+                <th>Exit</th>
+                <th>stoploss</th>
+                <th>OHL</th>
+                <th>Last signal</th>
+              </tr>
+            </thead>
+            <tbody id="sell-body">
+              <tr><td colspan="8" class="empty-row">Loading StepUp signals…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/stepup-signals.js"></script>
+</body>
+</html>

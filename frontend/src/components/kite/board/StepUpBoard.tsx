@@ -1,0 +1,322 @@
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Glyph } from '../../../art/glyphs/Glyph';
+import { useKiteStatus } from '../../../hooks/useKite';
+import { resyncStepUpSignals, useStepUpSignals, type StepUpRow } from '../../../hooks/useStepUp';
+import { useIsSimulation } from '../../../store/useViewStore';
+import { openSettingsSection } from '../config/registry';
+import './StepUpBoard.css';
+
+interface Props {
+  onOpenChart?: (symbol: string) => void;
+}
+
+const REASON_MESSAGES: Record<string, string> = {
+  REAL_WORKSPACE_REQUIRED: 'StepUp reads your live Zerodha session. Switch to Broker book to view StepUp signals.',
+  MARKET_DATA_ACCOUNT_REQUIRED: 'Connect an active Zerodha Kite account to load StepUp signals.',
+  MARKET_DATA_LOGIN_REQUIRED: 'Zerodha Kite login required to stream real-time StepUp quotes and 1m candles.',
+  BROKER_SESSION_EXPIRED_OR_UNKNOWN: 'Broker session expired or unverified. Reconnect Zerodha Kite to continue.',
+  BROKER_MARKET_DATA_PERMISSION_REQUIRED: 'Zerodha refused market-data access. Check Kite API permissions.',
+  BROKER_QUOTE_UNAVAILABLE: 'Unable to fetch batch Kite quotes cleanly right now. Retry shortly.',
+  ACCOUNT_CHANGED: 'Active Kite account changed. Refreshing StepUp signals.',
+};
+
+function fmtPx(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return value.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+function fmtPct(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  return `(${value.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}%)`;
+}
+
+function fmtLevel(label: string | null | undefined): string {
+  if (!label) return '—';
+  return label === 'open' ? 'Open' : label;
+}
+
+function StepUpSideTable({
+  title,
+  countText,
+  rows,
+  emptyLabel,
+  onOpenChart,
+}: {
+  title: string;
+  countText: string;
+  rows: StepUpRow[];
+  emptyLabel: string;
+  onOpenChart?: (symbol: string) => void;
+}) {
+  return (
+    <div className="stepup-panel">
+      <div className="stepup-panel-head">
+        <span className="stepup-panel-title">{title}</span>
+        <span className="stepup-panel-count">{countText}</span>
+      </div>
+      <div className="stepup-table-wrap">
+        <table className="stepup-table" aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">Indices</th>
+              <th scope="col">Ltp</th>
+              <th scope="col">signal</th>
+              <th scope="col">Entry</th>
+              <th scope="col">Exit</th>
+              <th scope="col">stoploss</th>
+              <th scope="col">OHL</th>
+              <th scope="col">Last signal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="stepup-empty">{emptyLabel}</td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const cellCls = row.direction === 'SELL' ? 'stepup-cell-sell' : 'stepup-cell-buy';
+                const moveCls = row.chg == null ? '' : row.chg > 0 ? 'stepup-pos' : row.chg < 0 ? 'stepup-neg' : '';
+                const chartKey = `${row.exchange}:${row.tradingsymbol}`;
+                return (
+                  <tr key={`${row.side_table}-${row.symbol}`}>
+                    <td>
+                      <button
+                        type="button"
+                        className="stepup-sym-btn"
+                        title={`Open ${row.symbol} chart`}
+                        onClick={() => onOpenChart?.(chartKey)}
+                      >
+                        {row.rank}.{row.symbol}
+                      </button>
+                      {!row.active && row.unavailable_reason && (
+                        <span className="stepup-abstain" title={row.unavailable_reason}>ABSTAINED</span>
+                      )}
+                    </td>
+                    <td className="stepup-num">
+                      <strong className={moveCls}>{fmtPx(row.ltp)}</strong>
+                      <span className={`stepup-sub ${moveCls}`}>
+                        {fmtPx(row.chg)} {fmtPct(row.pct_chg)}
+                      </span>
+                    </td>
+                    <td className={cellCls}>
+                      <strong>{row.direction ?? '—'}</strong>
+                      <span className="stepup-sub">{row.signal_time ?? '—'}</span>
+                    </td>
+                    <td className={`${cellCls} stepup-num`}>
+                      <strong>{fmtPx(row.entry)}</strong>
+                      <span className="stepup-sub">({fmtLevel(row.entry_level)})</span>
+                    </td>
+                    <td className={`${cellCls} stepup-num`}>
+                      <strong>{fmtPx(row.exit)}</strong>
+                      <span className="stepup-sub">({fmtLevel(row.exit_level)})</span>
+                    </td>
+                    <td className="stepup-num">
+                      <strong>{fmtPx(row.stoploss)}</strong>
+                    </td>
+                    <td className="stepup-num">
+                      <span>O:{fmtPx(row.open)}</span>
+                      <span className="stepup-sub">H:{fmtPx(row.high)}</span>
+                      <span className="stepup-sub">L:{fmtPx(row.low)}</span>
+                    </td>
+                    <td>{row.last_signal ?? '—'}</td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** Read-only StepUp V4 open-anchored ladder board matching ymad5new.php. */
+export function StepUpBoard({ onOpenChart }: Props) {
+  const qc = useQueryClient();
+  const isSim = useIsSimulation();
+  const broker = useKiteStatus();
+  const query = useStepUpSignals(true);
+
+  const [search, setSearch] = useState('');
+  const [sideFilter, setSideFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL');
+  const [phpTheme, setPhpTheme] = useState<boolean>(() => {
+    try { return localStorage.getItem('sterling.stepup.phpTheme') === '1'; } catch { return false; }
+  });
+  const [resyncPending, setResyncPending] = useState(false);
+
+  const togglePhpTheme = () => {
+    setPhpTheme((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('sterling.stepup.phpTheme', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const data = query.data;
+  const normalizedQuery = search.trim().toUpperCase();
+  const { buyRows, sellRows } = useMemo(() => {
+    const match = (r: StepUpRow) => !normalizedQuery || r.symbol.toUpperCase().includes(normalizedQuery);
+    return {
+      buyRows: (data?.buy_rows ?? []).filter(match),
+      sellRows: (data?.sell_rows ?? []).filter(match),
+    };
+  }, [data?.buy_rows, data?.sell_rows, normalizedQuery]);
+
+  const handleResync = async () => {
+    setResyncPending(true);
+    try {
+      const accountId = (broker.data as { account_id?: string | null } | undefined)?.account_id ?? null;
+      const fresh = await resyncStepUpSignals(accountId);
+      qc.setQueryData(['stepup-signals', accountId ?? 'active', isSim ? 'sim' : 'live'], fresh);
+    } finally {
+      setResyncPending(false);
+    }
+  };
+
+  const showBuy = sideFilter === 'ALL' || sideFilter === 'BUY';
+  const showSell = sideFilter === 'ALL' || sideFilter === 'SELL';
+  const brokerConnected = broker.isSuccess && broker.data?.connected === true;
+  const blockerMessage = isSim
+    ? REASON_MESSAGES.REAL_WORKSPACE_REQUIRED
+    : !brokerConnected
+      ? REASON_MESSAGES.MARKET_DATA_LOGIN_REQUIRED
+      : data?.reason
+        ? (REASON_MESSAGES[data.reason] ?? data.reason)
+        : null;
+
+  return (
+    <section
+      className="stepup-board"
+      aria-label="StepUp ladder signals"
+      data-php-theme={phpTheme ? 'true' : 'false'}
+    >
+      <div className="stepup-toolbar">
+        <div className="stepup-meta">
+          <span>Updated: <strong>{data?.updated_time ?? '--:--:--'}</strong></span>
+          <span>Session: <strong>{data?.session_date ?? '—'}</strong></span>
+          <span>Hydrated: <strong>{data ? `${data.hydrated_count}/${data.total_count}` : '0/42'}</strong></span>
+          <span>Read-only · V4 Kite</span>
+        </div>
+
+        <div className="stepup-controls">
+          <input
+            type="search"
+            name="stepup-symbol-search"
+            className="stepup-input"
+            placeholder="Filter symbol..."
+            aria-label="Filter StepUp symbols"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button
+            type="button"
+            className="stepup-btn"
+            aria-pressed={sideFilter === 'ALL'}
+            onClick={() => setSideFilter('ALL')}
+          >
+            All ({(data?.buy_count ?? 0) + (data?.sell_count ?? 0)})
+          </button>
+          <button
+            type="button"
+            className="stepup-btn"
+            aria-pressed={sideFilter === 'BUY'}
+            onClick={() => setSideFilter('BUY')}
+          >
+            BUY ({data?.buy_count ?? 0})
+          </button>
+          <button
+            type="button"
+            className="stepup-btn"
+            aria-pressed={sideFilter === 'SELL'}
+            onClick={() => setSideFilter('SELL')}
+          >
+            SELL ({data?.sell_count ?? 0})
+          </button>
+          <button
+            type="button"
+            className="stepup-btn"
+            aria-pressed={phpTheme}
+            title="Switch between SterlingHQ theme and Classic PHP high-contrast colors"
+            onClick={togglePhpTheme}
+          >
+            <Glyph name="contrast" size={12} />
+            {phpTheme ? 'Classic PHP' : 'Sterling Theme'}
+          </button>
+          <button
+            type="button"
+            className="stepup-btn"
+            disabled={!brokerConnected || isSim || resyncPending}
+            title="Re-hydrate 09:15 IST 1m Kite candles and refresh quotes"
+            onClick={() => { void handleResync(); }}
+          >
+            <Glyph name="refresh" size={12} />
+            {resyncPending ? 'Syncing…' : 'Resync 09:15'}
+          </button>
+          <a
+            href="/stepup-signals.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="stepup-btn"
+            title="Open standalone StepUp HTML signal page"
+          >
+            <Glyph name="external" size={12} />
+            HTML View
+          </a>
+        </div>
+      </div>
+
+      {blockerMessage && (
+        <div className="stepup-notice" role="status">
+          <span>{blockerMessage}</span>
+          {!isSim && !brokerConnected && (
+            <button
+              type="button"
+              className="stepup-btn"
+              style={{ marginLeft: 8 }}
+              onClick={() => openSettingsSection('account')}
+            >
+              Reconnect Zerodha Kite
+            </button>
+          )}
+        </div>
+      )}
+
+      {!blockerMessage && query.isError && (
+        <div className="stepup-notice" role="alert">
+          StepUp service is unavailable right now. Retry with Resync 09:15 after verifying backend health.
+        </div>
+      )}
+
+      {!blockerMessage && data?.hydrating && (
+        <div className="stepup-notice" role="status">
+          Hydrating 09:15 IST 1m Kite history ({data.hydrated_count}/{data.total_count})… Quotes remain live.
+        </div>
+      )}
+
+      <div className="stepup-scroll">
+        <div className="stepup-dual" data-both={showBuy && showSell ? 'true' : 'false'}>
+          {showBuy && (
+            <StepUpSideTable
+              title="NIFTY & WEIGHTAGE STOCKS"
+              countText={`${buyRows.length} BUY`}
+              rows={buyRows}
+              emptyLabel={query.isLoading ? 'Loading StepUp BUY signals…' : 'No BUY rows'}
+              onOpenChart={onOpenChart}
+            />
+          )}
+          {showSell && (
+            <StepUpSideTable
+              title="BANKNIFTY & WEIGHTAGE STOCKS"
+              countText={`${sellRows.length} SELL`}
+              rows={sellRows}
+              emptyLabel={query.isLoading ? 'Loading StepUp SELL signals…' : 'No SELL rows'}
+              onOpenChart={onOpenChart}
+            />
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

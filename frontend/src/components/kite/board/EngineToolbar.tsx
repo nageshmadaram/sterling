@@ -43,7 +43,7 @@ export interface EngineTabState {
   loadedRecords: number;
 }
 
-function StateDot({ running, live }: { running: boolean; live: number }) {
+export function StateDot({ running, live }: { running: boolean; live: number }) {
   const tone = !running ? k.dim : live > 0 ? k.green : k.amber;
   return (
     <span
@@ -59,10 +59,11 @@ function StateDot({ running, live }: { running: boolean; live: number }) {
   );
 }
 
-export function EngineTabs({ tabs, active, onSelect, trailingTab }: {
+export function EngineTabs({ tabs, active, onSelect, afterSupertrend, trailingTab }: {
   tabs: readonly EngineTabState[];
-  active: EngineId;
+  active: string;
   onSelect: (id: EngineId) => void;
+  afterSupertrend?: React.ReactNode;
   trailingTab?: React.ReactNode;
 }) {
   return (
@@ -70,35 +71,37 @@ export function EngineTabs({ tabs, active, onSelect, trailingTab }: {
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={on}
-            aria-label={`${ENGINE_LABEL[tab.id]}, ${tab.running ? 'enabled' : 'disabled'}, ${tab.live} active rows, ${tab.loadedRecords} loaded records`}
-            title="Loaded records may include prior scans and view-only modes; not scan coverage or execution eligibility."
-            onClick={() => onSelect(tab.id)}
-            className="sb-tab"
-            style={{
-              flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-              padding: '7px 6px', border: 0,
-              borderBottom: `2px solid ${on ? 'var(--k-brand)' : 'transparent'}`,
-              background: 'transparent',
-              color: on ? k.text : k.dim,
-              fontSize: 9.5, fontWeight: on ? 700 : 500, letterSpacing: '.05em',
-              fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
-            }}
-          >
-            <StateDot running={tab.running} live={tab.live} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ENGINE_LABEL[tab.id].toUpperCase()}</span>
-            {tab.running && tab.live > 0 && (
-              <span style={{
-                fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),
-                border: `1px solid ${tint(k.green, 35)}`, borderRadius: 8, padding: '0 4px', minWidth: 14, textAlign: 'center',
-              }}>
-                {tab.live}
-              </span>
-            )}
-          </button>
+          <React.Fragment key={tab.id}>
+            <button
+              role="tab"
+              aria-selected={on}
+              aria-label={`${ENGINE_LABEL[tab.id]}, ${tab.running ? 'enabled' : 'disabled'}, ${tab.live} active rows, ${tab.loadedRecords} loaded records`}
+              title="Loaded records may include prior scans and view-only modes; not scan coverage or execution eligibility."
+              onClick={() => onSelect(tab.id)}
+              className="sb-tab"
+              style={{
+                flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+                padding: '7px 6px', border: 0,
+                borderBottom: `2px solid ${on ? 'var(--k-brand)' : 'transparent'}`,
+                background: 'transparent',
+                color: on ? k.text : k.dim,
+                fontSize: 9.5, fontWeight: on ? 700 : 500, letterSpacing: '.05em',
+                fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              <StateDot running={tab.running} live={tab.live} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ENGINE_LABEL[tab.id].toUpperCase()}</span>
+              {tab.running && tab.live > 0 && (
+                <span style={{
+                  fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),
+                  border: `1px solid ${tint(k.green, 35)}`, borderRadius: 8, padding: '0 4px', minWidth: 14, textAlign: 'center',
+                }}>
+                  {tab.live}
+                </span>
+              )}
+            </button>
+            {tab.id === 'supertrend' ? afterSupertrend : null}
+          </React.Fragment>
         );
       })}
       {trailingTab}
