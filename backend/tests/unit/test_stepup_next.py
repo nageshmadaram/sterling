@@ -114,3 +114,51 @@ def test_history_recovery_never_invents_qualification_from_quotes_or_late_tape()
     book = StepUpNextBook(DAY)
     book.restore_history(LoadedSessionTape({"INFY": SymbolTape(ticks=[anchor, late_tape])}, [], 2))
     assert not book.snapshot(dt("15:31:00"), market_open=False)["historical_watches"]
+
+
+def test_signal_ledger_is_first_qualification_per_transition_and_tracks_outcome():
+    book = StepUpNextBook(DAY)
+    events = []
+    book.signal_sink = lambda record: events.append(dict(record))
+    for clock, price in [("09:15:20", 1000.1), ("09:15:25", 1009.1),
+                         ("09:15:28", 1009.2), ("09:15:31", 1009.3),
+                         ("09:15:32", 1009.4)]:
+        book.observe("INFY", tick(clock, price))
+    assert len(events) == 1
+    assert events[0]["qualified_at"].startswith(DAY + "T09:15:31")
+    assert events[0]["outcome"] == "PENDING"
+    book.observe("INFY", tick("09:15:36", 1019.0))
+    result = book.snapshot(dt("15:31:00"), market_open=False)
+    assert len(result["signal_ledger"]) == 1
+    assert result["signal_ledger"][0]["outcome"] == "TARGET_OBSERVED"
+    assert events[-1]["signal_id"] == events[0]["signal_id"]
+    assert result["watch_count"] == 0
+
+
+def test_durable_signal_record_is_retained_without_opening_tape(monkeypatch, tmp_path):
+    from app.services import stepup_tape
+    monkeypatch.setattr(stepup_tape, "_TAPE_DIR_OVERRIDE", tmp_path)
+    writer = stepup_tape.SessionTickTape(DAY, "owner", "account")
+    book = StepUpNextBook(DAY)
+    book.signal_sink = writer.record_next_signal
+    for clock, price in [("09:15:20", 1000.1), ("09:15:25", 1009.1),
+                         ("09:15:28", 1009.2), ("09:15:31", 1009.3)]:
+        book.observe("INFY", tick(clock, price))
+    writer.flush_and_close(timeout_s=5)
+    loaded = stepup_tape.load_session_tape(DAY, "owner", "account")
+    assert len(loaded.signal_records) == 1
+    restored = StepUpNextBook(DAY)
+    restored.restore_history(loaded)
+    result = restored.snapshot(dt("15:31:00"), market_open=False)
+    assert result["watch_count"] == 0 and result["observed_symbols"] == 0
+    assert result["signal_ledger"][0]["evidence_kind"] == "TICKER_QUALIFICATION"
+    assert result["signal_ledger"][0]["outcome"] == "UNRESOLVED_CLOSE"
+    assert not stepup_tape.load_session_tape(DAY, "different-owner", "account").signal_records
+
+
+def test_minute_proxy_requires_complete_grid_and_is_never_live():
+    from app.services.stepup_next import replay_completed_minutes
+    start = int(dt("09:15:00").timestamp())
+    complete = [(start + 60*i, "", 1000.0, 1000.1, 999.9, 1000.1) for i in range(375)]
+    assert replay_completed_minutes("INFY", DAY, complete[:-1]) is None
+    assert replay_completed_minutes("INFY", DAY, complete) == []
