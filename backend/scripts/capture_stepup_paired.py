@@ -1,0 +1,128 @@
+"""Authorized synchronized source/Kite observation capture, research-only.
+
+The source page is a comparator, never a trading input. One batch quote
+request and one reference request per interval. No order methods, no
+production writes; bootstrap must point at an isolated research database.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import time
+from urllib.error import HTTPError
+
+from capture_stepup_reference import IST, capture, clock
+from app.engines.stepup import STEPUP_UNIVERSE_42
+from app.services import stepup_signals
+from app.services.exchanges.kite import accounts
+
+QUOTE_FIELDS = ("last_price", "ohlc", "last_trade_time",
+                "exchange_timestamp", "timestamp", "instrument_token")
+
+
+async def capture_quotes(client, keys):
+    started = clock()
+    quotes = await asyncio.wait_for(client.get_quote(keys), timeout=20)
+    received = clock()
+    if not isinstance(quotes, dict):
+        raise ValueError("Kite quote response is not a mapping")
+    result = {
+        sym: {field: quotes[key][field] for field in QUOTE_FIELDS
+              if field in quotes[key]}
+        for sym, key in zip(STEPUP_UNIVERSE_42, keys)
+        if isinstance(quotes.get(key), dict)
+    }
+    return {"request_started": started, "response_received": received,
+            "rows": result, "count": len(result)}
+
+
+async def run(args):
+    if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
+        raise SystemExit("Research process requires STERLING_LIVE_EXECUTION=0")
+    if not args.authorized:
+        raise SystemExit("Confirm permitted automated access before capture")
+    if args.interval < 5 or (args.interval < 15 and not args.allow_five_second):
+        raise SystemExit("Interval must be >=15s unless 5s access is explicitly permitted")
+    if args.interval > 60:
+        raise SystemExit("Interval must be <=60 seconds for this research")
+    end = datetime.fromisoformat(args.end)
+    if end.tzinfo is None or end.astimezone(IST).date() != datetime.now(IST).date():
+        raise SystemExit("End must be a timezone-aware timestamp for today's session")
+    if not 0 < (end - datetime.now(IST)).total_seconds() <= 8 * 3600:
+        raise SystemExit("Capture must end within the next 8 hours")
+    root = Path(os.environ["STERLING_STATE_ROOT"]).resolve()
+    db_path = Path(os.environ["STERLING_DB_PATH"]).resolve()
+    if not db_path.is_relative_to(root):
+        raise SystemExit("Database must be inside the isolated research state root")
+
+    accounts.bootstrap()
+    eligible = [a for a in accounts.live_accounts()
+                if a.is_active and not a.is_paper and a.access_token_enc]
+    if len(eligible) != 1:
+        raise SystemExit("Exactly one eligible real broker account required")
+    account = eligible[0]
+    client = await accounts.acquire_client(account)
+    keys = [stepup_signals._quote_key(sym) for sym in STEPUP_UNIVERSE_42]
+    args.output.mkdir(parents=True, mode=0o700, exist_ok=True)
+    count = complete = 0
+    started = clock()
+
+    try:
+        with (args.output / "paired.jsonl").open("x", encoding="utf-8") as log:
+            while datetime.now(IST) < end:
+                tic = time.monotonic()
+                before = clock()
+                source, kite = await asyncio.gather(
+                    asyncio.to_thread(capture, args.output),
+                    capture_quotes(client, keys),
+                    return_exceptions=True,
+                )
+                record = {"sequence": count + 1, "pair_started": before,
+                          "pair_completed": clock(),
+                          "source": source if isinstance(source, dict) else None,
+                          "kite": kite if isinstance(kite, dict) else None,
+                          "source_error": type(source).__name__ if isinstance(source, BaseException) else None,
+                          "source_http_status": source.code if isinstance(source, HTTPError) else None,
+                          "kite_error": type(kite).__name__ if isinstance(kite, BaseException) else None}
+                log.write(json.dumps(record, default=str, allow_nan=False) + "\n")
+                log.flush()
+                count += 1
+                valid = (isinstance(source, dict) and source.get("complete") is True
+                         and isinstance(kite, dict) and kite.get("count") == 42)
+                complete += int(valid)
+                if count == 1 or count % 12 == 0 or not valid:
+                    print("PAIR", count, "COMPLETE=", complete,
+                          "SOURCE=", source.get("page_update_times") if isinstance(source, dict) else record["source_error"],
+                          "KITE=", kite.get("count") if isinstance(kite, dict) else record["kite_error"],
+                          "AT=", record["pair_completed"], flush=True)
+                if not valid:
+                    raise SystemExit("STOP: Incomplete reference or broker capture; no retry storm or access bypass")
+                # Never issue requests faster than the chosen start-to-start
+                # interval; never catch up missed observations with bursts.
+                remaining = min(args.interval - (time.monotonic() - tic),
+                                (end - datetime.now(IST)).total_seconds())
+                if remaining > 0:
+                    await asyncio.sleep(remaining)
+    finally:
+        await accounts.release_client(str(account.id))
+        (args.output / "capture-summary.json").write_text(json.dumps(
+            {"started": started, "ended": clock(), "pairs": count,
+             "complete_pairs": complete, "interval_seconds": args.interval,
+             "scheduled_end": end.isoformat(), "live_execution": False,
+             "qualification": "Snapshot observations only; exact source sampling and tick completeness not established."},
+            indent=2) + "\n")
+        print("CAPTURE_ENDED", count, "COMPLETE_PAIRS=", complete, flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--end", required=True)
+    parser.add_argument("--interval", type=int, default=15)
+    parser.add_argument("--authorized", action="store_true")
+    parser.add_argument("--allow-five-second", action="store_true")
+    asyncio.run(run(parser.parse_args()))
