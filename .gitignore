@@ -223,3 +223,6 @@ frontend/media/v3-compat.generated.css
 # Exact-SHA generated supervisor copies are runtime files. Their Git blob is
 # independently verified before activation; ignoring them is not trust.
 /scripts/.sterling-web-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].py
+
+# Private ORT broker-derived replay captures; never publish with source.
+/data/ort-evidence/
