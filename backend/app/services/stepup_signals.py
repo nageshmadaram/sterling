@@ -16,6 +16,7 @@ import math
 import time as _time
 from typing import Any, Mapping, Optional
 from zoneinfo import ZoneInfo
+from uuid import uuid4
 
 from app.core.auth import UserContext
 from app.engines.stepup import (
@@ -57,9 +58,11 @@ class SessionRunner:
     data_sources: dict[str, str] = field(default_factory=dict)
     close_settled_labels: dict[str, tuple[str, str]] = field(default_factory=dict)
     last_bar_ts_s: dict[str, int] = field(default_factory=dict)
-    tick_queue: deque[tuple[int, float, str, int, bool, Optional[str]]] = field(
+    tick_queue: deque[tuple[int, stepup_tape.TapeTick]] = field(
         default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
     )
+    replayed_observation_ids: set[str] = field(default_factory=set)
+    quote_received_ms: Optional[int] = None
     hydrate_task: Optional[asyncio.Task[None]] = None
     hydrate_error: Optional[str] = None
     last_updated_hms: Optional[str] = None
@@ -209,9 +212,27 @@ def on_ticker_ticks(
             continue
         if ts_s > int(receipt.timestamp()) or hms < "09:15:00":
             continue
+        ohlc = tick.get("ohlc") or {}
+        opening = ohlc.get("open") if isinstance(ohlc, Mapping) else None
+        sample = stepup_tape.TapeTick(
+            ts_s=ts_s, hms=hms, ltp=float(ltp),
+            session_open=float(opening) if _valid_price(opening) else None,
+            from_post_close_feed=post_close_tick, close_note=note, causal=True,
+            source="ticker", received_ms=unix_ms, observation_id=uuid4().hex)
+        # Persist at ingress, before hydration or queue draining. Writer
+        # is created before the runner is exposed to the broadcaster.
+        tape = runner.tick_tape
+        if tape is not None:
+            tape.record_tick(sym=runner.token_to_sym[tok], ltp=sample.ltp,
+                             hms=hms, ts_s=ts_s, session_open=sample.session_open,
+                             post_close_feed=post_close_tick, close_note=note,
+                             source=sample.source, received_ms=unix_ms,
+                             observation_id=sample.observation_id)
+        else:
+            runner.tick_queue_overflow = True
         if len(runner.tick_queue) == runner.tick_queue.maxlen:
             runner.tick_queue_overflow = True
-        runner.tick_queue.append((tok, float(ltp), hms, ts_s, post_close_tick, note))
+        runner.tick_queue.append((tok, sample))
 
 
 async def _resolve_tokens(client: Any) -> dict[str, int]:
@@ -394,6 +415,9 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
             session_open=float(st.session_open),
             post_close_feed=post_close_idx,
             close_note=note,
+            **({"source": "quote", "received_ms": runner.quote_received_ms,
+                "observation_id": uuid4().hex}
+               if runner.quote_received_ms is not None else {}),
         )
 
 
@@ -408,30 +432,32 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
         runner.hydrate_error = "TICK_QUEUE_OVERFLOW"
         runner.tick_queue.clear()
         return
-    tape = _ensure_tape_writer(runner) if runner.hydrated else None
     deferred = []
     # Bound the drain to a snapshot of the queue, since ticker callbacks can
     # append concurrently. Leave newly arriving observations for the next pass.
     for _ in range(len(runner.tick_queue)):
         try:
-            tok, ltp, hms, ts_s, post_close_tick, c_note = runner.tick_queue.popleft()
+            tok, sample = runner.tick_queue.popleft()
         except IndexError:
             break
         sym = runner.token_to_sym.get(tok)
         if not sym:
             continue
         if sym not in runner.hydrated:
-            deferred.append((tok, ltp, hms, ts_s, post_close_tick, c_note))
+            deferred.append((tok, sample))
             continue
         st = runner.engine.get_state(sym)
         if st is None:
             continue
-        # Persist broker observations even when a completed-bar hydration
-        # boundary already advanced past them. Never move the live state back.
-        if tape is not None and "09:15:00" <= hms <= "23:59:59":
-            tape.record_tick(sym=sym, ltp=ltp, hms=hms, ts_s=ts_s,
-                             session_open=float(st.session_open),
-                             post_close_feed=post_close_tick, close_note=c_note)
+        if sample.observation_id in runner.replayed_observation_ids:
+            runner.replayed_observation_ids.discard(sample.observation_id)
+            continue
+        hms, ltp = sample.hms, sample.ltp
+        post_close_tick, c_note = sample.from_post_close_feed, sample.close_note
+        if sample.session_open is not None and sample.session_open != float(st.session_open):
+            st.active = False
+            st.unavailable_reason = "Opening price changed; resync required"
+            continue
         if not st.active or (st.last_ts and hms < st.last_ts):
             continue
         if post_close_tick and (not st.last_ts or st.last_ts < "15:29:00"):
@@ -610,7 +636,21 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             candles = resp.get("candles", []) if isinstance(resp, dict) else []
 
         quote = runner.quotes.get(_quote_key(sym), {})
-        if not _replay_symbol_hybrid(runner, sym, candles, loaded_tape, quote, datetime.now(IST)):
+        # Include observations received while history was fetched. Merge
+        # the initial disk snapshot and the in-memory queue by identity.
+        # The callback and this synchronous section run on the event loop.
+        queued = [sample for token, sample in tuple(runner.tick_queue) if token == tok]
+        bucket = loaded_tape.by_symbol.get(sym, stepup_tape.SymbolTape())
+        merged = list(bucket.ticks)
+        seen = {t.observation_id for t in merged if t.observation_id is not None}
+        merged.extend(t for t in queued if t.observation_id not in seen)
+        merged.sort(key=lambda t: (t.ts_s, t.received_ms or t.ts_s * 1000))
+        per_symbol = stepup_tape.LoadedSessionTape(
+            {sym: stepup_tape.SymbolTape(bucket.open_anchor, merged)}, [], len(merged))
+        if _replay_symbol_hybrid(runner, sym, candles, per_symbol, quote, datetime.now(IST)):
+            runner.replayed_observation_ids.update(
+                t.observation_id for t in queued if t.observation_id is not None)
+        else:
             now_cur = datetime.now(IST)
             if (
                 now_cur.date().isoformat() == runner.session_date
@@ -664,7 +704,9 @@ async def supervise() -> None:
                         user = UserContext(user_id=acct.user_id)
                         key = (acct.user_id, str(acct.id))
                         runner = _runners.get(key)
-                        if runner is None or len(runner.hydrated) < len(STEPUP_UNIVERSE_42):
+                        if (_runner_needs_refresh(runner, _resolve_session_date(now_ist).isoformat(),
+                                                  acct.last_login_at_ms)
+                                or len(runner.hydrated) < len(STEPUP_UNIVERSE_42)):
                             await get_signals(user, account_id=str(acct.id))
                         else:
                             await _ensure_ticker_subscription(runner)
@@ -675,6 +717,10 @@ async def supervise() -> None:
             _log.debug("StepUp supervise cycle error: %s", exc)
             sleep_s = 15.0
         await asyncio.sleep(sleep_s)
+
+
+def _runner_needs_refresh(runner: Optional[SessionRunner], session_date: str, stamp: int) -> bool:
+    return runner is None or runner.session_date != session_date or runner.login_stamp != stamp
 
 
 async def get_signals(
@@ -737,6 +783,7 @@ async def get_signals(
             return {**base, "reason": "ACCOUNT_CHANGED"}
         keys = [_quote_key(sym) for sym in STEPUP_UNIVERSE_42]
         quotes_raw = await client.get_quote(keys)
+        quote_received_ms = int(datetime.now(IST).timestamp() * 1000)
     except KiteTokenError:
         return {**base, "reason": "BROKER_SESSION_EXPIRED_OR_UNKNOWN"}
     except KitePermissionError:
@@ -751,14 +798,10 @@ async def get_signals(
     key = (user.user_id, acct_id)
     async with _lock:
         runner = _runners.get(key)
-        if (
-            refresh
-            or runner is None
-            or runner.login_stamp != stamp
-            or runner.session_date != session_str
-        ):
+        if refresh or _runner_needs_refresh(runner, session_str, stamp):
             prev_tokens = list(runner.tokens.values()) if (runner and runner.ticker_subscribed) else []
             prev_uid = runner.user_id if runner else None
+            previous_tokens = dict(runner.tokens) if runner is not None and runner.login_stamp == stamp else {}
             if runner is not None:
                 _close_runner_resources(runner)
             runner = SessionRunner(
@@ -767,6 +810,9 @@ async def get_signals(
                 login_stamp=stamp,
                 session_date=session_str,
             )
+            runner.tokens = previous_tokens
+            runner.token_to_sym = {tok: sym for sym, tok in previous_tokens.items()}
+            _ensure_tape_writer(runner)
             _runners[key] = runner
             if prev_tokens and prev_uid and prev_uid != user.user_id:
                 try:
@@ -776,6 +822,7 @@ async def get_signals(
 
         if isinstance(quotes_raw, Mapping):
             runner.quotes = dict(quotes_raw)
+            runner.quote_received_ms = quote_received_ms
         now_hms = datetime.now(IST).strftime("%H:%M:%S")
         runner.last_updated_hms = now_hms
 
