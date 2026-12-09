@@ -78,6 +78,8 @@ async def run(args):
     contracts = {}
     master_task = None
     master_resolved = False
+    option_capture_disabled = False
+    selected_count = 0
 
     async def get_masters():
         results = {}
@@ -126,6 +128,7 @@ async def run(args):
                     contracts = choose_contracts(masters, kite["rows"],
                                                  datetime.now(IST).date().isoformat())
                     master_resolved = True
+                    selected_count = len(contracts)
                     (args.output / "option-universe.json").write_text(json.dumps(
                         {"selected_at": clock(), "underlying_receipt": kite["response_received"],
                          "policy": "nearest non-same-day expiry, common nearest strike",
@@ -152,8 +155,20 @@ async def run(args):
                 if args.probe:
                     if not valid:
                         raise SystemExit("PROBE_FAILED: incomplete synchronized pair")
-                    print("PAIRED_COLLECTOR_PROBE=PASS", "RECEIPT_SKEW_MS=", record["receipt_skew_ms"], flush=True)
-                    break
+                    observed_options = sum(isinstance(q, dict) for q in kite.get("options", {}).values())
+                    if not args.options or (selected_count > 0 and observed_options == selected_count):
+                        print("PAIRED_COLLECTOR_PROBE=PASS", "RECEIPT_SKEW_MS=", record["receipt_skew_ms"],
+                              "OPTION_QUOTES=", observed_options, flush=True)
+                        break
+                    if count >= 6 or (master_resolved and not selected_count):
+                        raise SystemExit("PROBE_FAILED: option metadata/quote coverage incomplete")
+                elif contracts and (isinstance(kite, BaseException) or (isinstance(kite, dict) and kite.get("count") != 42)):
+                    # Do not sacrifice the primary paired dataset because the
+                    # optional expanded request failed. Next normal interval
+                    # resumes the original underlying-only request.
+                    contracts = {}
+                    option_capture_disabled = True
+                    print("OPTION_CAPTURE_DISABLED: expanded quote request incomplete", flush=True)
                 if consecutive_missing >= 10:
                     raise SystemExit("STOP: ten consecutive incomplete pairs; inspect capture log")
                 # Never issue requests faster than the chosen start-to-start
@@ -162,6 +177,8 @@ async def run(args):
                                 (end - datetime.now(IST)).total_seconds())
                 if remaining > 0:
                     await asyncio.sleep(remaining)
+            if args.probe and args.options and not (selected_count > 0 and observed_options == selected_count):
+                raise SystemExit("PROBE_FAILED: option quote coverage incomplete before deadline")
     finally:
         if master_task is not None and not master_task.done():
             master_task.cancel()
@@ -172,7 +189,8 @@ async def run(args):
              "complete_pairs": complete, "incomplete_pairs": count - complete,
              "max_consecutive_incomplete_pairs": max_consecutive_missing,
              "probe": args.probe, "option_capture_requested": args.options,
-             "option_contracts_selected": len(contracts), "interval_seconds": args.interval,
+             "option_contracts_selected": selected_count, "option_capture_disabled": option_capture_disabled,
+             "interval_seconds": args.interval,
              "scheduled_end": end.isoformat(), "live_execution": False,
              "qualification": "Snapshot observations only; exact source sampling and tick completeness not established."},
             indent=2) + "\n")
