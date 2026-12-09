@@ -76,6 +76,7 @@ class SessionRunner:
     live_observed_symbols: set[str] = field(default_factory=set)
     tick_queue_overflow: bool = False
     next_book: StepUpNextBook = field(init=False)
+    next_history_loaded: bool = False
     next_queue: deque[tuple[str, stepup_tape.TapeTick]] = field(
         default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
     )
@@ -660,6 +661,20 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     )
     tape_writer = _ensure_tape_writer(runner)
     tape_writer.seed_existing_keys(loaded_tape)
+
+    if not runner.next_history_loaded:
+        # Historical reconstruction does not seed the live challenger: a
+        # restart cannot prove that observations were never dropped.
+        recovered = StepUpNextBook(runner.session_date)
+        try:
+            await asyncio.to_thread(recovered.restore_history, loaded_tape)
+            for sym, row in recovered.last_watches.items():
+                previous = runner.next_book.last_watches.get(sym)
+                if previous is None or row["qualified_at"] > previous["qualified_at"]:
+                    runner.next_book.last_watches[sym] = row
+            runner.next_history_loaded = True
+        except Exception:
+            _log.exception("StepUp Next historical reconstruction unavailable")
 
     provisional_seen = False
 
