@@ -1537,6 +1537,36 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
     return reply
 
 
+@router.get("/ort/signals")
+async def ort_signals(response: Response, market: str = Query(...),
+                      account_id: str = Query(...),
+                      user: UserContext = Depends(get_current_user)):
+    """Read-only ORT candidate observations; no order or execution authority."""
+    from app.engines.ort_reference import IST
+    from app.services import ort_scanner
+    response.headers["Cache-Control"] = "no-store"
+    if market not in ort_scanner.MARKETS:
+        raise HTTPException(400, "Unsupported ORT market")
+    acct = _require_active(user)
+    if str(acct.id) != account_id:
+        raise HTTPException(409, "Active Kite account changed")
+    if kite_accounts.is_sim_account(acct) or getattr(acct, "is_paper", False):
+        raise HTTPException(409, "ORT requires an authenticated real market-data account")
+
+    async def acquire(day, cutoff):
+        result = await _run(
+            user,
+            lambda client: ort_scanner.acquire(client, market, day, cutoff, account_id),
+            expected_account_id=acct.id,
+        )
+        if str(_require_active(user).id) != account_id:
+            raise HTTPException(409, "Active Kite account changed")
+        return result
+
+    return await ort_scanner.status(user.user_id, account_id, market,
+                                    datetime.now(IST), acquire)
+
+
 @router.get("/historical")
 async def historical(token: int, interval: str, frm: str = Query(..., alias="from"),
                      to: str = Query(...), continuous: bool = False, oi: bool = False,
