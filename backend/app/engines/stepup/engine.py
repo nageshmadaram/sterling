@@ -7,6 +7,8 @@ static stop-loss reversals, and exact PHP-compatible dual-table projection.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, time
+import math
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Iterable, Literal, Mapping, Optional
 
@@ -215,15 +217,32 @@ def format_last_status(
     return f"{prev_dir}/stoploss at{px_ltp}"
 
 
+def _positive_float(value: Any) -> Optional[float]:
+    try:
+        f = float(value)
+        return f if math.isfinite(f) and f > 0 and not isinstance(value, bool) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _validate_clock(session_date: str, ts: str) -> None:
+    if not isinstance(session_date, str) or date.fromisoformat(session_date).isoformat() != session_date:
+        raise ValueError("Invalid session date")
+    if not isinstance(ts, str) or time.fromisoformat(ts).isoformat() != ts or len(ts) != 8:
+        raise ValueError("Invalid observation clock")
+
+
 def compute_quote_display(ltp: float | None, prev_close: float | None) -> dict[str, float | None]:
     """Compute change and percentage change using MarketMaddy's round((ltp - prev_close)/ltp * 100, 2)."""
-    if ltp is None or ltp <= 0:
+    ltp, prev_close = _positive_float(ltp), _positive_float(prev_close)
+    if ltp is None:
         return {"ltp": None, "chg": None, "pct_chg": None}
     if prev_close is None or prev_close <= 0:
         return {"ltp": round(float(ltp), 2), "chg": None, "pct_chg": None}
     chg = round(float(ltp) - float(prev_close), 2)
-    pct_chg = round((float(ltp) - float(prev_close)) / float(ltp) * 100.0, 2)
-    return {"ltp": round(float(ltp), 2), "chg": chg, "pct_chg": pct_chg}
+    pct_chg = (ltp - prev_close) / ltp * 100.0
+    return {"ltp": round(ltp, 2), "chg": chg if math.isfinite(chg) else None,
+            "pct_chg": round(pct_chg, 2) if math.isfinite(pct_chg) else None}
 
 
 @dataclass
@@ -328,6 +347,8 @@ class StepUpLadderEngine:
             last_ts=last_ts,
             last_high=last_high,
             last_low=last_low,
+            active=bool(entry_px > 0 and target_px > 0 and stop_px > 0 and step * (target_px - entry_px) > 0),
+            unavailable_reason=(None if entry_px > 0 and target_px > 0 and stop_px > 0 and step * (target_px - entry_px) > 0 else "Collapsed or invalid rounded ladder levels"),
         )
 
     def seed_from_open_bar(
@@ -338,11 +359,12 @@ class StepUpLadderEngine:
         session_open: Decimal | str | float | int,
         bar0_close: Decimal | str | float | int,
         explicit_type: Optional[InstrumentType] = None,
-        ts: str = "09:15:20",
+        ts: str = "09:16:00",
         day_high: Optional[Decimal | str | float | int] = None,
         day_low: Optional[Decimal | str | float | int] = None,
     ) -> StepUpState:
         """Initialize cold-start session state at open (BUY if bar0_close >= open else SELL)."""
+        _validate_clock(session_date, ts)
         sym = normalize_symbol(symbol)
         itype = resolve_instrument_type(sym, explicit_type)
         open_px = _to_decimal(session_open, "session_open")
@@ -387,6 +409,7 @@ class StepUpLadderEngine:
         day_low: Optional[Decimal | str | float | int] = None,
     ) -> tuple[Optional[StepUpState], list[TransitionEvent], dict[str, object]]:
         """Advance state on a chronological price sample; abstains outside V4 rungs."""
+        _validate_clock(session_date, ts)
         sym = normalize_symbol(symbol)
         ltp_d = _to_decimal(ltp, "ltp")
         open_d = _to_decimal(session_open, "session_open")
@@ -399,6 +422,8 @@ class StepUpLadderEngine:
         if st.last_ts and ts < st.last_ts and session_date == st.session_date:
             raise ValueError(f"Out-of-order tick for {sym}: {ts} < {st.last_ts}")
 
+        if session_date < st.session_date:
+            raise ValueError(f"Previous-session observation for {sym}")
         if session_date != st.session_date or open_d != st.session_open:
             st.active = False
             st.unavailable_reason = "New session or changed opening price requires re-initialization"
@@ -436,6 +461,9 @@ class StepUpLadderEngine:
                 st.unavailable_reason = "Reversal target requires unsupported ladder level"
                 self._states[sym] = st
                 return None, events, {"unavailable_reason": st.unavailable_reason}
+            if not st.active:
+                self._states[sym] = st
+                return None, events, {"unavailable_reason": st.unavailable_reason}
             events.append(TransitionEvent(
                 "stop_reversal", sym, direction, k, st.entry_price,
                 st.target_price, st.initial_stop, ltp_d, ts, status,
@@ -463,6 +491,9 @@ class StepUpLadderEngine:
             except KeyError:
                 st.active = False
                 st.unavailable_reason = f"Target advancement beyond {level_label(k)} unsupported"
+                self._states[sym] = st
+                return None, events, {"unavailable_reason": st.unavailable_reason}
+            if not st.active:
                 self._states[sym] = st
                 return None, events, {"unavailable_reason": st.unavailable_reason}
             events.append(TransitionEvent(
@@ -498,11 +529,14 @@ def project_row(
     prev_close_raw = ohlc.get("close")
 
     disp = compute_quote_display(
-        float(ltp_raw) if ltp_raw is not None else None,
-        float(prev_close_raw) if prev_close_raw is not None else None,
+        _positive_float(ltp_raw),
+        _positive_float(prev_close_raw),
     )
     active = bool(state is not None and state.active)
-    sig_time = signal_time_override if signal_time_override is not None else (state.signal_time if state else None)
+    sig_time = (signal_time_override if signal_time_override is not None else state.signal_time) if active else None
+    def price(value: Any) -> Optional[float]:
+        f = _positive_float(value)
+        return round(f, 2) if f is not None else None
     return {
         "symbol": sym,
         "exchange": exch,
@@ -511,19 +545,19 @@ def project_row(
         "ltp": disp["ltp"],
         "chg": disp["chg"],
         "pct_chg": disp["pct_chg"],
-        "open": round(float(open_raw), 2) if open_raw is not None else (float(state.session_open) if state else None),
-        "high": round(float(high_raw), 2) if high_raw is not None else None,
-        "low": round(float(low_raw), 2) if low_raw is not None else None,
-        "direction": state.direction if state else None,
+        "open": price(open_raw) if open_raw is not None else (price(state.session_open) if state else None),
+        "high": price(high_raw),
+        "low": price(low_raw),
+        "direction": state.direction if active else None,
         "signal_time": sig_time,
-        "signal_time_note": signal_time_note,
+        "signal_time_note": signal_time_note if active else None,
         "data_source": data_source,
-        "entry": float(state.entry_price) if state else None,
-        "entry_level": state.entry_label if state else None,
-        "exit": float(state.target_price) if state else None,
-        "exit_level": state.target_label if state else None,
-        "stoploss": float(state.initial_stop) if state else None,
-        "last_signal": state.last_status if state else None,
+        "entry": price(state.entry_price) if active else None,
+        "entry_level": state.entry_label if active else None,
+        "exit": price(state.target_price) if active else None,
+        "exit_level": state.target_label if active else None,
+        "stoploss": price(state.initial_stop) if active else None,
+        "last_signal": state.last_status if active else None,
         "active": active,
         "unavailable_reason": None if active else (state.unavailable_reason if state else "Hydrating from Kite"),
     }
@@ -536,7 +570,7 @@ def sort_stepup_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any
     pending_rows: list[dict[str, Any]] = []
 
     for row in rows:
-        d = row.get("direction")
+        d = row.get("direction") if row.get("active") is True else None
         if d == "BUY":
             buy_rows.append(dict(row))
         elif d == "SELL":

@@ -7,7 +7,9 @@ only backfill uncaptured downtime minutes from Kite 1-minute historical bars.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+import math
 import hashlib
 import json
 import logging
@@ -76,6 +78,7 @@ class TapeTick:
     session_open: Optional[float]
     from_post_close_feed: bool = False
     close_note: Optional[str] = None
+    causal: bool = False
 
 
 @dataclass
@@ -152,6 +155,14 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                     or not isinstance(ts_s, int)
                 ):
                     continue
+                try:
+                    dt = datetime.fromtimestamp(ts_s, ZoneInfo("Asia/Kolkata"))
+                    if (type(ts_s) is not int or dt.date().isoformat() != session_date
+                            or dt.strftime("%H:%M:%S") != hms
+                            or not math.isfinite(ltp) or ltp <= 0 or isinstance(ltp, bool)):
+                        continue
+                except (ValueError, OverflowError, OSError):
+                    continue
                 bucket = by_symbol.setdefault(sym, SymbolTape())
                 if kind == "open":
                     s_open = rec.get("open")
@@ -177,6 +188,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                             session_open=float(s_open) if isinstance(s_open, (int, float)) and s_open > 0 else None,
                             from_post_close_feed=bool(rec.get("post_close_feed")),
                             close_note=str(c_note) if isinstance(c_note, str) else None,
+                            causal=rec.get("schema") == 2,
                         )
                     )
                     all_ts.append(ts_s)
@@ -202,20 +214,16 @@ class SessionTickTape:
         self.path = tape_file_path(session_date, user_id, account_id)
         self._queue: Queue[Optional[dict[str, Any]]] = Queue(maxsize=_MAX_QUEUE_ITEMS)
         self._stop = Event()
-        self._last_ltp: dict[str, float] = {}
         self._open_written: set[str] = set()
         self.dropped_frames = 0
         self._thread = Thread(target=self._run, daemon=True, name=f"stepup-tape-{scope_digest(user_id, account_id)[:8]}")
         self._thread.start()
 
     def seed_existing_keys(self, loaded: LoadedSessionTape) -> None:
-        """Preserve dedup state across reloads so replays don't duplicate existing ticks."""
+        """Preserve successfully persisted opening anchors only."""
         for sym, bucket in loaded.by_symbol.items():
             if bucket.open_anchor is not None:
                 self._open_written.add(sym)
-                self._last_ltp[sym] = bucket.open_anchor.ltp
-            if bucket.ticks:
-                self._last_ltp[sym] = bucket.ticks[-1].ltp
 
     def record_open(
         self,
@@ -229,9 +237,7 @@ class SessionTickTape:
     ) -> None:
         if sym in self._open_written:
             return
-        self._open_written.add(sym)
-        self._last_ltp[sym] = ltp
-        self._enqueue({
+        if self._enqueue({
             "kind": "open",
             "sym": sym,
             "open": round(session_open, 4),
@@ -239,7 +245,8 @@ class SessionTickTape:
             "hms": hms,
             "ts_s": ts_s,
             "live_open": bool(live_open),
-        })
+        }):
+            self._open_written.add(sym)
 
     def record_tick(
         self,
@@ -252,18 +259,17 @@ class SessionTickTape:
         post_close_feed: bool = False,
         close_note: Optional[str] = None,
     ) -> None:
-        prev = self._last_ltp.get(sym)
-        if prev is not None and abs(prev - ltp) < 1e-9:
+        if not math.isfinite(ltp) or ltp <= 0:
             return
-        self._last_ltp[sym] = ltp
         rec: dict[str, Any] = {
             "kind": "tick",
+            "schema": 2,
             "sym": sym,
             "ltp": round(ltp, 4),
             "hms": hms,
             "ts_s": ts_s,
         }
-        if session_open is not None and session_open > 0:
+        if session_open is not None and math.isfinite(session_open) and session_open > 0:
             rec["open"] = round(session_open, 4)
         if post_close_feed:
             rec["post_close_feed"] = True
@@ -271,13 +277,16 @@ class SessionTickTape:
             rec["close_note"] = close_note
         self._enqueue(rec)
 
-    def _enqueue(self, rec: dict[str, Any]) -> None:
-        if self._stop.is_set():
-            return
+    def _enqueue(self, rec: dict[str, Any]) -> bool:
+        if self._stop.is_set() or not self._thread.is_alive():
+            self.dropped_frames += 1
+            return False
         try:
             self._queue.put_nowait(rec)
+            return True
         except Full:
             self.dropped_frames += 1
+            return False
 
     def _run(self) -> None:
         try:
@@ -294,7 +303,7 @@ class SessionTickTape:
                     if item is None:
                         self._queue.task_done()
                         break
-                    fh.write(json.dumps(item, separators=(",", ":")) + "\n")
+                    fh.write(json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n")
                     self._queue.task_done()
                     # Drain queued bursts in one flush cycle cleanly
                     while not self._queue.empty():
@@ -306,10 +315,12 @@ class SessionTickTape:
                             self._queue.task_done()
                             self._stop.set()
                             break
-                        fh.write(json.dumps(nxt, separators=(",", ":")) + "\n")
+                        fh.write(json.dumps(nxt, separators=(",", ":"), allow_nan=False) + "\n")
                         self._queue.task_done()
                     fh.flush()
         except Exception as exc:  # noqa: BLE001 - background logger must never crash app
+            self.dropped_frames += 1
+            self._stop.set()
             _log.warning("StepUp tick tape writer stopped (%s): %s", self.path.name, exc)
 
     def flush_and_close(self, timeout_s: float = 1.0) -> None:
