@@ -106,3 +106,10 @@ def test_premium_challenger_buys_put_with_fixed_exit():
     assert trade["entry_action"] == "BUY PE"
     assert trade["exit_action"] == "SELL_TO_CLOSE PE"
     assert trade["gross"] == 250
+
+
+def test_no_closed_trades_is_not_a_profit_measurement():
+    result = Policy("confirmed_premium", 20000, 10).result()
+    assert result["closed_trades"] == 0
+    assert result["complete_net_pnl"] is None
+    assert result["evaluation_status"] == "NO_CLOSED_TRADES"
