@@ -162,6 +162,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
     try { return localStorage.getItem('sterling.stepup.phpTheme') === '1'; } catch { return false; }
   });
   const [resyncPending, setResyncPending] = useState(false);
+  const [resyncError, setResyncError] = useState<string | null>(null);
 
   const togglePhpTheme = () => {
     setPhpTheme((prev) => {
@@ -173,20 +174,27 @@ export function StepUpBoard({ onOpenChart }: Props) {
 
   const data = query.data;
   const normalizedQuery = search.trim().toUpperCase();
-  const { buyRows, sellRows } = useMemo(() => {
+  const { buyRows, sellRows, pendingRows } = useMemo(() => {
     const match = (r: StepUpRow) => !normalizedQuery || r.symbol.toUpperCase().includes(normalizedQuery);
     return {
       buyRows: (data?.buy_rows ?? []).filter(match),
       sellRows: (data?.sell_rows ?? []).filter(match),
+      pendingRows: (data?.pending_rows ?? []).filter(match),
     };
-  }, [data?.buy_rows, data?.sell_rows, normalizedQuery]);
+  }, [data?.buy_rows, data?.sell_rows, data?.pending_rows, normalizedQuery]);
 
   const handleResync = async () => {
     setResyncPending(true);
+    setResyncError(null);
     try {
       const accountId = (broker.data as { account_id?: string | null } | undefined)?.account_id ?? null;
       const fresh = await resyncStepUpSignals(accountId);
+      if (fresh.reason || fresh.hydrate_error) {
+        setResyncError(fresh.reason || fresh.hydrate_error || 'StepUp resync incomplete');
+      }
       qc.setQueryData(['stepup-signals', accountId ?? 'active', isSim ? 'sim' : 'live'], fresh);
+    } catch (error) {
+      setResyncError(error instanceof Error ? error.message : 'StepUp resync failed');
     } finally {
       setResyncPending(false);
     }
@@ -218,7 +226,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
             <span
               title={`Real Zerodha Kite feed · Open live ${data.provenance.live_open_symbols}/42 · Ticks replayed ${data.provenance.recorded_ticks_replayed + data.provenance.live_ticks_applied} · 1m backfill bars ${data.provenance.backfill_1m_bars}`}
             >
-              Feed: <strong>{data.provenance.live_tick_symbols > 0 ? `${data.provenance.live_tick_symbols}/42 Live` : '1m+Quote'}</strong>
+              Feed: <strong>{data.provenance.backfill_1m_bars > 0 ? '1m close proxy + observed quotes' : 'Coverage unverified'}</strong>
             </span>
           )}
           <span>Read-only · V4 Kite</span>
@@ -240,7 +248,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
             aria-pressed={sideFilter === 'ALL'}
             onClick={() => setSideFilter('ALL')}
           >
-            All ({(data?.buy_count ?? 0) + (data?.sell_count ?? 0)})
+            All ({(data?.buy_count ?? 0) + (data?.sell_count ?? 0) + (data?.pending_rows?.length ?? 0)})
           </button>
           <button
             type="button"
@@ -280,10 +288,8 @@ export function StepUpBoard({ onOpenChart }: Props) {
           </button>
           <a
             href="/stepup-signals.html"
-            target="_blank"
-            rel="noopener noreferrer"
             className="stepup-btn"
-            title="Open standalone StepUp HTML signal page"
+            title="Open standalone StepUp HTML signal page in this tab (preserves session login)"
           >
             <Glyph name="external" size={12} />
             HTML View
@@ -313,9 +319,15 @@ export function StepUpBoard({ onOpenChart }: Props) {
         </div>
       )}
 
+      {resyncError && (
+        <div className="stepup-notice" role="alert">Resync failed or incomplete: {resyncError}</div>
+      )}
+      {!blockerMessage && data?.hydrate_error && (
+        <div className="stepup-notice" role="alert">Data incomplete: {data.hydrate_error}. Review pending symbols or resync.</div>
+      )}
       {!blockerMessage && data?.hydrating && (
         <div className="stepup-notice" role="status">
-          Hydrating 09:15 IST 1m Kite history ({data.hydrated_count}/{data.total_count})… Quotes remain live.
+          Hydrating 09:15 IST 1m Kite history ({data.hydrated_count}/{data.total_count})… Awaiting verified symbol observations.
         </div>
       )}
 
@@ -325,7 +337,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
             <StepUpSideTable
               title="NIFTY & WEIGHTAGE STOCKS"
               countText={`${buyRows.length} BUY`}
-              rows={buyRows}
+              rows={blockerMessage || query.isError || resyncError ? [] : buyRows}
               emptyLabel={query.isLoading ? 'Loading StepUp BUY signals…' : 'No BUY rows'}
               onOpenChart={onOpenChart}
             />
@@ -334,12 +346,28 @@ export function StepUpBoard({ onOpenChart }: Props) {
             <StepUpSideTable
               title="BANKNIFTY & WEIGHTAGE STOCKS"
               countText={`${sellRows.length} SELL`}
-              rows={sellRows}
+              rows={blockerMessage || query.isError || resyncError ? [] : sellRows}
               emptyLabel={query.isLoading ? 'Loading StepUp SELL signals…' : 'No SELL rows'}
               onOpenChart={onOpenChart}
             />
           )}
         </div>
+        {pendingRows.length > 0 && (
+          <div className="stepup-panel" aria-label="Pending and unavailable symbols">
+            <div className="stepup-panel-head">
+              <span className="stepup-panel-title">Pending / unavailable</span>
+              <span className="stepup-panel-count">{pendingRows.length}</span>
+            </div>
+            <div className="stepup-table-wrap">
+              <table className="stepup-table">
+                <thead><tr><th scope="col">Symbol</th><th scope="col">Reason</th><th scope="col">Data source</th></tr></thead>
+                <tbody>{pendingRows.map(row => (
+                  <tr key={row.symbol}><td>{row.symbol}</td><td>{row.unavailable_reason ?? 'Awaiting history'}</td><td>{row.data_source ?? '—'}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
