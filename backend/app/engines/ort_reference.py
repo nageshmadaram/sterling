@@ -14,10 +14,11 @@ IST = ZoneInfo("Asia/Kolkata")
 OPEN, ANCHOR, CLOSE = 555, 570, 930
 QUARTERS = ((570,660),(660,750),(750,840),(840,930))
 MANIPULATION_TIMES = (630,705,750,870)  # earlier classical model, not a later-model gate
-VERSION = "ORT_REFERENCE_4"
+VERSION = "ORT_REFERENCE_5"
 LIMITATIONS = (
     "Model #1 body boundary, SMT measurement and entry price are reconstructed, not author-verified.",
-    "HTF narrative and exact OTE/KOD author settings are not formalized. Continuation observations use explicitly labelled supporting CRT/ICT research profiles.",
+    "Classical 1H/5M is a separate reconstruction: session-aligned hour, exact manipulation candle, 5-point SMT; author key-level selection remains unknown.",
+    "HTF direction and exact OTE/KOD author settings are not formalized. Continuation observations use explicitly labelled supporting CRT/ICT research profiles.",
     "Previous-day quarters and two-SMT exceptions are separate research variants; exact historical fidelity remains unverified.",
     "Nearest listed expiry is a provisional policy; expiry-day decay and alternate expiry rules need author verification.",
     "GIFT Nifty is supplementary observed evidence; all-TS cross-index premium confirmation is not formalized.",
@@ -45,6 +46,7 @@ class Reference:
     minimum: float
     upper: float
     prior: bool = False
+    manipulation: int | None = None
 
 
 @dataclass(frozen=True)
@@ -130,8 +132,25 @@ def with_previous(today,previous):
                for m,b in (previous or {}).items()},**today}
 
 
+def classical_references(m):
+    """Early May 1H/5M model (#709/710, #453, #143).
+    Use the last fully closed 1H range as a candidate key level; actual
+    author key-level selection and manipulation tolerance are unknown.
+    The four exact five-minute start times are a disclosed research choice.
+    """
+    out=[]
+    for t in MANIPULATION_TIMES:
+        if not t<=m<=t+20:
+            continue
+        end=OPEN+((t-OPEN)//60)*60
+        if end-60>=OPEN:
+            out.append(Reference("Previous 1H",end-60,end,end,
+                                 "Classical 1H CRT","CLASSICAL",5,5,False,t))
+    return out
+
+
 def candidate_references(m,include_previous=False):
-    return references(m)+(previous_references(m) if include_previous else [])
+    return references(m)+(previous_references(m) if include_previous else [])+classical_references(m)
 
 
 def observed_since_reference(rows,ref,confirm):
@@ -240,6 +259,8 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         return None
     if ref not in candidate_references(confirm,ref.prior) or ref not in candidate_references(purge,ref.prior):
         return None
+    if ref.manipulation is not None and purge!=ref.manipulation:
+        return None
     if not all(purge in x and confirm in x for x in (spot,ce,pe)):
         stats["missing_aligned_candles"]+=1
         return None
@@ -307,7 +328,7 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
             return None
         variant=("STRICT_MODEL_ONE" if primary_close==opposite_close==index_close
                  else "STAGGERED_MODEL_ONE")
-    elif two_smt and primary_close==confirm:
+    elif two_smt and primary_close==confirm and ref.manipulation is None:
         variant="TWO_SMT_EXCEPTION"
         stats["two_smt_exception"]+=1
     else:
@@ -353,6 +374,8 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         "index_range_low":index["low"],"index_range_high":index["high"],
         "expiry_day":contract.expiry==day.isoformat(),
         "range_high":own["high"],"model":ref.model,"divergence":ref.divergence,
+        "manipulation_minute":ref.manipulation,
+        "classical_research":ref.manipulation is not None,
         "index_structure":index["kind"],"ce_structure":own["kind"] if side=="CE" else other["kind"],
         "pe_structure":own["kind"] if side=="PE" else other["kind"],
         "smt_points":smt_points,"smt_aligned_points":aligned["points"],
@@ -418,7 +441,7 @@ def replay(spot,contracts,histories,day,cutoff,*,previous_spot=None,previous_his
     grouped={}
     # Adjacent quarter / previous CRT is the documented primary target.
     # Retain alternate reference levels rather than silently substituting them.
-    priority={"SSMT":0,"SMT":1,"OPENING":2,"PRIOR":3}
+    priority={"SSMT":0,"SMT":1,"OPENING":2,"PRIOR":3,"CLASSICAL":4}
     for row in sorted(signals.values(),key=lambda r:(r["timestamp_ms"],priority[r["divergence"]],r["id"])):
         key=(row["token"],row["timestamp_ms"],row["model"],row["variant"])
         if key in grouped:
