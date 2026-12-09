@@ -166,7 +166,7 @@ describe('StepUpBoard', () => {
 
   it('keeps the classic tab as default and shows a separate New challenger with closed-market suppression', () => {
     renderBoard();
-    expect(screen.getByRole('tab', { name: 'StepUp' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'StepUp PHP' }).getAttribute('aria-selected')).toBe('true');
     const next = screen.getByRole('tab', { name: /StepUp Next New/ });
     fireEvent.click(next);
     expect(next.getAttribute('aria-selected')).toBe('true');
@@ -179,7 +179,7 @@ describe('StepUpBoard', () => {
     expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
     expect(screen.getByText('No live qualified watches.')).toBeTruthy();
     expect(screen.getByText(/no order execution/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'StepUp' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'StepUp PHP' }));
     expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
   });
 
