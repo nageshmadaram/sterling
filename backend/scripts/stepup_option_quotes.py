@@ -1,0 +1,81 @@
+"""Frozen near-ATM option universe and observed top-of-book quote evidence.
+
+Research only. Selection uses the current session instrument master and a
+previously received underlying quote. No contract is selected retrospectively.
+"""
+from __future__ import annotations
+
+from datetime import date
+from math import isfinite
+from typing import Any
+
+from app.engines.stepup import STEPUP_UNIVERSE_42
+
+
+def positive(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v) and v > 0
+
+
+def choose_contracts(masters: dict[str, list], underlyings: dict, day: str) -> dict[str, dict]:
+    """Freeze one CE/PE pair per eligible symbol at the same ATM strike/expiry."""
+    current = date.fromisoformat(day)
+    by_symbol = {}
+    for exchange, rows in masters.items():
+        if exchange not in ("NFO", "BFO"):
+            continue
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            sym, kind = str(r.get("name", "")).upper(), r.get("instrument_type")
+            if (sym not in STEPUP_UNIVERSE_42 or kind not in ("CE", "PE")
+                    or exchange != ("BFO" if sym == "SENSEX" else "NFO")
+                    or r.get("exchange") != exchange or r.get("segment") != exchange + "-OPT"):
+                continue
+            try:
+                expiry = date.fromisoformat(str(r.get("expiry"))[:10])
+                strike = float(r["strike"])
+                lot = int(r["lot_size"])
+                token = int(r["instrument_token"])
+            except (ValueError, TypeError, KeyError, OverflowError):
+                continue
+            tsym = str(r.get("tradingsymbol") or "")
+            if expiry <= current or not positive(strike) or lot <= 0 or token <= 0 or not tsym:
+                continue
+            key = (expiry, strike)
+            group = by_symbol.setdefault(sym, {}).setdefault(key, {})
+            if kind in group:
+                group[kind] = None  # ambiguous listing, never guess
+                continue
+            group[kind] = {"key": exchange + ":" + tsym, "symbol": sym, "side": kind,
+                           "expiry": expiry.isoformat(), "strike": strike,
+                           "lot_size": lot, "instrument_token": token}
+    selected = {}
+    for sym in STEPUP_UNIVERSE_42:
+        spot = underlyings.get(sym, {}).get("last_price")
+        if not positive(spot):
+            continue
+        candidates = [(key, pair) for key, pair in by_symbol.get(sym, {}).items()
+                      if pair.get("CE") and pair.get("PE")]
+        if not candidates:
+            continue
+        _, pair = min(candidates, key=lambda item: (item[0][0], abs(item[0][1] - spot), item[0][1]))
+        for contract in pair.values():
+            selected[contract["key"]] = {**contract, "selection_spot": spot}
+    return selected
+
+
+def summarize_option_quote(quote: Any) -> dict | None:
+    """Preserve only observed quote and best displayed bid/ask, not inferred fills."""
+    if not isinstance(quote, dict):
+        return None
+    depth = quote.get("depth")
+    depth = depth if isinstance(depth, dict) else {}
+    def best(side):
+        levels = depth.get(side)
+        if not isinstance(levels, list) or not levels or not isinstance(levels[0], dict):
+            return {"price": None, "quantity": None}
+        level = levels[0]
+        return {"price": level.get("price"), "quantity": level.get("quantity")}
+    return {**{k: quote.get(k) for k in ("last_price", "timestamp", "exchange_timestamp",
+                                        "last_trade_time", "instrument_token", "volume", "oi")},
+            "bid": best("buy"), "ask": best("sell")}
