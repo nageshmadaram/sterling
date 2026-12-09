@@ -9,7 +9,7 @@ import { SessionRestoreCard } from './SessionRestoreCard';
 import { FormEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
+import { clearAuthTokens, clearBrowserNavigationSession, ensureFreshNavigationSession, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
 import {enterFreshLoginWorkspaceChooser} from '../../utils/authNavigation';
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
@@ -171,6 +171,25 @@ export function LoginGate({ children }: { children: ReactNode }) {
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, [qc]);
+
+  // Keep both bearer and HttpOnly document-navigation cookie fresh so lazy CSS/JS chunk
+  // preloads never fail silently with 404 after the 10-minute nav cookie boundary.
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void ensureFreshNavigationSession();
+    };
+    const timer = window.setInterval(tick, 60_000);
+    const onVisible = () => {
+      if (!document.hidden) void ensureFreshNavigationSession();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [phase]);
 
   useEffect(() => {
     if (explicitSignIn.current) return;

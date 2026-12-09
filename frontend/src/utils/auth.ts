@@ -231,6 +231,32 @@ export async function rememberSterlingSession(): Promise<void> {
  try {const response=await authenticatedFetch(`${API_BASE_URL}/api/v1/auth/remember`,{method:'POST'});if(response.ok)setAuthTokens(await response.json() as SterlingTokens);}catch{/* Existing sign-in survives an unavailable backend. */}
 }
 
+const NAV_KEEPALIVE_WINDOW_MS = 150_000;
+
+export function getAccessTokenExpiryMs(token = getAccessToken()): number | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(pad)) as { exp?: unknown };
+    return typeof payload.exp === 'number' && Number.isFinite(payload.exp)
+      ? payload.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Proactively renew before 10-minute access/navigation cookie expires mid-session. */
+export async function ensureFreshNavigationSession(windowMs = NAV_KEEPALIVE_WINDOW_MS): Promise<boolean> {
+  if (!getRefreshToken()) return false;
+  const expMs = getAccessTokenExpiryMs();
+  if (expMs !== null && expMs - Date.now() > windowMs) return false;
+  return refreshSterlingAccess();
+}
+
 export function authenticatedWebSocketUrl(url: string): string {
   // Kept as a compatibility helper for callers that only need URL resolution.
   // Authentication is sent as the first WebSocket frame; never place bearer

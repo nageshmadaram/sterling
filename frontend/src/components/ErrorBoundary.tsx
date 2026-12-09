@@ -1,4 +1,5 @@
 import React, { ReactNode } from 'react';
+import { isChunkOrPreloadError, reloadAppWithFreshSession } from '../utils/chunkRecovery';
 
 interface State { error: Error | null; errorInfo: string }
 interface Props { children: ReactNode }
@@ -21,7 +22,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (this.state.error) {
-      const moduleUpdate = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(this.state.error.message);
+      const moduleUpdate = isChunkOrPreloadError(this.state.error);
       return (
         <div style={{
           display: 'flex', flexDirection: 'column', alignItems: 'center',
@@ -44,7 +45,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
             <button
-              onClick={moduleUpdate ? () => window.location.reload() : this.handleRetry}
+              onClick={moduleUpdate ? reloadAppWithFreshSession : this.handleRetry}
               style={{
                 background: 'var(--bg-card)', color: 'var(--text-muted)',
                 border: '1px solid var(--border)',
@@ -55,7 +56,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               {moduleUpdate ? 'Reload app' : 'Retry'}
             </button>
             <button
-              onClick={() => window.location.reload()}
+              onClick={reloadAppWithFreshSession}
               style={{
                 background: 'var(--bg-card)', color: 'var(--accent)',
                 border: '1px solid var(--accent)',

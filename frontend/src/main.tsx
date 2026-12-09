@@ -20,6 +20,8 @@ import './styles/lightV2.css';
 // SDL chrome last: it must win over legacy and theme stylesheets.
 import './sdl/chrome.css';
 import { App } from './App';
+import { recoverFromPreloadError } from './utils/chunkRecovery';
+import { hasUnsavedDraft } from './components/kite/config/unsavedDraftGuard';
 import { installKiteDefaultPreferences } from './utils/kiteDefaultPreferences';
 import { installScrollAutohide } from './utils/scrollAutohide';
 import { installTradingViewPalette } from './utils/tradingViewPalette';
@@ -35,5 +37,9 @@ installScrollAutohide();   // macOS-style: reveal scrollbars while scrolling, fa
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element not found');
+
+window.addEventListener('vite:preloadError', (event) => {
+  recoverFromPreloadError(event, hasUnsavedDraft);
+});
 
 createRoot(root).render(<App />);
