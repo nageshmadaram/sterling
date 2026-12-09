@@ -42,18 +42,33 @@
       "session_date": "2026-07-24",
       "source": "Options Range Theory final.pdf pp.3–4",
       "market": "NIFTY",
-      "chart_context": "Index SMT, CE Turtle Soup, PE SMT; alternate CE configuration",
+      "chart_context": "Original five-minute charts: NIFTY index SMT, 28 July 23650 CE Turtle Soup, 28 July 23700 PE SMT (SSMT labels). Q2 sweep near 11:10 IST; Model #1 and TS levels are chart annotations, not confirmed execution prices.",
       "expected": {
         "symbol": null,
         "side": "CE",
-        "strike": null,
-        "expiry": null,
+        "strike": 23650,
+        "expiry": "2026-07-28",
         "timestamp_ms": null,
         "entry": null,
         "stop": null,
         "target": null
       },
-      "status": "UNVERIFIABLE"
+      "status": "UNVERIFIABLE",
+      "chart_annotations": {
+        "timeframe": "5minute",
+        "paired_strike": 23700,
+        "paired_side": "PE",
+        "paired_expiry": "2026-07-28",
+        "index_structure": "SMT",
+        "ce_structure": "TS",
+        "pe_structure": "SMT",
+        "divergence": "SSMT",
+        "range": "Q1",
+        "sweep_minute_approx": 670,
+        "ts_level_approx": 129,
+        "model_one_level_approx": 137,
+        "source_precision": "Image-derived estimates; never use as exact executions or successful replay evidence."
+      }
     },
     {
       "case_id": "2026-09-11-sensex-74600-pe",
