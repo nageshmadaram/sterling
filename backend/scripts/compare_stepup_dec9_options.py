@@ -22,7 +22,7 @@ from app.services.stepup_next import IST
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection, POLICY
 from app.services.snapback_costs_v2 import statutory_charges_v2, COST_SCHEDULE_VERSION_V2
 from app.services.exchanges.kite import accounts
-from stepup_option_quotes import choose_contracts
+from scripts.stepup_option_quotes import choose_contracts
 
 DAY = "2026-12-09"
 MODES = ("v1_ohlc_proxy", "v1_olhc_sensitivity", "raw_close", "confirmed_close", "confirmed_adaptive_close")
