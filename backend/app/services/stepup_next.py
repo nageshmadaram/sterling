@@ -131,7 +131,7 @@ class StepUpNextBook:
         for sym in STEPUP_UNIVERSE_42:
             evidence = self.symbols.get(sym)
             state = self.engine.get_state(sym)
-            row: dict[str, Any] = {"symbol": sym, "status": "WAIT", "direction": None,
+            row: dict[str, Any] = {"symbol": sym, "status": "WAIT", "data_eligible": False, "direction": None,
                 "watch_side": None, "ltp": None, "entry": None, "target": None,
                 "stop": None, "reward_risk": None, "momentum_r": None, "efficiency": None,
                 "trigger_price": None, "trigger_time": None, "received_at": None,
@@ -188,6 +188,8 @@ class StepUpNextBook:
                 reason = "Current observation stale"
             if reason:
                 row.update(status="WAIT", watch_side=None, reason=reason)
+            elif evidence is not None and state is not None and state.active and not evidence.unavailable:
+                row["data_eligible"] = True
             rows.append(row)
         return {"policy": POLICY, "research_only": True, "live_execution": False,
                 "option_economics_verified": False, "profitability_verified": False,
