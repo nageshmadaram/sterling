@@ -302,8 +302,9 @@ def test_stale_ticks_and_quotes_cannot_change_newer_state():
         "last_price": 26500.0, "ohlc": {"open": 25937.9},
         "timestamp": f"{DAY}T09:16:30+05:30"}, "09:17:01")
     runner.token_to_sym[256265] = "NIFTY"
-    runner.tick_queue.append((256265, 26500.0, "09:16:30",
-                              int(_at("09:16:30").timestamp()), False, None))
+    runner.tick_queue.append((256265, stepup_tape.TapeTick(
+        ts_s=int(_at("09:16:30").timestamp()), hms="09:16:30",
+        ltp=26500.0, session_open=None, causal=True)))
     stepup_signals._drain_live_ticks(runner)
     assert (st.direction, st.entry_label, st.last_ts) == before
     assert runner.live_ticks_applied == 0
@@ -449,3 +450,54 @@ def test_settlement_observation_survives_restart_without_legacy_clock():
     tape = stepup_tape.load_session_tape(DAY, "default", "acc-1")
     assert tape.by_symbol["NIFTY"].ticks[0].hms == "17:35:05"
     assert tape.by_symbol["NIFTY"].ticks[0].causal
+
+
+def test_runner_rollover_checks_date_and_login_even_when_fully_hydrated():
+    runner = _runner()
+    runner.hydrated.update(STEPUP_UNIVERSE_42)
+    assert not stepup_signals._runner_needs_refresh(runner, DAY, 1)
+    assert stepup_signals._runner_needs_refresh(runner, "2026-12-10", 1)
+    assert stepup_signals._runner_needs_refresh(runner, DAY, 2)
+    assert stepup_signals._runner_needs_refresh(None, DAY, 1)
+
+
+def test_ticker_ingress_persists_before_hydration_and_preserves_receipt():
+    runner = _runner()
+    runner.token_to_sym[256265] = "NIFTY"
+    stepup_signals._runners[("default", "acc-1")] = runner
+    writer = stepup_signals._ensure_tape_writer(runner)
+    clock = int(_at("09:15:22").timestamp()) * 1000 + 123
+    for price in (25942.0, 25943.0, 25943.0):
+        stepup_signals.on_ticker_ticks(
+            "default", "acc-1",
+            [{"instrument_token": 256265, "last_price": price,
+              "exchange_timestamp": f"{DAY}T09:15:22+05:30",
+              "ohlc": {"open": 25937.9}}], unix_ms=clock)
+    assert not runner.hydrated and len(runner.tick_queue) == 3
+    writer.flush_and_close(timeout_s=5)
+    tape = stepup_tape.load_session_tape(DAY, "default", "acc-1")
+    ticks = tape.by_symbol["NIFTY"].ticks
+    assert [t.ltp for t in ticks] == [25942.0, 25943.0, 25943.0]
+    assert all(t.source == "ticker" and t.received_ms == clock and t.causal for t in ticks)
+    assert len({t.observation_id for t in ticks}) == 3
+    assert [t.observation_id for t in ticks] == [t.observation_id for _, t in runner.tick_queue]
+
+
+def test_hydration_consumed_observation_is_not_reapplied():
+    runner = _runner()
+    assert stepup_signals._replay_symbol_hybrid(
+        runner, "NIFTY", [_bar("09:15:00")], _empty_tape(), {}, _at("09:16:00"))
+    runner.token_to_sym[256265] = "NIFTY"
+    sample = stepup_tape.TapeTick(
+        ts_s=int(_at("09:16:00").timestamp()), hms="09:16:00",
+        ltp=26005.0, session_open=25937.9, causal=True,
+        source="ticker", received_ms=int(_at("09:16:00").timestamp()) * 1000,
+        observation_id="already-replayed")
+    runner.tick_queue.append((256265, sample))
+    runner.replayed_observation_ids.add(sample.observation_id)
+    state = runner.engine.get_state("NIFTY")
+    stepup_signals._drain_live_ticks(runner)
+    assert runner.engine.get_state("NIFTY") is state
+    assert state.entry_label == "open"
+    assert not runner.tick_queue and not runner.replayed_observation_ids
+    assert runner.live_ticks_applied == 0
