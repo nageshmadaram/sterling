@@ -65,3 +65,52 @@ def test_no_stale_or_invalid_feed_watch_and_no_price_clock_rewrite():
     assert row(book, "09:15:26")["ltp"] == 1009.1
     assert row(book, "09:15:40")["reason"] == "Current observation stale"
     assert row(book, "09:15:26", feed_blocked=True)["reason"] == "Observation integrity unavailable"
+
+
+def test_closed_session_retains_last_qualified_observation_without_live_watch():
+    book = StepUpNextBook(DAY)
+    for clock, price in [("09:15:20", 1000.1), ("09:15:25", 1009.1),
+                         ("09:15:28", 1009.2), ("09:15:31", 1009.3)]:
+        book.observe("INFY", tick(clock, price))
+    result = book.snapshot(dt("15:31:00"), market_open=False)
+    assert result["watch_count"] == 0
+    history = result["historical_watches"]
+    assert len(history) == 1
+    assert history[0]["symbol"] == "INFY"
+    assert history[0]["status"] == "HISTORICAL"
+    assert history[0]["watch_side"] == "CE"
+    assert history[0]["data_eligible"] is False
+    assert history[0]["qualified_at"].startswith(DAY + "T09:15:31")
+
+
+def test_history_recovery_uses_receipt_order_and_never_restores_live_admission():
+    from app.services.stepup_tape import LoadedSessionTape, SymbolTape, TapeTick
+    ticks = []
+    for i, (clock, price) in enumerate([
+        ("09:15:20", 1000.1), ("09:15:25", 1009.1),
+        ("09:15:28", 1009.2), ("09:15:31", 1009.3)
+    ]):
+        t = tick(clock, price)
+        ticks.append(TapeTick(t.ts_s, t.hms, t.ltp, t.session_open,
+                              causal=True, source="ticker",
+                              received_ms=t.received_ms, observation_id=str(i)))
+    book = StepUpNextBook(DAY)
+    book.restore_history(LoadedSessionTape({"INFY": SymbolTape(ticks=list(reversed(ticks)) + [ticks[-1]])}, [], 5))
+    result = book.snapshot(dt("09:15:32"), market_open=True)
+    assert result["observed_symbols"] == 0 and result["watch_count"] == 0
+    assert result["historical_watches"][0]["replayed"] is True
+    assert result["historical_watches"][0]["status"] == "HISTORICAL"
+
+
+def test_history_recovery_never_invents_qualification_from_quotes_or_late_tape():
+    from dataclasses import replace
+    from app.services.stepup_tape import LoadedSessionTape, SymbolTape, TapeTick
+    t = tick("09:15:20", 1000.1)
+    anchor = TapeTick(t.ts_s, t.hms, t.ltp, t.session_open, causal=True,
+                      source="quote", received_ms=t.received_ms, observation_id="quote")
+    late = tick("09:16:01", 1009.1)
+    late_tape = replace(anchor, ts_s=late.ts_s, hms=late.hms, ltp=late.ltp,
+                        received_ms=late.received_ms, source="ticker", observation_id="late")
+    book = StepUpNextBook(DAY)
+    book.restore_history(LoadedSessionTape({"INFY": SymbolTape(ticks=[anchor, late_tape])}, [], 2))
+    assert not book.snapshot(dt("15:31:00"), market_open=False)["historical_watches"]

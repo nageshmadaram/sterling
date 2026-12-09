@@ -49,6 +49,12 @@ export interface StepUpNextRow {
   reason: string;
 }
 
+export interface StepUpHistoricalWatch extends Omit<StepUpNextRow, 'status'> {
+  status: 'HISTORICAL';
+  qualified_at: string;
+  replayed?: boolean;
+}
+
 export interface StepUpNextResponse {
   policy: string;
   research_only: true;
@@ -58,6 +64,7 @@ export interface StepUpNextResponse {
   observed_symbols: number;
   watch_count: number;
   rows: StepUpNextRow[];
+  historical_watches?: StepUpHistoricalWatch[];
 }
 
 export interface StepUpSignalsResponse {

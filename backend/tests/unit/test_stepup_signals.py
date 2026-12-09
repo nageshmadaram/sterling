@@ -531,10 +531,16 @@ def test_preopen_hydration_subscribes_without_historical_calls_and_captures_open
         async def get_historical(self, *args, **kwargs):
             pytest.fail("Historical request before opening")
 
+    async def resolve_missing(client):
+        return {"NIFTY": 256265, "INFY": 408065}
+
+    monkeypatch.setattr(stepup_signals, "_resolve_tokens", resolve_missing)
     monkeypatch.setattr(stepup_signals, "_ensure_ticker_subscription", subscribe)
     monkeypatch.setattr(stepup_signals, "_account_matches", lambda *a: True)
     asyncio.run(stepup_signals._hydrate_session(runner, NoHistory()))
     assert runner.ticker_subscribed and runner.tick_tape is not None
+    assert runner.tokens == {"NIFTY": 256265, "INFY": 408065}
+    assert runner.token_to_sym[408065] == "INFY"
     assert not runner.hydrated
     for clock in ("09:14:59", "09:15:22"):
         stepup_signals.on_ticker_ticks(
