@@ -65,10 +65,12 @@ class LongPremiumProtection:
     exit_reason: str | None = None
 
     @classmethod
-    def start(cls, premium, quantity):
+    def start(cls, premium, quantity, *, risk_fraction=PREMIUM_RISK_FRACTION):
         if not isfinite(premium) or premium <= 0 or type(quantity) is not int or quantity <= 0:
             raise ValueError("Invalid long option entry")
-        risk = premium * quantity * PREMIUM_RISK_FRACTION
+        if type(risk_fraction) not in (int, float) or not isfinite(risk_fraction) or not 0 < risk_fraction < 1:
+            raise ValueError("Invalid premium risk fraction")
+        risk = premium * quantity * risk_fraction
         if not isfinite(risk) or risk <= 0:
             raise ValueError("Invalid risk budget")
         return cls(risk, -risk)
