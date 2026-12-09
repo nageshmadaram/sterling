@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
+import { StepUpNextPane } from '../StepUpNextPane';
 
 const mockResync = vi.fn();
 const sampleResponse = {
@@ -170,11 +171,24 @@ describe('StepUpBoard', () => {
     expect(next.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeNull();
+    expect(screen.getByRole('table', { name: 'Original StepUp reference levels' })).toBeTruthy();
     expect(screen.queryByText('WATCH CE')).toBeNull();
     expect(screen.getByText('WAIT')).toBeTruthy();
     expect(screen.getByText(/no order execution/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'StepUp' }));
     expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
+  });
+
+  it('shows retained observations after close without treating them as actionable watches', () => {
+    const data = {...sampleResponse.next_strategy,
+      watch_count: 0,
+      historical_watches: [{...sampleResponse.next_strategy.rows[0],
+        status: 'HISTORICAL' as const, qualified_at: '2026-12-09T15:25:20+05:30', replayed: true}],
+    };
+    render(<StepUpNextPane data={data} sessionDate="2026-12-09" loading={false} marketOpen={false} />);
+    expect(screen.getByRole('table', {name: 'Historical StepUp Next observations'})).toBeTruthy();
+    expect(screen.getByText(/Recorded ticker replay/)).toBeTruthy();
+    expect(screen.queryByText('WATCH CE')).toBeNull();
   });
 
   it('displays failed resync and removes cached actionable rows', async () => {
