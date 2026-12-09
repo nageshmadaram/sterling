@@ -16,6 +16,10 @@ type Signal={
   smt_upper:number; threshold_status:string; model_one_level:number;
   purge_minute:number; confirmation_minute:number; q4:boolean; outcome:string;
   alternate_references:string[]; author_verified:false; live_execution:false;
+  variant?:string; reference_session_date?:string; prior_reference?:boolean;
+  gift_structure?:{kind:string;gap:number;model_one:boolean}|null;
+  smt_aligned_points?:number; smt_range_gap?:number; smt_anchor_minute?:number;
+  model_one_pairs?:{primary:boolean;opposite:boolean;index:boolean}; invalidation_pct?:number;
 };
 type Snapshot={
   account_id:string; market:Market; session_date:string; cutoff_minute:number;
@@ -48,7 +52,11 @@ const reasons:Record<string,string>={
   SCAN_CAPACITY_REACHED:'Scanner capacity reached',
   EXCHANGE_CALENDAR_UNKNOWN:'Exchange calendar unavailable',
   SPECIAL_SESSION_NOT_MODELED:'Special session is outside this ORT model',
+  PREVIOUS_SESSION_UNAVAILABLE:'Previous regular session not verified',
+  PREVIOUS_INDEX_HISTORY_UNAVAILABLE:'Previous-session index history unavailable',
+  ARCHIVE_WRITE_FAILED:'Historical evidence could not be saved',
 };
+const variants:Record<string,string>={STRICT_MODEL_ONE:'Model #1',TWO_SMT_EXCEPTION:'Two-SMT exception',SYMMETRIC_PE_REFERENCE:'Symmetric PE research'};
 const outcomes:Record<string,string>={
   TARGET_TOUCHED:'Target touched',
   STOP_TOUCHED:'Invalidation touched',
@@ -67,7 +75,7 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
         <p className="apx-muted">{expiry(row.expiry)} · {row.model} · {row.range}</p>
       </div>
       <div className="apx-card-status"><time className="apx-signal-time" dateTime={new Date(row.timestamp_ms).toISOString()}>{time(row.timestamp_ms)} IST</time>
-        <span className="apx-status" data-tone="neutral">{row.q4?'Q4 observation':'Reference candidate'}</span></div>
+        <span className="apx-status" data-tone="neutral">{row.q4?'Q4 observation':variants[row.variant??'']??'Reference candidate'}</span></div>
     </div>
     <div className="apx-price-board"><dl className="apx-option-hero">
       <div className="apx-entry-anchor" data-kind="entry"><dt>Entry reference</dt><dd>{money(row.entry)}</dd></div>
@@ -87,8 +95,14 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
           <div className="apx-field"><dt>Index</dt><dd>{row.index_structure}</dd></div>
           <div className="apx-field"><dt>CE</dt><dd>{row.ce_structure}</dd></div>
           <div className="apx-field"><dt>PE</dt><dd>{row.pe_structure}</dd></div>
+          <div className="apx-field"><dt>GIFT Nifty</dt><dd>{row.gift_structure?.kind??'Not observed'}</dd></div>
+          {row.reference_session_date&&<div className="apx-field"><dt>Reference session</dt><dd>{row.reference_session_date}</dd></div>}
+          {row.model_one_pairs&&<div className="apx-field"><dt>Model #1 confirmation</dt><dd>{['primary','opposite','index'].filter(k=>row.model_one_pairs?.[k as keyof NonNullable<Signal['model_one_pairs']>]).length}/3 charts</dd></div>}
+          <div className="apx-field"><dt>Structural risk</dt><dd>{money(row.invalidation_pct)}%</dd></div>
           <div className="apx-field"><dt>{row.divergence} difference</dt><dd>{money(row.smt_points)} pts</dd></div>
           <div className="apx-field"><dt>Stated band</dt><dd>{row.smt_minimum}–{row.smt_upper} pts</dd></div>
+          {row.smt_aligned_points!=null&&<div className="apx-field"><dt>Time-aligned SMT</dt><dd>{money(row.smt_aligned_points)} pts</dd></div>}
+          {row.smt_range_gap!=null&&<div className="apx-field"><dt>Range SMT</dt><dd>{money(row.smt_range_gap)} pts</dd></div>}
           <div className="apx-field"><dt>Purge candle</dt><dd>{clock(row.purge_minute)}</dd></div>
           <div className="apx-field"><dt>Model #1 candle</dt><dd>{clock(row.confirmation_minute)}</dd></div>
           <div className="apx-field"><dt>Model #1 body level</dt><dd>{money(row.model_one_level)}</dd></div>
@@ -108,6 +122,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
   const account=accounts.isSuccess?(accounts.data?.active_id??''):'';
   const [market,setMarket]=useState<Market|'ALL'>('ALL');
   const [side,setSide]=useState<'ALL'|'CE'|'PE'>('ALL');
+  const [setup,setSetup]=useState('ALL');
   const queries=useQueries({queries:MARKETS.map(m=>({
     queryKey:['ort-signals',account,m],
     queryFn:async({signal}:{signal:AbortSignal})=>{
@@ -121,7 +136,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
     refetchIntervalInBackground:false,
   }))});
   const observations=queries.map((q,i)=>({market:MARKETS[i],q,data:!simulation&&!q.isError&&q.data?.account_id===account?q.data:undefined}));
-  const rows=observations.flatMap(x=>x.data?.signals??[]).filter(row=>(market==='ALL'||row.underlying===market)&&(side==='ALL'||row.side===side))
+  const rows=observations.flatMap(x=>x.data?.signals??[]).filter(row=>(market==='ALL'||row.underlying===market)&&(side==='ALL'||row.side===side)&&(setup==='ALL'||(setup==='TWO_SMT_EXCEPTION'?row.variant===setup:row.model===setup)))
     .sort((a,b)=>b.timestamp_ms-a.timestamp_ms||a.id.localeCompare(b.id));
   const relevant=observations.filter(x=>market==='ALL'||x.market===market);
   const complete=relevant.every(x=>x.data?.status==='OBSERVED');
@@ -134,6 +149,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
       <p className="apx-mode-note">Author-aligned reconstruction · signals only · no order execution</p>
       <div className="apx-segment" role="group" aria-label="Market">{(['ALL',...MARKETS] as const).map(m=><button key={m} type="button" aria-pressed={market===m} onClick={()=>setMarket(m)}>{m==='ALL'?'All':marketName(m)}</button>)}</div>
       <div className="apx-segment" role="group" aria-label="Option type">{(['ALL','CE','PE'] as const).map(s=><button key={s} type="button" aria-pressed={side===s} onClick={()=>setSide(s)}>{s==='ALL'?'All options':s}</button>)}</div>
+      <div className="apx-segment" role="group" aria-label="ORT setup">{[['ALL','All setups'],['30M CRT','Morning'],['90M ORT','Quarter'],['Previous-day ORT','Previous day'],['TWO_SMT_EXCEPTION','Two SMT']].map(([v,label])=><button key={v} type="button" aria-pressed={setup===v} onClick={()=>setSetup(v)}>{label}</button>)}</div>
     </header>
     {simulation?<p className="apx-notice">ORT requires a real Kite market-data session. Simulation data is not used.</p>:!account?<p className="apx-notice">{accounts.isPending?'Checking Kite account…':accounts.isError?'Unable to read the active Kite account.':'Connect an active Kite account to scan.'}</p>:<div className="apx-section">
       <div className="apx-section-head"><h3>{rows.length} reference candidates</h3><span className="apx-muted">{active?'Scanning…':'Closed-candle snapshots'}</span></div>
@@ -150,7 +166,8 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
         <span>{complete?'No setup matched the currently reconstructed rules and selected filters.':'Missing, unobserved or pending data is not evidence of no setup.'}</span>
       </div>}
       <details className="apx-disclosure"><summary>Data coverage and rule fidelity</summary><div className="apx-disclosure-body">
-        <p>GIFT Nifty: not available from the wired Kite feed. No substitute is invented.</p>
+        <p>GIFT Nifty uses the exact Kite NSEIX instrument when available. No proxy is substituted.</p>
+        {relevant.map(({market:m,data})=><p key={'gift-'+m}>{marketName(m)} · GIFT Nifty: {data?.gift_nifty?.replaceAll('_',' ')??'Waiting'}</p>)}
         {relevant.map(({market:m,data})=><div key={m}><strong>{marketName(m)}</strong><dl className="apx-diagnostic-list">{Object.entries(data?.diagnostics??{}).map(([k,v])=><div key={k} style={{display:'contents'}}><dt>{k.replaceAll('_',' ')}</dt><dd>{v}</dd></div>)}</dl></div>)}
         {limitations.map(item=><p key={item} className="apx-muted">{item}</p>)}
       </div></details>
