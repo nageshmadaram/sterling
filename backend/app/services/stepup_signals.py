@@ -12,6 +12,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 import logging
+import math
 import time as _time
 from typing import Any, Mapping, Optional
 from zoneinfo import ZoneInfo
@@ -68,6 +69,7 @@ class SessionRunner:
     backfill_1m_bars_used: int = 0
     recorded_ticks_used: int = 0
     live_ticks_applied: int = 0
+    tick_queue_overflow: bool = False
 
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
@@ -132,7 +134,7 @@ def _parse_ts(val: object) -> Optional[datetime]:
         return val.astimezone(IST) if val.tzinfo else val.replace(tzinfo=IST)
     try:
         dt = datetime.fromisoformat(str(val).strip())
-    except ValueError:
+    except (ValueError, TypeError, OverflowError):
         return None
     return dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
 
@@ -192,27 +194,23 @@ def on_ticker_ticks(
     runner = _runners.get((user_id, str(account_id)))
     if runner is None:
         return
-    fallback_dt = datetime.fromtimestamp(unix_ms / 1000.0, tz=IST)
-    fallback_hms = fallback_dt.strftime("%H:%M:%S")
-    fallback_same_day = fallback_dt.date().isoformat() == runner.session_date
+    receipt = datetime.fromtimestamp(unix_ms / 1000.0, tz=IST)
+    if receipt.date().isoformat() != runner.session_date:
+        return
     for tick in ticks:
         tok = tick.get("instrument_token")
         ltp = tick.get("last_price")
-        if type(tok) is not int or tok not in runner.token_to_sym or not isinstance(ltp, (int, float)) or ltp <= 0:
+        if type(tok) is not int or tok not in runner.token_to_sym or not _valid_price(ltp):
             continue
-        ltt_dt = _parse_ts(tick.get("last_trade_time"))
-        ex_ts = _parse_ts(tick.get("exchange_timestamp"))
-        # Drop stale ticks explicitly tagged with a non-session date (e.g. previous day's cache)
-        if ltt_dt is not None and ltt_dt.date().isoformat() != runner.session_date:
-            if ex_ts is None or ex_ts.date().isoformat() != runner.session_date:
-                continue
-        elif ex_ts is not None and ex_ts.date().isoformat() != runner.session_date:
+        try:
+            hms, ts_s, note, post_close_tick = _extract_quote_timing(
+                tick, runner.session_date, receipt.strftime("%H:%M:%S"))
+        except ValueError:
             continue
-        elif (ltt_dt is None and ex_ts is None) and (not fallback_same_day or fallback_hms < "09:15:00"):
+        if ts_s > int(receipt.timestamp()) or post_close_tick or hms < "09:15:00":
             continue
-        hms, ts_s, note, post_close_tick = _extract_quote_timing(
-            tick, runner.session_date, fallback_hms
-        )
+        if len(runner.tick_queue) == runner.tick_queue.maxlen:
+            runner.tick_queue_overflow = True
         runner.tick_queue.append((tok, float(ltp), hms, ts_s, post_close_tick, note))
 
 
@@ -274,46 +272,26 @@ async def _ensure_ticker_subscription(runner: SessionRunner) -> None:
         _log.debug("StepUp ticker subscribe skipped/failed (%s): %s", runner.user_id, exc)
 
 
+def _valid_price(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
 def _extract_quote_timing(
     q: Mapping[str, Any],
     session_date: str,
     default_hms: str,
 ) -> tuple[str, int, Optional[str], bool]:
-    """Extract (engine_hms, ts_s, note_or_none, is_post_close_snapshot)."""
-    ltt_dt = _parse_ts(q.get("last_trade_time"))
-    if ltt_dt is not None and ltt_dt.date().isoformat() == session_date:
-        hms = ltt_dt.strftime("%H:%M:%S")
-        if hms > "16:00:00":
-            return (
-                "15:40:00",
-                _hms_to_epoch(session_date, "15:40:00"),
-                f"Settled after 15:30 market close (Kite feed {hms})",
-                True,
-            )
-        note = f"NSE post-close session fill at {hms}" if hms > "15:40:00" else None
-        return hms, int(ltt_dt.timestamp()), note, False
-
-    ts_raw = q.get("exchange_timestamp") if q.get("exchange_timestamp") is not None else q.get("timestamp")
-    ts_dt = _parse_ts(ts_raw)
-    if ts_dt is not None and ts_dt.date().isoformat() == session_date:
-        hms = ts_dt.strftime("%H:%M:%S")
-        if ts_dt.time() > time(15, 40, 0):
-            return (
-                "15:40:00",
-                _hms_to_epoch(session_date, "15:40:00"),
-                f"Settled after 15:30 market close (Kite feed {hms})",
-                True,
-            )
-        return hms, int(ts_dt.timestamp()), None, False
-
-    if default_hms > "15:40:00":
-        return (
-            "15:40:00",
-            _hms_to_epoch(session_date, "15:40:00"),
-            f"Settled after 15:30 market close (Kite feed {default_hms})",
-            True,
-        )
-    return default_hms, _hms_to_epoch(session_date, default_hms), None, False
+    """Preserve real source time; missing/invalid source clocks are not tradable."""
+    for key in ("last_trade_time", "exchange_timestamp", "timestamp"):
+        raw = q.get(key)
+        if raw is None or raw == "":
+            continue
+        dt = _parse_ts(raw)
+        if dt is None or dt.date().isoformat() != session_date:
+            raise ValueError("Invalid or previous-session quote timestamp")
+        hms = dt.strftime("%H:%M:%S")
+        return hms, int(dt.timestamp()), None, hms > "15:30:00"
+    raise ValueError("No observed source timestamp")
 
 
 def _update_close_settled_label(
@@ -350,16 +328,24 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     ltp = q.get("last_price")
     ohlc = q.get("ohlc") if isinstance(q.get("ohlc"), Mapping) else {}
     s_open = ohlc.get("open")
-    if not isinstance(ltp, (int, float)) or ltp <= 0 or not isinstance(s_open, (int, float)) or s_open <= 0:
+    if not _valid_price(ltp) or not _valid_price(s_open):
         return
 
-    engine_hms, ts_s, note, post_close_idx = _extract_quote_timing(q, runner.session_date, default_hms)
+    try:
+        engine_hms, ts_s, note, post_close_idx = _extract_quote_timing(q, runner.session_date, default_hms)
+    except ValueError:
+        return
+    if post_close_idx or engine_hms < "09:15:00" or ts_s > int(datetime.now(IST).timestamp()):
+        return
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
         return
     if st.last_ts and engine_hms < st.last_ts:
-        engine_hms = st.last_ts
-        ts_s = max(ts_s, _hms_to_epoch(runner.session_date, engine_hms))
+        return
+    if float(st.session_open) != float(s_open):
+        st.active = False
+        st.unavailable_reason = "Opening price changed; resync required"
+        return
 
     try:
         _, events, _ = runner.engine.on_tick(
@@ -392,18 +378,30 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
 
 def _drain_live_ticks(runner: SessionRunner) -> None:
     """Apply buffered KiteTicker live ticks chronologically onto hydrated states & persist to tape."""
+    if runner.tick_queue_overflow:
+        for sym in runner.hydrated:
+            st = runner.engine.get_state(sym)
+            if st is not None:
+                st.active = False
+                st.unavailable_reason = "Live queue overflow; resync required"
+        runner.hydrate_error = "TICK_QUEUE_OVERFLOW"
+        runner.tick_queue.clear()
+        return
     tape = _ensure_tape_writer(runner) if runner.hydrated else None
+    deferred = []
     while runner.tick_queue:
         tok, ltp, hms, ts_s, post_close_tick, c_note = runner.tick_queue.popleft()
         sym = runner.token_to_sym.get(tok)
-        if not sym or sym not in runner.hydrated:
+        if not sym:
+            continue
+        if sym not in runner.hydrated:
+            deferred.append((tok, ltp, hms, ts_s, post_close_tick, c_note))
             continue
         st = runner.engine.get_state(sym)
         if st is None or not st.active:
             continue
-        if st.last_ts and hms < st.last_ts:
-            hms = st.last_ts
-            ts_s = max(ts_s, _hms_to_epoch(runner.session_date, hms))
+        if post_close_tick or (st.last_ts and hms < st.last_ts):
+            continue
         try:
             _, events, _ = runner.engine.on_tick(
                 symbol=sym,
@@ -429,26 +427,26 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 )
         except ValueError:
             pass
+    # Retain observations for symbols whose hydration is still pending.
+    if len(runner.tick_queue) + len(deferred) > _MAX_LIVE_TICKS:
+        runner.tick_queue_overflow = True
+    runner.tick_queue.extendleft(reversed(deferred))
 
 
 def _parse_1m_candles(session_date: str, candles: list[Any]) -> list[tuple[int, str, float, float, float, float]]:
-    parsed: list[tuple[int, str, float, float, float, float]] = []
+    parsed = []
     for raw in candles or ():
         if not isinstance(raw, (list, tuple)) or len(raw) < 5:
             continue
         dt = _parse_ts(raw[0])
-        if dt is None or dt.date().isoformat() != session_date:
+        if (dt is None or dt.date().isoformat() != session_date
+                or dt.second != 0 or dt.microsecond != 0
+                or not time(9, 15) <= dt.time() < time(15, 30)):
             continue
-        if dt.time() < time(9, 15) or dt.time() > time(15, 35):
+        o, h, l, c = raw[1:5]
+        if not all(_valid_price(v) for v in (o, h, l, c)) or not l <= min(o, c) <= max(o, c) <= h:
             continue
-        parsed.append((
-            int(dt.timestamp()),
-            dt.strftime("%H:%M:%S"),
-            float(raw[1]),
-            float(raw[2]),
-            float(raw[3]),
-            float(raw[4]),
-        ))
+        parsed.append((int(dt.timestamp()), dt.strftime("%H:%M:%S"), float(o), float(h), float(l), float(c)))
     parsed.sort(key=lambda item: item[0])
     return parsed
 
@@ -461,152 +459,61 @@ def _replay_symbol_hybrid(
     quote: Mapping[str, Any],
     now_ist: datetime,
 ) -> bool:
-    """Replay persisted real ticks plus gap-only 1m OHLC backfill cleanly without losing live ticks."""
-    parsed_1m = _parse_1m_candles(runner.session_date, candles)
-    sym_tape = loaded_tape.by_symbol.get(sym)
-    ohlc = quote.get("ohlc") if isinstance(quote.get("ohlc"), Mapping) else {}
-    q_open = ohlc.get("open")
-    q_ltp = quote.get("last_price")
+    """Completed-bar close proxy plus causal observed tail; never infer intrabar ordering.
 
-    has_live_open = bool(sym_tape and sym_tape.open_anchor and sym_tape.open_anchor.live_open)
-    if sym in runner.live_open_seeded and runner.engine.get_state(sym) is not None:
-        return True
-
-    if has_live_open and sym_tape and sym_tape.open_anchor:
-        anchor = sym_tape.open_anchor
-        session_open = float(q_open) if isinstance(q_open, (int, float)) and q_open > 0 else anchor.session_open
-        local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
-        local_engine.seed_from_open_bar(
-            symbol=sym,
-            session_date=runner.session_date,
-            session_open=session_open,
-            bar0_close=anchor.ltp,
-            ts=anchor.hms,
-        )
-        runner.live_open_seeded.add(sym)
-        bar0_covered_live = True
-        min_tick_ts = anchor.ts_s
-    elif parsed_1m:
-        bar0_ts, _, bar0_o, bar0_h, bar0_l, bar0_c = parsed_1m[0]
-        session_open = float(q_open) if isinstance(q_open, (int, float)) and q_open > 0 else bar0_o
-        local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
-        local_engine.seed_from_open_bar(
-            symbol=sym,
-            session_date=runner.session_date,
-            session_open=session_open,
-            bar0_close=bar0_c,
-            ts="09:15:20",
-            day_high=bar0_h,
-            day_low=bar0_l,
-        )
-        runner.backfill_1m_bars_used += 1
-        bar0_covered_live = False
-        min_tick_ts = bar0_ts + 59
-    else:
-        # Inside live opening minute before 09:16:15 when zero closed 1m bars exist yet
-        if (
-            now_ist.date().isoformat() == runner.session_date
-            and time(9, 15, 20) <= now_ist.time() < time(9, 16, 15)
-            and isinstance(q_ltp, (int, float)) and q_ltp > 0
-            and isinstance(q_open, (int, float)) and q_open > 0
-        ):
-            hms = now_ist.strftime("%H:%M:%S")
-            local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
-            local_engine.seed_from_open_bar(
-                symbol=sym,
-                session_date=runner.session_date,
-                session_open=float(q_open),
-                bar0_close=float(q_ltp),
-                ts=hms,
-                day_high=ohlc.get("high"),
-                day_low=ohlc.get("low"),
-            )
-            st = local_engine.get_state(sym)
-            if st is not None:
-                runner.engine._states[sym] = st  # noqa: SLF001
-            # Started at the very beginning of the opening minute: preserve live tick stream
-            if now_ist.time() <= time(9, 15, 35):
-                runner.live_open_seeded.add(sym)
-                runner.hydrated.add(sym)
-                runner.data_sources[sym] = "live_open"
-                _ensure_tape_writer(runner).record_open(
-                    sym=sym,
-                    session_open=float(q_open),
-                    ltp=float(q_ltp),
-                    hms=hms,
-                    ts_s=int(now_ist.timestamp()),
-                    live_open=True,
-                )
-                return True
-            return False
+    Historical source parity is unverified. Cross-symbol online windows and
+    legacy tapes with rewritten clocks cannot certify per-symbol history.
+    """
+    start = _hms_to_epoch(runner.session_date, "09:15:00")
+    stop = _hms_to_epoch(runner.session_date, "15:30:00")
+    cutoff = min(int(now_ist.timestamp()), stop)
+    expected = list(range(start, cutoff - 59, 60))
+    if not expected:
+        return False
+    parsed = [b for b in _parse_1m_candles(runner.session_date, candles) if b[0] + 60 <= cutoff]
+    if [b[0] for b in parsed] != expected:
+        runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+        runner.data_sources[sym] = "incomplete_history"
         return False
 
-    # Merge chronologically: real recorded ticks + ONLY 1m bars outside continuous online tape windows
-    events_stream: list[tuple[int, int, int, str, tuple[float, ...], Optional[float], Optional[float], bool, Optional[str]]] = []
-    seq = 0
-    gap_bars = 0
+    _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
+    local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
+    close_ts = start + 60
+    local_engine.seed_from_open_bar(
+        symbol=sym, session_date=runner.session_date, session_open=session_open,
+        bar0_close=bar0_c, ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
+        day_high=bar0_h, day_low=bar0_l)
+    run_high, run_low = bar0_h, bar0_l
+    for ts_s, _, o, h, l, c in parsed[1:]:
+        close_ts = ts_s + 60
+        run_high, run_low = max(run_high, h), min(run_low, l)
+        local_engine.on_tick(
+            symbol=sym, ltp=c, session_open=session_open, session_date=runner.session_date,
+            ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
+            day_high=run_high, day_low=run_low)
     ticks_replayed = 0
-    run_high: Optional[float] = None
-    run_low: Optional[float] = None
-
-    for idx, (ts_s, hms, o, h, l, c) in enumerate(parsed_1m):
-        if idx == 0:
-            run_high, run_low = h, l
-            continue
-        # Skip 1m bar when Sterling was continuously online recording real ticks for that minute
-        if loaded_tape.online_windows and stepup_tape.timestamp_covered(loaded_tape.online_windows, ts_s + 30):
-            continue
-        run_high = h if run_high is None else max(run_high, h)
-        run_low = l if run_low is None else min(run_low, l)
-        events_stream.append((ts_s, 0, seq, hms, (o, h, l, c), run_high, run_low, False, None))
-        seq += 1
-        gap_bars += 1
-
+    sym_tape = loaded_tape.by_symbol.get(sym)
+    last_ts_s = close_ts
     if sym_tape:
         for tick in sym_tape.ticks:
-            if tick.ts_s <= min_tick_ts and not bar0_covered_live:
+            if (not tick.causal or tick.from_post_close_feed
+                    or not close_ts < tick.ts_s <= cutoff
+                    or tick.ts_s < last_ts_s
+                    or (tick.session_open is not None and tick.session_open != session_open)):
                 continue
-            events_stream.append((
-                tick.ts_s, 1, seq, tick.hms, (tick.ltp,), None, None,
-                tick.from_post_close_feed, tick.close_note,
-            ))
-            seq += 1
+            local_engine.on_tick(
+                symbol=sym, ltp=tick.ltp, session_open=session_open,
+                session_date=runner.session_date, ts=tick.hms)
             ticks_replayed += 1
-
-    events_stream.sort(key=lambda item: (item[0], item[1], item[2]))
-
-    last_ts_s = min_tick_ts
-    last_hms = local_engine.get_state(sym).last_ts if local_engine.get_state(sym) else "09:15:20"
-    for ts_s, kind_pri, _, hms, prices, dh, dl, post_close_tick, c_note in events_stream:
-        use_hms = hms if (last_hms is None or hms >= last_hms) else last_hms
-        for px in prices:
-            _, evs, _ = local_engine.on_tick(
-                symbol=sym,
-                ltp=px,
-                session_open=session_open,
-                session_date=runner.session_date,
-                ts=use_hms,
-                day_high=dh,
-                day_low=dl,
-            )
-            if evs and kind_pri == 1:
-                _update_close_settled_label(runner, sym, use_hms, post_close_tick, c_note)
-        last_hms = use_hms
-        last_ts_s = ts_s
-
+            last_ts_s = tick.ts_s
     replayed = local_engine.get_state(sym)
     if replayed is not None:
-        runner.engine._states[sym] = replayed  # noqa: SLF001
+        runner.engine._states[sym] = replayed
     runner.last_bar_ts_s[sym] = last_ts_s
     runner.hydrated.add(sym)
-    runner.backfill_1m_bars_used += gap_bars
+    runner.backfill_1m_bars_used += len(parsed)
     runner.recorded_ticks_used += ticks_replayed
-    if ticks_replayed > 0 and gap_bars == 0 and (bar0_covered_live or not parsed_1m):
-        runner.data_sources[sym] = "live_ticks"
-    elif ticks_replayed > 0:
-        runner.data_sources[sym] = "hybrid_tape_and_1m"
-    else:
-        runner.data_sources[sym] = "backfill_1m"
+    runner.data_sources[sym] = "hybrid_tape_and_1m" if ticks_replayed else "backfill_1m"
     return True
 
 
@@ -629,19 +536,9 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         nonlocal provisional_seen
         if sym in runner.hydrated:
             return
-        sym_tape = loaded_tape.by_symbol.get(sym)
-        has_live_open = bool(sym_tape and sym_tape.open_anchor and sym_tape.open_anchor.live_open)
         candles: list[Any] = []
-        # Skip REST historical completely only when Sterling continuously recorded live from 09:15
-        need_hist = True
-        if has_live_open and loaded_tape.online_windows:
-            first_w_start, last_w_end = loaded_tape.online_windows[0][0], loaded_tape.online_windows[-1][1]
-            # Check single unbroken window from <= 09:15:35 up to closed/current time
-            target_end = min(int(now_ist.timestamp()), _hms_to_epoch(runner.session_date, "15:29:00"))
-            if len(loaded_tape.online_windows) == 1 and first_w_start <= session_start_s + 35 and last_w_end >= target_end - 75:
-                need_hist = False
-
-        if need_hist:
+        # A global online window does not prove any individual symbol's coverage.
+        if True:
             tok = runner.tokens.get(sym)
             if tok is None:
                 return
@@ -848,10 +745,20 @@ async def get_signals(
     rows = []
     for sym in STEPUP_UNIVERSE_42:
         close_override = runner.close_settled_labels.get(sym)
+        st = runner.engine.get_state(sym)
+        if st is not None and market_open:
+            age = (int(now_ist.timestamp()) - _hms_to_epoch(runner.session_date, st.last_ts)) if st.last_ts else float("inf")
+            if age < 0 or age > 75:
+                from dataclasses import replace
+                st = replace(st, active=False, unavailable_reason="Current symbol observation stale")
+        if runner.tick_tape is not None and runner.tick_tape.dropped_frames:
+            if st is not None:
+                from dataclasses import replace
+                st = replace(st, active=False, unavailable_reason="Tape recording incomplete; resync required")
         rows.append(
             project_row(
                 sym,
-                runner.engine.get_state(sym),
+                st,
                 runner.quotes.get(_quote_key(sym)),
                 signal_time_override=close_override[0] if close_override else None,
                 signal_time_note=close_override[1] if close_override else None,
@@ -859,14 +766,11 @@ async def get_signals(
             )
         )
     buy_rows, sell_rows, pending_rows = sort_stepup_rows(rows)
-    abstained = sum(
-        1 for sym in STEPUP_UNIVERSE_42
-        if (st := runner.engine.get_state(sym)) is not None and not st.active
-    )
+    abstained = len(pending_rows)
     hydrating = bool(runner.hydrate_task is not None and not runner.hydrate_task.done())
     live_tick_syms = sum(
         1 for src in runner.data_sources.values()
-        if src in ("live_open", "live_ticks", "hybrid_tape_and_1m")
+        if src in ("live_open", "live_ticks")
     )
     return {
         **base,
