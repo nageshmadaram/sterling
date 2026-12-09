@@ -6,13 +6,13 @@ are reconstructible observations, not a durable order or trade ledger.
 """
 import asyncio
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from math import isfinite
 from time import monotonic
 
 from app.engines.ort_reference import (
     ANCHOR, CLOSE, IST, LIMITATIONS, OPEN, VERSION, Contract, parse_bars,
-    references, replay, select_pair,
+    candidate_references, replay, select_pair,
 )
 from app.services.exchanges.kite.client import BACKGROUND_CALLS, _research_option_matches_underlying
 from app.services.exchanges.kite.errors import KiteError, KiteTokenError
@@ -85,59 +85,103 @@ def _base(account,market,day,cutoff):
             "signals":[],"coverage":[],"diagnostics":{},"gift_nifty":"NOT_AVAILABLE"}
 
 
+def previous_regular_session(day,exchange):
+    for offset in range(1,15):
+        candidate=day-timedelta(days=offset)
+        if market_hours.is_trading_day(candidate,exchange) and market_hours.special_session(candidate) is None:
+            return candidate
+    return None
+
+
 async def acquire(client,market,day,cutoff,account):
     """Reconstruct a regular session from synchronized real broker candles."""
     exchange,spot_token=_binding(market)
     reply=_base(account,market,day,cutoff)
-    start=f"{day} 09:15:00"
+    coverage=set()
+    try:
+        prior=previous_regular_session(day,exchange)
+    except (LookupError,ValueError):
+        prior=None
+    if prior is None:
+        coverage.add("PREVIOUS_SESSION_UNAVAILABLE")
+    start=f"{prior or day} 09:15:00"
     end=f"{day} {cutoff//60:02d}:{cutoff%60:02d}:00"
 
     async def history(token):
         raw=await client.get_historical(token,"5minute",start,end)
-        return parse_bars(raw,day,cutoff)
+        today=parse_bars(raw,day,cutoff)
+        before=parse_bars(raw,prior,CLOSE) if prior else {}
+        return today,before
 
     background=BACKGROUND_CALLS.set(True)
     try:
-        spot=await history(spot_token)
+        spot,previous_spot=await history(spot_token)
         if not spot:
             return {**reply,"status":"INCOMPLETE","coverage":["INDEX_HISTORY_UNAVAILABLE"]}
+        gift={}
+        previous_gift={}
+        gift_status="UNAVAILABLE"
+        # Resolve the exact NSEIX symbol via Kite master. Do not hardcode a
+        # historical token or substitute domestic NIFTY futures.
+        try:
+            gift_token=await client.resolve_token("GIFT NIFTY","NSEIX")
+            if type(gift_token) is not int or gift_token<=0:
+                raise ValueError("GIFT Nifty token unavailable")
+            gift,previous_gift=await history(gift_token)
+            if gift:
+                gift_status="OBSERVED" if all(m in gift for m in spot) else "PARTIAL"
+        except KiteTokenError:
+            raise
+        except Exception:
+            gift_status="UNAVAILABLE"
+        if not previous_spot:
+            coverage.add("PREVIOUS_INDEX_HISTORY_UNAVAILABLE")
         raw=await client.get_pcr_instrument_master(exchange)
         contracts=contracts_from_master(raw,market,exchange,day)
         wanted={}
         # Most recent purge-time ATM pairs get priority if the bounded history
         # budget is exhausted. Older omitted pairs are explicit coverage gaps.
         for m in sorted(spot,reverse=True):
-            if not references(m):
+            if not candidate_references(m,bool(previous_spot)):
                 continue
             pair=select_pair(spot[m].close,contracts,day)
             if pair:
                 for contract in pair:
                     wanted.setdefault(contract.token,contract)
         histories={}
-        coverage=set()
+        previous_histories={}
         if len(wanted)>MAX_TOKENS:
             coverage.add("HISTORY_BUDGET_PARTIAL")
         for token in list(wanted)[:MAX_TOKENS]:
             try:
-                rows=await history(token)
+                rows,prior_rows=await history(token)
                 if rows:
                     histories[token]=rows
+                    if prior_rows:
+                        previous_histories[token]=prior_rows
                 else:
                     coverage.add("OPTION_HISTORY_UNAVAILABLE")
             except KiteTokenError:
                 raise
             except (KiteError,ValueError,TypeError,OverflowError):
                 coverage.add("OPTION_HISTORY_UNAVAILABLE")
-        rows,missing,stats=replay(spot,contracts,histories,day,cutoff)
+        rows,missing,stats=replay(spot,contracts,histories,day,cutoff,
+                                  previous_spot=previous_spot,previous_histories=previous_histories,
+                                  gift=gift,previous_gift=previous_gift)
         coverage.update(missing)
         for row in rows:
             row["underlying"]=market
             row["exchange"]=exchange
+            if row.get("prior_reference"):
+                row["reference_session_date"]=prior.isoformat() if prior else None
         return {**reply,"signals":rows,"coverage":sorted(coverage),
+                "gift_nifty":gift_status,"previous_session_date":prior.isoformat() if prior else None,
                 "status":"INCOMPLETE" if coverage else "OBSERVED",
                 "diagnostics":{**stats,"spot_candles":len(spot),
                                "required_contracts":len(wanted),
-                               "observed_contracts":len(histories)},
+                               "observed_contracts":len(histories),
+                               "gift_candles":len(gift),"previous_index_candles":len(previous_spot),
+                               "previous_contracts":len(previous_histories)},
                 "spot_last_closed":spot[max(spot)].close}
     finally:
         BACKGROUND_CALLS.reset(background)
