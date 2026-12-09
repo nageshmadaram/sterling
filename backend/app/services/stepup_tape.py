@@ -95,6 +95,7 @@ class LoadedSessionTape:
     by_symbol: dict[str, SymbolTape]
     online_windows: list[tuple[int, int]]
     tick_count: int
+    signal_records: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def compute_online_windows(
@@ -133,6 +134,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
     by_symbol: dict[str, SymbolTape] = {}
     all_ts: list[int] = []
     tick_count = 0
+    signal_records: dict[str, dict[str, Any]] = {}
 
     try:
         with path.open("r", encoding="utf-8") as fh:
@@ -147,6 +149,18 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                 if not isinstance(rec, dict):
                     continue
                 kind = rec.get("kind")
+                if kind == "next_signal":
+                    row = rec.get("row")
+                    if isinstance(row, dict) and rec.get("policy") == "stepup-next-v1":
+                        key = row.get("signal_id")
+                        qualified = row.get("qualified_at")
+                        if (isinstance(key, str) and key.startswith(session_date + ":")
+                                and isinstance(qualified, str) and qualified.startswith(session_date + "T")
+                                and row.get("watch_side") in ("CE", "PE")
+                                and row.get("status") == "HISTORICAL"
+                                and row.get("evidence_kind") == "TICKER_QUALIFICATION"):
+                            signal_records[key] = row
+                    continue
                 sym = rec.get("sym")
                 ltp = rec.get("ltp")
                 hms = rec.get("hms")
@@ -218,6 +232,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
         by_symbol=by_symbol,
         online_windows=compute_online_windows(all_ts),
         tick_count=tick_count,
+        signal_records=signal_records,
     )
 
 
@@ -306,6 +321,10 @@ class SessionTickTape:
         if close_note:
             rec["close_note"] = close_note
         self._enqueue(rec)
+
+    def record_next_signal(self, row: dict[str, Any]) -> None:
+        """Append a qualification/outcome update to the tenant session journal."""
+        self._enqueue({"kind": "next_signal", "policy": "stepup-next-v1", "row": dict(row)})
 
     def _enqueue(self, rec: dict[str, Any]) -> bool:
         if self._stop.is_set() or not self._thread.is_alive():
