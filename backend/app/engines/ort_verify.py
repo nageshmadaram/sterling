@@ -31,6 +31,27 @@ def compare(expected,rows,coverage):
             "status":"MISMATCH" if differences else "INCOMPLETE_DATA" if coverage else "MATCH",
             "differences":differences,"candidate_id":row["id"]}
 
+ 
+def compare_annotation(case,rows,coverage):
+    """Match only chart facts, not inferred fills. Never count as exact match."""
+    expected=case.get("expected",{})
+    ann=case.get("chart_annotations",{})
+    identity={k:expected.get(k) for k in ("side","strike","expiry")}
+    if not ann or any(v is None for v in identity.values()):
+        return {"case_id":case.get("case_id"),"status":"ANNOTATION_UNVERIFIABLE"}
+    fields={k:ann[k] for k in ("index_structure","ce_structure","pe_structure","divergence","range") if k in ann}
+    candidates=[r for r in rows if all(r.get(k)==v for k,v in identity.items())]
+    matches=[r for r in candidates if all(r.get(k)==v for k,v in fields.items())]
+    # Approximate image levels/times are diagnostic differences only.
+    diagnostics=[{"candidate_id":r["id"],"sweep_minute":r.get("sweep_minute"),
+                  "model_one_level":r.get("model_one_level"),
+                  "comparison_fields":{k:{"expected":v,"observed":r.get(k)} for k,v in fields.items()}}
+                 for r in candidates]
+    status=("ANNOTATION_MATCH_PARTIAL_COVERAGE" if coverage else "ANNOTATION_MATCH") if matches else (
+        "ANNOTATION_INCOMPLETE_DATA" if coverage else "ANNOTATION_MISMATCH")
+    return {"case_id":case.get("case_id"),"status":status,"matched_ids":[r["id"] for r in matches],
+            "diagnostics":diagnostics,"exact_trade_verified":False}
+
 
 def verify(payload):
     day=date.fromisoformat(payload["session_date"])
@@ -44,10 +65,24 @@ def verify(payload):
         raise ValueError("Duplicate historical contract token")
     spot=parse_bars(payload["spot"],day,cutoff)
     histories={int(k):parse_bars(v,day,cutoff) for k,v in payload["histories"].items()}
-    rows,coverage,diagnostics=replay(spot,contracts,histories,day,cutoff)
+    gift=parse_bars(payload["gift"],day,cutoff) if payload.get("gift") is not None else None
+    previous=payload.get("previous_session")
+    prior_spot=prior_gift=None
+    prior_histories=None
+    if previous:
+        prior_day=date.fromisoformat(previous["session_date"])
+        if prior_day>=day or not previous.get("data_provenance"):
+            raise ValueError("Invalid previous session provenance")
+        prior_spot=parse_bars(previous["spot"],prior_day,930)
+        prior_histories={int(k):parse_bars(v,prior_day,930) for k,v in previous["histories"].items()}
+        prior_gift=parse_bars(previous["gift"],prior_day,930) if previous.get("gift") is not None else None
+    rows,coverage,diagnostics=replay(spot,contracts,histories,day,cutoff,gift=gift,
+                       previous_spot=prior_spot,previous_histories=prior_histories,previous_gift=prior_gift)
     comparisons=[compare(case,rows,coverage) for case in payload["expected_cases"]]
+    annotated=[compare_annotation(case,rows,coverage) for case in payload.get("annotated_cases",[])
+               if case.get("session_date")==day.isoformat()]
     return {"session_date":day.isoformat(),"coverage":coverage,"diagnostics":diagnostics,
-            "candidate_count":len(rows),"comparisons":comparisons,
+            "candidate_count":len(rows),"comparisons":comparisons,"annotation_comparisons":annotated,
             "matched":sum(c["status"]=="MATCH" for c in comparisons),
             "total":len(comparisons),"author_verified":False,
             "note":"A case match does not establish complete strategy fidelity or profitability."}
