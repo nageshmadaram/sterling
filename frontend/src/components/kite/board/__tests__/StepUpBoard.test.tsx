@@ -110,6 +110,7 @@ vi.mock('../../../../hooks/useKite', () => ({
   useKiteStatus: () => ({ isSuccess: true, data: { connected: true, account_id: 'acc-1' } }),
 }));
 vi.mock('../../../../hooks/useStepUp', () => ({
+  useStepUpHistory: () => ({ isFetching: false, isError: false, data: undefined, refetch: vi.fn() }),
   useStepUpSignals: () => ({ isSuccess: true, isLoading: false, isError: false, data: sampleResponse }),
   resyncStepUpSignals: (...args: unknown[]) => mockResync(...args),
 }));
@@ -169,11 +170,14 @@ describe('StepUpBoard', () => {
     const next = screen.getByRole('tab', { name: /StepUp Next New/ });
     fireEvent.click(next);
     expect(next.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'History' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('table', { name: 'RECORDED AND TICK-REPLAY SIGNALS' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeNull();
-    expect(screen.getByRole('table', { name: 'Original StepUp reference levels' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Original StepUp reference levels' })).toBeNull();
     expect(screen.queryByText('WATCH CE')).toBeNull();
-    expect(screen.getByText('WAIT')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Live' }));
+    expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
+    expect(screen.getByText('No live qualified watches.')).toBeTruthy();
     expect(screen.getByText(/no order execution/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'StepUp' }));
     expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
@@ -186,7 +190,7 @@ describe('StepUpBoard', () => {
         status: 'HISTORICAL' as const, qualified_at: '2026-12-09T15:25:20+05:30', replayed: true}],
     };
     render(<StepUpNextPane data={data} sessionDate="2026-12-09" loading={false} marketOpen={false} />);
-    expect(screen.getByRole('table', {name: 'Historical StepUp Next observations'})).toBeTruthy();
+    expect(screen.getByRole('table', {name: 'RECORDED AND TICK-REPLAY SIGNALS'})).toBeTruthy();
     expect(screen.getByText(/Recorded ticker replay/)).toBeTruthy();
     expect(screen.queryByText('WATCH CE')).toBeNull();
   });

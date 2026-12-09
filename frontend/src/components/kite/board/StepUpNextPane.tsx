@@ -1,131 +1,108 @@
-import React, { useMemo, useState } from 'react';
-import type { StepUpNextResponse, StepUpRow } from '../../../hooks/useStepUp';
+import React, { useState } from 'react';
+import { useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
 
-const fmt = (value: number | null) => typeof value === 'number' && Number.isFinite(value)
+const fmt = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
   ? value.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1') : '—';
 
-export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen, referenceRows = [] }: {
+const outcomes: Record<string, string> = {
+  PENDING: 'Awaiting observation', STOP_OBSERVED: 'Stop observed', TARGET_OBSERVED: 'Target observed',
+  UNRESOLVED_GAP: 'Unresolved · data gap', UNRESOLVED_CLOSE: 'Unresolved at close',
+  STOP_CLOSE_PROXY: 'Stop at minute close', TARGET_CLOSE_PROXY: 'Target at minute close',
+  SESSION_END_CLOSE_PROXY: 'Neither level observed at close',
+};
+
+function HistoryTable({ title, rows }: { title: string; rows: StepUpHistoricalWatch[] }) {
+  return <div className="stepup-panel">
+    <div className="stepup-panel-head"><span className="stepup-panel-title">{title}</span>
+      <span className="stepup-panel-count">{rows.length} signals</span></div>
+    <div className="stepup-table-wrap"><table className="stepup-table" aria-label={title}>
+      <thead><tr><th>Symbol</th><th>Direction</th><th>Signal time (IST)</th><th>Observed underlying price</th>
+        <th>Ladder entry</th><th>Target</th><th>Stop</th><th>Outcome (underlying)</th><th>Evidence</th></tr></thead>
+      <tbody>{rows.length ? rows.map(row => <tr key={row.signal_id ?? row.symbol + row.qualified_at}>
+        <td><strong>{row.symbol}</strong></td>
+        <td className={row.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>{row.watch_side} watch</td>
+        <td>{row.qualified_at.slice(11,19)}</td><td>{fmt(row.ltp)}</td><td>{fmt(row.entry)}</td>
+        <td>{fmt(row.target)}</td><td>{fmt(row.stop)}</td>
+        <td>{outcomes[row.outcome ?? ''] ?? 'Outcome unavailable'}
+          {row.outcome_at && <span className="stepup-sub">{row.outcome_at.slice(11,19)} · {fmt(row.outcome_price)}</span>}</td>
+        <td>{row.evidence_kind === 'MINUTE_CLOSE_PROXY' ? 'Minute-close replay' :
+          row.replayed ? 'Recorded ticker replay' : 'Recorded qualification'}</td>
+      </tr>) : <tr><td colSpan={9} className="stepup-empty">No signals supported by this evidence.</td></tr>}</tbody>
+    </table></div>
+  </div>;
+}
+
+export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen }: {
   data?: StepUpNextResponse | null;
   sessionDate?: string;
   blocked?: string | null;
   loading: boolean;
   marketOpen: boolean;
-  referenceRows?: StepUpRow[];
 }) {
-  const [filter, setFilter] = useState<'ALL' | 'WATCH' | 'WAIT'>('ALL');
+  const [viewOverride, setView] = useState<'live' | 'history' | null>(null);
+  const view = viewOverride ?? (marketOpen ? 'live' : 'history');
+  const [selectedDate, setSelectedDate] = useState('');
+  const [requestedDate, setRequestedDate] = useState('');
   const [search, setSearch] = useState('');
-  const usable = !blocked && data?.research_only === true && data.live_execution === false;
-  const rows = useMemo(() => {
-    if (!usable) return [];
-    return (data?.rows ?? [])
-      .map(row => marketOpen ? row : { ...row, status: 'WAIT' as const, watch_side: null })
-      .filter(row => (filter === 'ALL' || row.status === filter) &&
-        row.symbol.includes(search.trim().toUpperCase()))
-      .sort((a, b) => Number(b.status === 'WATCH') - Number(a.status === 'WATCH') ||
-        (b.reward_risk ?? 0) - (a.reward_risk ?? 0) || a.symbol.localeCompare(b.symbol));
-  }, [data, usable, marketOpen, filter, search]);
-  const watchCount = usable && marketOpen ? data?.watch_count ?? 0 : 0;
-  const historical = usable ? (data?.historical_watches ?? []).filter(
-    row => row.symbol.includes(search.trim().toUpperCase())) : [];
-  const references = !blocked ? referenceRows.filter(row =>
-    row.active && row.direction != null &&
-    row.symbol.includes(search.trim().toUpperCase())) : [];
-  return (
-    <div className="stepup-scroll stepup-next">
-      <header className="stepup-next-intro">
-        <h3>StepUp Next</h3>
-        <p>Observed ticks, persistent transitions, directional momentum and remaining reward/risk.</p>
-        <span className="stepup-abstain">Research only · no order execution</span>
-      </header>
-      <div className="stepup-next-metrics">
-        <div><span>Observed from opening</span><strong>{usable ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
-        <div><span>Current / historical watches</span><strong>{watchCount} / {usable ? data?.historical_watches?.length ?? 0 : 0}</strong></div>
-        <div><span>Option execution economics</span><strong>Unverified</strong></div>
-        <div><span>Net profitability</span><strong>Unverified</strong></div>
-      </div>
-      <div className="stepup-next-message" role="status">
-        {blocked || (loading ? 'Loading real Kite observations…' : !data ? 'Challenger observations unavailable.'
-          : !marketOpen ? 'Regular market closed. Historical observations and ladder references remain visible; no current trade is implied.'
-          : 'CE / PE watch refers to underlying direction only. No option strike, premium or executable trade is implied.')}
-      </div>
-      <div className="stepup-controls">
-        <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..."
-          value={search} onChange={e => setSearch(e.target.value)} />
-        {(['ALL', 'WATCH', 'WAIT'] as const).map(value =>
-          <button type="button" className="stepup-btn" key={value} aria-pressed={filter === value}
-            onClick={() => setFilter(value)}>{value === 'ALL' ? 'All' : value === 'WATCH' ? 'Watch' : 'Wait'}</button>)}
-        <span className="stepup-meta">Session: {sessionDate ?? '—'} · {data?.policy ?? 'stepup-next-v1'}</span>
-      </div>
-      {historical.length > 0 && <div className="stepup-panel">
-        <div className="stepup-panel-head">
-          <span className="stepup-panel-title">LAST QUALIFIED OBSERVATIONS · HISTORICAL</span>
-          <span className="stepup-panel-count">{historical.length} symbols</span>
-        </div>
-        <div className="stepup-table-wrap">
-          <table className="stepup-table" aria-label="Historical StepUp Next observations">
-            <thead><tr><th>Symbol</th><th>Direction</th><th>Observed price</th><th>Entry / target / stop</th><th>Qualified at</th><th>Evidence</th></tr></thead>
-            <tbody>{historical.map(row => <tr key={row.symbol}>
-              <td><strong>{row.symbol}</strong></td>
-              <td className={row.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>{row.watch_side} watch · closed history</td>
-              <td>{fmt(row.ltp)}</td>
-              <td>{fmt(row.entry)} / {fmt(row.target)} / {fmt(row.stop)}</td>
-              <td>{row.qualified_at.slice(11, 19)} IST</td>
-              <td>{row.replayed ? 'Recorded ticker replay' : 'Observed ticker'} · not a current signal</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </div>}
-      {watchCount === 0 && references.length > 0 && <div className="stepup-panel">
-        <div className="stepup-panel-head">
-          <span className="stepup-panel-title">ORIGINAL STEPUP · REFERENCE ONLY</span>
-          <span className="stepup-panel-count">{references.length} symbols</span>
-        </div>
-        <p className="stepup-next-foot">Original ladder levels from available Kite history. These are not qualified StepUp Next watches or option entries.</p>
-        <div className="stepup-table-wrap">
-          <table className="stepup-table" aria-label="Original StepUp reference levels">
-            <thead><tr><th>Symbol</th><th>Underlying direction</th><th>LTP</th><th>Entry / target / stop</th><th>Reference time</th><th>Source</th></tr></thead>
-            <tbody>{references.map(row => <tr key={row.symbol}>
-              <td><strong>{row.symbol}</strong></td>
-              <td className={row.direction === 'BUY' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>{row.direction}</td>
-              <td>{fmt(row.ltp)}</td>
-              <td>{fmt(row.entry)} / {fmt(row.exit)} / {fmt(row.stoploss)}</td>
-              <td title={row.signal_time_note ?? undefined}>{row.signal_time ?? '—'}</td>
-              <td>{row.data_source ?? 'Original ladder'}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </div>}
-      <div className="stepup-panel">
-        <div className="stepup-panel-head">
-          <span className="stepup-panel-title">CURRENT TICK QUALIFICATION</span>
-          <span className="stepup-panel-count">{rows.length} symbols</span>
-        </div>
-        <div className="stepup-table-wrap">
-          <table className="stepup-table" aria-label="StepUp Next research signals">
-            <thead><tr>
-              <th scope="col">Symbol</th><th scope="col">Watch</th><th scope="col">LTP</th>
-              <th scope="col">Ladder / target / stop</th><th scope="col">Reward / risk</th>
-              <th scope="col">Momentum / efficiency</th><th scope="col">Observed trigger</th>
-              <th scope="col">Qualification</th>
-            </tr></thead>
-            <tbody>{rows.length === 0 ? <tr><td colSpan={8} className="stepup-empty">No qualified observations to display.</td></tr> :
-              rows.map(row => <tr key={row.symbol}>
-                <td><strong>{row.symbol}</strong><span className="stepup-sub">{row.direction ?? '—'}</span></td>
-                <td className={row.status === 'WATCH' ? row.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell' : ''}>
-                  <strong>{row.status === 'WATCH' ? `WATCH ${row.watch_side}` : 'WAIT'}</strong>
-                </td>
-                <td className="stepup-num">{fmt(row.ltp)}</td>
-                <td className="stepup-num">{fmt(row.entry)}<span className="stepup-sub">T: {fmt(row.target)}</span><span className="stepup-sub">SL: {fmt(row.stop)}</span></td>
-                <td className="stepup-num">{row.reward_risk == null ? '—' : `${fmt(row.reward_risk)}R`}</td>
-                <td className="stepup-num">{row.momentum_r == null ? '—' : `${fmt(row.momentum_r)}R`}
-                  <span className="stepup-sub">{row.efficiency == null ? '—' : `${fmt(row.efficiency * 100)}%`}</span></td>
-                <td className="stepup-num" title={row.received_at ?? undefined}>{fmt(row.trigger_price)}<span className="stepup-sub">{row.trigger_time ?? '—'}</span></td>
-                <td>{row.reason}</td>
-              </tr>)}</tbody>
-          </table>
-        </div>
-      </div>
-      <p className="stepup-next-foot">The challenger requires a genuine opening observation. Historical ticker watches and original ladder references are not actionable current watches. Thresholds are experimental until independent net-cost validation.</p>
+  const [side, setSide] = useState<'ALL' | 'CE' | 'PE'>('ALL');
+  const historyQuery = useStepUpHistory(requestedDate, view === 'history' && !!requestedDate);
+  const historicalData = requestedDate ? historyQuery.data?.next_strategy : data;
+  const historySession = requestedDate || sessionDate || '—';
+  const matches = (row: {symbol: string; watch_side: string | null}) =>
+    row.symbol.includes(search.trim().toUpperCase()) && (side === 'ALL' || row.watch_side === side);
+  const valid = (result?: StepUpNextResponse | null) => result?.research_only === true && result.live_execution === false;
+  const liveRows = !blocked && marketOpen && valid(data) ? (data?.rows ?? []).filter(r => r.status === 'WATCH' && matches(r)) : [];
+  const historicalRows = valid(historicalData) ? (historicalData?.signal_ledger ?? historicalData?.historical_watches ?? []).filter(matches) : [];
+  const minuteRows = valid(historicalData) ? (historicalData?.minute_proxy_signals ?? []).filter(matches) : [];
+  const coverage = historicalData?.replay_coverage;
+  const historyLoading = requestedDate ? historyQuery.isFetching : loading;
+
+  return <div className="stepup-scroll stepup-next">
+    <header className="stepup-next-intro"><h3>StepUp Next</h3>
+      <p>Qualified underlying signals, recorded history and replay outcomes.</p>
+      <span className="stepup-abstain">Research only · no order execution</span></header>
+    <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
+      <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Live</button>
+      <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
     </div>
-  );
+    <div className="stepup-controls">
+      <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
+      {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
+    </div>
+    {view === 'live' ? <>
+      <div className="stepup-next-metrics">
+        <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
+        <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
+        <div><span>Current watches</span><strong>{!blocked && marketOpen ? data?.watch_count ?? 0 : 0}</strong></div>
+        <div><span>Generated observations</span><strong>{!blocked ? data?.signal_ledger?.length ?? 0 : 0}</strong></div>
+      </div>
+      <div className="stepup-next-message" role="status">{blocked || (loading ? 'Loading…' : !marketOpen ? 'Market closed. Open History to see recorded signals.' : liveRows.length ? 'Underlying watches only; no option contract or fill implied.' : 'No currently qualified watches. New qualifying observations will appear here.')}</div>
+      <div className="stepup-panel"><div className="stepup-panel-head"><span className="stepup-panel-title">LIVE QUALIFIED WATCHES</span><span className="stepup-panel-count">{liveRows.length}</span></div>
+        <div className="stepup-table-wrap"><table className="stepup-table" aria-label="StepUp Next research signals">
+          <thead><tr><th>Symbol</th><th>Watch</th><th>LTP</th><th>Entry</th><th>Target</th><th>Stop</th><th>Reward/risk</th><th>Trigger (IST)</th></tr></thead>
+          <tbody>{liveRows.length ? liveRows.map(r => <tr key={r.symbol}><td><strong>{r.symbol}</strong></td><td className={r.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>WATCH {r.watch_side}</td>
+            <td>{fmt(r.ltp)}</td><td>{fmt(r.entry)}</td><td>{fmt(r.target)}</td><td>{fmt(r.stop)}</td><td>{fmt(r.reward_risk)}</td><td>{r.trigger_time ?? '—'}</td></tr>) : <tr><td colSpan={8} className="stepup-empty">No live qualified watches.</td></tr>}</tbody>
+        </table></div></div>
+      <HistoryTable title="SESSION SIGNALS GENERATED" rows={!blocked && valid(data) ? (data?.signal_ledger ?? []).filter(matches) : []}/>
+    </> : <>
+      <div className="stepup-controls">
+        <label>Session <input type="date" aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
+        <button type="button" className="stepup-btn" disabled={!(selectedDate || sessionDate) || historyQuery.isFetching} onClick={() => {
+          const chosen = selectedDate || sessionDate || '';
+          if (chosen === requestedDate) void historyQuery.refetch(); else setRequestedDate(chosen);
+        }}>Load history</button>
+        <button type="button" className="stepup-btn" onClick={() => {setRequestedDate(''); setSelectedDate('');}}>Current session</button>
+      </div>
+      <div className="stepup-next-metrics">
+        <div><span>Session</span><strong>{historySession}</strong></div>
+        <div><span>Recorded / replayed tick signals</span><strong>{historicalData?.signal_ledger?.length ?? historicalData?.historical_watches?.length ?? 0}</strong></div>
+        <div><span>Opening ticker coverage</span><strong>{coverage?.seeded_symbols ?? 0}/42</strong></div>
+        <div><span>Minute replay coverage</span><strong>{historicalData?.minute_proxy_symbols ?? 0}/42</strong></div>
+      </div>
+      <div className="stepup-next-message" role="status">{historyLoading ? 'Recovering recorded observations and completed candles…' : historyQuery.isError && requestedDate ? 'History request failed.' : requestedDate && historyQuery.data?.reason ? historyQuery.data.reason : 'History is not an actionable current trade. Recorded signals and retrospective proxies are kept separate.'}</div>
+      <HistoryTable title="RECORDED AND TICK-REPLAY SIGNALS" rows={historicalRows}/>
+      <HistoryTable title="MINUTE-CLOSE REPLAY · NOT LIVE-GENERATED" rows={minuteRows}/>
+      <p className="stepup-next-foot">No inferred intraminute sequence. A missing opening ticker cannot be manufactured from minute bars. Outcomes describe underlying-price observations, not option fills or profit. History lookup currently covers the retained seven-day tape window.</p>
+    </>}
+  </div>;
 }

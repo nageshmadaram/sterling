@@ -53,6 +53,11 @@ export interface StepUpHistoricalWatch extends Omit<StepUpNextRow, 'status'> {
   status: 'HISTORICAL';
   qualified_at: string;
   replayed?: boolean;
+  signal_id?: string;
+  evidence_kind?: 'TICKER_QUALIFICATION' | 'RECORDED_TICKER_REPLAY' | 'MINUTE_CLOSE_PROXY';
+  outcome?: string;
+  outcome_at?: string | null;
+  outcome_price?: number | null;
 }
 
 export interface StepUpNextResponse {
@@ -65,6 +70,10 @@ export interface StepUpNextResponse {
   watch_count: number;
   rows: StepUpNextRow[];
   historical_watches?: StepUpHistoricalWatch[];
+  signal_ledger?: StepUpHistoricalWatch[];
+  minute_proxy_signals?: StepUpHistoricalWatch[];
+  minute_proxy_symbols?: number;
+  replay_coverage?: { recorded_ticker_symbols?: number; recorded_ticker_ticks?: number; seeded_symbols?: number; invalid_symbols?: Record<string, string> };
 }
 
 export interface StepUpSignalsResponse {
@@ -130,4 +139,30 @@ export async function resyncStepUpSignals(accountId: string | null): Promise<Ste
   const params = new URLSearchParams({ refresh: 'true' });
   if (accountId) params.set('account_id', accountId);
   return api.get<StepUpSignalsResponse>(`/api/v1/stepup/signals?${params.toString()}`);
+}
+
+
+export interface StepUpHistoryResponse {
+  session_date: string;
+  reason: string | null;
+  next_strategy: StepUpNextResponse | null;
+}
+
+export function useStepUpHistory(sessionDate: string, enabled: boolean) {
+  const isSim = useIsSimulation();
+  const broker = useKiteStatus();
+  const accountId = (broker.data as { account_id?: string | null } | undefined)?.account_id ?? null;
+  return useQuery<StepUpHistoryResponse>({
+    queryKey: ['stepup-history', accountId, sessionDate, isSim],
+    enabled: enabled && !isSim && !!accountId && !!sessionDate,
+    retry: false,
+    staleTime: 5 * 60_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    queryFn: ({signal}) => {
+      const qs = new URLSearchParams({history_date: sessionDate});
+      if (accountId) qs.set('account_id', accountId);
+      return api.get<StepUpHistoryResponse>(`/api/v1/stepup/signals?${qs}`, {signal});
+    },
+  });
 }

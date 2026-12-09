@@ -27,7 +27,7 @@ from app.engines.stepup import (
     sort_stepup_rows,
 )
 from app.services import db, stepup_tape
-from app.services.stepup_next import StepUpNextBook
+from app.services.stepup_next import StepUpNextBook, replay_completed_minutes
 from app.services.exchanges.kite import accounts, ticker_manager
 from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KitePermissionError, KiteTokenError
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
@@ -379,6 +379,7 @@ def _ensure_tape_writer(runner: SessionRunner) -> stepup_tape.SessionTickTape:
         runner.tick_tape = stepup_tape.SessionTickTape(
             runner.session_date, runner.user_id, runner.account_id
         )
+    runner.next_book.signal_sink = runner.tick_tape.record_next_signal
     return runner.tick_tape
 
 
@@ -689,6 +690,19 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 return
             candles = resp.get("candles", []) if isinstance(resp, dict) else []
 
+        # Only complete closed-session grids; no live admission from this proxy.
+        now_history = datetime.now(IST)
+        if (now_history.date().isoformat() > runner.session_date or
+                (now_history.date().isoformat() == runner.session_date and now_history.time() >= time(15, 30))):
+            try:
+                if sym not in runner.next_book.minute_proxy:
+                    records = replay_completed_minutes(sym, runner.session_date,
+                                                       _parse_1m_candles(runner.session_date, candles))
+                    if records is not None:
+                        runner.next_book.minute_proxy[sym] = records
+            except Exception:
+                _log.exception("StepUp Next minute proxy unavailable for %s", sym)
+
         quote = runner.quotes.get(_quote_key(sym), {})
         # Include observations received while history was fetched. Merge
         # the initial disk snapshot and the in-memory queue by identity.
@@ -730,6 +744,9 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             recovered = StepUpNextBook(runner.session_date)
             try:
                 await asyncio.to_thread(recovered.restore_history, loaded_tape)
+                runner.next_book.replay_coverage = recovered.replay_coverage
+                for key, record in recovered.signal_ledger.items():
+                    runner.next_book.signal_ledger.setdefault(key, record)
                 for sym, row in recovered.last_watches.items():
                     previous = runner.next_book.last_watches.get(sym)
                     if previous is None or row["qualified_at"] > previous["qualified_at"]:
@@ -802,6 +819,64 @@ async def supervise() -> None:
 
 def _runner_needs_refresh(runner: Optional[SessionRunner], session_date: str, stamp: int) -> bool:
     return runner is None or runner.session_date != session_date or runner.login_stamp != stamp
+
+
+async def get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None) -> dict[str, Any]:
+    """Independent historical query; never replaces the live runner or subscribes."""
+    now = datetime.now(IST)
+    empty = {"session_date": session_date, "reason": None, "next_strategy": None}
+    acct, reason = _connection_reason(user)
+    if acct is None or (account_id is not None and account_id != str(acct.id)):
+        return {**empty, "reason": reason or "ACCOUNT_CHANGED"}
+    try:
+        day = date.fromisoformat(session_date)
+    except ValueError:
+        return {**empty, "reason": "INVALID_SESSION_DATE"}
+    if (day.isoformat() != session_date or day > now.date() or
+            day < now.date() - timedelta(days=7)):
+        return {**empty, "reason": "HISTORY_DATE_OUTSIDE_SEVEN_DAY_WINDOW"}
+    if day == now.date() and now.time() < time(15, 30):
+        return {**empty, "reason": "SESSION_IN_PROGRESS_USE_LIVE"}
+    acct_id = str(acct.id)
+    book = StepUpNextBook(session_date)
+    loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
+    await asyncio.to_thread(book.restore_history, loaded)
+    # Retain observations even if the broker session is expired. Minute
+    # reconstruction, unlike local tape access, requires a live entitlement.
+    if reason is None:
+        try:
+            client = await accounts.acquire_client(acct)
+            stamp = acct.last_login_at_ms
+            if not _account_matches(user.user_id, acct_id, stamp, client):
+                return {**empty, "reason": "ACCOUNT_CHANGED"}
+            tokens = await _resolve_tokens(client)
+            sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
+
+            async def replay_one(sym, token):
+                async with sem:
+                    if not _account_matches(user.user_id, acct_id, stamp, client):
+                        return
+                    await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+                    try:
+                        result = await client.get_historical(token, "minute", session_date + " 09:15:00",
+                                                             session_date + " 15:29:00", continuous=False, oi=False)
+                        candles = result.get("candles", []) if isinstance(result, dict) else []
+                        records = await asyncio.to_thread(replay_completed_minutes, sym, session_date,
+                                                          _parse_1m_candles(session_date, candles))
+                        if records is not None:
+                            book.minute_proxy[sym] = records
+                    except Exception:
+                        _log.debug("StepUp history minute series unavailable for %s", sym)
+
+            await asyncio.gather(*(replay_one(sym, token) for sym, token in tokens.items()))
+            if not _account_matches(user.user_id, acct_id, stamp, client):
+                return {**empty, "reason": "ACCOUNT_CHANGED"}
+        except Exception:
+            reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
+    current = accounts.get_active(user.user_id)
+    if current is None or current.user_id != user.user_id or str(current.id) != acct_id:
+        return {**empty, "reason": "ACCOUNT_CHANGED"}
+    return {**empty, "reason": reason, "next_strategy": book.snapshot(now, market_open=False)}
 
 
 async def get_signals(
