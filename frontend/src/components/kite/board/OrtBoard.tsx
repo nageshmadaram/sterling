@@ -32,6 +32,7 @@ type Snapshot={
   status:'WAITING'|'SCANNING'|'OBSERVED'|'INCOMPLETE'|'UNAVAILABLE';
   signals:Signal[]; coverage:string[]; diagnostics:Record<string,number>;
   limitations:string[]; gift_nifty:string; author_verified:false; live_execution:false;
+  archive_status?:'SAVED'|'UNAVAILABLE'; archive_digest?:string|null;
 };
 const marketName=(m:Market)=>m==='BANKNIFTY'?'BANK NIFTY':m;
 const money=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(2):'—';
@@ -60,6 +61,7 @@ const reasons:Record<string,string>={
   PREVIOUS_SESSION_UNAVAILABLE:'Previous regular session not verified',
   PREVIOUS_INDEX_HISTORY_UNAVAILABLE:'Previous-session index history unavailable',
   ARCHIVE_WRITE_FAILED:'Historical evidence could not be saved',
+  GIFT_HISTORY_INCOMPLETE:'GIFT Nifty history incomplete',
 };
 const variants:Record<string,string>={STRICT_MODEL_ONE:'Model #1',STAGGERED_MODEL_ONE:'Staggered Model #1',TWO_SMT_EXCEPTION:'Two-SMT exception',SYMMETRIC_PE_REFERENCE:'Symmetric PE research'};
 const outcomes:Record<string,string>={
@@ -179,6 +181,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
       </div>}
       <details className="apx-disclosure"><summary>Data coverage and rule fidelity</summary><div className="apx-disclosure-body">
         <p>GIFT Nifty uses the exact Kite NSEIX instrument when available. No proxy is substituted.</p>
+        {relevant.map(({market:m,data})=><p key={'archive-'+m}>{marketName(m)} · Replay evidence: {data?.archive_status==='SAVED'?'Saved locally':data?.archive_status==='UNAVAILABLE'?'Unavailable':'Not yet recorded'}{data?.archive_digest?' · '+data.archive_digest.slice(0,12):''}</p>)}
         {relevant.map(({market:m,data})=><p key={'gift-'+m}>{marketName(m)} · GIFT Nifty: {data?.gift_nifty?.replaceAll('_',' ')??'Waiting'}</p>)}
         {relevant.map(({market:m,data})=><div key={m}><strong>{marketName(m)}</strong><dl className="apx-diagnostic-list">{Object.entries(data?.diagnostics??{}).map(([k,v])=><div key={k} style={{display:'contents'}}><dt>{k.replaceAll('_',' ')}</dt><dd>{v}</dd></div>)}</dl></div>)}
         {limitations.map(item=><p key={item} className="apx-muted">{item}</p>)}
