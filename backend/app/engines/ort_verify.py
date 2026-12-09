@@ -40,6 +40,10 @@ def compare_annotation(case,rows,coverage):
     if not ann or any(v is None for v in identity.values()):
         return {"case_id":case.get("case_id"),"status":"ANNOTATION_UNVERIFIABLE"}
     fields={k:ann[k] for k in ("index_structure","ce_structure","pe_structure","divergence","range") if k in ann}
+    if "paired_strike" in ann:
+        fields["opposite_strike"]=ann["paired_strike"]
+    if "paired_expiry" in ann:
+        fields["opposite_expiry"]=ann["paired_expiry"]
     if not fields:
         return {"case_id":case.get("case_id"),"status":"ANNOTATION_UNVERIFIABLE"}
     candidates=[r for r in rows if all(r.get(k)==v for k,v in identity.items())]
@@ -48,6 +52,8 @@ def compare_annotation(case,rows,coverage):
     # Approximate image levels/times are diagnostic differences only.
     diagnostics=[{"candidate_id":r["id"],"sweep_minute":r.get("sweep_minute"),
                   "model_one_level":r.get("model_one_level"),
+                  "sweep_minute_delta":r["sweep_minute"]-ann["sweep_minute_approx"] if r.get("sweep_minute") is not None and ann.get("sweep_minute_approx") is not None else None,
+                  "model_one_level_delta":r["model_one_level"]-ann["model_one_level_approx"] if r.get("model_one_level") is not None and ann.get("model_one_level_approx") is not None else None,
                   "comparison_fields":{k:{"expected":v,"observed":r.get(k)} for k,v in fields.items()}}
                  for r in candidates]
     status=("ANNOTATION_MATCH_PARTIAL_COVERAGE" if coverage else "ANNOTATION_MATCH") if matches else (
