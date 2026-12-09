@@ -61,6 +61,7 @@ class StepUpNextBook:
         self.signal_ledger: dict[str, dict[str, Any]] = {}
         self.pending_signals: dict[str, set[str]] = {}
         self.replay_coverage: dict[str, Any] = {}
+        self.minute_proxy: dict[str, list[dict[str, Any]]] = {}
 
     def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
         pending = self.pending_signals.get(symbol, set())
@@ -279,6 +280,83 @@ class StepUpNextBook:
                             for r in self.signal_ledger.values()),
                            key=lambda r: (r["qualified_at"], r["signal_id"]), reverse=True)),
                 "replay_coverage": self.replay_coverage,
+                "minute_proxy_symbols": len(self.minute_proxy),
+                "minute_proxy_signals": ([] if only_symbol is not None else
+                    sorted((r for records in self.minute_proxy.values() for r in records),
+                           key=lambda r: (r["qualified_at"], r["signal_id"]), reverse=True)),
                 "historical_watches": ([] if only_symbol is not None else
                     [{**r, "status": "HISTORICAL", "data_eligible": False}
                      for r in self.last_watches.values()])}
+
+
+def replay_completed_minutes(symbol: str, session_date: str, parsed: list) -> list[dict[str, Any]] | None:
+    """Independent minute-close proxy, NOT the live tick policy or option trades.
+
+    Same confirmation approximation as the frozen confirmed_close research:
+    one completed minute after transition, three closes, .20R, .35 efficiency,
+    1.5 remaining R/R. No assumed intrabar path or future data at decision.
+    Independent underlying candidates, not the portfolio-selected trades.
+    """
+    start = int(datetime.fromisoformat(session_date + "T09:15:00+05:30").timestamp())
+    if [b[0] for b in parsed] != list(range(start, start + 375 * 60, 60)):
+        return None
+    engine = StepUpLadderEngine()
+    opening = parsed[0][2]
+    records = []
+    pending = []
+    seq = 0
+    last_transition = None
+    used = set()
+    prices = []
+    for i, (epoch, _, o, h, l, px) in enumerate(parsed):
+        now = datetime.fromtimestamp(epoch + 60, IST)
+        clock = now.strftime("%H:%M:%S")
+        prices.append(px)
+        for record in list(pending):
+            sign = 1 if record["watch_side"] == "CE" else -1
+            outcome = ("STOP_CLOSE_PROXY" if sign * (px - record["stop"]) <= 0 else
+                       "TARGET_CLOSE_PROXY" if sign * (record["target"] - px) <= 0 else None)
+            if outcome:
+                record.update(outcome=outcome, outcome_price=px, outcome_at=now.isoformat())
+                pending.remove(record)
+        if i == 0:
+            engine.seed_from_open_bar(symbol=symbol, session_date=session_date,
+                                     session_open=opening, bar0_close=px, ts=clock)
+            continue
+        state, events, _ = engine.on_tick(symbol=symbol, session_date=session_date,
+                                         session_open=opening, ltp=px, ts=clock)
+        if events:
+            seq += len(events)
+            last_transition = i
+        if (i < 2 or last_transition is None or i - last_transition < 1 or
+                seq in used or not state or not state.active or now.time() >= time(15, 0)):
+            continue
+        sign = 1 if state.direction == "BUY" else -1
+        entry, stop, target = map(float, (state.entry_price, state.initial_stop, state.target_price))
+        risk, reward = sign * (px - stop), sign * (target - px)
+        if risk <= 0 or reward <= 0 or reward / risk < MIN_REWARD_RISK:
+            continue
+        path = prices[-3:]
+        variation = sum(abs(b - a) for a, b in zip(path, path[1:]))
+        displacement = sign * (path[-1] - path[0])
+        base_risk = abs(entry - stop)
+        if not variation or not base_risk or displacement / base_risk < MIN_DISPLACEMENT_R or displacement / variation < MIN_EFFICIENCY:
+            continue
+        record = {"signal_id": f"{session_date}:{symbol}:minute:{seq}", "symbol": symbol,
+                  "status": "HISTORICAL", "data_eligible": False, "direction": state.direction,
+                  "watch_side": "CE" if sign == 1 else "PE", "ltp": px,
+                  "entry": entry, "stop": stop, "target": target,
+                  "qualified_at": now.isoformat(), "transitions": seq,
+                  "reward_risk": round(reward / risk, 3),
+                  "momentum_r": round(displacement / base_risk, 3),
+                  "efficiency": round(displacement / variation, 3),
+                  "trigger_price": None, "trigger_time": None, "received_at": None,
+                  "reason": "Completed minute-close proxy; not a live signal or option fill",
+                  "replayed": True, "evidence_kind": "MINUTE_CLOSE_PROXY",
+                  "outcome": "PENDING", "outcome_price": None, "outcome_at": None}
+        records.append(record)
+        pending.append(record)
+        used.add(seq)
+    for record in pending:
+        record["outcome"] = "SESSION_END_CLOSE_PROXY"
+    return records
