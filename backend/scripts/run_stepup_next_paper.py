@@ -58,7 +58,7 @@ def read_universe(path, day):
     return selected, result
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False):
     day_value = date.fromisoformat(day)
     selected, contracts = read_universe(universe, day_value)
     inputs = {"kite": kite, "universe": universe, "tape": tape}
@@ -67,6 +67,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps):
     manifest = {"day": day, "version": VERSION, "input_mode": "KITE_ONLY",
                 "input_sha256": fingerprints, "capital_per_policy": capital,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
+                "economic_challengers": economic,
                 "account_scope": "caller_supplied_capture_not_independently_verified"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
@@ -75,7 +76,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps):
             ledger.write(json.dumps(event, allow_nan=False, sort_keys=True) + "\n")
             ledger.flush()
 
-        session = NextPaperSession(day, contracts, capital, slippage_bps, sink)
+        session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic)
         stream = iter(ticks(tape, day, stats))
         next_tick = next(stream, None)
 
@@ -139,11 +140,12 @@ def main():
     ap.add_argument("--capital", type=float, required=True)
     ap.add_argument("--slippage-bps", type=float, default=25)
     ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--economic", action="store_true", help="Include predeclared net-economic entry challengers")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 

@@ -156,7 +156,7 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None]):
+                 sink: Callable[[dict], None], *, economic=False):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
@@ -172,6 +172,9 @@ class NextPaperSession:
         self.finished = False
         self.policies = [ConditionalPolicy(p, capital, slippage_bps, self.emit)
                          for p in sorted(STANDALONE_POLICIES)]
+        if economic:
+            from scripts.stepup_next_economic import EconomicPolicy, LANES
+            self.policies.extend(EconomicPolicy(lane, capital, slippage_bps, self.emit) for lane in LANES)
 
     def emit(self, event):
         self.sequence += 1
@@ -238,5 +241,5 @@ class NextPaperSession:
                 "promotion_eligible": False, "ledger_events": self.sequence,
                 "invalid_symbols": dict(self.book.invalid),
                 "observed_symbols": len(self.book.symbols),
-                "policies": {p.name: p.result() for p in self.policies},
+                "policies": {getattr(p, "lane", p.name): p.result() for p in self.policies},
                 "qualification": "Conditional paper quote proxies, not actual fills or verified profitable strategy."}
