@@ -22,6 +22,7 @@ type Signal={
   model_one_pairs?:{primary:boolean;opposite:boolean;index:boolean}; invalidation_pct?:number;
   model_one_closes?:{primary:number|null;opposite:number|null;index:number|null};
   sweep_minute?:number; later_purge_reference?:boolean; symmetric_pe_reference?:boolean; expiry_day?:boolean;
+  manipulation_minute?:number|null; classical_research?:boolean;
   entry_geometry?:{purge_open:number;purge_high:number;purge_low:number;purge_close:number;primary_confirmation_close:number;primary_confirmation_open:number;primary_confirmation_high:number;primary_confirmation_low:number;selection:string;reference_policy:string;intrabar_order:string};
   management?:{fixed_range_outcome:string;reverse_watch:string;range_completion_minutes:Record<string,number>;events:{kind:string;minute:number;level?:number;close_reference?:number}[]};
   continuation_research?:{profile:string;status:string;ote_lower?:number;ote_upper?:number;ote_center?:number;midpoint?:number;events:{kind:string;minute:number;entry_reference?:number;invalidation_reference?:number;target_reference?:number;close?:number}[]};
@@ -33,6 +34,7 @@ type Snapshot={
   signals:Signal[]; coverage:string[]; diagnostics:Record<string,number>;
   limitations:string[]; gift_nifty:string; author_verified:false; live_execution:false;
   archive_status?:'SAVED'|'UNAVAILABLE'; archive_digest?:string|null;
+  htf_context?:{status:string;as_of_minute:number;peer_market?:Market;periods?:{period:string;status:string;spot_prior?:{high:number;low:number};spot_current?:{open:number;close:number};peer_current?:{open:number;close:number};low_nonconfirmation?:boolean;high_nonconfirmation?:boolean}[]};
 };
 const marketName=(m:Market)=>m==='BANKNIFTY'?'BANK NIFTY':m;
 const money=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(2):'—';
@@ -117,6 +119,7 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
           {row.model_one_closes&&<div className="apx-field"><dt>Primary / opposite / index closes</dt><dd>{[row.model_one_closes.primary,row.model_one_closes.opposite,row.model_one_closes.index].map(v=>v==null?'—':clock(v+5)).join(' / ')}</dd></div>}
           <div className="apx-field"><dt>Range low / high</dt><dd>{money(row.range_low)} / {money(row.range_high)}</dd></div>
         </dl>
+        {row.classical_research&&<p className="apx-muted">Classical 1H / 5M research · manipulation {clock(row.manipulation_minute??0)} IST · key-level selection not author-verified.</p>}
         {row.expiry_day&&<p className="apx-muted">Expiry day · premium decay caveat from the author. Index-led entry rules remain unverified.</p>}
         {row.entry_geometry&&<div className="apx-field"><strong>Entry geometry</strong><p>Purge O/H/L/C: {[row.entry_geometry.purge_open,row.entry_geometry.purge_high,row.entry_geometry.purge_low,row.entry_geometry.purge_close].map(money).join(' / ')}</p><p>Confirmation O/H/L/C: {[row.entry_geometry.primary_confirmation_open,row.entry_geometry.primary_confirmation_high,row.entry_geometry.primary_confirmation_low,row.entry_geometry.primary_confirmation_close].map(money).join(' / ')}</p><p className="apx-muted">Entry selection not yet verified. OHLC does not establish high/low order.</p></div>}
         {row.management&&<div className="apx-field"><strong>Range management</strong><p>Fixed target: {outcomes[row.management.fixed_range_outcome]??row.management.fixed_range_outcome.replaceAll('_',' ')}</p><p>Reverse Model #1: {row.management.reverse_watch.replaceAll('_',' ')}</p>{row.management.events.map((event,i)=><p key={i}>{clock(event.minute+5)} · {event.kind.replaceAll('_',' ')}{event.level!=null?' · '+money(event.level):event.close_reference!=null?' · '+money(event.close_reference):''}</p>)}<p className="apx-muted">Alternative research observations, not order or fill history.</p></div>}
@@ -163,7 +166,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
       <p className="apx-mode-note">Author-aligned reconstruction · signals only · no order execution</p>
       <div className="apx-segment" role="group" aria-label="Market">{(['ALL',...MARKETS] as const).map(m=><button key={m} type="button" aria-pressed={market===m} onClick={()=>setMarket(m)}>{m==='ALL'?'All':marketName(m)}</button>)}</div>
       <div className="apx-segment" role="group" aria-label="Option type">{(['ALL','CE','PE'] as const).map(s=><button key={s} type="button" aria-pressed={side===s} onClick={()=>setSide(s)}>{s==='ALL'?'All options':s}</button>)}</div>
-      <div className="apx-segment" role="group" aria-label="ORT setup">{[['ALL','All setups'],['30M CRT','Morning'],['90M ORT','Quarter'],['Previous-day ORT','Previous day'],['TWO_SMT_EXCEPTION','Two SMT']].map(([v,label])=><button key={v} type="button" aria-pressed={setup===v} onClick={()=>setSetup(v)}>{label}</button>)}</div>
+      <div className="apx-segment" role="group" aria-label="ORT setup">{[['ALL','All setups'],['30M CRT','Morning'],['90M ORT','Quarter'],['Classical 1H CRT','Classical'],['Previous-day ORT','Previous day'],['TWO_SMT_EXCEPTION','Two SMT']].map(([v,label])=><button key={v} type="button" aria-pressed={setup===v} onClick={()=>setSetup(v)}>{label}</button>)}</div>
     </header>
     {simulation?<p className="apx-notice">ORT requires a real Kite market-data session. Simulation data is not used.</p>:!account?<p className="apx-notice">{accounts.isPending?'Checking Kite account…':accounts.isError?'Unable to read the active Kite account.':'Connect an active Kite account to scan.'}</p>:<div className="apx-section">
       <div className="apx-section-head"><h3>{rows.length} reference candidates</h3><span className="apx-muted">{active?'Scanning…':'Closed-candle snapshots'}</span></div>
@@ -179,6 +182,7 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
         <strong>{active?'Evaluating closed candles':complete?'No matching reference candidates':'Signal coverage incomplete'}</strong>
         <span>{complete?'No setup matched the currently reconstructed rules and selected filters.':'Missing, unobserved or pending data is not evidence of no setup.'}</span>
       </div>}
+      <details className="apx-disclosure"><summary>Higher-timeframe context</summary><div className="apx-disclosure-body"><p className="apx-muted">Calendar week/month observations only, not the author’s exact HTF quarter or entry rules. Context is as of the current scan, not the historic signal time.</p>{relevant.map(({market:m,data})=><div key={m}><strong>{marketName(m)}{data?.htf_context?.peer_market?' / '+marketName(data.htf_context.peer_market):''}</strong><p className="apx-muted">{data?.htf_context?.status??'Not observed'}{data?.htf_context?' · '+clock(data.htf_context.as_of_minute):''}</p>{data?.htf_context?.periods?.map(p=><div key={p.period}><strong>{p.period}</strong>{p.status==='OBSERVED'?<p>Prior range {money(p.spot_prior?.low)}–{money(p.spot_prior?.high)} · Open {money(p.spot_current?.open)} · {p.low_nonconfirmation?'Low nonconfirmation':'No low nonconfirmation'} · {p.high_nonconfirmation?'High nonconfirmation':'No high nonconfirmation'}</p>:<p className="apx-muted">{p.status.replaceAll('_',' ')}</p>}</div>)}</div>)}</div></details>
       <details className="apx-disclosure"><summary>Data coverage and rule fidelity</summary><div className="apx-disclosure-body">
         <p>GIFT Nifty uses the exact Kite NSEIX instrument when available. No proxy is substituted.</p>
         {relevant.map(({market:m,data})=><p key={'archive-'+m}>{marketName(m)} · Replay evidence: {data?.archive_status==='SAVED'?'Saved locally':data?.archive_status==='UNAVAILABLE'?'Unavailable':'Not yet recorded'}{data?.archive_digest?' · '+data.archive_digest.slice(0,12):''}</p>)}
