@@ -27,7 +27,7 @@ from app.engines.stepup import (
     sort_stepup_rows,
 )
 from app.services import db, stepup_tape
-from app.services.stepup_next import StepUpNextBook
+from app.services.stepup_next import StepUpNextBook, replay_completed_minutes
 from app.services.exchanges.kite import accounts, ticker_manager
 from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KitePermissionError, KiteTokenError
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
@@ -689,6 +689,19 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 return
             candles = resp.get("candles", []) if isinstance(resp, dict) else []
 
+        # Only complete closed-session grids; no live admission from this proxy.
+        now_history = datetime.now(IST)
+        if (now_history.date().isoformat() > runner.session_date or
+                (now_history.date().isoformat() == runner.session_date and now_history.time() >= time(15, 30))):
+            try:
+                if sym not in runner.next_book.minute_proxy:
+                    records = replay_completed_minutes(sym, runner.session_date,
+                                                       _parse_1m_candles(runner.session_date, candles))
+                    if records is not None:
+                        runner.next_book.minute_proxy[sym] = records
+            except Exception:
+                _log.exception("StepUp Next minute proxy unavailable for %s", sym)
+
         quote = runner.quotes.get(_quote_key(sym), {})
         # Include observations received while history was fetched. Merge
         # the initial disk snapshot and the in-memory queue by identity.
@@ -730,6 +743,9 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             recovered = StepUpNextBook(runner.session_date)
             try:
                 await asyncio.to_thread(recovered.restore_history, loaded_tape)
+                runner.next_book.replay_coverage = recovered.replay_coverage
+                for key, record in recovered.signal_ledger.items():
+                    runner.next_book.signal_ledger.setdefault(key, record)
                 for sym, row in recovered.last_watches.items():
                     previous = runner.next_book.last_watches.get(sym)
                     if previous is None or row["qualified_at"] > previous["qualified_at"]:
