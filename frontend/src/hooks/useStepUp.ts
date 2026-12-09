@@ -35,6 +35,21 @@ export interface StepUpNextRow {
   status: 'WATCH' | 'WAIT';
   direction: 'BUY' | 'SELL' | null;
   watch_side: 'CE' | 'PE' | null;
+  option_entry_action?: 'BUY CE' | 'BUY PE' | null;
+  adaptive_shadow?: {
+    kind: 'underlying_research_only';
+    entry_action: 'BUY CE' | 'BUY PE';
+    status: 'TRACKING' | 'EXIT_OBSERVED' | 'UNVERIFIED';
+    entry: number;
+    initial_stop: number;
+    stop: number;
+    target: number;
+    peak_r: number;
+    stage: 'INITIAL' | 'TRAILING';
+    exit_reason: string | null;
+    entry_observed_at: string | null;
+    exit_observed_at: string | null;
+  } | null;
   ltp: number | null;
   entry: number | null;
   target: number | null;
@@ -51,6 +66,7 @@ export interface StepUpNextRow {
 
 export interface StepUpNextResponse {
   policy: string;
+  exit_policy?: string;
   research_only: true;
   live_execution: false;
   option_economics_verified: false;
