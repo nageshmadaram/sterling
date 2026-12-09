@@ -264,7 +264,7 @@ async def _ensure_ticker_subscription(runner: SessionRunner) -> None:
         res = await ticker_manager.subscribe(
             runner.user_id,
             list(runner.tokens.values()),
-            mode="quote",
+            mode="full",
             owner=_STEPUP_TICKER_OWNER,
         )
         runner.ticker_subscribed = bool(res.get("ok"))
@@ -340,7 +340,9 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
         return
-    if st.last_ts and engine_hms < st.last_ts:
+    # Polling snapshots are not an ordered tick stream. Never reapply an
+    # equal-time snapshot or replace the completed-bar boundary observation.
+    if st.last_ts and engine_hms <= st.last_ts:
         return
     if float(st.session_open) != float(s_open):
         st.active = False
@@ -389,8 +391,13 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
         return
     tape = _ensure_tape_writer(runner) if runner.hydrated else None
     deferred = []
-    while runner.tick_queue:
-        tok, ltp, hms, ts_s, post_close_tick, c_note = runner.tick_queue.popleft()
+    # Bound the drain to a snapshot of the queue, since ticker callbacks can
+    # append concurrently. Leave newly arriving observations for the next pass.
+    for _ in range(len(runner.tick_queue)):
+        try:
+            tok, ltp, hms, ts_s, post_close_tick, c_note = runner.tick_queue.popleft()
+        except IndexError:
+            break
         sym = runner.token_to_sym.get(tok)
         if not sym:
             continue
@@ -528,8 +535,6 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     tape_writer = _ensure_tape_writer(runner)
     tape_writer.seed_existing_keys(loaded_tape)
 
-    now_ist = datetime.now(IST)
-    session_start_s = _hms_to_epoch(runner.session_date, "09:15:00")
     provisional_seen = False
 
     async def _one(sym: str) -> None:
@@ -538,25 +543,24 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             return
         candles: list[Any] = []
         # A global online window does not prove any individual symbol's coverage.
-        if True:
-            tok = runner.tokens.get(sym)
-            if tok is None:
+        tok = runner.tokens.get(sym)
+        if tok is None:
+            return
+        async with sem:
+            if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
-            async with sem:
-                if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
-                    return
-                await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
-                try:
-                    resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
-                except (KiteTokenError, KitePermissionError):
-                    raise
-                except (KiteNetworkError, KiteError, Exception) as exc:
-                    _log.warning("StepUp 1m fetch failed for %s (%s): %s", sym, runner.user_id, exc)
-                    runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
-                    return
-                if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
-                    return
-                candles = resp.get("candles", []) if isinstance(resp, dict) else []
+            await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+            try:
+                resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
+            except (KiteTokenError, KitePermissionError):
+                raise
+            except (KiteNetworkError, KiteError, Exception) as exc:
+                _log.warning("StepUp 1m fetch failed for %s (%s): %s", sym, runner.user_id, exc)
+                runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+                return
+            if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
+                return
+            candles = resp.get("candles", []) if isinstance(resp, dict) else []
 
         quote = runner.quotes.get(_quote_key(sym), {})
         if not _replay_symbol_hybrid(runner, sym, candles, loaded_tape, quote, datetime.now(IST)):
@@ -755,8 +759,7 @@ async def get_signals(
             if st is not None:
                 from dataclasses import replace
                 st = replace(st, active=False, unavailable_reason="Tape recording incomplete; resync required")
-        rows.append(
-            project_row(
+        row = project_row(
                 sym,
                 st,
                 runner.quotes.get(_quote_key(sym)),
@@ -764,7 +767,9 @@ async def get_signals(
                 signal_time_note=close_override[1] if close_override else None,
                 data_source=runner.data_sources.get(sym),
             )
-        )
+        if st is None and runner.data_sources.get(sym) == "incomplete_history":
+            row["unavailable_reason"] = "Missing, duplicate or invalid completed symbol candles"
+        rows.append(row)
     buy_rows, sell_rows, pending_rows = sort_stepup_rows(rows)
     abstained = len(pending_rows)
     hydrating = bool(runner.hydrate_task is not None and not runner.hydrate_task.done())
