@@ -424,9 +424,15 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             deferred.append((tok, ltp, hms, ts_s, post_close_tick, c_note))
             continue
         st = runner.engine.get_state(sym)
-        if st is None or not st.active:
+        if st is None:
             continue
-        if st.last_ts and hms < st.last_ts:
+        # Persist broker observations even when a completed-bar hydration
+        # boundary already advanced past them. Never move the live state back.
+        if tape is not None and "09:15:00" <= hms <= "23:59:59":
+            tape.record_tick(sym=sym, ltp=ltp, hms=hms, ts_s=ts_s,
+                             session_open=float(st.session_open),
+                             post_close_feed=post_close_tick, close_note=c_note)
+        if not st.active or (st.last_ts and hms < st.last_ts):
             continue
         if post_close_tick and (not st.last_ts or st.last_ts < "15:29:00"):
             continue
@@ -443,16 +449,6 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 runner.data_sources[sym] = "hybrid_tape_and_1m"
             if events:
                 _update_close_settled_label(runner, sym, hms, post_close_tick, c_note)
-            if tape is not None and "09:15:00" <= hms <= "23:59:59":
-                tape.record_tick(
-                    sym=sym,
-                    ltp=ltp,
-                    hms=hms,
-                    ts_s=ts_s,
-                    session_open=float(st.session_open),
-                    post_close_feed=post_close_tick,
-                    close_note=c_note,
-                )
         except ValueError:
             pass
     # Retain observations for symbols whose hydration is still pending.
@@ -525,7 +521,7 @@ def _replay_symbol_hybrid(
     if sym_tape:
         for seq, tick in enumerate(sym_tape.ticks):
             if (not tick.causal
-                    or not close_ts < tick.ts_s <= observed_cutoff
+                    or not close_ts <= tick.ts_s <= observed_cutoff
                     or (tick.session_open is not None and tick.session_open != session_open)):
                 continue
             if tick.ts_s > stop and cutoff < stop:
