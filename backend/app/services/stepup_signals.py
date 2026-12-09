@@ -662,20 +662,6 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     tape_writer = _ensure_tape_writer(runner)
     tape_writer.seed_existing_keys(loaded_tape)
 
-    if not runner.next_history_loaded:
-        # Historical reconstruction does not seed the live challenger: a
-        # restart cannot prove that observations were never dropped.
-        recovered = StepUpNextBook(runner.session_date)
-        try:
-            await asyncio.to_thread(recovered.restore_history, loaded_tape)
-            for sym, row in recovered.last_watches.items():
-                previous = runner.next_book.last_watches.get(sym)
-                if previous is None or row["qualified_at"] > previous["qualified_at"]:
-                    runner.next_book.last_watches[sym] = row
-            runner.next_history_loaded = True
-        except Exception:
-            _log.exception("StepUp Next historical reconstruction unavailable")
-
     provisional_seen = False
 
     async def _one(sym: str) -> None:
@@ -727,13 +713,30 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 provisional_seen = True
 
     try:
-        if not runner.tokens:
+        if len(runner.tokens) < len(STEPUP_UNIVERSE_42):
             tokens = await _resolve_tokens(client)
             if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
-            runner.tokens = tokens
-            runner.token_to_sym = {tok: sym for sym, tok in tokens.items()}
+            additions = {sym: tok for sym, tok in tokens.items()
+                         if sym not in runner.tokens and tok not in runner.token_to_sym}
+            if additions:
+                runner.tokens.update(additions)
+                runner.token_to_sym = {tok: sym for sym, tok in runner.tokens.items()}
+                runner.ticker_subscribed = False
         await _ensure_ticker_subscription(runner)
+        if not runner.next_history_loaded:
+            # Historical reconstruction does not seed the live challenger: a
+            # restart cannot prove that observations were never dropped.
+            recovered = StepUpNextBook(runner.session_date)
+            try:
+                await asyncio.to_thread(recovered.restore_history, loaded_tape)
+                for sym, row in recovered.last_watches.items():
+                    previous = runner.next_book.last_watches.get(sym)
+                    if previous is None or row["qualified_at"] > previous["qualified_at"]:
+                        runner.next_book.last_watches[sym] = row
+                runner.next_history_loaded = True
+            except Exception:
+                _log.exception("StepUp Next historical reconstruction unavailable")
         runner.hydrate_error = None
         now_preopen = datetime.now(IST)
         if now_preopen.date().isoformat() == runner.session_date and now_preopen.time() < time(9, 15):
