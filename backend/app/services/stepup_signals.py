@@ -27,6 +27,7 @@ from app.engines.stepup import (
     sort_stepup_rows,
 )
 from app.services import db, stepup_tape
+from app.services.stepup_next import StepUpNextBook
 from app.services.exchanges.kite import accounts, ticker_manager
 from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KitePermissionError, KiteTokenError
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
@@ -74,6 +75,13 @@ class SessionRunner:
     live_ticks_applied: int = 0
     live_observed_symbols: set[str] = field(default_factory=set)
     tick_queue_overflow: bool = False
+    next_book: StepUpNextBook = field(init=False)
+    next_queue: deque[tuple[str, stepup_tape.TapeTick]] = field(
+        default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
+    )
+
+    def __post_init__(self) -> None:
+        self.next_book = StepUpNextBook(self.session_date)
 
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
@@ -234,6 +242,13 @@ def on_ticker_ticks(
         if len(runner.tick_queue) == runner.tick_queue.maxlen:
             runner.tick_queue_overflow = True
         runner.tick_queue.append((tok, sample))
+        # Independent challenger is processed during the normal drain, not in
+        # the passive ticker hook. Never delay the protective order monitor.
+        if not post_close_tick and not runner.next_book.overflow:
+            if len(runner.next_queue) == runner.next_queue.maxlen:
+                runner.next_book.overflow = True
+            else:
+                runner.next_queue.append((runner.token_to_sym[tok], sample))
 
 
 async def _resolve_tokens(client: Any) -> dict[str, int]:
@@ -424,8 +439,26 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
         )
 
 
+def _drain_next_ticks(runner: SessionRunner) -> None:
+    """Bound research work and fail it closed independently of the original engine."""
+    book = runner.next_book
+    if book.overflow:
+        runner.next_queue.clear()
+        return
+    try:
+        # Keep each drain bounded even during a burst.
+        for _ in range(min(len(runner.next_queue), 512)):
+            sym, sample = runner.next_queue.popleft()
+            book.observe(sym, sample)
+    except Exception:
+        book.overflow = True
+        runner.next_queue.clear()
+        _log.exception("StepUp Next observation replay disabled")
+
+
 def _drain_live_ticks(runner: SessionRunner) -> None:
     """Apply buffered KiteTicker live ticks chronologically onto hydrated states & persist to tape."""
+    _drain_next_ticks(runner)
     if runner.tick_queue_overflow:
         for sym in runner.hydrated:
             st = runner.engine.get_state(sym)
@@ -814,6 +847,9 @@ async def get_signals(
         if refresh or _runner_needs_refresh(runner, session_str, stamp):
             prev_tokens = list(runner.tokens.values()) if (runner and runner.ticker_subscribed) else []
             prev_uid = runner.user_id if runner else None
+            previous_book = (runner.next_book if runner is not None
+                             and runner.session_date == session_str and runner.login_stamp == stamp else None)
+            previous_next_queue = runner.next_queue if previous_book is not None else None
             previous_tokens = (dict(runner.tokens) if runner is not None
                                and runner.login_stamp == stamp
                                and set(runner.tokens) == set(STEPUP_UNIVERSE_42) else {})
@@ -825,6 +861,9 @@ async def get_signals(
                 login_stamp=stamp,
                 session_date=session_str,
             )
+            if previous_book is not None and previous_next_queue is not None:
+                runner.next_book = previous_book
+                runner.next_queue = previous_next_queue
             runner.tokens = previous_tokens
             runner.token_to_sym = {tok: sym for sym, tok in previous_tokens.items()}
             _ensure_tape_writer(runner)
@@ -885,6 +924,17 @@ async def get_signals(
     abstained = len(pending_rows)
     hydrating = bool(runner.hydrate_task is not None and not runner.hydrate_task.done())
     live_tick_syms = len(runner.live_observed_symbols)
+    snapshot_now = datetime.now(IST)
+    try:
+        next_strategy = runner.next_book.snapshot(
+            snapshot_now,
+            market_open=market_open and time(9, 15) <= snapshot_now.time() < time(15, 30),
+            feed_blocked=(not runner.ticker_subscribed or bool(runner.next_queue)
+                          or runner.tick_queue_overflow
+                          or bool(runner.tick_tape and runner.tick_tape.dropped_frames)))
+    except Exception:
+        _log.exception("StepUp Next snapshot failed; original signals unaffected")
+        next_strategy = None
     return {
         **base,
         "updated_time": runner.last_updated_hms or base["updated_time"],
@@ -901,6 +951,7 @@ async def get_signals(
             "live_ticks_applied": runner.live_ticks_applied,
             "backfill_1m_bars": runner.backfill_1m_bars_used,
         },
+        "next_strategy": next_strategy,
         "buy_count": len(buy_rows),
         "sell_count": len(sell_rows),
         "abstained_count": abstained,

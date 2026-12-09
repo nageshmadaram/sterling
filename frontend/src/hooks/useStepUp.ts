@@ -30,6 +30,36 @@ export interface StepUpRow {
   unavailable_reason: string | null;
 }
 
+export interface StepUpNextRow {
+  symbol: string;
+  status: 'WATCH' | 'WAIT';
+  direction: 'BUY' | 'SELL' | null;
+  watch_side: 'CE' | 'PE' | null;
+  ltp: number | null;
+  entry: number | null;
+  target: number | null;
+  stop: number | null;
+  reward_risk: number | null;
+  momentum_r: number | null;
+  efficiency: number | null;
+  trigger_price: number | null;
+  trigger_time: string | null;
+  received_at: string | null;
+  transitions: number;
+  reason: string;
+}
+
+export interface StepUpNextResponse {
+  policy: string;
+  research_only: true;
+  live_execution: false;
+  option_economics_verified: false;
+  profitability_verified: false;
+  observed_symbols: number;
+  watch_count: number;
+  rows: StepUpNextRow[];
+}
+
 export interface StepUpSignalsResponse {
   mode: 'SIGNALS';
   live_execution: false;
@@ -53,6 +83,7 @@ export interface StepUpSignalsResponse {
     live_ticks_applied: number;
     backfill_1m_bars: number;
   };
+  next_strategy?: StepUpNextResponse | null;
   buy_count: number;
   sell_count: number;
   abstained_count: number;

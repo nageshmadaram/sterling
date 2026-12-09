@@ -28,6 +28,20 @@ const sampleResponse = {
     live_ticks_applied: 50,
     backfill_1m_bars: 42,
   },
+  next_strategy: {
+    policy: 'stepup-next-v1',
+    research_only: true as const,
+    live_execution: false as const,
+    option_economics_verified: false as const,
+    profitability_verified: false as const,
+    observed_symbols: 1,
+    watch_count: 1,
+    rows: [{ symbol: 'NIFTY', status: 'WATCH' as const, direction: 'BUY' as const,
+      watch_side: 'CE' as const, ltp: 25963.35, entry: 25937.9, target: 25998,
+      stop: 25912.9, reward_risk: 1.7, momentum_r: 0.5, efficiency: 0.7,
+      trigger_price: 25963.35, trigger_time: '15:25:20', received_at: '2026-12-09T15:25:20+05:30',
+      transitions: 1, reason: 'Underlying watch only' }],
+  },
   buy_count: 1,
   sell_count: 1,
   abstained_count: 0,
@@ -146,6 +160,21 @@ describe('StepUpBoard', () => {
     });
     expect(screen.queryByRole('button', { name: '1.NIFTY' })).toBeNull();
     expect(screen.getByRole('button', { name: '1.ADANIENSOL' })).toBeTruthy();
+  });
+
+  it('keeps the classic tab as default and shows a separate New challenger with closed-market suppression', () => {
+    renderBoard();
+    expect(screen.getByRole('tab', { name: 'StepUp' }).getAttribute('aria-selected')).toBe('true');
+    const next = screen.getByRole('tab', { name: /StepUp Next New/ });
+    fireEvent.click(next);
+    expect(next.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeNull();
+    expect(screen.queryByText('WATCH CE')).toBeNull();
+    expect(screen.getByText('WAIT')).toBeTruthy();
+    expect(screen.getByText(/no order execution/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'StepUp' }));
+    expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
   });
 
   it('displays failed resync and removes cached actionable rows', async () => {
