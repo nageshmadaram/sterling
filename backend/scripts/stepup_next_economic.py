@@ -16,7 +16,7 @@ from scripts.evaluate_stepup_standalone import (
 )
 from scripts.stepup_next_paper_session import ConditionalPolicy
 
-LANES = ("economic_raw_v1", "economic_confirmed_v1")
+LANES = ("economic_raw_v1", "economic_confirmed_v1", "economic_confirmed_extend_v1")
 MAX_PAIR_GAP_MS = 30_000
 MAX_SYNC_MS = 5_000
 MAX_TRIGGER_AGE_SECONDS = 90
@@ -63,7 +63,7 @@ def scenario(previous, current, contract, slippage):
                                 contract, current["receipt"]):
         return None
     direction = row["direction"]
-    if direction not in ("BUY", "SELL"):
+    if direction not in ("BUY", "SELL") or contract["side"] != ("CE" if direction == "BUY" else "PE"):
         return None
     sign = 1 if direction == "BUY" else -1
     move = sign * (row["ltp"] - old["ltp"])
@@ -110,7 +110,7 @@ class EconomicPolicy(ConditionalPolicy):
     def eligible(self, row):
         if not super().eligible(row):
             return False
-        if self.lane == "economic_confirmed_v1" and row.get("status") != "WATCH":
+        if self.lane != "economic_raw_v1" and row.get("status") != "WATCH":
             return False
         return True
 
@@ -172,6 +172,9 @@ class EconomicPolicy(ConditionalPolicy):
             quote = options.get(contract["key"])
             q = depth(quote, contract, receipt)
             if q is not None and current and self.eligible(current) and current["transitions"] == ident[1]:
+                if observation(current, quote, contract, receipt) is None:
+                    self.cancel(ms(receipt), "economic_observations_unsynchronized")
+                    return
                 sign = 1 if row["direction"] == "BUY" else -1
                 reward = sign * (current["target"] - current["ltp"])
                 risk = sign * (current["ltp"] - current["stop"])
@@ -187,3 +190,36 @@ class EconomicPolicy(ConditionalPolicy):
                 if reward <= 0 or risk <= 0 or net_reward < MIN_NET_SCENARIO_RR * net_risk:
                     self.cancel(ms(receipt), "economic_reward_eroded")
         super().receive(request_rows, receipt_rows, options, started, receipt)
+
+
+    def monitor(self, sym, sample, book):
+        p = self.position
+        if self.lane != "economic_confirmed_extend_v1" or p is None or p.contract["symbol"] != sym:
+            return super().monitor(sym, sample, book)
+        # Preserve all existing evidence guards and stale-data exits.
+        evidence = book.symbols.get(sym)
+        if p.exit_reason or sample.received_ms <= p.entry_receipt:
+            return
+        if sym in book.invalid or book.overflow or (evidence and evidence.unavailable):
+            self.request_exit("underlying_data_gap", sample.received_ms)
+            return
+        if (evidence is None or evidence.last_receipt != sample.received_ms
+                or sample.from_post_close_feed or evidence.price != sample.ltp):
+            return
+        from scripts.stepup_next_followthrough import FollowThroughProtection
+        if not isinstance(p.underlying_protection, FollowThroughProtection):
+            p.underlying_protection = FollowThroughProtection(**vars(p.underlying_protection))
+        protection = p.underlying_protection
+        premium = p.premium_protection
+        # Require prior observed net profit trail AND fresh option evidence.
+        premium_trailing = bool(premium and premium.stage == "TRAILING" and p.last_depth_ms is not None
+                                and 0 <= sample.received_ms - p.last_depth_ms <= MAX_PAIR_GAP_MS)
+        was_extended = protection.extended
+        reason = protection.observe_with_premium(evidence.price, premium_trailing=premium_trailing)
+        p.stop = protection.stop
+        if protection.extended and not was_extended:
+            self._event("TARGET_EXTENSION", sample.received_ms, contract=self._contract(p.contract),
+                        signal_id=list(p.signal_id), underlying=evidence.price,
+                        underlying_stop=p.stop, premium_stop_net_inr=premium.stop_net_inr)
+        if reason:
+            self.request_exit(reason, sample.received_ms)
