@@ -8,6 +8,8 @@
   var STYLE_LABELS = { php: 'Classic PHP', dark: 'Sterling Dark', light: 'Sterling Light' };
 
   var lastPayload = null;
+  var fetchGeneration = 0;
+  var fetchFailed = false;
   var filterQuery = '';
   var timer = null;
   var styleIndex = 0;
@@ -21,6 +23,10 @@
   var sellBody = document.getElementById('sell-body');
   var bannerEl = document.getElementById('status-banner');
   var filterInput = document.getElementById('filter-input');
+  var pendingSection = document.createElement('section');
+  pendingSection.setAttribute('aria-label', 'Pending and unavailable symbols');
+  pendingSection.hidden = true;
+  document.body.appendChild(pendingSection);
   var themeBtn = document.getElementById('theme-toggle');
   var refreshBtn = document.getElementById('refresh-btn');
   var resyncBtn = document.getElementById('resync-btn');
@@ -127,15 +133,15 @@
     tbody.innerHTML = out.join('');
   }
 
-  function renderPayload(data) {
-    lastPayload = data;
+  function renderPayload(data, filterOnly) {
+    if (!filterOnly) lastPayload = data;
     updatedEl.textContent = data.updated_time || '--:--:--';
     sessionEl.textContent = data.session_date || '----';
     var provSuffix = '';
     if (data.provenance && typeof data.provenance.live_tick_symbols === 'number') {
-      provSuffix = data.provenance.live_tick_symbols > 0
-        ? ' (' + data.provenance.live_tick_symbols + '/42 Live)'
-        : ' (1m+Quote)';
+      provSuffix = data.provenance.backfill_1m_bars > 0
+        ? ' (1m close proxy + observed quotes)'
+        : ' (coverage unverified)';
     }
     hydratedEl.textContent = (data.hydrated_count || 0) + '/' + (data.total_count || 42) + provSuffix;
 
@@ -149,6 +155,7 @@
     buyMetaEl.textContent = buyFiltered.length + ' of ' + (data.buy_count || 0) + ' rows';
     sellMetaEl.textContent = sellFiltered.length + ' of ' + (data.sell_count || 0) + ' rows';
 
+    if (!filterOnly) {
     if (data.reason) {
       setBanner('warn', 'Kite account notice: ' + data.reason + '. Connect your live Zerodha session in SterlingHQ.', '/kite', 'Open SterlingHQ');
     } else if (data.hydrating) {
@@ -159,8 +166,14 @@
       setBanner('', '');
     }
 
-    renderRows(buyBody, buyFiltered, data.hydrating ? 'Hydrating BUY ladder rows…' : 'No BUY rows');
-    renderRows(sellBody, sellFiltered, data.hydrating ? 'Hydrating SELL ladder rows…' : 'No SELL rows');
+    }
+    var pending = (data.pending_rows || []).filter(match);
+    pendingSection.hidden = pending.length === 0;
+    pendingSection.innerHTML = '<h2>Pending / unavailable (' + pending.length + ')</h2><ul>' + pending.map(function (r) {
+      return '<li><strong>' + escapeHtml(r.symbol) + '</strong> — ' + escapeHtml(r.unavailable_reason || 'Awaiting history') + ' (' + escapeHtml(r.data_source || 'unknown source') + ')</li>';
+    }).join('') + '</ul>';
+    renderRows(buyBody, fetchFailed || data.reason ? [] : buyFiltered, data.hydrating ? 'Hydrating BUY ladder rows…' : 'No BUY rows');
+    renderRows(sellBody, fetchFailed || data.reason ? [] : sellFiltered, data.hydrating ? 'Hydrating SELL ladder rows…' : 'No SELL rows');
   }
 
   function refreshToken() {
@@ -185,10 +198,17 @@
     }).catch(function () { return ''; });
   }
 
+  function failFetch(message, href, label) {
+    fetchFailed = true;
+    setBanner('error', message, href, label);
+    if (lastPayload) renderPayload(lastPayload, true);
+  }
+
   function fetchSignals(forceResync) {
+    var generation = ++fetchGeneration;
     var token = readStorage(ACCESS_KEY);
     if (!token) {
-      setBanner('error', 'Sign in to SterlingHQ first so this page can use your authenticated Kite session.', '/login?next=/stepup-signals.html', 'Sign in');
+      failFetch('Sign in to SterlingHQ first so this page can use your authenticated Kite session.', '/login?next=/stepup-signals.html', 'Sign in');
       return;
     }
     var url = '/api/v1/stepup/signals' + (forceResync ? '?refresh=true' : '');
@@ -200,7 +220,8 @@
       if (resp.status === 401) {
         return refreshToken().then(function (nextTok) {
           if (!nextTok) {
-            setBanner('error', 'Sterling session expired. Sign in again to stream StepUp signals.', '/login?next=/stepup-signals.html', 'Sign in');
+            if (generation !== fetchGeneration) return null;
+            failFetch('Sterling session expired. Sign in again to stream StepUp signals.', '/login?next=/stepup-signals.html', 'Sign in');
             return null;
           }
           return fetch(url, {
@@ -218,11 +239,13 @@
       }
       return resp.json();
     }).then(function (data) {
-      if (!data) return;
-      renderPayload(data);
+      if (!data || generation !== fetchGeneration) return;
+      fetchFailed = false;
+      renderPayload(data, false);
       scheduleNext(data.hydrating ? 1800 : 5000);
     }).catch(function (err) {
-      setBanner('error', 'Failed to fetch StepUp signals (' + (err && err.message ? err.message : 'network error') + ').');
+      if (generation !== fetchGeneration) return;
+      failFetch('Failed to fetch StepUp signals (' + (err && err.message ? err.message : 'network error') + ').');
       scheduleNext(5000);
     });
   }
@@ -237,7 +260,7 @@
   });
   filterInput.addEventListener('input', function (ev) {
     filterQuery = ev.target.value || '';
-    if (lastPayload) renderPayload(lastPayload);
+    if (lastPayload) renderPayload(lastPayload, true);
   });
   refreshBtn.addEventListener('click', function () { fetchSignals(false); });
   resyncBtn.addEventListener('click', function () { fetchSignals(true); });
