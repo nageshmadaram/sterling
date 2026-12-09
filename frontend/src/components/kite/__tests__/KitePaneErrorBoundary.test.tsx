@@ -37,3 +37,13 @@ it('lets the user leave an unavailable pane using the existing KITE navigation e
     window.removeEventListener('kite-nav-click', callback);
   }
 });
+
+it('treats Unable to preload CSS errors inside KITE panes as recoverable section updates', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const BrokenCss = (): never => {
+    throw new Error('Unable to preload CSS for https://www.sterlinghq.me/assets/StepUpBoard-CFNr70_j.css');
+  };
+  render(<KitePaneErrorBoundary resetKey="stepup"><BrokenCss /></KitePaneErrorBoundary>);
+  expect(screen.getByText('Section update unavailable')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reload Sterling' })).toBeInTheDocument();
+});

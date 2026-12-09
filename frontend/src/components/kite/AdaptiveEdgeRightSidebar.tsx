@@ -1,21 +1,23 @@
 import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import {useSavedSelection} from '../../hooks/useSavedSelection';
 import { Glyph } from '../../art/glyphs/Glyph';
-const PriceRulesBoard = lazy(() => import('./board/PriceRulesBoard').then(m => ({ default: m.PriceRulesBoard })));
+import { lazyWithPreloadRecovery } from '../../utils/chunkRecovery';
+import { KitePaneErrorBoundary } from './KitePaneErrorBoundary';
+const PriceRulesBoard = lazyWithPreloadRecovery(() => import('./board/PriceRulesBoard').then(m => ({ default: m.PriceRulesBoard })));
 import { openSettingsSection } from './config/registry';
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Icons8Loader } from '../icons8/Icons8Loader';
 import { useEffectiveNowMs } from '../../hooks/useReplayStore';
 import { useTodaySignalPriority } from './board/TodaySignalPriority';
-const SterlingKiteEngineWithExpiry = lazy(() => import('./SterlingKiteEngineWithExpiry').then(m => ({ default: m.SterlingKiteEngineWithExpiry })));
-const GammaMoveBoard = lazy(() => import('./board/GammaMoveBoard').then(m => ({ default: m.GammaMoveBoard })));
-const EmaTrendBoard = lazy(() => import('./board/EmaTrendBoard').then(m => ({ default: m.EmaTrendBoard })));
+const SterlingKiteEngineWithExpiry = lazyWithPreloadRecovery(() => import('./SterlingKiteEngineWithExpiry').then(m => ({ default: m.SterlingKiteEngineWithExpiry })));
+const GammaMoveBoard = lazyWithPreloadRecovery(() => import('./board/GammaMoveBoard').then(m => ({ default: m.GammaMoveBoard })));
+const EmaTrendBoard = lazyWithPreloadRecovery(() => import('./board/EmaTrendBoard').then(m => ({ default: m.EmaTrendBoard })));
 import { useEmaTrendSnapshot } from '../../hooks/useEmaTrend';
 import { emaTrendCampaignsToBoard, emaTrendSetupsToBoard } from './board/emaTrendAdapter';
-const SnapbackBoard = lazy(() => import('./board/SnapbackBoard').then(m => ({ default: m.SnapbackBoard })));
-const ApexBoard = lazy(() => import('./board/ApexBoard').then(m => ({ default: m.ApexBoard })));
-const VectorBoard = lazy(() => import('./board/VectorBoard').then(m => ({ default: m.VectorBoard })));
-const StepUpBoard = lazy(() => import('./board/StepUpBoard').then(m => ({ default: m.StepUpBoard })));
+const SnapbackBoard = lazyWithPreloadRecovery(() => import('./board/SnapbackBoard').then(m => ({ default: m.SnapbackBoard })));
+const ApexBoard = lazyWithPreloadRecovery(() => import('./board/ApexBoard').then(m => ({ default: m.ApexBoard })));
+const VectorBoard = lazyWithPreloadRecovery(() => import('./board/VectorBoard').then(m => ({ default: m.VectorBoard })));
+import { StepUpBoard } from './board/StepUpBoard';
 import { useStepUpSignals } from '../../hooks/useStepUp';
 import { EngineTabs, StateDot, type EngineTabState } from './board/EngineToolbar';
 import { gammaMoveToBoard } from './board/gammaMoveAdapter';
@@ -33,7 +35,7 @@ import { orderEngines, useKiteSettings } from '../../store/useKiteSettings';
 import { PaneHeaderActions } from './PaneHeaderActions';
 import { ToolbarButton } from './board/EngineToolbar';
 import { ScanCountdownRing } from './board/ScanCountdownRing';
-const SignalTableSettingsPanel = lazy(() => import('./SterlingKiteEnginePane').then(m => ({ default: m.SignalTableSettingsPanel })));
+const SignalTableSettingsPanel = lazyWithPreloadRecovery(() => import('./SterlingKiteEnginePane').then(m => ({ default: m.SignalTableSettingsPanel })));
 import { SCANNABLE_ENGINE_LABEL, useScanStrategies, type ScannableEngine } from '../../hooks/useScanStrategies';
 import { useScanActivity } from '../../store/useScanActivity';
 import { useCancelScan } from '../../hooks/useSterlingKiteEngine';
@@ -356,6 +358,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
       )}
 
       <div className="signal-engine-viewport" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <KitePaneErrorBoundary resetKey={`engine:${engine}`}>
         <Suspense fallback={<Icons8Loader size="medium" scenario="workspace-kite" text="Loading strategy signals…" />}>
         {engine === 'supertrend' && (
           <SterlingKiteEngineWithExpiry onSelectSignal={onSelectSignal} onOpenChart={onOpenChart} />
@@ -374,6 +377,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           <SnapbackBoard onOpenChart={openChartFor} onOpenDetail={onOpenBoardDetail} />
         )}
         </Suspense>
+        </KitePaneErrorBoundary>
       </div>
     </div>
   );

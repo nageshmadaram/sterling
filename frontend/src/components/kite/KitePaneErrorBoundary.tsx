@@ -1,6 +1,7 @@
 import React from 'react';
 import { hasUnsavedDraft } from './config/unsavedDraftGuard';
 import { hasPendingApiWrites } from '../../utils/api';
+import { isChunkOrPreloadError, reloadAppWithFreshSession } from '../../utils/chunkRecovery';
 
 type Props = { children: React.ReactNode; resetKey: string };
 type State = { error: Error | null };
@@ -20,7 +21,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
   render() {
     const error = this.state.error;
     if (!error) return this.props.children;
-    const chunkFailed = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(error.message);
+    const chunkFailed = isChunkOrPreloadError(error);
     return (
       <div className="st-pane-error" role="alert" aria-label="KITE pane unavailable" style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center',
@@ -36,7 +37,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
           if (chunkFailed) {
             if (hasPendingApiWrites()) return;
             if (hasUnsavedDraft() && !window.confirm('Discard unsaved settings changes and reload Sterling?')) return;
-            window.location.reload();
+            reloadAppWithFreshSession();
           } else {
             this.setState({ error: null });
           }
