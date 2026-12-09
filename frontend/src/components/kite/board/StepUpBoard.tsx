@@ -221,7 +221,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
     >
       <div className="stepup-version-tabs" role="tablist" aria-label="StepUp versions">
         <button type="button" role="tab" id="stepup-classic-tab" aria-selected={version === 'classic'}
-          aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp</button>
+          aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp PHP</button>
         <button type="button" role="tab" id="stepup-next-tab" aria-selected={version === 'next'}
           aria-controls="stepup-next-panel" onClick={() => setVersion('next')}>StepUp Next <span className="stepup-new-tag">New</span></button>
       </div>
@@ -245,7 +245,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
               Feed: <strong>{data.provenance.backfill_1m_bars > 0 ? '1m close proxy + observed quotes' : 'Coverage unverified'}</strong>
             </span>
           )}
-          <span>Read-only · V4 Kite</span>
+          <span>PHP-compatible baseline · exact parity unverified · read-only</span>
         </div>
 
         <div className="stepup-controls">
