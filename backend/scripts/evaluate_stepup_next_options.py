@@ -1,7 +1,7 @@
 """Prospective StepUp option replay using only recorded Kite ticker and depth snapshots.
 
-Compares raw causal ladder, confirmation filter, and confirmation + adaptive
-exit/liquidity screen. No orders, no historical backfills, no PHP signal input.
+Compares raw ladder, confirmation, liquidity, premium confirmation and
+adaptive protection. No orders, historical backfills or PHP signal input.
 Paper fills are top-of-book proxies; this is not broker-fill or profit proof.
 """
 from __future__ import annotations
@@ -268,7 +268,7 @@ class Policy:
             return
         self.pending = None
         current = rows[r["symbol"]]
-        if (started.time() >= NO_ENTRY_AFTER or not self.eligible(current)
+        if (receipt.time() >= NO_ENTRY_AFTER or not self.eligible(current)
                 or current["transitions"] != ident[1] or current["direction"] != r["direction"]):
             self.audit["entry_cancelled"] += 1
             return
@@ -317,7 +317,9 @@ class Policy:
         return {"closed_trades": len(self.trades),
                 "unresolved_positions": int(self.position is not None),
                 "net_closed_pnl": round(self.net, 2),
-                "complete_net_pnl": round(self.net, 2) if self.position is None else None,
+                "complete_net_pnl": round(self.net, 2) if self.position is None and self.trades else None,
+                "evaluation_status": ("UNRESOLVED" if self.position is not None else
+                                      "CLOSED_TRADES" if self.trades else "NO_CLOSED_TRADES"),
                 "net_expectancy": round(self.net / len(self.trades), 2) if self.trades else None,
                 "profit_factor": round(wins / losses, 4) if losses > 0 else None,
                 "win_rate": sum(t["net"] > 0 for t in self.trades) / len(self.trades) if self.trades else None,
@@ -359,6 +361,9 @@ def main():
     next_tick = next(tape, None)
     prior_frame = -1
     previous_options = {}
+    depth_counts = Counter()
+    first_frame = last_frame = None
+    max_frame_gap_ms = 0
 
     def consume(until):
         nonlocal next_tick
@@ -393,6 +398,18 @@ def main():
             options = kite.get("options") or {}
             audit["option_frames"] += 1
             audit["option_quote_rows"] += sum(q is not None for q in options.values())
+            if first_frame is None:
+                first_frame = receipt
+            if last_frame is not None:
+                max_frame_gap_ms = max(max_frame_gap_ms, ms(receipt) - ms(last_frame))
+            last_frame = receipt
+            for contract in contracts.values():
+                q = depth(options.get(contract["key"]), contract, receipt)
+                if q is not None:
+                    audit["fresh_two_sided_quote_rows"] += 1
+                    if min(q[2], q[3]) >= contract["lot_size"]:
+                        audit["full_lot_quote_rows"] += 1
+                        depth_counts[contract["key"]] += 1
             # Apply intervening observations before recording fills at the
             # receipt clock. They may request an exit, but cannot fill on an
             # already-started quote request.
@@ -424,6 +441,17 @@ def main():
               "premium_confirmation_policy": "fresh successive full-lot depth, spread <= 2%, current bid > previous ask; fixed exits; experimental",
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
+              "opening_symbols": sorted(book.symbols),
+              "invalid_symbols": dict(book.invalid),
+              "capture_coverage": {
+                  "first_option_frame": first_frame.isoformat() if first_frame else None,
+                  "last_option_frame": last_frame.isoformat() if last_frame else None,
+                  "max_frame_gap_ms": max_frame_gap_ms,
+                  "full_lot_frames_per_contract": {c["key"]: depth_counts[c["key"]] for c in contracts.values()},
+                  "contracts_with_full_lot_depth": len(depth_counts),
+              },
+              "evidence_status": ("NO_USABLE_MARKET_EVIDENCE" if not book.symbols or not depth_counts
+                                  else "PARTIAL_OR_FULL_SESSION_RESEARCH_ONLY"),
               "policies": {p.name: p.result() for p in policies},
               "promotion_eligible": False, "live_execution": False,
               "qualification": "Single-session quote-based paper fill proxies; displayed depth is not a fill guarantee. "
