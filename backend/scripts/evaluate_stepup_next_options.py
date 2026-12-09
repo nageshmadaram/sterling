@@ -21,8 +21,11 @@ from app.services.snapback_costs_v2 import COST_SCHEDULE_VERSION_V2, statutory_c
 from app.engines.stepup import STEPUP_UNIVERSE_42
 
 POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_premium", "confirmed_adaptive",
-            "standalone_raw_5", "standalone_confirmed_5", "standalone_premium_5")
+            "standalone_raw_5", "standalone_confirmed_5", "standalone_premium_5",
+            "php_observed_fixed", "php_observed_5")
+REFERENCE_POLICIES = frozenset(("php_observed_fixed", "php_observed_5"))
 STANDALONE_POLICIES = frozenset(("standalone_raw_5", "standalone_confirmed_5", "standalone_premium_5"))
+ADAPTIVE_5_POLICIES = STANDALONE_POLICIES | {"php_observed_5"}
 STANDALONE_RISK = 0.05
 MAX_INITIAL_FRICTION_FRACTION_OF_RISK = 0.5
 MAX_QUOTE_AGE_MS = 15_000
@@ -127,6 +130,82 @@ def fees(contract, side, premium):
                                 quantity=contract["lot_size"])["total"]
 
 
+class ReferenceBook:
+    """Observed PHP output for benchmark ONLY, never used by standalone policies.
+
+    Require changed preopen baseline and receipt-clock admission. Source labels
+    are not exchange timestamps. No trade is reconstructed from a closing page.
+    """
+    def __init__(self, day):
+        self.day = day
+        self.baseline = {}
+        self.latest = {}
+        self.seq = Counter()
+        self.last = {}
+        self.receipt = None
+        self.stats = Counter()
+
+    @staticmethod
+    def core(row):
+        return tuple(row.get(k) for k in ("direction", "entry", "exit", "stoploss"))
+
+    def observe(self, source):
+        if not isinstance(source, dict) or source.get("complete") is not True:
+            return
+        receipt = clock(source["response_received"])
+        if receipt.date() != self.day or (self.receipt and receipt < self.receipt):
+            raise ValueError("Noncausal reference receipt")
+        self.receipt = receipt
+        rows = source["rows"]
+        self.stats["complete_frames"] += 1
+        if receipt.time() < time(9, 15):
+            self.baseline = {s: (self.core(r), r.get("signal_time")) for s, r in rows.items()}
+            return
+        if receipt.time() >= time(15, 30):
+            return
+        self.latest = {}
+        for sym, r in rows.items():
+            if sym not in self.baseline:
+                continue
+            core = self.core(r)
+            fp = (core, r.get("signal_time"))
+            if fp == self.baseline[sym] and sym not in self.last:
+                continue
+            try:
+                label = time.fromisoformat(r["signal_time"])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if not time(9, 15) <= label <= receipt.time() or not all(positive(x) for x in core[1:]):
+                continue
+            if core[0] not in ("BUY", "SELL"):
+                continue
+            # Count transitions in levels/direction, not repeated clock rewrites.
+            if core != self.last.get(sym):
+                self.seq[sym] += 1
+                self.last[sym] = core
+                self.stats["observed_transitions"] += 1
+            self.latest[sym] = r
+
+    def rows(self, underlying, now):
+        out = {}
+        fresh = self.receipt is not None and 0 <= ms(now) - ms(self.receipt) <= 30_000
+        for sym, row in underlying.items():
+            ref = self.latest.get(sym) if fresh else None
+            if not ref:
+                out[sym] = {**row, "data_eligible": False}
+                continue
+            px = row.get("ltp")
+            sign = 1 if ref["direction"] == "BUY" else -1
+            risk = sign * (px - ref["stoploss"]) if positive(px) else 0
+            reward = sign * (ref["exit"] - px) if positive(px) else 0
+            out[sym] = {**row, "direction": ref["direction"], "entry": ref["entry"],
+                        "stop": ref["stoploss"], "target": ref["exit"],
+                        "trigger_time": ref["signal_time"], "transitions": self.seq[sym],
+                        "data_eligible": row.get("data_eligible") is True and risk > 0 and reward > 0,
+                        "reward_risk": reward / risk if risk > 0 else None}
+        return out
+
+
 @dataclass
 class Position:
     contract: dict
@@ -182,7 +261,7 @@ class Policy:
     def eligible(self, row):
         if not row.get("data_eligible") or not row["trigger_time"] or not row["transitions"]:
             return False
-        if self.name not in ("raw_ticks", "standalone_raw_5", "standalone_premium_5") and row["status"] != "WATCH":
+        if self.name not in ("raw_ticks", "standalone_raw_5", "standalone_premium_5", *REFERENCE_POLICIES) and row["status"] != "WATCH":
             return False
         sign = 1 if row["direction"] == "BUY" else -1
         return sign * (row["ltp"] - row["stop"]) > 0 and sign * (row["target"] - row["ltp"]) > 0
@@ -197,7 +276,7 @@ class Policy:
             if ident in self.used or not self.eligible(r) or (r["symbol"], side) not in contracts:
                 continue
             contract = contracts[(r["symbol"], side)]
-            if self.name in STANDALONE_POLICIES and self.standalone_depth(
+            if self.name in ADAPTIVE_5_POLICIES and self.standalone_depth(
                     (options or {}).get(contract["key"]), contract, receipt) is None:
                 self.audit["standalone_economics_rejected"] += 1
                 continue
@@ -303,7 +382,7 @@ class Policy:
             self.audit["entry_cancelled"] += 1
             return
         q = (self.standalone_depth(options.get(contract["key"]), contract, receipt)
-             if self.name in STANDALONE_POLICIES else
+             if self.name in ADAPTIVE_5_POLICIES else
              depth(options.get(contract["key"]), contract, receipt))
         if q is None or q[3] < contract["lot_size"]:
             self.audit["entry_depth_missing"] += 1
@@ -322,12 +401,12 @@ class Policy:
         self.position = Position(contract, current["direction"], ident, ms(receipt), premium,
                                  current["ltp"], current["stop"], current["target"],
                                  abs(current["ltp"] - current["stop"]), buy_cost, 0)
-        if self.name == "confirmed_adaptive" or self.name in STANDALONE_POLICIES:
+        if self.name == "confirmed_adaptive" or self.name in ADAPTIVE_5_POLICIES:
             self.position.underlying_protection = UnderlyingProtection.start(
                 current["direction"], current["ltp"], current["stop"], current["target"])
             self.position.premium_protection = LongPremiumProtection.start(
                 premium, contract["lot_size"], **({"risk_fraction": STANDALONE_RISK}
-                if self.name in STANDALONE_POLICIES else {}))
+                if self.name in ADAPTIVE_5_POLICIES else {}))
             self.position.last_depth_ms = ms(receipt)
             if q[2] >= contract["lot_size"]:
                 bid_proxy = bid * (1 - self.slippage)
@@ -395,6 +474,8 @@ def main():
     next_tick = next(tape, None)
     prior_frame = -1
     previous_options = {}
+    reference = ReferenceBook(day)
+    pending_source = []
     depth_counts = Counter()
     first_frame = last_frame = None
     max_frame_gap_ms = 0
@@ -408,12 +489,22 @@ def main():
                 p.monitor(sym, sample, book)
             next_tick = next(tape, None)
 
+    def consume_reference(until):
+        nonlocal pending_source
+        ready = [s for s in pending_source if clock(s["response_received"]) <= until]
+        pending_source = [s for s in pending_source if clock(s["response_received"]) > until]
+        for source in sorted(ready, key=lambda s: clock(s["response_received"])):
+            reference.observe(source)
+
     def rows_at(dt):
         return {r["symbol"]: r for r in book.snapshot(dt, market_open=time(9, 15) <= dt.time() < time(15, 30))["rows"]}
 
     with args.paired.open(encoding="utf-8") as fh:
         for line in fh:
             pair = json.loads(line)
+            source = pair.get("source")
+            if isinstance(source, dict) and source.get("complete") is True:
+                pending_source.append(source)
             kite = pair.get("kite")
             if not isinstance(kite, dict):
                 audit["missing_quote_batches"] += 1
@@ -423,10 +514,13 @@ def main():
                     or ms(started) < prior_frame or receipt < started):
                 raise ValueError("Noncausal quote batch")
             prior_frame = ms(receipt)
+            consume_reference(started)
+            prior_reference_rows = None
             if receipt <= selected or not time(9, 15) <= receipt.time() < time(15, 30):
                 continue
             consume(ms(started))
             prior_rows = rows_at(started)
+            prior_reference_rows = reference.rows(prior_rows, started)
             for p in policies:
                 p.before_frame(prior_rows, started)
             options = kite.get("options") or {}
@@ -449,8 +543,11 @@ def main():
             # already-started quote request.
             consume(ms(receipt))
             for p in policies:
-                p.fill_frame(prior_rows, options, started, receipt)
+                p.fill_frame(prior_reference_rows if p.name in REFERENCE_POLICIES else prior_rows,
+                             options, started, receipt)
             current = rows_at(receipt)
+            consume_reference(receipt)
+            current_reference_rows = reference.rows(current, receipt)
             for p in policies:
                 # A position opened at this receipt cannot retroactively act on
                 # intervening ticks, but may request an exit from the current state.
@@ -465,7 +562,8 @@ def main():
                             p.request_exit("underlying_stop_at_fill", ms(receipt))
                         elif sign * (p.position.target - px) <= 0:
                             p.request_exit("underlying_target_at_fill", ms(receipt))
-                p.decide(current, contracts, receipt, previous_options=previous_options, options=options)
+                p.decide(current_reference_rows if p.name in REFERENCE_POLICIES else current,
+                         contracts, receipt, previous_options=previous_options, options=options)
             previous_options = {key: (quote, receipt) for key, quote in options.items()}
 
     report = {"day": args.day, "capital_per_policy": args.capital,
@@ -479,6 +577,10 @@ def main():
                   "entry_modes": sorted(STANDALONE_POLICIES),
                   "qualification": "Frozen after Dec9 exploratory diagnosis; no PHP signal input or live execution."
               },
+              "php_benchmark": {"premarket_baseline_symbols": len(reference.baseline),
+                                "session_symbols": len(reference.last),
+                                "audit": dict(reference.stats),
+                                "qualification": "Observed source transitions at receipt; common underlying eligibility and option universe; no exact PHP source or hidden signals."},
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
               "opening_symbols": sorted(book.symbols),
