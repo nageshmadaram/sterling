@@ -163,3 +163,21 @@ def test_reference_benchmark_requires_premarket_change_and_known_receipt():
     assert book.rows(underlying, dt("09:15:35"))["INFY"]["data_eligible"]
     assert book.rows(underlying, dt("09:15:35"))["INFY"]["transitions"] == 1
     assert not book.rows(underlying, dt("09:16:06"))["INFY"]["data_eligible"]
+
+
+def test_reference_price_monitor_is_independent_of_opening_ladder():
+    from types import SimpleNamespace
+    from scripts.evaluate_stepup_next_options import FreshTickerBook
+    book = FreshTickerBook(dt("09:15:00").date())
+    def sample(clock, price):
+        t = dt(clock)
+        return SimpleNamespace(source="ticker", from_post_close_feed=False,
+            received_ms=int(t.timestamp()*1000)+100, ts_s=int(t.timestamp()),
+            ltp=price, hms=clock)
+    book.observe("INFY", sample("10:00:00", 1000))
+    assert book.rows(dt("10:00:01"))["INFY"]["data_eligible"]
+    assert not book.rows(dt("10:00:12"))["INFY"]["data_eligible"]
+    book.observe("INFY", sample("10:02:00", 1010))
+    assert not book.rows(dt("10:02:01"))["INFY"]["data_eligible"]
+    book.observe("INFY", sample("10:02:02", 1011))
+    assert book.rows(dt("10:02:03"))["INFY"]["data_eligible"]
