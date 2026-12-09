@@ -465,7 +465,7 @@ def _parse_1m_candles(session_date: str, candles: list[Any]) -> list[tuple[int, 
         dt = _parse_ts(raw[0])
         if (dt is None or dt.date().isoformat() != session_date
                 or dt.second != 0 or dt.microsecond != 0
-                or not time(9, 15) <= dt.time() < time(15, 30)):
+                or not time(9, 15) <= dt.time() < time(15, 40)):
             continue
         o, h, l, c = raw[1:5]
         if not all(_valid_price(v) for v in (o, h, l, c)) or not l <= min(o, c) <= max(o, c) <= h:
@@ -494,12 +494,22 @@ def _replay_symbol_hybrid(
     expected = list(range(start, cutoff - 59, 60))
     if not expected:
         return False
-    parsed = [b for b in _parse_1m_candles(runner.session_date, candles) if b[0] + 60 <= cutoff]
+    available = [b for b in _parse_1m_candles(runner.session_date, candles)
+                 if b[0] + 60 <= int(now_ist.timestamp())]
+    parsed = [b for b in available if b[0] + 60 <= cutoff]
     if [b[0] for b in parsed] != expected:
         runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
         runner.data_sources[sym] = "incomplete_history"
         return False
 
+    # Closing-session bars are optional observed market data, not proof of
+    # a continuous executable session. Reject duplicate closing timestamps.
+    late = [b for b in available if b[0] >= stop]
+    if len({b[0] for b in late}) != len(late):
+        runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+        runner.data_sources[sym] = "incomplete_history"
+        return False
+    parsed.extend(late)
     _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
     local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
     close_ts = start + 60
@@ -544,7 +554,11 @@ def _replay_symbol_hybrid(
                 _update_close_settled_label(
                     runner, sym, hms, ts_s > stop, tick.close_note)
         elif evs:
-            runner.close_settled_labels.pop(sym, None)
+            if ts_s > stop:
+                _update_close_settled_label(runner, sym, hms, True,
+                    "Completed closing-session candle; exact trigger and execution time unknown")
+            else:
+                runner.close_settled_labels.pop(sym, None)
         last_ts_s = ts_s
     replayed = local_engine.get_state(sym)
     if replayed is not None:
@@ -561,7 +575,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     """Hydrate all StepUp symbols from real recorded tick tape + gap-only 1m Kite candles."""
     sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
     frm = f"{runner.session_date} 09:15:00"
-    to = f"{runner.session_date} 15:35:00"
+    to = f"{runner.session_date} 15:40:00"
     loaded_tape = await asyncio.to_thread(
         stepup_tape.load_session_tape, runner.session_date, runner.user_id, runner.account_id
     )
