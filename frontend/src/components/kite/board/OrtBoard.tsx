@@ -20,6 +20,9 @@ type Signal={
   gift_structure?:{kind:string;gap:number;model_one:boolean}|null;
   smt_aligned_points?:number; smt_range_gap?:number; smt_anchor_minute?:number;
   model_one_pairs?:{primary:boolean;opposite:boolean;index:boolean}; invalidation_pct?:number;
+  model_one_closes?:{primary:number|null;opposite:number|null;index:number|null};
+  sweep_minute?:number; later_purge_reference?:boolean; symmetric_pe_reference?:boolean;
+  continuation_research?:{profile:string;status:string;ote_lower?:number;ote_upper?:number;ote_center?:number;midpoint?:number;events:{kind:string;minute:number;entry_reference?:number;invalidation_reference?:number;target_reference?:number;close?:number}[]};
 };
 type Snapshot={
   account_id:string; market:Market; session_date:string; cutoff_minute:number;
@@ -56,7 +59,7 @@ const reasons:Record<string,string>={
   PREVIOUS_INDEX_HISTORY_UNAVAILABLE:'Previous-session index history unavailable',
   ARCHIVE_WRITE_FAILED:'Historical evidence could not be saved',
 };
-const variants:Record<string,string>={STRICT_MODEL_ONE:'Model #1',TWO_SMT_EXCEPTION:'Two-SMT exception',SYMMETRIC_PE_REFERENCE:'Symmetric PE research'};
+const variants:Record<string,string>={STRICT_MODEL_ONE:'Model #1',STAGGERED_MODEL_ONE:'Staggered Model #1',TWO_SMT_EXCEPTION:'Two-SMT exception',SYMMETRIC_PE_REFERENCE:'Symmetric PE research'};
 const outcomes:Record<string,string>={
   TARGET_TOUCHED:'Target touched',
   STOP_TOUCHED:'Invalidation touched',
@@ -103,11 +106,15 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
           <div className="apx-field"><dt>Stated band</dt><dd>{row.smt_minimum}–{row.smt_upper} pts</dd></div>
           {row.smt_aligned_points!=null&&<div className="apx-field"><dt>Time-aligned SMT</dt><dd>{money(row.smt_aligned_points)} pts</dd></div>}
           {row.smt_range_gap!=null&&<div className="apx-field"><dt>Range SMT</dt><dd>{money(row.smt_range_gap)} pts</dd></div>}
+          {row.sweep_minute!=null&&<div className="apx-field"><dt>Range sweep</dt><dd>{clock(row.sweep_minute)}</dd></div>}
           <div className="apx-field"><dt>Purge candle</dt><dd>{clock(row.purge_minute)}</dd></div>
           <div className="apx-field"><dt>Model #1 candle</dt><dd>{clock(row.confirmation_minute)}</dd></div>
           <div className="apx-field"><dt>Model #1 body level</dt><dd>{money(row.model_one_level)}</dd></div>
+          {row.model_one_closes&&<div className="apx-field"><dt>Primary / opposite / index closes</dt><dd>{[row.model_one_closes.primary,row.model_one_closes.opposite,row.model_one_closes.index].map(v=>v==null?'—':clock(v+5)).join(' / ')}</dd></div>}
           <div className="apx-field"><dt>Range low / high</dt><dd>{money(row.range_low)} / {money(row.range_high)}</dd></div>
         </dl>
+        {row.symmetric_pe_reference&&<p className="apx-muted">Symmetric PE geometry is a research interpretation.</p>}
+        {row.continuation_research&&<div className="apx-field"><strong>OTE / KOD research</strong><p className="apx-muted">Supporting CRT/ICT rules; not verified author entries.</p>{row.continuation_research.ote_lower!=null&&<p>OTE {money(row.continuation_research.ote_lower)}–{money(row.continuation_research.ote_upper)} · 70.5% {money(row.continuation_research.ote_center)}</p>}{row.continuation_research.midpoint!=null&&<p>CRT midpoint {money(row.continuation_research.midpoint)}</p>}{row.continuation_research.events.map((event,i)=><p key={i}>{clock(event.minute+5)} · {event.kind==='KOD_RESEARCH'?'KOD candidate':'OTE zone touched'} · {money(event.entry_reference??event.close)}</p>)}<p className="apx-muted">{row.continuation_research.status.replaceAll('_',' ')}</p></div>}
         {row.alternate_references.length>0&&<p className="apx-muted">Other matched references: {row.alternate_references.join(', ')}</p>}
         <p className="apx-muted">Closed-candle observation; entry, invalidation and target are not fills. Author fidelity is not yet verified.</p>
         {onOpenChart&&<button type="button" onClick={()=>onOpenChart(row.symbol)}>Open option chart</button>}
