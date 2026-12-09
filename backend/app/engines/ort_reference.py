@@ -14,10 +14,10 @@ IST = ZoneInfo("Asia/Kolkata")
 OPEN, ANCHOR, CLOSE = 555, 570, 930
 QUARTERS = ((570,660),(660,750),(750,840),(840,930))
 MANIPULATION_TIMES = (630,705,750,870)  # earlier classical model, not a later-model gate
-VERSION = "ORT_REFERENCE_2"
+VERSION = "ORT_REFERENCE_3"
 LIMITATIONS = (
     "Model #1 body boundary, SMT measurement and entry price are reconstructed, not author-verified.",
-    "HTF narrative and exact OTE/KOD geometry are not formalized; no guessed entry rules are used.",
+    "HTF narrative and exact OTE/KOD author settings are not formalized. Continuation observations use explicitly labelled supporting CRT/ICT research profiles.",
     "Previous-day quarters and two-SMT exceptions are separate research variants; exact historical fidelity remains unverified.",
     "Nearest listed expiry is a provisional policy; expiry-day decay and alternate expiry rules need author verification.",
     "GIFT Nifty is supplementary observed evidence; all-TS cross-index premium confirmation is not formalized.",
@@ -170,6 +170,16 @@ def model_one(rows,purge,confirm,direction):
             and all(direction*(b.close-level)<=0 for b in span[1:-1]))
 
 
+def first_model_close(rows,purge,through,direction):
+    """Noa #11619: wait for each pair's closing candle; they need not close
+    on the same bar. Five-candle formation limit remains #4717.
+    """
+    for m in range(purge+5,min(purge+20,through)+1,5):
+        if model_one(rows,purge,m,direction):
+            return m
+    return None
+
+
 def geometry(rows,ref,purge,direction):
     base=segment(rows,ref.start,ref.end)
     active=segment(rows,ref.active_start,purge+5)
@@ -182,8 +192,10 @@ def geometry(rows,ref,purge,direction):
     extreme=al if direction==1 else ah
     gap=(extreme-level)*direction
     touched=b.low==al if direction==1 else b.high==ah
+    extreme_minute=max(x.minute for x in active if (x.low==al if direction==1 else x.high==ah))
     kind="TS" if gap<0 and touched else "SMT" if gap>0 else "NONE"
-    return {"kind":kind,"gap":round(gap,8),"low":low,"high":high,"extreme":extreme}
+    return {"kind":kind,"gap":round(gap,8),"low":low,"high":high,"extreme":extreme,
+            "extreme_minute":extreme_minute}
 
 
 def aligned_smt(rows,ref,primary,purge,direction):
@@ -241,13 +253,23 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         stats["missing_range_candles"]+=1
         return None
     stats["range_checks"]+=1
-    if own["kind"]!="TS":
+    # #6203-6210 distinguish the Model #1 purge from the original range tap.
+    # Enumerate a later adverse purge within the formation, without rewriting
+    # the actual swept extreme. The 20-minute bound is a research mapping.
+    sweep=own["extreme_minute"]
+    later_purge=(own["gap"]<0 and 0<purge-sweep<=20
+                 and primary[purge].close<primary[purge].open
+                 and first_model_close(primary,sweep,purge,1) is None)
+    if own["kind"]!="TS" and not later_purge:
         return None
+    own["kind"]="TS"
     stats["premium_sweeps"]+=1
     if other["kind"]!="SMT":
         if other["kind"]==index["kind"]=="TS":
             stats["external_confirmation_required"]+=1
         return None
+    if index["kind"]=="NONE" and index["gap"]<0 and 0<=purge-index["extreme_minute"]<=20:
+        index["kind"]="TS"
     if index["kind"] not in ("TS","SMT"):
         return None
     # Noa #10199 permits two TS or two SMT configurations. A PE with
@@ -264,9 +286,12 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         return None
     if index["kind"]=="TS" and not reclaimed(index,spot[confirm],direction):
         return None
-    primary_model=model_one(primary,purge,confirm,1)
-    opposite_model=model_one(opposite,purge,confirm,-1)
-    index_model=model_one(spot,purge,confirm,direction)
+    primary_close=first_model_close(primary,purge,confirm,1)
+    opposite_close=first_model_close(opposite,purge,confirm,-1)
+    index_close=first_model_close(spot,purge,confirm,direction)
+    primary_model=primary_close is not None
+    opposite_model=opposite_close is not None
+    index_model=index_close is not None
     other_now=geometry(opposite,ref,confirm,-1)
     index_now=geometry(spot,ref,confirm,direction)
     if not other_now or other_now["gap"]<ref.minimum or not index_now:
@@ -278,15 +303,17 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
     # separate two-SMT variant when Model #1 is not perfect across all.
     two_smt=index["kind"]=="SMT" and index_now["gap"]>0
     if opposite_model and index_model:
-        variant="STRICT_MODEL_ONE"
-    elif two_smt:
+        if max(primary_close,opposite_close,index_close)!=confirm:
+            return None
+        variant=("STRICT_MODEL_ONE" if primary_close==opposite_close==index_close
+                 else "STAGGERED_MODEL_ONE")
+    elif two_smt and primary_close==confirm:
         variant="TWO_SMT_EXCEPTION"
         stats["two_smt_exception"]+=1
     else:
         stats["model_one_not_synchronized"]+=1
         return None
-    if side=="PE" and index["kind"]=="TS":
-        variant="SYMMETRIC_PE_REFERENCE"
+    symmetric_pe=side=="PE" and index["kind"]=="TS"
     observed=observed_since_reference(primary,ref,confirm)
     if not observed:
         stats["missing_range_candles"]+=1
@@ -294,7 +321,7 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
     if any(b.high>=own["high"] for b in observed):
         stats["target_already_touched"]+=1
         return None
-    current=segment(primary,purge,confirm+5)
+    current=segment(primary,sweep,confirm+5)
     if not current or any(b.low<own["extreme"] for b in current):
         return None
     entry=primary[confirm].close
@@ -326,13 +353,15 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         "smt_anchor_minute":aligned["anchor_minute"],"smt_range_gap":other["gap"],
         "gift_structure":gift_structure,"variant":variant,
         "model_one_pairs":{"primary":primary_model,"opposite":opposite_model,"index":index_model},
+        "model_one_closes":{"primary":primary_close,"opposite":opposite_close,"index":index_close},
+        "sweep_minute":sweep,"later_purge_reference":later_purge,"symmetric_pe_reference":symmetric_pe,
         "prior_reference":ref.prior,
         "smt_minimum":ref.minimum,"smt_upper":ref.upper,
         "threshold_status":"UPPER_BAND_MET" if smt_points>=ref.upper else "WITHIN_STATED_BAND",
         "model_one_level":body_level(primary,purge,1),
         "model_one_span":confirm-purge+5,
         "invalidation_pct":round(100*(entry-stop)/entry,4),
-        "ote_kod_status":"UNRESOLVED_AUTHOR_GEOMETRY",
+        "ote_kod_status":"SUPPORTING_RESEARCH_ONLY",
         "q4":confirm>=840,"state":"REFERENCE_CANDIDATE","author_verified":False,
         "live_execution":False,
     }
