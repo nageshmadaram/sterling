@@ -40,8 +40,11 @@ def compare_annotation(case,rows,coverage):
     if not ann or any(v is None for v in identity.values()):
         return {"case_id":case.get("case_id"),"status":"ANNOTATION_UNVERIFIABLE"}
     fields={k:ann[k] for k in ("index_structure","ce_structure","pe_structure","divergence","range") if k in ann}
+    if not fields:
+        return {"case_id":case.get("case_id"),"status":"ANNOTATION_UNVERIFIABLE"}
     candidates=[r for r in rows if all(r.get(k)==v for k,v in identity.items())]
     matches=[r for r in candidates if all(r.get(k)==v for k,v in fields.items())]
+    # Chart approximate timestamps/levels are diagnostic only, not exact match evidence.
     # Approximate image levels/times are diagnostic differences only.
     diagnostics=[{"candidate_id":r["id"],"sweep_minute":r.get("sweep_minute"),
                   "model_one_level":r.get("model_one_level"),
@@ -78,9 +81,13 @@ def verify(payload):
         prior_gift=parse_bars(previous["gift"],prior_day,930) if previous.get("gift") is not None else None
     rows,coverage,diagnostics=replay(spot,contracts,histories,day,cutoff,gift=gift,
                        previous_spot=prior_spot,previous_histories=prior_histories,previous_gift=prior_gift)
-    comparisons=[compare(case,rows,coverage) for case in payload["expected_cases"]]
+    coverage=sorted(set(coverage)|set(payload.get("capture_coverage",[])))
+    if not gift:
+        coverage=sorted(set(coverage)|{"GIFT_HISTORY_INCOMPLETE"})
+    comparisons=[compare(case,rows,coverage) for case in payload.get("expected_cases",[])]
     annotated=[compare_annotation(case,rows,coverage) for case in payload.get("annotated_cases",[])
-               if case.get("session_date")==day.isoformat()]
+               if case.get("session_date")==day.isoformat()
+               and (not payload.get("market") or case.get("market")==payload["market"])]
     return {"session_date":day.isoformat(),"coverage":coverage,"diagnostics":diagnostics,
             "candidate_count":len(rows),"comparisons":comparisons,"annotation_comparisons":annotated,
             "matched":sum(c["status"]=="MATCH" for c in comparisons),
@@ -91,8 +98,20 @@ def verify(payload):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("input",type=Path)
+    parser.add_argument("--registry",type=Path,help="Attach separately maintained author-case registry")
     args=parser.parse_args()
-    print(json.dumps(verify(json.loads(args.input.read_text())),indent=2,allow_nan=False))
+    if args.input.name.endswith(".json.gz"):
+        from app.services.ort_evidence import load_capture
+        payload=load_capture(args.input)
+    else:
+        payload=json.loads(args.input.read_text())
+    if args.registry:
+        cases=json.loads(args.registry.read_text())["cases"]
+        selected=[case for case in cases if case.get("session_date")==payload["session_date"]
+                  and case.get("market")==payload.get("market")]
+        payload["annotated_cases"]=selected
+        payload["expected_cases"]=[{"case_id":case["case_id"],**case["expected"]} for case in selected]
+    print(json.dumps(verify(payload),indent=2,allow_nan=False))
 
 
 if __name__=="__main__":
