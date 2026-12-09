@@ -21,7 +21,9 @@ type Signal={
   smt_aligned_points?:number; smt_range_gap?:number; smt_anchor_minute?:number;
   model_one_pairs?:{primary:boolean;opposite:boolean;index:boolean}; invalidation_pct?:number;
   model_one_closes?:{primary:number|null;opposite:number|null;index:number|null};
-  sweep_minute?:number; later_purge_reference?:boolean; symmetric_pe_reference?:boolean;
+  sweep_minute?:number; later_purge_reference?:boolean; symmetric_pe_reference?:boolean; expiry_day?:boolean;
+  entry_geometry?:{purge_open:number;purge_high:number;purge_low:number;purge_close:number;primary_confirmation_close:number;primary_confirmation_open:number;primary_confirmation_high:number;primary_confirmation_low:number;selection:string;reference_policy:string;intrabar_order:string};
+  management?:{fixed_range_outcome:string;reverse_watch:string;range_completion_minutes:Record<string,number>;events:{kind:string;minute:number;level?:number;close_reference?:number}[]};
   continuation_research?:{profile:string;status:string;ote_lower?:number;ote_upper?:number;ote_center?:number;midpoint?:number;events:{kind:string;minute:number;entry_reference?:number;invalidation_reference?:number;target_reference?:number;close?:number}[]};
 };
 type Snapshot={
@@ -113,6 +115,9 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
           {row.model_one_closes&&<div className="apx-field"><dt>Primary / opposite / index closes</dt><dd>{[row.model_one_closes.primary,row.model_one_closes.opposite,row.model_one_closes.index].map(v=>v==null?'—':clock(v+5)).join(' / ')}</dd></div>}
           <div className="apx-field"><dt>Range low / high</dt><dd>{money(row.range_low)} / {money(row.range_high)}</dd></div>
         </dl>
+        {row.expiry_day&&<p className="apx-muted">Expiry day · premium decay caveat from the author. Index-led entry rules remain unverified.</p>}
+        {row.entry_geometry&&<div className="apx-field"><strong>Entry geometry</strong><p>Purge O/H/L/C: {[row.entry_geometry.purge_open,row.entry_geometry.purge_high,row.entry_geometry.purge_low,row.entry_geometry.purge_close].map(money).join(' / ')}</p><p>Confirmation O/H/L/C: {[row.entry_geometry.primary_confirmation_open,row.entry_geometry.primary_confirmation_high,row.entry_geometry.primary_confirmation_low,row.entry_geometry.primary_confirmation_close].map(money).join(' / ')}</p><p className="apx-muted">Entry selection not yet verified. OHLC does not establish high/low order.</p></div>}
+        {row.management&&<div className="apx-field"><strong>Range management</strong><p>Fixed target: {outcomes[row.management.fixed_range_outcome]??row.management.fixed_range_outcome.replaceAll('_',' ')}</p><p>Reverse Model #1: {row.management.reverse_watch.replaceAll('_',' ')}</p>{row.management.events.map((event,i)=><p key={i}>{clock(event.minute+5)} · {event.kind.replaceAll('_',' ')}{event.level!=null?' · '+money(event.level):event.close_reference!=null?' · '+money(event.close_reference):''}</p>)}<p className="apx-muted">Alternative research observations, not order or fill history.</p></div>}
         {row.symmetric_pe_reference&&<p className="apx-muted">Symmetric PE geometry is a research interpretation.</p>}
         {row.continuation_research&&<div className="apx-field"><strong>OTE / KOD research</strong><p className="apx-muted">Supporting CRT/ICT rules; not verified author entries.</p>{row.continuation_research.ote_lower!=null&&<p>OTE {money(row.continuation_research.ote_lower)}–{money(row.continuation_research.ote_upper)} · 70.5% {money(row.continuation_research.ote_center)}</p>}{row.continuation_research.midpoint!=null&&<p>CRT midpoint {money(row.continuation_research.midpoint)}</p>}{row.continuation_research.events.map((event,i)=><p key={i}>{clock(event.minute+5)} · {event.kind==='KOD_RESEARCH'?'KOD candidate':'OTE zone touched'} · {money(event.entry_reference??event.close)}</p>)}<p className="apx-muted">{row.continuation_research.status.replaceAll('_',' ')}</p></div>}
         {row.alternate_references.length>0&&<p className="apx-muted">Other matched references: {row.alternate_references.join(', ')}</p>}
