@@ -1,8 +1,9 @@
 """Read-only Sterling StepUp V4 signal runtime powered by active Kite data.
 
-Computes open-anchored intraday ladder signals across the 42-instrument StepUp
-universe using Kite 1m historical backfill (cold-start from 09:15:00), live
-batch quotes (`get_quote`), and passive KiteTicker ticks. Never submits orders.
+Streams 42-instrument real-time KiteTicker ticks, persists today's observed
+ticks cleanly per tenant/account (`stepup_tape`), and replays recorded live
+ticks with gap-only 1-minute Kite historical backfill for missed downtime.
+Never submits orders or reads synthetic/external feeds.
 """
 from __future__ import annotations
 
@@ -23,7 +24,8 @@ from app.engines.stepup import (
     project_row,
     sort_stepup_rows,
 )
-from app.services.exchanges.kite import accounts
+from app.services import db, stepup_tape
+from app.services.exchanges.kite import accounts, ticker_manager
 from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KitePermissionError, KiteTokenError
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 
@@ -32,11 +34,12 @@ _log = logging.getLogger(__name__)
 _HISTORICAL_INTERVAL_DELAY_S = 0.36
 _HISTORICAL_CONCURRENCY = 2
 _MAX_LIVE_TICKS = 20_000
+_STEPUP_TICKER_OWNER = "stepup"
 
 
 @dataclass
 class SessionRunner:
-    """In-memory per-account, per-session StepUp engine and market-data cache."""
+    """In-memory per-account, per-session StepUp engine, tape, and market-data cache."""
 
     user_id: str
     account_id: str
@@ -49,24 +52,54 @@ class SessionRunner:
     token_to_sym: dict[int, str] = field(default_factory=dict)
     quotes: dict[str, dict[str, Any]] = field(default_factory=dict)
     hydrated: set[str] = field(default_factory=set)
+    live_open_seeded: set[str] = field(default_factory=set)
+    data_sources: dict[str, str] = field(default_factory=dict)
+    close_settled_labels: dict[str, tuple[str, str]] = field(default_factory=dict)
     last_bar_ts_s: dict[str, int] = field(default_factory=dict)
-    tick_queue: deque[tuple[int, float, str]] = field(default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS))
+    tick_queue: deque[tuple[int, float, str, int]] = field(default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS))
     hydrate_task: Optional[asyncio.Task[None]] = None
     hydrate_error: Optional[str] = None
     last_updated_hms: Optional[str] = None
     prebar_retry_after: float = 0.0
+    ticker_subscribed: bool = False
+    tick_tape: Optional[stepup_tape.SessionTickTape] = None
+    backfill_1m_bars_used: int = 0
+    recorded_ticks_used: int = 0
+    live_ticks_applied: int = 0
 
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
 _lock = asyncio.Lock()
 
 
+def _close_runner_resources(runner: SessionRunner) -> None:
+    if runner.hydrate_task is not None and not runner.hydrate_task.done():
+        runner.hydrate_task.cancel()
+    if runner.tick_tape is not None:
+        runner.tick_tape.flush_and_close()
+        runner.tick_tape = None
+
+
 def clear() -> None:
-    """Cancel background tasks and clear cached state (for tests and shutdown)."""
+    """Cancel background tasks, flush session tick tapes, and clear cached state."""
     for runner in list(_runners.values()):
-        if runner.hydrate_task is not None and not runner.hydrate_task.done():
-            runner.hydrate_task.cancel()
+        _close_runner_resources(runner)
     _runners.clear()
+
+
+async def stop() -> None:
+    """Release KiteTicker StepUp subscriptions gracefully and clear state."""
+    for runner in list(_runners.values()):
+        if runner.ticker_subscribed and runner.tokens:
+            try:
+                await ticker_manager.release(
+                    runner.user_id,
+                    list(runner.tokens.values()),
+                    owner=_STEPUP_TICKER_OWNER,
+                )
+            except Exception:  # noqa: BLE001 - best-effort shutdown cleanup
+                pass
+    clear()
 
 
 def _resolve_session_date(now_ist: datetime) -> date:
@@ -140,6 +173,10 @@ def _account_matches(user_id: str, account_id: str, stamp: int, client: Any = No
     return True
 
 
+def _hms_to_epoch(session_date: str, hms: str) -> int:
+    return int(datetime.fromisoformat(f"{session_date}T{hms}+05:30").timestamp())
+
+
 def on_ticker_ticks(
     user_id: str,
     account_id: Optional[str],
@@ -153,7 +190,9 @@ def on_ticker_ticks(
     runner = _runners.get((user_id, str(account_id)))
     if runner is None:
         return
-    fallback_hms = datetime.fromtimestamp(unix_ms / 1000.0, tz=IST).strftime("%H:%M:%S")
+    fallback_dt = datetime.fromtimestamp(unix_ms / 1000.0, tz=IST)
+    fallback_hms = fallback_dt.strftime("%H:%M:%S")
+    fallback_s = int(unix_ms // 1000)
     for tick in ticks:
         tok = tick.get("instrument_token")
         ltp = tick.get("last_price")
@@ -162,9 +201,13 @@ def on_ticker_ticks(
         ex_ts = _parse_ts(tick.get("exchange_timestamp"))
         if ex_ts is not None and ex_ts.date().isoformat() == runner.session_date:
             hms = ex_ts.strftime("%H:%M:%S")
-        else:
+            ts_s = int(ex_ts.timestamp())
+        elif fallback_dt.date().isoformat() == runner.session_date:
             hms = fallback_hms
-        runner.tick_queue.append((tok, float(ltp), hms))
+            ts_s = fallback_s
+        else:
+            continue
+        runner.tick_queue.append((tok, float(ltp), hms, ts_s))
 
 
 async def _resolve_tokens(client: Any) -> dict[str, int]:
@@ -196,7 +239,6 @@ async def _resolve_tokens(client: Any) -> dict[str, int]:
         if tok is not None:
             tokens[sym] = tok
             continue
-        # Targeted per-symbol fallback for sparse mocks or partial masters.
         try:
             hits = await client.search_instruments(tsym, exch, limit=20)
         except Exception:
@@ -208,41 +250,64 @@ async def _resolve_tokens(client: Any) -> dict[str, int]:
     return tokens
 
 
-def _parse_quote_hms(q: Mapping[str, Any], session_date: str, default_hms: str) -> str:
-    for key in ("last_trade_time", "timestamp"):
-        dt = _parse_ts(q.get(key))
-        if dt is not None and dt.date().isoformat() == session_date:
-            return dt.strftime("%H:%M:%S")
-    return default_hms
+async def _ensure_ticker_subscription(runner: SessionRunner) -> None:
+    """Subscribe all resolved StepUp tokens on KiteTicker when real account is registered."""
+    if runner.ticker_subscribed or not runner.tokens:
+        return
+    if accounts.get(runner.user_id, runner.account_id) is None:
+        return
+    try:
+        res = await ticker_manager.subscribe(
+            runner.user_id,
+            list(runner.tokens.values()),
+            mode="quote",
+            owner=_STEPUP_TICKER_OWNER,
+        )
+        runner.ticker_subscribed = bool(res.get("ok"))
+    except Exception as exc:  # noqa: BLE001 - polling still functions if socket unavailable
+        _log.debug("StepUp ticker subscribe skipped/failed (%s): %s", runner.user_id, exc)
 
 
-def _seed_opening_provisional(
-    runner: SessionRunner,
-    sym: str,
+def _extract_quote_timing(
     q: Mapping[str, Any],
+    session_date: str,
     default_hms: str,
-) -> bool:
-    """Seed provisional 09:15:20..09:16:15 state before the first 1m bar closes."""
-    if not q or runner.engine.get_state(sym) is not None:
-        return False
-    ltp = q.get("last_price")
-    ohlc = q.get("ohlc") if isinstance(q.get("ohlc"), Mapping) else {}
-    s_open = ohlc.get("open")
-    if not isinstance(ltp, (int, float)) or ltp <= 0 or not isinstance(s_open, (int, float)) or s_open <= 0:
-        return False
-    hms = _parse_quote_hms(q, runner.session_date, default_hms)
-    if not ("09:15:20" <= hms < "09:16:15"):
-        return False
-    runner.engine.seed_from_open_bar(
-        symbol=sym,
-        session_date=runner.session_date,
-        session_open=s_open,
-        bar0_close=ltp,
-        ts=hms,
-        day_high=ohlc.get("high"),
-        day_low=ohlc.get("low"),
-    )
-    return True
+) -> tuple[str, int, Optional[str], bool]:
+    """Extract (engine_hms, ts_s, note_or_none, is_post_close_index_snapshot)."""
+    ltt_dt = _parse_ts(q.get("last_trade_time"))
+    if ltt_dt is not None and ltt_dt.date().isoformat() == session_date:
+        hms = ltt_dt.strftime("%H:%M:%S")
+        note = f"NSE post-close session fill at {hms}" if hms > "15:40:00" else None
+        return hms, int(ltt_dt.timestamp()), note, False
+
+    ts_dt = _parse_ts(q.get("timestamp"))
+    if ts_dt is not None and ts_dt.date().isoformat() == session_date:
+        hms = ts_dt.strftime("%H:%M:%S")
+        if ts_dt.time() > time(15, 40, 0):
+            return (
+                "15:40:00",
+                _hms_to_epoch(session_date, "15:40:00"),
+                f"Settled after 15:30 market close (Kite index feed {hms})",
+                True,
+            )
+        return hms, int(ts_dt.timestamp()), None, False
+
+    if default_hms > "15:40:00":
+        return (
+            "15:40:00",
+            _hms_to_epoch(session_date, "15:40:00"),
+            f"Settled after close (polled {default_hms})",
+            True,
+        )
+    return default_hms, _hms_to_epoch(session_date, default_hms), None, False
+
+
+def _ensure_tape_writer(runner: SessionRunner) -> stepup_tape.SessionTickTape:
+    if runner.tick_tape is None:
+        runner.tick_tape = stepup_tape.SessionTickTape(
+            runner.session_date, runner.user_id, runner.account_id
+        )
+    return runner.tick_tape
 
 
 def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], default_hms: str) -> None:
@@ -255,30 +320,53 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     if not isinstance(ltp, (int, float)) or ltp <= 0 or not isinstance(s_open, (int, float)) or s_open <= 0:
         return
 
-    hms = _parse_quote_hms(q, runner.session_date, default_hms)
+    engine_hms, ts_s, note, post_close_idx = _extract_quote_timing(q, runner.session_date, default_hms)
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
         return
-    if st.last_ts and hms < st.last_ts:
-        hms = st.last_ts
+    if st.last_ts and engine_hms < st.last_ts:
+        engine_hms = st.last_ts
+        ts_s = max(ts_s, _hms_to_epoch(runner.session_date, engine_hms))
+
     try:
-        runner.engine.on_tick(
+        _, events, _ = runner.engine.on_tick(
             symbol=sym,
             ltp=ltp,
             session_open=st.session_open,
             session_date=runner.session_date,
-            ts=hms,
+            ts=engine_hms,
             day_high=ohlc.get("high"),
             day_low=ohlc.get("low"),
         )
     except ValueError:
-        pass
+        return
+
+    if events:
+        if post_close_idx and note:
+            runner.close_settled_labels[sym] = ("15:30+ Close", note)
+        elif note:
+            runner.close_settled_labels[sym] = (engine_hms, note)
+        else:
+            runner.close_settled_labels.pop(sym, None)
+
+    if "09:15:00" <= engine_hms <= "16:00:00":
+        tape = _ensure_tape_writer(runner)
+        tape.record_tick(
+            sym=sym,
+            ltp=float(ltp),
+            hms=engine_hms,
+            ts_s=ts_s,
+            session_open=float(st.session_open),
+            post_close_feed=post_close_idx,
+            close_note=note,
+        )
 
 
 def _drain_live_ticks(runner: SessionRunner) -> None:
-    """Apply buffered KiteTicker live ticks chronologically onto hydrated states."""
+    """Apply buffered KiteTicker live ticks chronologically onto hydrated states & persist to tape."""
+    tape = _ensure_tape_writer(runner) if runner.hydrated else None
     while runner.tick_queue:
-        tok, ltp, hms = runner.tick_queue.popleft()
+        tok, ltp, hms, ts_s = runner.tick_queue.popleft()
         sym = runner.token_to_sym.get(tok)
         if not sym or sym not in runner.hydrated:
             continue
@@ -287,31 +375,39 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             continue
         if st.last_ts and hms < st.last_ts:
             hms = st.last_ts
+            ts_s = max(ts_s, _hms_to_epoch(runner.session_date, hms))
         try:
-            runner.engine.on_tick(
+            _, events, _ = runner.engine.on_tick(
                 symbol=sym,
                 ltp=ltp,
                 session_open=st.session_open,
                 session_date=runner.session_date,
                 ts=hms,
             )
+            runner.live_ticks_applied += 1
+            if runner.data_sources.get(sym) == "backfill_1m":
+                runner.data_sources[sym] = "hybrid_tape_and_1m"
+            if events:
+                runner.close_settled_labels.pop(sym, None)
+            if tape is not None and "09:15:00" <= hms <= "16:00:00":
+                tape.record_tick(
+                    sym=sym,
+                    ltp=ltp,
+                    hms=hms,
+                    ts_s=ts_s,
+                    session_open=float(st.session_open),
+                )
         except ValueError:
             pass
 
 
-def _replay_candles(
-    runner: SessionRunner,
-    sym: str,
-    candles: list[Any],
-    quote: Mapping[str, Any],
-) -> bool:
-    """Replay sorted session 1m bars into StepUpLadderEngine starting cold at 09:15."""
+def _parse_1m_candles(session_date: str, candles: list[Any]) -> list[tuple[int, str, float, float, float, float]]:
     parsed: list[tuple[int, str, float, float, float, float]] = []
     for raw in candles or ():
         if not isinstance(raw, (list, tuple)) or len(raw) < 5:
             continue
         dt = _parse_ts(raw[0])
-        if dt is None or dt.date().isoformat() != runner.session_date:
+        if dt is None or dt.date().isoformat() != session_date:
             continue
         if dt.time() < time(9, 15) or dt.time() > time(15, 35):
             continue
@@ -324,89 +420,233 @@ def _replay_candles(
             float(raw[4]),
         ))
     parsed.sort(key=lambda item: item[0])
-    if not parsed:
-        return False
+    return parsed
 
+
+def _replay_symbol_hybrid(
+    runner: SessionRunner,
+    sym: str,
+    candles: list[Any],
+    loaded_tape: stepup_tape.LoadedSessionTape,
+    quote: Mapping[str, Any],
+    now_ist: datetime,
+) -> bool:
+    """Replay persisted real ticks plus gap-only 1m OHLC backfill cleanly without losing live ticks."""
+    parsed_1m = _parse_1m_candles(runner.session_date, candles)
+    sym_tape = loaded_tape.by_symbol.get(sym)
     ohlc = quote.get("ohlc") if isinstance(quote.get("ohlc"), Mapping) else {}
     q_open = ohlc.get("open")
-    session_open = float(q_open) if isinstance(q_open, (int, float)) and q_open > 0 else parsed[0][2]
+    q_ltp = quote.get("last_price")
 
-    # Reset symbol cleanly onto a fresh engine instance if re-hydrating after midnight/manual refresh.
-    local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
-    _, _, _, h0, l0, c0 = parsed[0]
-    local_engine.seed_from_open_bar(
-        symbol=sym,
-        session_date=runner.session_date,
-        session_open=session_open,
-        bar0_close=c0,
-        ts="09:15:20",
-        day_high=h0,
-        day_low=l0,
-    )
-    run_high = h0
-    run_low = l0
-    last_ts_s = parsed[0][0]
-    for ts_s, hms, o, h, l, c in parsed[1:]:
-        run_high = max(run_high, h)
-        run_low = min(run_low, l)
-        for px in (o, h, l, c):
-            local_engine.on_tick(
+    has_live_open = bool(sym_tape and sym_tape.open_anchor and sym_tape.open_anchor.live_open)
+    if sym in runner.live_open_seeded and runner.engine.get_state(sym) is not None:
+        return True
+
+    if has_live_open and sym_tape and sym_tape.open_anchor:
+        anchor = sym_tape.open_anchor
+        session_open = float(q_open) if isinstance(q_open, (int, float)) and q_open > 0 else anchor.session_open
+        local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
+        local_engine.seed_from_open_bar(
+            symbol=sym,
+            session_date=runner.session_date,
+            session_open=session_open,
+            bar0_close=anchor.ltp,
+            ts=anchor.hms,
+        )
+        runner.live_open_seeded.add(sym)
+        bar0_covered_live = True
+        min_tick_ts = anchor.ts_s
+    elif parsed_1m:
+        bar0_ts, _, bar0_o, bar0_h, bar0_l, bar0_c = parsed_1m[0]
+        session_open = float(q_open) if isinstance(q_open, (int, float)) and q_open > 0 else bar0_o
+        local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
+        local_engine.seed_from_open_bar(
+            symbol=sym,
+            session_date=runner.session_date,
+            session_open=session_open,
+            bar0_close=bar0_c,
+            ts="09:15:20",
+            day_high=bar0_h,
+            day_low=bar0_l,
+        )
+        runner.backfill_1m_bars_used += 1
+        bar0_covered_live = False
+        min_tick_ts = bar0_ts + 59
+    else:
+        # Inside live opening minute before 09:16:15 when zero closed 1m bars exist yet
+        if (
+            now_ist.date().isoformat() == runner.session_date
+            and time(9, 15, 20) <= now_ist.time() < time(9, 16, 15)
+            and isinstance(q_ltp, (int, float)) and q_ltp > 0
+            and isinstance(q_open, (int, float)) and q_open > 0
+        ):
+            hms = now_ist.strftime("%H:%M:%S")
+            local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
+            local_engine.seed_from_open_bar(
+                symbol=sym,
+                session_date=runner.session_date,
+                session_open=float(q_open),
+                bar0_close=float(q_ltp),
+                ts=hms,
+                day_high=ohlc.get("high"),
+                day_low=ohlc.get("low"),
+            )
+            st = local_engine.get_state(sym)
+            if st is not None:
+                runner.engine._states[sym] = st  # noqa: SLF001
+            # Started at the very beginning of the opening minute: preserve live tick stream
+            if now_ist.time() <= time(9, 15, 35):
+                runner.live_open_seeded.add(sym)
+                runner.hydrated.add(sym)
+                runner.data_sources[sym] = "live_open"
+                _ensure_tape_writer(runner).record_open(
+                    sym=sym,
+                    session_open=float(q_open),
+                    ltp=float(q_ltp),
+                    hms=hms,
+                    ts_s=int(now_ist.timestamp()),
+                    live_open=True,
+                )
+                return True
+            return False
+        return False
+
+    # Merge chronologically: real recorded ticks + ONLY 1m bars outside continuous online tape windows
+    events_stream: list[tuple[int, int, int, str, tuple[float, ...], Optional[float], Optional[float], bool, Optional[str]]] = []
+    seq = 0
+    gap_bars = 0
+    ticks_replayed = 0
+    run_high: Optional[float] = None
+    run_low: Optional[float] = None
+
+    for idx, (ts_s, hms, o, h, l, c) in enumerate(parsed_1m):
+        if idx == 0:
+            run_high, run_low = h, l
+            continue
+        # Skip 1m bar when Sterling was continuously online recording real ticks for that minute
+        if loaded_tape.online_windows and stepup_tape.timestamp_covered(loaded_tape.online_windows, ts_s + 30):
+            continue
+        run_high = h if run_high is None else max(run_high, h)
+        run_low = l if run_low is None else min(run_low, l)
+        events_stream.append((ts_s, 0, seq, hms, (o, h, l, c), run_high, run_low, False, None))
+        seq += 1
+        gap_bars += 1
+
+    if sym_tape:
+        for tick in sym_tape.ticks:
+            if tick.ts_s <= min_tick_ts and not bar0_covered_live:
+                continue
+            events_stream.append((
+                tick.ts_s, 1, seq, tick.hms, (tick.ltp,), None, None,
+                tick.from_post_close_feed, tick.close_note,
+            ))
+            seq += 1
+            ticks_replayed += 1
+
+    events_stream.sort(key=lambda item: (item[0], item[1], item[2]))
+
+    last_ts_s = min_tick_ts
+    last_hms = local_engine.get_state(sym).last_ts if local_engine.get_state(sym) else "09:15:20"
+    for ts_s, kind_pri, _, hms, prices, dh, dl, post_close_tick, c_note in events_stream:
+        use_hms = hms if (last_hms is None or hms >= last_hms) else last_hms
+        for px in prices:
+            _, evs, _ = local_engine.on_tick(
                 symbol=sym,
                 ltp=px,
                 session_open=session_open,
                 session_date=runner.session_date,
-                ts=hms,
-                day_high=run_high,
-                day_low=run_low,
+                ts=use_hms,
+                day_high=dh,
+                day_low=dl,
             )
+            if evs and kind_pri == 1:
+                if post_close_tick:
+                    runner.close_settled_labels[sym] = (
+                        "15:30+ Close",
+                        c_note or "Settled after 15:30 market close",
+                    )
+                elif c_note:
+                    runner.close_settled_labels[sym] = (use_hms, c_note)
+                else:
+                    runner.close_settled_labels.pop(sym, None)
+        last_hms = use_hms
         last_ts_s = ts_s
 
     replayed = local_engine.get_state(sym)
     if replayed is not None:
-        runner.engine._states[sym] = replayed  # noqa: SLF001 - atomic single-symbol install
+        runner.engine._states[sym] = replayed  # noqa: SLF001
     runner.last_bar_ts_s[sym] = last_ts_s
     runner.hydrated.add(sym)
+    runner.backfill_1m_bars_used += gap_bars
+    runner.recorded_ticks_used += ticks_replayed
+    if ticks_replayed > 0 and gap_bars == 0 and (bar0_covered_live or not parsed_1m):
+        runner.data_sources[sym] = "live_ticks"
+    elif ticks_replayed > 0:
+        runner.data_sources[sym] = "hybrid_tape_and_1m"
+    else:
+        runner.data_sources[sym] = "backfill_1m"
     return True
 
 
 async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
-    """Backfill 09:15..now 1m bars for all unresolved StepUp instruments cleanly."""
+    """Hydrate all StepUp symbols from real recorded tick tape + gap-only 1m Kite candles."""
     sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
     frm = f"{runner.session_date} 09:15:00"
     to = f"{runner.session_date} 15:35:00"
+    loaded_tape = await asyncio.to_thread(
+        stepup_tape.load_session_tape, runner.session_date, runner.user_id, runner.account_id
+    )
+    tape_writer = _ensure_tape_writer(runner)
+    tape_writer.seed_existing_keys(loaded_tape)
+
+    now_ist = datetime.now(IST)
+    session_start_s = _hms_to_epoch(runner.session_date, "09:15:00")
     provisional_seen = False
 
     async def _one(sym: str) -> None:
         nonlocal provisional_seen
         if sym in runner.hydrated:
             return
-        tok = runner.tokens.get(sym)
-        if tok is None:
-            return
-        async with sem:
-            if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
+        sym_tape = loaded_tape.by_symbol.get(sym)
+        has_live_open = bool(sym_tape and sym_tape.open_anchor and sym_tape.open_anchor.live_open)
+        candles: list[Any] = []
+        # Skip REST historical completely only when Sterling continuously recorded live from 09:15
+        need_hist = True
+        if has_live_open and loaded_tape.online_windows:
+            first_w_start, last_w_end = loaded_tape.online_windows[0][0], loaded_tape.online_windows[-1][1]
+            # Check single unbroken window from <= 09:15:35 up to closed/current time
+            target_end = min(int(now_ist.timestamp()), _hms_to_epoch(runner.session_date, "15:29:00"))
+            if len(loaded_tape.online_windows) == 1 and first_w_start <= session_start_s + 35 and last_w_end >= target_end - 75:
+                need_hist = False
+
+        if need_hist:
+            tok = runner.tokens.get(sym)
+            if tok is None:
                 return
-            await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
-            try:
-                resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
-            except (KiteTokenError, KitePermissionError):
-                raise
-            except (KiteNetworkError, KiteError, Exception) as exc:
-                _log.warning("StepUp 1m fetch failed for %s (%s): %s", sym, runner.user_id, exc)
-                runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
-                return
-            if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
-                return
-            candles = resp.get("candles", []) if isinstance(resp, dict) else []
-            quote = runner.quotes.get(_quote_key(sym), {})
-            if not _replay_candles(runner, sym, candles, quote):
-                now_ist = datetime.now(IST)
-                if (
-                    now_ist.date().isoformat() == runner.session_date
-                    and time(9, 15, 20) <= now_ist.time() < time(9, 16, 15)
-                ):
-                    if _seed_opening_provisional(runner, sym, quote, now_ist.strftime("%H:%M:%S")):
-                        provisional_seen = True
+            async with sem:
+                if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
+                    return
+                await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+                try:
+                    resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
+                except (KiteTokenError, KitePermissionError):
+                    raise
+                except (KiteNetworkError, KiteError, Exception) as exc:
+                    _log.warning("StepUp 1m fetch failed for %s (%s): %s", sym, runner.user_id, exc)
+                    runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+                    return
+                if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
+                    return
+                candles = resp.get("candles", []) if isinstance(resp, dict) else []
+
+        quote = runner.quotes.get(_quote_key(sym), {})
+        if not _replay_symbol_hybrid(runner, sym, candles, loaded_tape, quote, datetime.now(IST)):
+            now_cur = datetime.now(IST)
+            if (
+                now_cur.date().isoformat() == runner.session_date
+                and time(9, 15, 20) <= now_cur.time() < time(9, 16, 15)
+            ):
+                provisional_seen = True
 
     try:
         if not runner.tokens:
@@ -415,6 +655,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 return
             runner.tokens = tokens
             runner.token_to_sym = {tok: sym for sym, tok in tokens.items()}
+        await _ensure_ticker_subscription(runner)
         runner.hydrate_error = None
         await asyncio.gather(*(_one(sym) for sym in STEPUP_UNIVERSE_42), return_exceptions=False)
         runner.prebar_retry_after = (_time.monotonic() + 15.0) if provisional_seen else 0.0
@@ -429,6 +670,41 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     except (KiteNetworkError, KiteError, Exception) as exc:
         _log.warning("StepUp background hydration partial/failed for %s: %s", runner.user_id, exc)
         runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+
+
+async def supervise() -> None:
+    """Keep active real Kite StepUp runners subscribed to KiteTicker and recording ticks."""
+    while True:
+        sleep_s = 15.0
+        try:
+            if db.is_initialized():
+                now_ist = datetime.now(IST)
+                in_window = (
+                    is_trading_day(now_ist.date(), "NSE")
+                    and time(9, 14, 0) <= now_ist.time() <= time(16, 5, 0)
+                )
+                if in_window:
+                    live_accts = [
+                        a for a in accounts.live_accounts()
+                        if not a.is_paper and a.connected and getattr(a, "token_is_live", None) is True
+                    ]
+                    if live_accts:
+                        sleep_s = 2.0
+                    for acct in live_accts:
+                        user = UserContext(user_id=acct.user_id)
+                        key = (acct.user_id, str(acct.id))
+                        runner = _runners.get(key)
+                        if runner is None or len(runner.hydrated) < len(STEPUP_UNIVERSE_42):
+                            await get_signals(user, account_id=str(acct.id))
+                        else:
+                            await _ensure_ticker_subscription(runner)
+                            _drain_live_ticks(runner)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - background supervisor must stay resilient
+            _log.debug("StepUp supervise cycle error: %s", exc)
+            sleep_s = 15.0
+        await asyncio.sleep(sleep_s)
 
 
 async def get_signals(
@@ -457,6 +733,16 @@ async def get_signals(
         "hydrating": False,
         "reason": None,
         "hydrate_error": None,
+        "provenance": {
+            "source": "zerodha_kite",
+            "synthetic": False,
+            "ticker_subscribed": False,
+            "live_open_symbols": 0,
+            "live_tick_symbols": 0,
+            "recorded_ticks_replayed": 0,
+            "live_ticks_applied": 0,
+            "backfill_1m_bars": 0,
+        },
         "buy_count": 0,
         "sell_count": 0,
         "abstained_count": 0,
@@ -501,8 +787,10 @@ async def get_signals(
             or runner.login_stamp != stamp
             or runner.session_date != session_str
         ):
-            if runner is not None and runner.hydrate_task is not None and not runner.hydrate_task.done():
-                runner.hydrate_task.cancel()
+            prev_tokens = list(runner.tokens.values()) if (runner and runner.ticker_subscribed) else []
+            prev_uid = runner.user_id if runner else None
+            if runner is not None:
+                _close_runner_resources(runner)
             runner = SessionRunner(
                 user_id=user.user_id,
                 account_id=acct_id,
@@ -510,6 +798,11 @@ async def get_signals(
                 session_date=session_str,
             )
             _runners[key] = runner
+            if prev_tokens and prev_uid and prev_uid != user.user_id:
+                try:
+                    await ticker_manager.release(prev_uid, prev_tokens, owner=_STEPUP_TICKER_OWNER)
+                except Exception:  # noqa: BLE001
+                    pass
 
         if isinstance(quotes_raw, Mapping):
             runner.quotes = dict(quotes_raw)
@@ -530,22 +823,45 @@ async def get_signals(
                 name=f"stepup-hydrate-{user.user_id}",
             )
 
-    rows = [
-        project_row(sym, runner.engine.get_state(sym), runner.quotes.get(_quote_key(sym)))
-        for sym in STEPUP_UNIVERSE_42
-    ]
+    rows = []
+    for sym in STEPUP_UNIVERSE_42:
+        close_override = runner.close_settled_labels.get(sym)
+        rows.append(
+            project_row(
+                sym,
+                runner.engine.get_state(sym),
+                runner.quotes.get(_quote_key(sym)),
+                signal_time_override=close_override[0] if close_override else None,
+                signal_time_note=close_override[1] if close_override else None,
+                data_source=runner.data_sources.get(sym),
+            )
+        )
     buy_rows, sell_rows, pending_rows = sort_stepup_rows(rows)
     abstained = sum(
         1 for sym in STEPUP_UNIVERSE_42
         if (st := runner.engine.get_state(sym)) is not None and not st.active
     )
     hydrating = bool(runner.hydrate_task is not None and not runner.hydrate_task.done())
+    live_tick_syms = sum(
+        1 for src in runner.data_sources.values()
+        if src in ("live_open", "live_ticks", "hybrid_tape_and_1m")
+    )
     return {
         **base,
         "updated_time": runner.last_updated_hms or base["updated_time"],
         "hydrated_count": len(runner.hydrated),
         "hydrating": hydrating,
         "hydrate_error": runner.hydrate_error,
+        "provenance": {
+            "source": "zerodha_kite",
+            "synthetic": False,
+            "ticker_subscribed": runner.ticker_subscribed,
+            "live_open_symbols": len(runner.live_open_seeded),
+            "live_tick_symbols": live_tick_syms,
+            "recorded_ticks_replayed": runner.recorded_ticks_used,
+            "live_ticks_applied": runner.live_ticks_applied,
+            "backfill_1m_bars": runner.backfill_1m_bars_used,
+        },
         "buy_count": len(buy_rows),
         "sell_count": len(sell_rows),
         "abstained_count": abstained,

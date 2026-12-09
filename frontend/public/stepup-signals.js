@@ -111,7 +111,7 @@
           '<td><strong>' + escapeHtml(r.rank + '.' + r.symbol) + '</strong>' + abstain + '</td>' +
           '<td class="num"><strong class="' + moveCls + '">' + escapeHtml(fmtPx(r.ltp)) + '</strong>' +
             '<span class="sub ' + moveCls + '">' + escapeHtml(chgText) + ' ' + escapeHtml(pctText) + '</span></td>' +
-          '<td class="' + cls + '"><strong>' + escapeHtml(r.direction || '—') + '</strong>' +
+          '<td class="' + cls + '"' + (r.signal_time_note ? ' title="' + escapeHtml(r.signal_time_note) + '"' : '') + '><strong>' + escapeHtml(r.direction || '—') + '</strong>' +
             '<span class="sub num">' + escapeHtml(r.signal_time || '—') + '</span></td>' +
           '<td class="' + cls + ' num"><strong>' + escapeHtml(fmtPx(r.entry)) + '</strong>' +
             '<span class="sub">(' + escapeHtml(fmtLevel(r.entry_level)) + ')</span></td>' +
@@ -131,7 +131,13 @@
     lastPayload = data;
     updatedEl.textContent = data.updated_time || '--:--:--';
     sessionEl.textContent = data.session_date || '----';
-    hydratedEl.textContent = (data.hydrated_count || 0) + '/' + (data.total_count || 42);
+    var provSuffix = '';
+    if (data.provenance && typeof data.provenance.live_tick_symbols === 'number') {
+      provSuffix = data.provenance.live_tick_symbols > 0
+        ? ' (' + data.provenance.live_tick_symbols + '/42 Live)'
+        : ' (1m+Quote)';
+    }
+    hydratedEl.textContent = (data.hydrated_count || 0) + '/' + (data.total_count || 42) + provSuffix;
 
     var q = filterQuery.trim().toUpperCase();
     var match = function (row) {

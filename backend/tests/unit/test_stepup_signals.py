@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
@@ -15,13 +16,14 @@ from app.engines.stepup import (
     compute_stop_distance,
     sort_stepup_rows,
 )
-from app.services import stepup_signals
+from app.services import stepup_signals, stepup_tape
 from tests.feature_grants import grant_kite
 from tests.route_surface import routes_under
 
 
 @pytest.fixture(autouse=True)
-def _reset_stepup_state():
+def _reset_stepup_state(tmp_path, monkeypatch):
+    monkeypatch.setattr(stepup_tape, "_TAPE_DIR_OVERRIDE", tmp_path)
     stepup_signals.clear()
     yield
     stepup_signals.clear()
@@ -97,12 +99,19 @@ def test_stepup_service_isolates_simulation_and_hydrates_live_broker(monkeypatch
         async def get_quote(self, keys):
             day_s = stepup_signals._resolve_session_date(stepup_signals.datetime.now(stepup_signals.IST)).isoformat()
             return {
-                k: {
-                    "last_price": 1005.0,
-                    "ohlc": {"open": 1000.0, "high": 1010.0, "low": 985.0, "close": 990.0},
-                    "timestamp": f"{day_s} 17:35:05",
-                    "last_trade_time": f"{day_s} 15:59:14" if ":" in k and k != "NSE:NIFTY 50" else None,
-                }
+                k: (
+                    {
+                        "last_price": 25945.0,
+                        "ohlc": {"open": 25937.9, "high": 25960.0, "low": 25920.0, "close": 25935.0},
+                        "timestamp": f"{day_s} 15:30:00",
+                    }
+                    if k == "NSE:NIFTY 50"
+                    else {
+                        "last_price": 1005.0,
+                        "ohlc": {"open": 1000.0, "high": 1010.0, "low": 995.0, "close": 990.0},
+                        "last_trade_time": f"{day_s} 15:29:00",
+                    }
+                )
                 for k in keys
             }
 
@@ -120,12 +129,11 @@ def test_stepup_service_isolates_simulation_and_hydrates_live_broker(monkeypatch
         async def get_historical(self, token, interval, frm, to, continuous=False, oi=False):
             self.hist_tokens.append(token)
             day_s = frm.split()[0]
-            # Token 256265 (NIFTY) hits 1008 -> reverses at 980 -> settles at 1005 (SELL, not cold Open->Close BUY)
             if token == 256265:
                 return {
                     "candles": [
-                        [f"{day_s}T09:15:00+05:30", 1000.0, 1002.0, 999.0, 1001.0, 100],
-                        [f"{day_s}T09:16:00+05:30", 1001.0, 1004.0, 974.0, 980.0, 120],
+                        [f"{day_s}T09:15:00+05:30", 25937.9, 25950.0, 25935.0, 25942.0, 0],
+                        [f"{day_s}T09:16:00+05:30", 25942.0, 25948.0, 25936.0, 25945.0, 0],
                     ]
                 }
             return {
@@ -152,9 +160,13 @@ def test_stepup_service_isolates_simulation_and_hydrates_live_broker(monkeypatch
         runner = stepup_signals._runners[("default", "acc-1")]
         if runner.hydrate_task is not None:
             await runner.hydrate_task
-        # Push a passive WebSocket tick on NIFTY threshold breakout
-        stepup_signals.on_ticker_ticks("default", "acc-1", [{"instrument_token": 256265, "last_price": 1015.0}], unix_ms=1700000000000)
+        # Push a passive WebSocket tick on NIFTY threshold breakout matching active session
+        day_s = stepup_signals._resolve_session_date(stepup_signals.datetime.now(stepup_signals.IST)).isoformat()
+        tick_ms = int(datetime.fromisoformat(f"{day_s}T15:31:00+05:30").timestamp() * 1000)
+        stepup_signals.on_ticker_ticks("default", "acc-1", [{"instrument_token": 256265, "last_price": 26005.0}], unix_ms=tick_ms)
         done = await stepup_signals.get_signals(real_user)
+        assert done["provenance"]["synthetic"] is False
+        assert done["provenance"]["live_ticks_applied"] >= 1
         assert len(fake_client.hist_tokens) == 42
         assert done["hydrated_count"] == 42
         assert done["hydrating"] is False
@@ -242,6 +254,108 @@ def test_stepup_does_not_skip_0915_history_when_polled_post_close(monkeypatch):
     asyncio.run(_run())
 
 
+def test_stepup_post_close_index_snapshot_and_tick_tape_gap_replay(monkeypatch):
+    acct = SimpleNamespace(
+        id="acc-1", user_id="default", is_paper=False, connected=True,
+        token_is_live=True, last_login_at_ms=1700000000000,
+    )
+    day_s = stepup_signals._resolve_session_date(stepup_signals.datetime.now(stepup_signals.IST)).isoformat()
+
+    # 1. Record real live tape (opening live at 09:15:22 + 09:16:10 tick + offline gap 09:17..09:19)
+    writer = stepup_tape.SessionTickTape(day_s, "default", "acc-1")
+    writer.record_open(
+        sym="NIFTY",
+        session_open=25937.9,
+        ltp=25942.0,
+        hms="09:15:22",
+        ts_s=stepup_signals._hms_to_epoch(day_s, "09:15:22"),
+        live_open=True,
+    )
+    writer.record_tick(
+        sym="NIFTY",
+        ltp=25950.0,
+        hms="09:16:10",
+        ts_s=stepup_signals._hms_to_epoch(day_s, "09:16:10"),
+        session_open=25937.9,
+    )
+    writer.flush_and_close()
+
+    class _GapKiteClient:
+        async def get_quote(self, keys):
+            # Post-close 17:35:05 snapshot pushes NIFTY past high1 (25998) or triggers close settlement
+            return {
+                k: (
+                    {
+                        "last_price": 26005.0,
+                        "ohlc": {"open": 25937.9, "high": 26010.0, "low": 25900.0, "close": 25935.35},
+                        "timestamp": f"{day_s} 17:35:05",
+                    }
+                    if k == "NSE:NIFTY 50"
+                    else {
+                        "last_price": 1005.0,
+                        "ohlc": {"open": 1000.0, "high": 1010.0, "low": 995.0, "close": 990.0},
+                        "last_trade_time": f"{day_s} 10:15:00",
+                    }
+                )
+                for k in keys
+            }
+
+        async def get_pcr_instrument_master(self, exch):
+            if exch == "NSE":
+                rows = [
+                    {"tradingsymbol": "NIFTY 50", "segment": "INDICES", "instrument_token": 256265},
+                    {"tradingsymbol": "NIFTY BANK", "segment": "INDICES", "instrument_token": 260105},
+                ]
+                for idx, s in enumerate(STEPUP_UNIVERSE_42[3:], 1000):
+                    rows.append({"tradingsymbol": s, "segment": "NSE", "instrument_token": idx})
+                return rows
+            return [{"tradingsymbol": "SENSEX", "segment": "INDICES", "instrument_token": 265}]
+
+        async def get_historical(self, token, interval, frm, to, continuous=False, oi=False):
+            # 09:15 bar has conflicting low 25890 that WOULD stop-reverse if 09:15 live_open weren't preserved
+            if token == 256265:
+                return {
+                    "candles": [
+                        [f"{day_s}T09:15:00+05:30", 25937.9, 25945.0, 25890.0, 25942.0, 0],
+                        [f"{day_s}T09:16:00+05:30", 25942.0, 25950.0, 25905.0, 25948.0, 0],
+                        [f"{day_s}T15:29:00+05:30", 25940.0, 25955.0, 25935.0, 25950.0, 0],
+                    ]
+                }
+            return {
+                "candles": [
+                    [f"{day_s}T09:15:00+05:30", 1000.0, 1002.0, 999.0, 1001.0, 100],
+                ]
+            }
+
+    fake = _GapKiteClient()
+    monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct if uid == "default" else None)
+    monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
+    monkeypatch.setattr(stepup_signals.accounts, "client_is_current", lambda c, user_id=None: user_id == "default")
+    async def _acq(_acct):
+        return fake
+    monkeypatch.setattr(stepup_signals.accounts, "acquire_client", _acq)
+    monkeypatch.setattr(stepup_signals, "_HISTORICAL_INTERVAL_DELAY_S", 0.0)
+
+    async def _run():
+        u = UserContext(user_id="default", role="operator", view="live")
+        await stepup_signals.get_signals(u)
+        runner = stepup_signals._runners[("default", "acc-1")]
+        if runner.hydrate_task is not None:
+            await runner.hydrate_task
+        done = await stepup_signals.get_signals(u)
+        assert "NIFTY" in runner.live_open_seeded
+        assert done["provenance"]["live_open_symbols"] >= 1
+        assert done["provenance"]["recorded_ticks_replayed"] >= 1
+        nifty_row = [r for r in done["buy_rows"] if r["symbol"] == "NIFTY"][0]
+        # Preserved opening live BUY (conflicting 09:15 bar low=25890 & 09:16 bar low=25905 did not overwrite live tape!)
+        assert nifty_row["entry_level"] == "high1"
+        # Post-close index snapshot shows clean '15:30+ Close' label + explanatory tooltip, not raw '17:35:05'
+        assert nifty_row["signal_time"] == "15:30+ Close"
+        assert "17:35:05" in (nifty_row.get("signal_time_note") or "")
+
+    asyncio.run(_run())
+
+
 def test_stepup_endpoints_are_strictly_read_only_and_require_auth():
     from main import create_app
 
@@ -259,3 +373,39 @@ def test_stepup_endpoints_are_strictly_read_only_and_require_auth():
         assert body["strategy"] == "stepup"
         assert body["live_execution"] is False
         assert len(body["universe"]) == 42
+
+
+def test_stepup_opening_minute_live_seed_preserved_across_0916_bar():
+    day_s = "2026-12-09"
+    runner = stepup_signals.SessionRunner(
+        user_id="default",
+        account_id="acc-1",
+        login_stamp=1700000000000,
+        session_date=day_s,
+    )
+    empty_tape = stepup_tape.LoadedSessionTape(by_symbol={}, online_windows=[], tick_count=0)
+    open_now = datetime.fromisoformat(f"{day_s}T09:15:25+05:30")
+    quote_open = {"last_price": 25942.0, "ohlc": {"open": 25937.9, "high": 25945.0, "low": 25935.0, "close": 25935.0}}
+
+    ok = stepup_signals._replay_symbol_hybrid(runner, "NIFTY", [], empty_tape, quote_open, open_now)
+    assert ok is True
+    assert "NIFTY" in runner.live_open_seeded
+    assert "NIFTY" in runner.hydrated
+
+    # Advance live tick at 09:15:50 -> high1 breakout (BUY open -> high1=25998 -> high2=26057)
+    runner.token_to_sym[256265] = "NIFTY"
+    runner.tokens["NIFTY"] = 256265
+    stepup_signals._runners[("default", "acc-1")] = runner
+    t50_ms = int(datetime.fromisoformat(f"{day_s}T09:15:50+05:30").timestamp() * 1000)
+    stepup_signals.on_ticker_ticks("default", "acc-1", [{"instrument_token": 256265, "last_price": 26000.0}], unix_ms=t50_ms)
+    stepup_signals._drain_live_ticks(runner)
+    st_before = runner.engine.get_state("NIFTY")
+    assert st_before is not None and st_before.entry_label == "high1"
+
+    # At 09:16:05 bar0 arrives with lower OHLC low=25890 — must NOT overwrite continuous live opening ticks
+    after_now = datetime.fromisoformat(f"{day_s}T09:16:05+05:30")
+    bar0_candles = [[f"{day_s}T09:15:00+05:30", 25937.9, 25950.0, 25890.0, 25945.0, 0]]
+    ok2 = stepup_signals._replay_symbol_hybrid(runner, "NIFTY", bar0_candles, empty_tape, quote_open, after_now)
+    assert ok2 is True
+    st_after = runner.engine.get_state("NIFTY")
+    assert st_after is not None and st_after.direction == "BUY" and st_after.entry_label == "high1"

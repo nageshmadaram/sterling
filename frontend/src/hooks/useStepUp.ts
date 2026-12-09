@@ -18,6 +18,8 @@ export interface StepUpRow {
   low: number | null;
   direction: 'BUY' | 'SELL' | null;
   signal_time: string | null;
+  signal_time_note?: string | null;
+  data_source?: string | null;
   entry: number | null;
   entry_level: string | null;
   exit: number | null;
@@ -41,6 +43,16 @@ export interface StepUpSignalsResponse {
   hydrating: boolean;
   reason: string | null;
   hydrate_error: string | null;
+  provenance?: {
+    source: string;
+    synthetic: boolean;
+    ticker_subscribed: boolean;
+    live_open_symbols: number;
+    live_tick_symbols: number;
+    recorded_ticks_replayed: number;
+    live_ticks_applied: number;
+    backfill_1m_bars: number;
+  };
   buy_count: number;
   sell_count: number;
   abstained_count: number;
