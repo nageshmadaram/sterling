@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { k } from '../../../styles/kiteUI';
 import type { EngineId } from './boardTypes';
 
-const WHAT: Partial<Record<EngineId | 'price_rules', string>> = {
+const WHAT: Partial<Record<EngineId | 'price_rules' | 'stepup', string>> = {
   supertrend: 'Buys a call when three trend lines turn up together. Lanes are long-only (calls) unless shorting is turned on in SuperTrend settings, so a downtrend buys nothing. Sells when the lines turn against it or the trailing stop is hit.',
   gamma_move: 'Watches options whose sellers are leaving. Buys when the option price breaks above its recent range. At +20%, moves the stop to entry without selling. At +40%, exits the remaining position.',
   snapback: 'Finds stocks that moved too far, too fast. Buys an option that gains when the price comes back toward its average.',
@@ -15,6 +15,7 @@ const WHAT: Partial<Record<EngineId | 'price_rules', string>> = {
   navigator: 'Trade ideas from the Navigator scanner, with the option already picked for you.',
   adaptive_edge: 'Short option scalps from order flow. For watching and learning; it does not place orders.',
   price_rules: 'Your own price rules: buy when a price you set is reached.',
+  stepup: 'Open-anchored intraday ladder & stop-reversal table across 42 Nifty, BankNifty, Sensex and NSE equities (read-only V4 signals; no automatic orders).',
 };
 
 const storageKey = (engine: string) => `sterling.strategy-guide.hidden.${engine}`;
@@ -24,8 +25,8 @@ const readHidden = (engine: string) => {
 
 export function StrategyGuide({ engine, inDisclosure = false }: { engine: string; inDisclosure?: boolean }) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const what = WHAT[engine as EngineId];
-  const practice = engine === 'ema_trend' || engine === 'adaptive_edge';
+  const what = WHAT[engine as EngineId | 'price_rules' | 'stepup'];
+  const practice = engine === 'ema_trend' || engine === 'adaptive_edge' || engine === 'stepup';
   const notice = <strong>Practice only — no real orders</strong>;
   if (!what) return null;
   if (!inDisclosure && (hidden[engine] || readHidden(engine))) return practice

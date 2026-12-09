@@ -89,8 +89,13 @@ vi.mock('../../../hooks/useSnapback', () => ({
   useRunSnapbackScan: () => ({ mutate: snapbackScan, mutateAsync: snapbackScan, isPending: false }),
   useUpdateSnapback: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock('../../../hooks/useStepUp', () => ({
+  useStepUpSignals: () => ({ isSuccess: true, isLoading: false, isError: false, data: { buy_count: 0, sell_count: 0, reason: null } }),
+  resyncStepUpSignals: vi.fn(),
+}));
 // The boards themselves are not under test; stub them so the shell can mount.
 vi.mock('../SterlingKiteEngineWithExpiry', () => ({ SterlingKiteEngineWithExpiry: () => <div /> }));
+vi.mock('../board/StepUpBoard', () => ({ StepUpBoard: () => <div /> }));
 vi.mock('../board/GammaMoveBoard', () => ({ GammaMoveBoard: () => <div /> }));
 vi.mock('../board/SnapbackBoard', () => ({ SnapbackBoard: () => <div /> }));
 
@@ -159,12 +164,13 @@ describe('manual re-scan across the release strategies', () => {
     expect(supertrendScan).not.toHaveBeenCalled();
   });
 
-  it('keeps Price Rules when every scanner is off', () => {
+  it('keeps Price Rules and StepUp when every scanner is off', () => {
     cfg.engine_enabled = false;
     gammaEnabled = false;
     snapbackEnabled = false;
     renderPane();
-    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getAllByRole('tab')).toHaveLength(8);
+    expect(screen.getByRole('tab', { name: /StepUp signals strategy/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open Price Rules strategy' })).toBeTruthy();
   });

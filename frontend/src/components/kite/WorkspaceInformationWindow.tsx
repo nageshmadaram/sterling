@@ -13,10 +13,10 @@ import {
 } from './board/TodaySignalPriority';
 
 type InfoSection='today'|'strategies'|'pcr';
-type InfoEngine='supertrend'|'snapback'|'gamma_move'|'ema_trend'|
+type InfoEngine='supertrend'|'stepup'|'snapback'|'gamma_move'|'ema_trend'|
   'adaptive_edge'|'intraday'|'navigator'|'price_rules';
 const ENGINES:readonly {id:InfoEngine;label:string}[]=[
-  {id:'supertrend',label:'SuperTrend'},{id:'snapback',label:'Snapback'},
+  {id:'supertrend',label:'SuperTrend'},{id:'stepup',label:'StepUp'},{id:'snapback',label:'Snapback'},
   {id:'gamma_move',label:'Gamma Unwind'},{id:'ema_trend',label:'EMA Trend'},
   {id:'adaptive_edge',label:'Adaptive Edge'},{id:'intraday',label:'Intraday'},
   {id:'navigator',label:'Navigator'},{id:'price_rules',label:'Price Rules'},

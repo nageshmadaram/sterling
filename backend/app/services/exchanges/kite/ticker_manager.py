@@ -305,6 +305,11 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             log.exception("Apex capture invalidated for %s", user_id)
         # PCR is passive; no await, broker I/O or disk writes in this hook.
         _pcr_stream.push(user_id, account_id, ticks, received_ms=received_ms, unix_ms=unix_ms)
+        try:
+            from app.services import stepup_signals as _stepup_signals
+            _stepup_signals.on_ticker_ticks(user_id, account_id, ticks, unix_ms=unix_ms)
+        except Exception:
+            pass
         # Feed the tick-driven exit monitor FIRST (C/D) — a trail breach must
         # trigger a server-side exit regardless of whether any UI is listening.
         try:
