@@ -9,7 +9,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from math import isfinite
-from typing import Any
+from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from app.engines.stepup import STEPUP_UNIVERSE_42, StepUpLadderEngine
@@ -62,6 +62,7 @@ class StepUpNextBook:
         self.pending_signals: dict[str, set[str]] = {}
         self.replay_coverage: dict[str, Any] = {}
         self.minute_proxy: dict[str, list[dict[str, Any]]] = {}
+        self.signal_sink: Callable[[dict[str, Any]], None] | None = None
 
     def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
         pending = self.pending_signals.get(symbol, set())
@@ -80,6 +81,8 @@ class StepUpNextBook:
                        outcome_price=None if gap else price,
                        outcome_at=datetime.fromtimestamp(receipt / 1000, IST).isoformat(timespec="milliseconds"))
             pending.discard(key)
+            if self.signal_sink is not None:
+                self.signal_sink(row)
 
     def _remember_signal(self, symbol: str, row: dict[str, Any], receipt: int) -> None:
         key = f"{self.session_date}:{symbol}:{row['transitions']}"
@@ -91,6 +94,8 @@ class StepUpNextBook:
                   "evidence_kind": "TICKER_QUALIFICATION"}
         self.signal_ledger[key] = record
         self.pending_signals.setdefault(symbol, set()).add(key)
+        if self.signal_sink is not None:
+            self.signal_sink(record)
 
     def observe(self, symbol: str, sample: Any) -> None:
         """Use timestamped ticker observations only, never candle extrema."""
@@ -198,6 +203,17 @@ class StepUpNextBook:
             if key not in self.signal_ledger:
                 self.signal_ledger[key] = {**record, "replayed": True,
                                            "evidence_kind": "RECORDED_TICKER_REPLAY"}
+        # A persisted qualification is stronger evidence of historical emission
+        # than a replay. Never replace it with a hypothetical replay decision.
+        for key, record in loaded.signal_records.items():
+            replayed = self.signal_ledger.get(key)
+            restored = dict(record)
+            if (restored.get("outcome") == "PENDING" and replayed
+                    and replayed.get("qualified_at") == restored.get("qualified_at")
+                    and all(replayed.get(k) == restored.get(k) for k in ("watch_side", "ltp", "stop", "target"))
+                    and replayed.get("outcome") not in (None, "PENDING")):
+                restored.update({k: replayed.get(k) for k in ("outcome", "outcome_price", "outcome_at")})
+            self.signal_ledger[key] = restored
         for sym, row in replay.last_watches.items():
             previous = self.last_watches.get(sym)
             if previous is None or row["qualified_at"] > previous["qualified_at"]:
