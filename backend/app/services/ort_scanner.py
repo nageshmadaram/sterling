@@ -1,0 +1,200 @@
+"""Account-scoped, read-only acquisition for the ORT reference scanner.
+
+Uses existing authenticated Kite masters and historical rate limiter. No
+broker execution, safe-mode changes, or synthetic fallback. Session scans
+are reconstructible observations, not a durable order or trade ledger.
+"""
+import asyncio
+from dataclasses import dataclass
+from datetime import date, datetime
+from math import isfinite
+from time import monotonic
+
+from app.engines.ort_reference import (
+    ANCHOR, CLOSE, IST, LIMITATIONS, OPEN, VERSION, Contract, parse_bars,
+    references, replay, select_pair,
+)
+from app.services.exchanges.kite.client import BACKGROUND_CALLS, _research_option_matches_underlying
+from app.services.exchanges.kite.errors import KiteError, KiteTokenError
+from app.services.kite_engine import market_hours
+from app.services.kite_engine.universe import load_cfg
+
+MARKETS = ("NIFTY","SENSEX","BANKNIFTY")
+MAX_TOKENS = 36
+MAX_JOBS = 24
+SCAN_TIMEOUT = 180
+_JOBS = {}
+_SCAN_LIMIT = asyncio.Semaphore(2)
+
+
+def contracts_from_master(rows, name, exchange, day):
+    if not isinstance(rows,list) or not rows:
+        raise ValueError("Option master unavailable")
+    result={}
+    tokens=set()
+    for row in rows:
+        if not isinstance(row,dict):
+            continue
+        if (row.get("exchange")!=exchange or row.get("segment")!=exchange+"-OPT"
+                or row.get("instrument_type") not in ("CE","PE")
+                or not _research_option_matches_underlying(row,name)):
+            continue
+        try:
+            expiry=date.fromisoformat(str(row["expiry"]))
+            strike=float(row["strike"])
+            token=int(row["instrument_token"])
+            symbol=str(row["tradingsymbol"])
+            side=row["instrument_type"]
+        except (TypeError,ValueError,KeyError,OverflowError):
+            continue
+        if expiry<day or not isfinite(strike) or strike<=0 or token<=0 or not symbol.endswith(side):
+            continue
+        key=(expiry.isoformat(),strike,side)
+        if key in result or token in tokens:
+            raise ValueError("Ambiguous option master")
+        tick=row.get("tick_size")
+        try:
+            tick=float(tick)
+            tick=tick if isfinite(tick) and tick>0 else None
+        except (TypeError,ValueError):
+            tick=None
+        result[key]=Contract(exchange+":"+symbol,token,strike,expiry.isoformat(),side,tick)
+        tokens.add(token)
+    if not result:
+        raise ValueError("No matching option contracts")
+    expiry=min(key[0] for key in result)
+    return [c for c in result.values() if c.expiry==expiry]
+
+
+def _binding(market):
+    choices=[r for r in load_cfg().get("indices",[]) if r.get("option_name")==market]
+    if len(choices)!=1:
+        raise ValueError("Index binding unavailable")
+    row=choices[0]
+    exchange=row.get("option_exchange")
+    token=int(row.get("spot_token",0))
+    if exchange not in ("NFO","BFO") or token<=0:
+        raise ValueError("Index binding invalid")
+    return exchange,token
+
+
+def _base(account,market,day,cutoff):
+    return {"account_id":account,"market":market,"session_date":day.isoformat(),
+            "cutoff_minute":cutoff,"version":VERSION,"author_verified":False,
+            "live_execution":False,"limitations":list(LIMITATIONS),
+            "signals":[],"coverage":[],"diagnostics":{},"gift_nifty":"NOT_AVAILABLE"}
+
+
+async def acquire(client,market,day,cutoff,account):
+    """Reconstruct a regular session from synchronized real broker candles."""
+    exchange,spot_token=_binding(market)
+    reply=_base(account,market,day,cutoff)
+    start=f"{day} 09:15:00"
+    end=f"{day} {cutoff//60:02d}:{cutoff%60:02d}:00"
+
+    async def history(token):
+        raw=await client.get_historical(token,"5minute",start,end)
+        return parse_bars(raw,day,cutoff)
+
+    background=BACKGROUND_CALLS.set(True)
+    try:
+        spot=await history(spot_token)
+        if not spot:
+            return {**reply,"status":"INCOMPLETE","coverage":["INDEX_HISTORY_UNAVAILABLE"]}
+        raw=await client.get_pcr_instrument_master(exchange)
+        contracts=contracts_from_master(raw,market,exchange,day)
+        wanted={}
+        # Most recent purge-time ATM pairs get priority if the bounded history
+        # budget is exhausted. Older omitted pairs are explicit coverage gaps.
+        for m in sorted(spot,reverse=True):
+            if not references(m):
+                continue
+            pair=select_pair(spot[m].close,contracts,day)
+            if pair:
+                for contract in pair:
+                    wanted.setdefault(contract.token,contract)
+        histories={}
+        coverage=set()
+        if len(wanted)>MAX_TOKENS:
+            coverage.add("HISTORY_BUDGET_PARTIAL")
+        for token in list(wanted)[:MAX_TOKENS]:
+            try:
+                rows=await history(token)
+                if rows:
+                    histories[token]=rows
+                else:
+                    coverage.add("OPTION_HISTORY_UNAVAILABLE")
+            except KiteTokenError:
+                raise
+            except (KiteError,ValueError,TypeError,OverflowError):
+                coverage.add("OPTION_HISTORY_UNAVAILABLE")
+        rows,missing,stats=replay(spot,contracts,histories,day,cutoff)
+        coverage.update(missing)
+        for row in rows:
+            row["underlying"]=market
+            row["exchange"]=exchange
+        return {**reply,"signals":rows,"coverage":sorted(coverage),
+                "status":"INCOMPLETE" if coverage else "OBSERVED",
+                "diagnostics":{**stats,"spot_candles":len(spot),
+                               "required_contracts":len(wanted),
+                               "observed_contracts":len(histories)},
+                "spot_last_closed":spot[max(spot)].close}
+    finally:
+        BACKGROUND_CALLS.reset(background)
+
+
+@dataclass
+class Job:
+    cutoff: int
+    task: asyncio.Task
+    created: float
+
+
+async def _safe_run(run,base):
+    try:
+        async with _SCAN_LIMIT:
+            return await asyncio.wait_for(run(),timeout=SCAN_TIMEOUT)
+    except asyncio.TimeoutError:
+        return {**base,"status":"UNAVAILABLE","coverage":["SCAN_TIMEOUT"]}
+    except Exception as exc:
+        # Never serialize broker credentials, stack traces or raw responses.
+        status=getattr(exc,"status_code",None)
+        reason={401:"BROKER_LOGIN_REQUIRED",403:"MARKET_DATA_PERMISSION_REQUIRED",
+                409:"ACCOUNT_OR_SESSION_CHANGED",429:"BROKER_RATE_LIMIT"}.get(status,"MARKET_DATA_UNAVAILABLE")
+        return {**base,"status":"UNAVAILABLE","coverage":[reason]}
+
+
+async def status(owner,account,market,now,run):
+    """Poll a bounded per-account/market/session job; never mix accounts."""
+    day=now.astimezone(IST).date()
+    clock=now.astimezone(IST)
+    cutoff=min(CLOSE,(clock.hour*60+clock.minute)//5*5)
+    reply=_base(account,market,day,cutoff)
+    if market not in MARKETS:
+        raise ValueError("Unsupported ORT market")
+    try:
+        trading=market_hours.is_trading_day(day,"BFO" if market=="SENSEX" else "NFO")
+        special=market_hours.special_session(day)
+    except (LookupError,ValueError):
+        return {**reply,"status":"UNAVAILABLE","coverage":["EXCHANGE_CALENDAR_UNKNOWN"]}
+    if special is not None:
+        return {**reply,"status":"UNAVAILABLE","coverage":["SPECIAL_SESSION_NOT_MODELED"]}
+    if not trading or cutoff<ANCHOR+5:
+        return {**reply,"status":"WAITING","coverage":["MARKET_CLOSED" if not trading else "WAITING_FOR_OPENING_RANGE"]}
+    key=(owner,account,market,day.isoformat())
+    # Reap expired/old completed jobs. Running jobs remain bounded.
+    age=monotonic()
+    for old,job in list(_JOBS.items()):
+        if job.task.done() and (old[-1]!=day.isoformat() or age-job.created>3600):
+            _JOBS.pop(old,None)
+    job=_JOBS.get(key)
+    if job and job.cutoff==cutoff and job.task.done():
+        return job.task.result()
+    if job and not job.task.done():
+        return {**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]}
+    if len(_JOBS)>=MAX_JOBS and key not in _JOBS:
+        return {**reply,"status":"UNAVAILABLE","coverage":["SCAN_CAPACITY_REACHED"]}
+    # Captured cutoff is passed into acquisition and remains fixed for the job.
+    task=asyncio.create_task(_safe_run(lambda:run(day,cutoff),reply),name="ort-read-only-scan")
+    _JOBS[key]=Job(cutoff,task,age)
+    return {**reply,"status":"SCANNING","coverage":["SCAN_IN_PROGRESS"]}
