@@ -130,6 +130,50 @@ def fees(contract, side, premium):
                                 quantity=contract["lot_size"])["total"]
 
 
+class FreshTickerBook:
+    """Benchmark price monitor independent of either candidate ladder state.
+
+    A reference strategy needs an observed fresh underlying, not the
+    challenger's opening seed or its directional eligibility.
+    """
+    def __init__(self, day):
+        self.day = day
+        self.symbols = {}
+        self.invalid = {}
+        self.overflow = False
+
+    def observe(self, sym, sample):
+        if (sample.source != "ticker" or sample.from_post_close_feed
+                or sym not in STEPUP_UNIVERSE_42 or not positive(sample.ltp)
+                or not 0 <= sample.received_ms - sample.ts_s * 1000 <= 5000):
+            return
+        stamp = datetime.fromtimestamp(sample.ts_s, IST)
+        receipt = datetime.fromtimestamp(sample.received_ms / 1000, IST)
+        if (stamp.date() != self.day or receipt.date() != self.day
+                or stamp.strftime("%H:%M:%S") != sample.hms
+                or not time(9, 15) <= stamp.time() < time(15, 30)
+                or receipt.time() >= time(15, 30)):
+            return
+        prior = self.symbols.get(sym)
+        if prior and (sample.received_ms < prior.last_receipt or sample.ts_s < prior.last_epoch):
+            return
+        gap = bool(prior and sample.received_ms - prior.last_receipt > 75000)
+        self.symbols[sym] = SimpleNamespace(price=float(sample.ltp),
+            last_receipt=sample.received_ms, last_epoch=sample.ts_s, unavailable=gap)
+
+    def rows(self, now):
+        out = {}
+        for sym in STEPUP_UNIVERSE_42:
+            e = self.symbols.get(sym)
+            fresh = bool(e and not e.unavailable and
+                         0 <= ms(now) - e.last_receipt <= 10000
+                         and now.date() == self.day and time(9, 15) <= now.time() < time(15, 30))
+            out[sym] = {"symbol": sym, "status": "WAIT", "ltp": e.price if e else None,
+                        "data_eligible": fresh, "direction": None,
+                        "trigger_time": None, "transitions": 0}
+        return out
+
+
 class ReferenceBook:
     """Observed PHP output for benchmark ONLY, never used by standalone policies.
 
@@ -476,6 +520,7 @@ def main():
     prior_frame = -1
     previous_options = {}
     reference = ReferenceBook(day)
+    reference_prices = FreshTickerBook(day)
     pending_source = []
     depth_counts = Counter()
     first_frame = last_frame = None
@@ -487,8 +532,10 @@ def main():
             sym, sample = next_tick
             book.observe(sym, sample)
             standalone_book.observe(sym, sample)
+            reference_prices.observe(sym, sample)
             for p in policies:
-                p.monitor(sym, sample, standalone_book if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else book)
+                p.monitor(sym, sample, reference_prices if p.name in REFERENCE_POLICIES else
+                          standalone_book if p.name in STANDALONE_POLICIES else book)
             next_tick = next(tape, None)
 
     def consume_reference(until):
@@ -523,9 +570,11 @@ def main():
             consume(ms(started))
             prior_rows = rows_at(started)
             prior_standalone_rows = rows_at(started, standalone_book)
-            prior_reference_rows = reference.rows(prior_standalone_rows, started)
+            prior_reference_prices = reference_prices.rows(started)
+            prior_reference_rows = reference.rows(prior_reference_prices, started)
             for p in policies:
-                p.before_frame(prior_standalone_rows if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else prior_rows, started)
+                p.before_frame(prior_reference_prices if p.name in REFERENCE_POLICIES else
+                               prior_standalone_rows if p.name in STANDALONE_POLICIES else prior_rows, started)
             options = kite.get("options") or {}
             audit["option_frames"] += 1
             audit["option_quote_rows"] += sum(q is not None for q in options.values())
@@ -552,12 +601,14 @@ def main():
             current = rows_at(receipt)
             consume_reference(receipt)
             current_standalone_rows = rows_at(receipt, standalone_book)
-            current_reference_rows = reference.rows(current_standalone_rows, receipt)
+            current_reference_prices = reference_prices.rows(receipt)
+            current_reference_rows = reference.rows(current_reference_prices, receipt)
             for p in policies:
                 # A position opened at this receipt cannot retroactively act on
                 # intervening ticks, but may request an exit from the current state.
                 if p.position is not None and p.position.entry_receipt == ms(receipt):
-                    row = (current_standalone_rows if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else current)[p.position.contract["symbol"]]
+                    row = (current_reference_prices if p.name in REFERENCE_POLICIES else
+                           current_standalone_rows if p.name in STANDALONE_POLICIES else current)[p.position.contract["symbol"]]
                     if not row["data_eligible"]:
                         p.request_exit("stale_underlying_at_fill", ms(receipt))
                     else:
@@ -590,7 +641,7 @@ def main():
               "php_benchmark": {"premarket_baseline_symbols": len(reference.baseline),
                                 "session_symbols": len(reference.last),
                                 "audit": dict(reference.stats),
-                                "qualification": "Observed source transitions at receipt; common underlying eligibility and option universe; no exact PHP source or hidden signals."},
+                                "qualification": "Observed source transitions at receipt; independent fresh ticker prices, same option universe; no exact PHP source or hidden signals."},
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
               "opening_symbols": sorted(book.symbols),
