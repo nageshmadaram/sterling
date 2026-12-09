@@ -347,6 +347,8 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         "confirmation_minute":confirm,"entry":entry,"stop":stop,"target":target,
         "spot_at_signal":spot[confirm].close,"range":ref.name,"range_low":own["low"],
         "opposite_token":pair[1].token if side=="CE" else pair[0].token,
+        "opposite_strike":pair[1].strike if side=="CE" else pair[0].strike,
+        "opposite_expiry":pair[1].expiry if side=="CE" else pair[0].expiry,
         "opposite_range_low":other["low"],"opposite_range_high":other["high"],
         "index_range_low":index["low"],"index_range_high":index["high"],
         "expiry_day":contract.expiry==day.isoformat(),
