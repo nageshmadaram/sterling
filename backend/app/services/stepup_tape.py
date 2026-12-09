@@ -79,6 +79,9 @@ class TapeTick:
     from_post_close_feed: bool = False
     close_note: Optional[str] = None
     causal: bool = False
+    source: Optional[str] = None
+    received_ms: Optional[int] = None
+    observation_id: Optional[str] = None
 
 
 @dataclass
@@ -166,7 +169,7 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                 bucket = by_symbol.setdefault(sym, SymbolTape())
                 if kind == "open":
                     s_open = rec.get("open")
-                    if isinstance(s_open, (int, float)) and s_open > 0:
+                    if isinstance(s_open, (int, float)) and not isinstance(s_open, bool) and math.isfinite(s_open) and s_open > 0:
                         bucket.open_anchor = OpenAnchor(
                             session_open=float(s_open),
                             ltp=float(ltp),
@@ -176,19 +179,31 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                         )
                         all_ts.append(ts_s)
                 elif kind == "tick":
-                    if hms < "09:15:00" or (hms > "16:00:00" and not (rec.get("schema") == 2 and rec.get("post_close_feed") is True)):
+                    if hms < "09:15:00" or (hms > "16:00:00" and not (rec.get("schema") in (2, 3) and rec.get("post_close_feed") is True)):
                         continue
                     s_open = rec.get("open")
                     c_note = rec.get("close_note")
+                    received_ms = rec.get("received_ms")
+                    source = rec.get("source")
+                    observation_id = rec.get("observation_id")
+                    if rec.get("schema") == 3 and (
+                        type(received_ms) is not int or received_ms < ts_s * 1000
+                        or source not in ("ticker", "quote")
+                        or not isinstance(observation_id, str) or not observation_id
+                    ):
+                        continue
                     bucket.ticks.append(
                         TapeTick(
                             ts_s=ts_s,
                             hms=hms,
                             ltp=float(ltp),
-                            session_open=float(s_open) if isinstance(s_open, (int, float)) and s_open > 0 else None,
+                            session_open=float(s_open) if isinstance(s_open, (int, float)) and not isinstance(s_open, bool) and math.isfinite(s_open) and s_open > 0 else None,
                             from_post_close_feed=bool(rec.get("post_close_feed")),
                             close_note=str(c_note) if isinstance(c_note, str) else None,
-                            causal=rec.get("schema") == 2,
+                            causal=rec.get("schema") in (2, 3),
+                            source=source if source in ("ticker", "quote") else None,
+                            received_ms=received_ms if type(received_ms) is int else None,
+                            observation_id=observation_id if isinstance(observation_id, str) else None,
                         )
                     )
                     all_ts.append(ts_s)
@@ -237,6 +252,11 @@ class SessionTickTape:
     ) -> None:
         if sym in self._open_written:
             return
+        if (isinstance(session_open, bool) or isinstance(ltp, bool)
+                or not math.isfinite(session_open) or session_open <= 0
+                or not math.isfinite(ltp) or ltp <= 0):
+            self.dropped_frames += 1
+            return
         if self._enqueue({
             "kind": "open",
             "sym": sym,
@@ -258,8 +278,11 @@ class SessionTickTape:
         session_open: Optional[float] = None,
         post_close_feed: bool = False,
         close_note: Optional[str] = None,
+        source: Optional[str] = None,
+        received_ms: Optional[int] = None,
+        observation_id: Optional[str] = None,
     ) -> None:
-        if not math.isfinite(ltp) or ltp <= 0:
+        if isinstance(ltp, bool) or not math.isfinite(ltp) or ltp <= 0:
             return
         rec: dict[str, Any] = {
             "kind": "tick",
@@ -269,7 +292,14 @@ class SessionTickTape:
             "hms": hms,
             "ts_s": ts_s,
         }
-        if session_open is not None and math.isfinite(session_open) and session_open > 0:
+        if source is not None or received_ms is not None or observation_id is not None:
+            if (source not in ("ticker", "quote") or type(received_ms) is not int
+                    or received_ms < ts_s * 1000 or not isinstance(observation_id, str)
+                    or not observation_id):
+                self.dropped_frames += 1
+                return
+            rec.update(schema=3, source=source, received_ms=received_ms, observation_id=observation_id)
+        if session_open is not None and not isinstance(session_open, bool) and math.isfinite(session_open) and session_open > 0:
             rec["open"] = round(session_open, 4)
         if post_close_feed:
             rec["post_close_feed"] = True
