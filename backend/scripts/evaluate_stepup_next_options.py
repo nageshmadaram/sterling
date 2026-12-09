@@ -22,6 +22,7 @@ from app.engines.stepup import STEPUP_UNIVERSE_42
 
 POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_adaptive")
 MAX_QUOTE_AGE_MS = 15_000
+MAX_PROTECTION_GAP_MS = 30_000
 MAX_SPREAD_PCT = 0.02
 NO_ENTRY_AFTER = time(15, 0)
 FORCE_EXIT_AT = time(15, 20)
@@ -111,6 +112,7 @@ class Position:
     exit_decided_ms: int | None = None
     underlying_protection: UnderlyingProtection | None = None
     premium_protection: LongPremiumProtection | None = None
+    last_depth_ms: int | None = None
 
 
 class Policy:
@@ -184,6 +186,9 @@ class Policy:
                 self.request_exit("time_exit", ms(started))
             elif not rows[p.contract["symbol"]]["data_eligible"]:
                 self.request_exit("stale_underlying", ms(started))
+            elif (p.premium_protection is not None and p.last_depth_ms is not None
+                  and ms(started) - p.last_depth_ms > MAX_PROTECTION_GAP_MS):
+                self.request_exit("option_depth_stale", ms(started))
 
     def fill_frame(self, rows, options, started, receipt):
         p = self.position
@@ -214,6 +219,7 @@ class Policy:
                 if q is None or q[2] < p.contract["lot_size"]:
                     self.audit["protection_depth_missing"] += 1
                 else:
+                    p.last_depth_ms = ms(receipt)
                     bid_proxy = q[0] * (1 - self.slippage)
                     net_liquidation = ((bid_proxy - p.premium) * p.contract["lot_size"]
                                        - p.buy_cost - fees(p.contract, "SELL", bid_proxy))
@@ -254,6 +260,14 @@ class Policy:
             self.position.underlying_protection = UnderlyingProtection.start(
                 current["direction"], current["ltp"], current["stop"], current["target"])
             self.position.premium_protection = LongPremiumProtection.start(premium, contract["lot_size"])
+            self.position.last_depth_ms = ms(receipt)
+            if q[2] >= contract["lot_size"]:
+                bid_proxy = bid * (1 - self.slippage)
+                initial_net = ((bid_proxy - premium) * contract["lot_size"]
+                               - buy_cost - fees(contract, "SELL", bid_proxy))
+                reason = self.position.premium_protection.observe(initial_net)
+                if reason:
+                    self.request_exit(reason, ms(receipt))
         self.audit["paper_entries"] += 1
 
     def result(self):
@@ -352,6 +366,19 @@ def main():
                 p.fill_frame(prior_rows, options, started, receipt)
             current = rows_at(receipt)
             for p in policies:
+                # A position opened at this receipt cannot retroactively act on
+                # intervening ticks, but may request an exit from the current state.
+                if p.position is not None and p.position.entry_receipt == ms(receipt):
+                    row = current[p.position.contract["symbol"]]
+                    if not row["data_eligible"]:
+                        p.request_exit("stale_underlying_at_fill", ms(receipt))
+                    else:
+                        px = row["ltp"]
+                        sign = 1 if p.position.direction == "BUY" else -1
+                        if sign * (px - p.position.stop) <= 0:
+                            p.request_exit("underlying_stop_at_fill", ms(receipt))
+                        elif sign * (p.position.target - px) <= 0:
+                            p.request_exit("underlying_target_at_fill", ms(receipt))
                 p.decide(current, contracts, receipt)
 
     report = {"day": args.day, "capital_per_policy": args.capital,
