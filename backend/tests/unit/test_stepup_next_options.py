@@ -113,3 +113,53 @@ def test_no_closed_trades_is_not_a_profit_measurement():
     assert result["closed_trades"] == 0
     assert result["complete_net_pnl"] is None
     assert result["evaluation_status"] == "NO_CLOSED_TRADES"
+
+
+def test_standalone_can_admit_raw_transition_without_php_or_watch():
+    contract = {"key": "NFO:INFYTESTCE", "symbol": "INFY", "side": "CE",
+                "lot_size": 50, "instrument_token": 1}
+    row = {"symbol": "INFY", "direction": "BUY", "data_eligible": True,
+           "trigger_time": "09:19:50", "transitions": 1, "status": "WAIT",
+           "ltp": 1001, "stop": 995, "target": 1019, "reward_risk": 3}
+    rows = {"INFY": row}
+    contracts = {("INFY", "CE"): contract}
+    quotes = {contract["key"]: option_quote("09:20:00", bid=99.9, ask=100)}
+    raw = Policy("standalone_raw_5", 20000, 0)
+    confirmed = Policy("standalone_confirmed_5", 20000, 0)
+    raw.decide(rows, contracts, dt("09:20:01"), options=quotes)
+    confirmed.decide(rows, contracts, dt("09:20:01"), options=quotes)
+    assert raw.pending is not None and confirmed.pending is None
+    raw.fill_frame(rows, {contract["key"]: option_quote("09:20:15", bid=99.9, ask=100)},
+                   dt("09:20:15"), dt("09:20:16"))
+    assert raw.position is not None
+    assert raw.position.premium_protection.risk_inr == 250
+    assert raw.position.underlying_protection is not None
+
+
+def test_standalone_rejects_unaffordable_and_excessive_friction_at_entry():
+    contract = {"key": "NFO:INFYTESTCE", "symbol": "INFY", "side": "CE",
+                "lot_size": 50, "instrument_token": 1}
+    policy = Policy("standalone_raw_5", 20000, 0)
+    stamp = dt("09:20:01")
+    assert policy.standalone_depth(option_quote("09:20:00", bid=98, ask=100), contract, stamp) is None
+    assert policy.standalone_depth(option_quote("09:20:00", bid=99.9, ask=100, quantity=49), contract, stamp) is None
+    assert Policy("standalone_raw_5", 4000, 0).standalone_depth(
+        option_quote("09:20:00", bid=99.9, ask=100), contract, stamp) is None
+
+
+def test_reference_benchmark_requires_premarket_change_and_known_receipt():
+    from scripts.evaluate_stepup_next_options import ReferenceBook
+    book = ReferenceBook(dt("09:15:00").date())
+    row = {"direction": "BUY", "entry": 1000, "exit": 1020, "stoploss": 990, "signal_time": "09:15:20"}
+    underlying = {"INFY": {"data_eligible": True, "ltp": 1005}}
+    def source(stamp, values):
+        return {"complete": True, "response_received": dt(stamp).isoformat(), "rows": {"INFY": values}}
+    book.observe(source("09:14:55", row))
+    book.observe(source("09:15:25", row))
+    assert not book.rows(underlying, dt("09:15:25"))["INFY"]["data_eligible"]
+    changed = {**row, "entry": 1001, "signal_time": "09:15:30"}
+    book.observe(source("09:15:35", changed))
+    assert not book.rows(underlying, dt("09:15:34"))["INFY"]["data_eligible"]
+    assert book.rows(underlying, dt("09:15:35"))["INFY"]["data_eligible"]
+    assert book.rows(underlying, dt("09:15:35"))["INFY"]["transitions"] == 1
+    assert not book.rows(underlying, dt("09:16:06"))["INFY"]["data_eligible"]
