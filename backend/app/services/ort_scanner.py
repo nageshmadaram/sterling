@@ -183,7 +183,7 @@ async def acquire(client,market,day,cutoff,account):
                                     previous_histories=previous_histories,
                                     previous_gift=previous_gift,coverage=coverage)
             archive_digest=await asyncio.to_thread(save_capture,payload)
-        except (OSError,ValueError,TypeError):
+        except (OSError,ValueError,TypeError,EOFError):
             coverage.add("ARCHIVE_WRITE_FAILED")
         for row in rows:
             row["underlying"]=market
