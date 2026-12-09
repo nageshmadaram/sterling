@@ -15,6 +15,7 @@ const EmaTrendBoard = lazyWithPreloadRecovery(() => import('./board/EmaTrendBoar
 import { useEmaTrendSnapshot } from '../../hooks/useEmaTrend';
 import { emaTrendCampaignsToBoard, emaTrendSetupsToBoard } from './board/emaTrendAdapter';
 const SnapbackBoard = lazyWithPreloadRecovery(() => import('./board/SnapbackBoard').then(m => ({ default: m.SnapbackBoard })));
+const OrtBoard = lazyWithPreloadRecovery(() => import('./board/OrtBoard').then(m => ({ default: m.OrtBoard })));
 const ApexBoard = lazyWithPreloadRecovery(() => import('./board/ApexBoard').then(m => ({ default: m.ApexBoard })));
 const VectorBoard = lazyWithPreloadRecovery(() => import('./board/VectorBoard').then(m => ({ default: m.VectorBoard })));
 import { StepUpBoard } from './board/StepUpBoard';
@@ -74,7 +75,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   // selecting one would land on an empty pane that reads as a fault.
   const preferredEngine = useKiteSettings((st) => st.defaultSignalEngine);
   const engineOrder = useKiteSettings((st) => st.engineOrder);
-  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
+  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'price_rules' | 'apex' | 'vector' | 'ort'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
   // Direct browser notifications open the originating strategy rather than
   // the last visited tab. Treat the route as read-only UI state, never admission.
   const notificationEngineHandled = React.useRef(false);
@@ -208,7 +209,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   const touched = React.useRef(Boolean(sessionStorage.getItem('sterling.page.workspace.engine')));
   useEffect(() => {
     if (!tabs.length) return;
-    const present = (id: string) => id === 'stepup' || id === 'apex' || id === 'vector' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
+    const present = (id: string) => id === 'stepup' || id === 'apex' || id === 'vector' || id === 'ort' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
     if (!touched.current && preferredEngine && present(preferredEngine)
         && engine !== preferredEngine) {
       setEngine(preferredEngine as EngineId);
@@ -224,7 +225,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
   useEffect(() => {
     if (!tabs.length) return;
-    if (engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
+    if (engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && engine !== 'ort' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
   }, [tabs, engine, priceRulesOn]);
 
   useEffect(() => {
@@ -258,7 +259,10 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           tabs={tabs}
           active={engine}
           onSelect={selectEngine}
-          afterSupertrend={
+          afterSupertrend={<>
+            <button type="button" role="tab" aria-selected={engine === 'ort'} aria-label="Open ORT signals strategy" title="Options Range Theory signals"
+              onClick={() => { touched.current = true; setEngine('ort'); }} className="sb-tab"
+              style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='ort'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>ORT</button>
             <button
               type="button"
               role="tab"
@@ -288,7 +292,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 </span>
               )}
             </button>
-          }
+          </>}
           trailingTab={<>{priceRulesOn ? (
         <button type="button" role="tab" aria-selected={engine === 'price_rules'} title="Price Rules signals — published and armed entry plans"
           aria-label="Open Price Rules strategy" onClick={() => { touched.current = true; setEngine('price_rules'); }}
@@ -305,7 +309,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">
-          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && ((scanning || scanPending) ? (
+          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && engine !== 'ort' && ((scanning || scanPending) ? (
             <ToolbarButton
               title={
                 activeManualScan === 'supertrend' || (!activeManualScan && scanning)
@@ -336,14 +340,14 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             </ToolbarButton>
           ))}
           <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
-            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' ? undefined : engine})}>
+            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' || engine === 'ort' ? undefined : engine})}>
             <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
               <Glyph name="info" size={14} weight={1.8} />
               {Object.values(priority.stages).includes('error')&&<span aria-hidden="true"
                 style={{position:'absolute',top:-3,right:-3,width:6,height:6,borderRadius:'50%',background:'var(--k-red)'}}/>}
             </span>
           </ToolbarButton>
-          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
+          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && engine !== 'ort' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
             </ToolbarButton>
@@ -351,7 +355,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         </PaneHeaderActions>
       </div>
 
-      {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && settingsOpen && (
+      {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && engine !== 'ort' && settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>
         </div>
@@ -370,6 +374,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           <GammaMoveBoard onOpenChart={openChartFor} nowMs={nowMs} onOpenDetail={onOpenBoardDetail} />
         )}
         {engine === 'price_rules' && priceRulesOn && <PriceRulesBoard />}
+        {engine === 'ort' && <OrtBoard onOpenChart={openChartFor} />}
         {engine === 'apex' && <ApexBoard />}
         {engine === 'vector' && <VectorBoard />}
         {engine === 'ema_trend' && <EmaTrendBoard onOpenDetail={onOpenBoardDetail} onOpenChart={(key, mode, signal) => onOpenChart?.(key, 'chart', undefined, { strategy: 'ema_trend', emaTrendMode: mode, emaTrendSignalId: signal.emaTrend?.signalId, emaTrendCampaignId: signal.emaTrend?.campaignId, emaTrendConfigRevision: signal.emaTrend?.configRevision, timestamp_ms: signal.atMs || 0, direction: 'long', regime: 'BULL' })} />}
