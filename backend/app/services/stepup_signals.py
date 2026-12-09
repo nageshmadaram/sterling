@@ -138,6 +138,13 @@ def _resolve_session_date(now_ist: datetime) -> date:
     return d
 
 
+def _runtime_session_date(now_ist: datetime) -> date:
+    """Prepare today's runner before the first genuine opening observation."""
+    if time(9, 10) <= now_ist.time() < time(9, 15) and is_trading_day(now_ist.date(), "NSE"):
+        return now_ist.date()
+    return _resolve_session_date(now_ist)
+
+
 def _parse_ts(val: object) -> Optional[datetime]:
     """Parse Kite ISO string, space-separated timestamp, or datetime into IST."""
     if val is None or val == "":
@@ -713,6 +720,12 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             runner.token_to_sym = {tok: sym for sym, tok in tokens.items()}
         await _ensure_ticker_subscription(runner)
         runner.hydrate_error = None
+        now_preopen = datetime.now(IST)
+        if now_preopen.date().isoformat() == runner.session_date and now_preopen.time() < time(9, 15):
+            # Subscribe and persist before the opening tick; do not fetch 42
+            # historical series for a regular session that has not started.
+            runner.prebar_retry_after = _time.monotonic() + 5.0
+            return
         await asyncio.gather(*(_one(sym) for sym in STEPUP_UNIVERSE_42), return_exceptions=False)
         runner.prebar_retry_after = (_time.monotonic() + 15.0) if provisional_seen else 0.0
         now_hms = datetime.now(IST).strftime("%H:%M:%S")
@@ -737,7 +750,7 @@ async def supervise() -> None:
                 now_ist = datetime.now(IST)
                 in_window = (
                     is_trading_day(now_ist.date(), "NSE")
-                    and time(9, 14, 0) <= now_ist.time() <= time(16, 5, 0)
+                    and time(9, 10, 0) <= now_ist.time() <= time(16, 5, 0)
                 )
                 if in_window:
                     live_accts = [
@@ -750,9 +763,13 @@ async def supervise() -> None:
                         user = UserContext(user_id=acct.user_id)
                         key = (acct.user_id, str(acct.id))
                         runner = _runners.get(key)
-                        if (_runner_needs_refresh(runner, _resolve_session_date(now_ist).isoformat(),
+                        preopen = now_ist.time() < time(9, 15)
+                        warm_ready = (runner is not None and runner.ticker_subscribed
+                                      and len(runner.tokens) == len(STEPUP_UNIVERSE_42))
+                        if (_runner_needs_refresh(runner, _runtime_session_date(now_ist).isoformat(),
                                                   acct.last_login_at_ms)
-                                or len(runner.hydrated) < len(STEPUP_UNIVERSE_42)):
+                                or (preopen and not warm_ready)
+                                or (not preopen and len(runner.hydrated) < len(STEPUP_UNIVERSE_42))):
                             await get_signals(user, account_id=str(acct.id))
                         else:
                             await _ensure_ticker_subscription(runner)
@@ -777,7 +794,7 @@ async def get_signals(
 ) -> dict[str, Any]:
     """Return read-only StepUp signals, quotes, and BUY/SELL tables for the active Kite session."""
     now_ist = datetime.now(IST)
-    session_dt = _resolve_session_date(now_ist)
+    session_dt = _runtime_session_date(now_ist)
     session_str = session_dt.isoformat()
     phase = session_phase(now_ist, exchange="NSE")
     market_open = phase in ("continuous", "special_continuous")
