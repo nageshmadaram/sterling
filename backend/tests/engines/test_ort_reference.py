@@ -89,3 +89,63 @@ def test_same_bar_stop_and_target_is_not_a_claimed_win():
     rows,_,_=replay(spot,contracts,{1:ce,2:pe},DAY,675)
     match=next(r for r in rows if r["side"]=="CE" and r["confirmation_minute"]==665)
     assert match["outcome"]=="AMBIGUOUS_SAME_BAR"
+
+
+def test_staggered_model_one_waits_for_last_pair():
+    spot,ce,pe,contracts=fixture()
+    spot[665]=Bar(665,99,105,99,104)
+    spot[670]=Bar(670,104,113,103,110)
+    ce[670]=Bar(670,65,72,64,70)
+    pe[670]=Bar(670,70,80,65,69)
+    ref=references(660)[0]
+    assert evaluate(spot,ce,pe,contracts,DAY,660,665,ref,"CE",Counter()) is None
+    row=evaluate(spot,ce,pe,contracts,DAY,660,670,ref,"CE",Counter())
+    assert row is not None
+    assert row["variant"]=="STAGGERED_MODEL_ONE"
+    assert row["model_one_closes"]=={"primary":665,"opposite":665,"index":670}
+
+
+def test_later_purge_preserves_original_swept_low():
+    spot,ce,pe,contracts=fixture()
+    spot[665]=Bar(665,104,105,99,100)
+    spot[670]=Bar(670,100,114,99,112)
+    ce[665]=Bar(665,55,57,47,49)
+    ce[670]=Bar(670,49,65,48,63)
+    pe[665]=Bar(665,80,88,77,85)
+    pe[670]=Bar(670,85,86,67,69)
+    row=evaluate(spot,ce,pe,contracts,DAY,665,670,references(665)[0],"CE",Counter())
+    assert row is not None
+    assert row["sweep_minute"]==660 and row["purge_minute"]==665
+    assert row["stop"]==45 and row["later_purge_reference"]
+
+
+def test_ote_levels_are_frozen_supporting_ict_not_author_verified():
+    from app.engines.ort_continuation import ote_levels, observations
+    assert ote_levels(100,200)==(138,129.5,121)
+    spot,ce,pe,contracts=fixture()
+    parent=evaluate(spot,ce,pe,contracts,DAY,660,665,references(660)[0],"CE",Counter())
+    assert parent
+    ce[670]=Bar(670,65,66,52,54)
+    watch=observations(parent,ce,675)
+    assert watch["profile"]=="SUPPORTING_CRT_ICT_NOT_NOA_VERIFIED"
+    assert watch["impulse_high"]==68
+    assert watch["events"][0]["kind"]=="OTE_ZONE_TOUCH"
+    assert watch["events"][0]["minute"]==670
+    assert observations(parent,ce,670)["events"]==[]
+
+
+def test_kod_only_after_midpoint_and_confirmed_pivot():
+    from app.engines.ort_continuation import observations
+    spot,ce,pe,contracts=fixture()
+    parent=evaluate(spot,ce,pe,contracts,DAY,660,665,references(660)[0],"CE",Counter())
+    assert parent
+    ce.update({670:Bar(670,65,86,64,82),675:Bar(675,82,88,80,86),
+               680:Bar(680,86,87,78,81),685:Bar(685,81,91,79,90),
+               690:Bar(690,90,92,77,89)})
+    assert not any(e["kind"]=="KOD_RESEARCH" for e in observations(parent,ce,690)["events"])
+    events=observations(parent,ce,695)["events"]
+    kod=next(e for e in events if e["kind"]=="KOD_RESEARCH")
+    assert kod["minute"]==690 and kod["pivot_minute"]==680
+    assert kod["target_reference"]==100 and not kod["author_verified"]
+    ce[690]=Bar(690,90,101,77,89)
+    assert not any(e["kind"]=="KOD_RESEARCH" for e in observations(parent,ce,695)["events"])
