@@ -14,6 +14,7 @@ from app.engines.ort_reference import (
     ANCHOR, CLOSE, IST, LIMITATIONS, OPEN, VERSION, Contract, parse_bars,
     candidate_references, replay, select_pair,
 )
+from app.services.ort_evidence import capture_payload, save_capture
 from app.services.exchanges.kite.client import BACKGROUND_CALLS, _research_option_matches_underlying
 from app.services.exchanges.kite.errors import KiteError, KiteTokenError
 from app.services.kite_engine import market_hours
@@ -121,11 +122,13 @@ async def acquire(client,market,day,cutoff,account):
         gift={}
         previous_gift={}
         gift_status="UNAVAILABLE"
+        gift_token=None
         # Resolve the exact NSEIX symbol via Kite master. Do not hardcode a
         # historical token or substitute domestic NIFTY futures.
         try:
             gift_token=await client.resolve_token("GIFT NIFTY","NSEIX")
             if type(gift_token) is not int or gift_token<=0:
+                gift_token=None
                 raise ValueError("GIFT Nifty token unavailable")
             gift,previous_gift=await history(gift_token)
             if gift:
@@ -169,6 +172,19 @@ async def acquire(client,market,day,cutoff,account):
                                   previous_spot=previous_spot,previous_histories=previous_histories,
                                   gift=gift,previous_gift=previous_gift)
         coverage.update(missing)
+        if gift_status!="OBSERVED":
+            coverage.add("GIFT_HISTORY_INCOMPLETE")
+        archive_digest=None
+        try:
+            payload=capture_payload(market=market,day=day,cutoff=cutoff,
+                                    spot_token=spot_token,contracts=contracts,
+                                    spot=spot,histories=histories,gift_token=gift_token,
+                                    gift=gift,prior=prior,previous_spot=previous_spot,
+                                    previous_histories=previous_histories,
+                                    previous_gift=previous_gift,coverage=coverage)
+            archive_digest=await asyncio.to_thread(save_capture,payload)
+        except (OSError,ValueError,TypeError):
+            coverage.add("ARCHIVE_WRITE_FAILED")
         for row in rows:
             row["underlying"]=market
             row["exchange"]=exchange
@@ -176,6 +192,8 @@ async def acquire(client,market,day,cutoff,account):
                 row["reference_session_date"]=prior.isoformat() if prior else None
         return {**reply,"signals":rows,"coverage":sorted(coverage),
                 "gift_nifty":gift_status,"previous_session_date":prior.isoformat() if prior else None,
+                "archive_status":"SAVED" if archive_digest else "UNAVAILABLE",
+                "archive_digest":archive_digest,
                 "status":"INCOMPLETE" if coverage else "OBSERVED",
                 "diagnostics":{**stats,"spot_candles":len(spot),
                                "required_contracts":len(wanted),
