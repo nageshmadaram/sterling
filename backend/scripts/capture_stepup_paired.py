@@ -80,6 +80,7 @@ async def run(args):
     master_resolved = False
     option_capture_disabled = False
     selected_count = 0
+    observed_options = 0
 
     async def get_masters():
         results = {}
