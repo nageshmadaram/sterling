@@ -105,7 +105,7 @@ function OrtCard({row,onOpenChart}:{row:Signal;onOpenChart?:(symbol:string)=>voi
 export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
   const simulation=useIsSimulation();
   const accounts=useKiteAccounts();
-  const account=accounts.data?.active_id??'';
+  const account=accounts.isSuccess?(accounts.data?.active_id??''):'';
   const [market,setMarket]=useState<Market|'ALL'>('ALL');
   const [side,setSide]=useState<'ALL'|'CE'|'PE'>('ALL');
   const queries=useQueries({queries:MARKETS.map(m=>({
@@ -140,8 +140,9 @@ export function OrtBoard({onOpenChart}:{onOpenChart?:(symbol:string)=>void}){
       {relevant.map(({market:m,q,data})=><div key={m} className="apx-section-head">
         <strong>{marketName(m)}</strong>
         <span className="apx-status" data-tone={data?.status==='OBSERVED'?'good':q.isError||data?.status==='UNAVAILABLE'||data?.status==='INCOMPLETE'?'warn':'neutral'}>
-          {q.isError?'Data request failed':data?data.status.replaceAll('_',' ')+(data.cutoff_minute>=555?' · '+clock(data.cutoff_minute):''):'Waiting'}
+          {q.isError?'Data request failed':data?data.status.replaceAll('_',' ')+' · '+data.session_date+(data.cutoff_minute>=555?' · '+clock(data.cutoff_minute):''):'Waiting'}
         </span>
+        {data?.requested_cutoff_minute!==undefined&&data.requested_cutoff_minute>data.cutoff_minute&&<p className="apx-mode-note">Showing previous observation while the newer scan is pending or unavailable.</p>}
         {data?.coverage.length? <p className="apx-mode-note">{data.coverage.map(c=>reasons[c]??c.replaceAll('_',' ')).join(' · ')}</p>:null}
       </div>)}
       {rows.length?<div className="apx-list">{rows.map(row=><OrtCard key={row.id} row={row} onOpenChart={onOpenChart}/>)}</div>:<div className="apx-empty">
