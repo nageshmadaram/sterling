@@ -13,6 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.engines.stepup import STEPUP_UNIVERSE_42, StepUpLadderEngine
+from app.services.stepup_adaptive import UnderlyingProtection, POLICY as EXIT_POLICY
 
 IST = ZoneInfo("Asia/Kolkata")
 POLICY = "stepup-next-v1"
@@ -47,6 +48,10 @@ class SymbolEvidence:
     confirm_seconds: set[int] = field(default_factory=set)
     transitions: int = 0
     unavailable: str | None = None
+    shadow: UnderlyingProtection | None = None
+    shadow_transition: int = 0
+    shadow_entry_time: str | None = None
+    shadow_exit_time: str | None = None
 
 
 class StepUpNextBook:
@@ -96,12 +101,21 @@ class StepUpNextBook:
             return
         if _price(opening) and float(opening) != evidence.opening:
             self.invalid[symbol] = "Opening price changed"
+            self._invalidate_shadow(evidence)
             return
         if receipt - evidence.last_receipt > MAX_RECEIPT_GAP_MS:
             self.invalid[symbol] = "Observation gap exceeded 75 seconds; state uncertain"
+            self._invalidate_shadow(evidence)
             return
         if evidence.unavailable:
             return
+        if evidence.shadow and not evidence.shadow.exit_reason:
+            if seen.time() >= time(15, 20):
+                evidence.shadow.exit_reason = "session_time_exit"
+            else:
+                evidence.shadow.observe(price)
+            if evidence.shadow.exit_reason:
+                evidence.shadow_exit_time = seen.isoformat(timespec="milliseconds")
         state, events, diag = self.engine.on_tick(
             symbol=symbol, session_date=self.session_date, session_open=evidence.opening,
             ltp=price, ts=sample.hms)
@@ -115,6 +129,7 @@ class StepUpNextBook:
             evidence.path.popleft()
         if state is None or not state.active:
             evidence.unavailable = (diag.get("unavailable_reason") or "Unsupported ladder state")
+            self._invalidate_shadow(evidence)
             return
         if events:
             evidence.event = events[-1]
@@ -123,12 +138,31 @@ class StepUpNextBook:
             evidence.transitions += len(events)
         elif evidence.event is not None and len(evidence.confirm_seconds) < MIN_CONFIRM_SECONDS:
             evidence.confirm_seconds.add(epoch)
+        # Track observed underlying price, not a fabricated option fill.
+        if (seen.time() < time(15, 0) and evidence.transitions > evidence.shadow_transition
+                and (evidence.shadow is None or evidence.shadow.exit_reason is not None)
+                and evidence.event_received is not None
+                and receipt - evidence.event_received >= CONFIRM_MS
+                and len(evidence.confirm_seconds) >= MIN_CONFIRM_SECONDS):
+            row = self.snapshot(seen, market_open=True, symbols=(symbol,))["rows"][0]
+            if row["status"] == "WATCH":
+                evidence.shadow = UnderlyingProtection.start(
+                    state.direction, float(price), float(state.initial_stop), float(state.target_price))
+                evidence.shadow_transition = evidence.transitions
+                evidence.shadow_entry_time = seen.isoformat(timespec="milliseconds")
+                evidence.shadow_exit_time = None
 
-    def snapshot(self, now: datetime, *, market_open: bool, feed_blocked: bool = False) -> dict[str, Any]:
+    @staticmethod
+    def _invalidate_shadow(evidence: SymbolEvidence) -> None:
+        if evidence.shadow and not evidence.shadow.exit_reason:
+            evidence.shadow.exit_reason = "data_integrity_lost"
+
+    def snapshot(self, now: datetime, *, market_open: bool, feed_blocked: bool = False,
+                 symbols=STEPUP_UNIVERSE_42) -> dict[str, Any]:
         rows = []
         now_ms = int(now.timestamp() * 1000)
         open_now = market_open and now.date().isoformat() == self.session_date
-        for sym in STEPUP_UNIVERSE_42:
+        for sym in symbols:
             evidence = self.symbols.get(sym)
             state = self.engine.get_state(sym)
             row: dict[str, Any] = {"symbol": sym, "status": "WAIT", "data_eligible": False, "direction": None,
@@ -190,8 +224,25 @@ class StepUpNextBook:
                 row.update(status="WAIT", watch_side=None, reason=reason)
             elif evidence is not None and state is not None and state.active and not evidence.unavailable:
                 row["data_eligible"] = True
+            row["option_entry_action"] = ("BUY " + row["watch_side"]) if row["watch_side"] else None
+            row["adaptive_shadow"] = None
+            if evidence is not None and evidence.shadow is not None:
+                shadow = evidence.shadow
+                unavailable = (feed_blocked or self.overflow or sym in self.invalid or not open_now
+                               or not 0 <= now_ms - evidence.last_receipt <= MAX_OBSERVATION_AGE_MS)
+                status = ("EXIT_OBSERVED" if shadow.exit_reason and shadow.exit_reason != "data_integrity_lost"
+                          else "UNVERIFIED" if unavailable or shadow.exit_reason
+                          else "TRACKING")
+                row["adaptive_shadow"] = {
+                    "kind": "underlying_research_only", "entry_action": "BUY CE" if shadow.direction == "BUY" else "BUY PE",
+                    "status": status, "entry": shadow.entry, "initial_stop": shadow.initial_stop,
+                    "stop": shadow.stop, "target": shadow.target, "peak_r": round(shadow.peak_r, 3),
+                    "stage": shadow.stage, "exit_reason": shadow.exit_reason,
+                    "entry_observed_at": evidence.shadow_entry_time,
+                    "exit_observed_at": evidence.shadow_exit_time,
+                }
             rows.append(row)
-        return {"policy": POLICY, "research_only": True, "live_execution": False,
+        return {"policy": POLICY, "exit_policy": EXIT_POLICY, "research_only": True, "live_execution": False,
                 "option_economics_verified": False, "profitability_verified": False,
                 "observed_symbols": len(self.symbols),
                 "watch_count": sum(r["status"] == "WATCH" for r in rows), "rows": rows}
