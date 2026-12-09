@@ -35,6 +35,11 @@ NO_ENTRY_AFTER = time(15, 0)
 FORCE_EXIT_AT = time(15, 20)
 
 
+def policies_for_input(kite_only: bool):
+    """Choose comparators explicitly; no PHP-derived policy in Kite-only mode."""
+    return tuple(p for p in POLICIES if not kite_only or p not in REFERENCE_POLICIES)
+
+
 def clock(value):
     dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     return dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
@@ -514,7 +519,7 @@ def main():
         raise ValueError("No recorded session option universe")
     book = StepUpNextBook(args.day)
     standalone_book = StepUpNextBook(args.day, seed_end=time(9, 16), include_initial=True)
-    policies = [Policy(p, args.capital, args.slippage_bps) for p in POLICIES if not args.kite_only or p not in REFERENCE_POLICIES]
+    policies = [Policy(p, args.capital, args.slippage_bps) for p in policies_for_input(args.kite_only)]
     audit = Counter()
     tape = iter(ticks(args.tape, args.day, audit))
     next_tick = next(tape, None)

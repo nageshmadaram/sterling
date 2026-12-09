@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import time
 from zoneinfo import ZoneInfo
-from stepup_option_quotes import choose_contracts, summarize_option_quote
+from scripts.stepup_option_quotes import choose_contracts, summarize_option_quote
 from app.engines.stepup import STEPUP_UNIVERSE_42
 from app.services import stepup_signals
 from app.services.exchanges.kite import accounts
@@ -169,7 +169,7 @@ async def run(args):
              "complete_batches": complete, "incomplete_batches": count - complete,
              "max_consecutive_incomplete_batches": max_consecutive_missing,
              "probe": args.probe, "option_capture_requested": args.options,
-             "option_contracts_selected": selected_count, 
+             "option_contracts_selected": selected_count,
              "interval_seconds": args.interval,
              "scheduled_end": end.isoformat(), "live_execution": False,
              "input_mode": "KITE_ONLY",
