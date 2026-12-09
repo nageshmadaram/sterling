@@ -11,6 +11,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 import logging
+import time as _time
 from typing import Any, Mapping, Optional
 from zoneinfo import ZoneInfo
 
@@ -53,6 +54,7 @@ class SessionRunner:
     hydrate_task: Optional[asyncio.Task[None]] = None
     hydrate_error: Optional[str] = None
     last_updated_hms: Optional[str] = None
+    prebar_retry_after: float = 0.0
 
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
@@ -214,9 +216,38 @@ def _parse_quote_hms(q: Mapping[str, Any], session_date: str, default_hms: str) 
     return default_hms
 
 
+def _seed_opening_provisional(
+    runner: SessionRunner,
+    sym: str,
+    q: Mapping[str, Any],
+    default_hms: str,
+) -> bool:
+    """Seed provisional 09:15:20..09:16:15 state before the first 1m bar closes."""
+    if not q or runner.engine.get_state(sym) is not None:
+        return False
+    ltp = q.get("last_price")
+    ohlc = q.get("ohlc") if isinstance(q.get("ohlc"), Mapping) else {}
+    s_open = ohlc.get("open")
+    if not isinstance(ltp, (int, float)) or ltp <= 0 or not isinstance(s_open, (int, float)) or s_open <= 0:
+        return False
+    hms = _parse_quote_hms(q, runner.session_date, default_hms)
+    if not ("09:15:20" <= hms < "09:16:15"):
+        return False
+    runner.engine.seed_from_open_bar(
+        symbol=sym,
+        session_date=runner.session_date,
+        session_open=s_open,
+        bar0_close=ltp,
+        ts=hms,
+        day_high=ohlc.get("high"),
+        day_low=ohlc.get("low"),
+    )
+    return True
+
+
 def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], default_hms: str) -> None:
-    """Feed latest quote LTP (and pre-candle 09:15:20 init during opening minute)."""
-    if not q:
+    """Feed latest quote LTP onto already-hydrated symbols cleanly without skipping 09:15 replay."""
+    if not q or sym not in runner.hydrated:
         return
     ltp = q.get("last_price")
     ohlc = q.get("ohlc") if isinstance(q.get("ohlc"), Mapping) else {}
@@ -226,21 +257,6 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
 
     hms = _parse_quote_hms(q, runner.session_date, default_hms)
     st = runner.engine.get_state(sym)
-    if sym not in runner.hydrated:
-        # Live market 09:15:20..09:16:00 startup before first 1m candle closes.
-        if st is None and hms >= "09:15:20":
-            runner.engine.seed_from_open_bar(
-                symbol=sym,
-                session_date=runner.session_date,
-                session_open=s_open,
-                bar0_close=ltp,
-                ts=hms,
-                day_high=ohlc.get("high"),
-                day_low=ohlc.get("low"),
-            )
-            runner.hydrated.add(sym)
-        return
-
     if st is None or not st.active:
         return
     if st.last_ts and hms < st.last_ts:
@@ -327,8 +343,12 @@ def _replay_candles(
         day_high=h0,
         day_low=l0,
     )
+    run_high = h0
+    run_low = l0
     last_ts_s = parsed[0][0]
     for ts_s, hms, o, h, l, c in parsed[1:]:
+        run_high = max(run_high, h)
+        run_low = min(run_low, l)
         for px in (o, h, l, c):
             local_engine.on_tick(
                 symbol=sym,
@@ -336,8 +356,8 @@ def _replay_candles(
                 session_open=session_open,
                 session_date=runner.session_date,
                 ts=hms,
-                day_high=ohlc.get("high"),
-                day_low=ohlc.get("low"),
+                day_high=run_high,
+                day_low=run_low,
             )
         last_ts_s = ts_s
 
@@ -354,8 +374,10 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
     frm = f"{runner.session_date} 09:15:00"
     to = f"{runner.session_date} 15:35:00"
+    provisional_seen = False
 
     async def _one(sym: str) -> None:
+        nonlocal provisional_seen
         if sym in runner.hydrated:
             return
         tok = runner.tokens.get(sym)
@@ -377,7 +399,14 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 return
             candles = resp.get("candles", []) if isinstance(resp, dict) else []
             quote = runner.quotes.get(_quote_key(sym), {})
-            _replay_candles(runner, sym, candles, quote)
+            if not _replay_candles(runner, sym, candles, quote):
+                now_ist = datetime.now(IST)
+                if (
+                    now_ist.date().isoformat() == runner.session_date
+                    and time(9, 15, 20) <= now_ist.time() < time(9, 16, 15)
+                ):
+                    if _seed_opening_provisional(runner, sym, quote, now_ist.strftime("%H:%M:%S")):
+                        provisional_seen = True
 
     try:
         if not runner.tokens:
@@ -388,6 +417,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             runner.token_to_sym = {tok: sym for sym, tok in tokens.items()}
         runner.hydrate_error = None
         await asyncio.gather(*(_one(sym) for sym in STEPUP_UNIVERSE_42), return_exceptions=False)
+        runner.prebar_retry_after = (_time.monotonic() + 15.0) if provisional_seen else 0.0
         now_hms = datetime.now(IST).strftime("%H:%M:%S")
         _drain_live_ticks(runner)
         for sym in STEPUP_UNIVERSE_42:
@@ -490,7 +520,10 @@ async def get_signals(
         for sym in STEPUP_UNIVERSE_42:
             _apply_quote_sample(runner, sym, runner.quotes.get(_quote_key(sym), {}), now_hms)
 
-        need_hydrate = len(runner.hydrated) < len(STEPUP_UNIVERSE_42)
+        need_hydrate = (
+            len(runner.hydrated) < len(STEPUP_UNIVERSE_42)
+            and (refresh or _time.monotonic() >= runner.prebar_retry_after)
+        )
         if need_hydrate and (runner.hydrate_task is None or runner.hydrate_task.done()):
             runner.hydrate_task = asyncio.create_task(
                 _hydrate_session(runner, client),
