@@ -280,12 +280,22 @@ def replay(spot,contracts,histories,day,cutoff):
                     if row:
                         signals[row["id"]]=row
     grouped={}
-    for row in sorted(signals.values(),key=lambda r:(r["timestamp_ms"],r["id"])):
+    # Adjacent quarter / previous CRT is the documented primary target.
+    # Retain alternate reference levels rather than silently substituting them.
+    priority={"SSMT":0,"SMT":1,"OPENING":2}
+    for row in sorted(signals.values(),key=lambda r:(r["timestamp_ms"],priority[r["divergence"]],r["id"])):
         key=(row["token"],row["timestamp_ms"])
         if key in grouped:
             grouped[key]["alternate_references"].append(row["range"])
+            grouped[key]["alternate_ranges"].append({
+                "range":row["range"],"divergence":row["divergence"],
+                "low":row["range_low"],"high":row["range_high"],
+                "stop":row["stop"],"target":row["target"],
+                "smt_points":row["smt_points"],
+            })
         else:
             row["alternate_references"]=[]
+            row["alternate_ranges"]=[]
             grouped[key]=row
     for row in grouped.values():
         subsequent=histories[row["token"]]
