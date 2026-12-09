@@ -20,7 +20,7 @@ from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtec
 from app.services.snapback_costs_v2 import COST_SCHEDULE_VERSION_V2, statutory_charges_v2
 from app.engines.stepup import STEPUP_UNIVERSE_42
 
-POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_adaptive")
+POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_premium", "confirmed_adaptive")
 MAX_QUOTE_AGE_MS = 15_000
 MAX_PROTECTION_GAP_MS = 30_000
 MAX_SPREAD_PCT = 0.02
@@ -55,6 +55,34 @@ def depth(quote, contract, receipt):
             or not all(positive(v) for v in (bid, ask, bq, aq)) or bid > ask):
         return None
     return float(bid), float(ask), int(bq), int(aq)
+
+
+def premium_confirmation(previous, current, contract, receipt):
+    """Require fresh successive full-lot observations and bid above prior ask.
+
+    Experimental price-strength filter, not a demonstrated trading edge.
+    """
+    if previous is None or current is None:
+        return False
+    previous_quote, previous_receipt = previous
+    gap = ms(receipt) - ms(previous_receipt)
+    if not 0 < gap <= MAX_PROTECTION_GAP_MS:
+        return False
+    old, new = depth(previous_quote, contract, previous_receipt), depth(current, contract, receipt)
+    if old is None or new is None:
+        return False
+    try:
+        old_stamp = clock(previous_quote.get("exchange_timestamp") or previous_quote.get("timestamp"))
+        new_stamp = clock(current.get("exchange_timestamp") or current.get("timestamp"))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    if new_stamp <= old_stamp:
+        return False
+    lot = contract["lot_size"]
+    return (min(old[2], old[3], new[2], new[3]) >= lot
+            and (old[1] - old[0]) / old[1] <= MAX_SPREAD_PCT
+            and (new[1] - new[0]) / new[1] <= MAX_SPREAD_PCT
+            and new[0] > old[1])
 
 
 def ticks(path, day, audit):
@@ -133,7 +161,7 @@ class Policy:
         sign = 1 if row["direction"] == "BUY" else -1
         return sign * (row["ltp"] - row["stop"]) > 0 and sign * (row["target"] - row["ltp"]) > 0
 
-    def decide(self, rows, contracts, receipt):
+    def decide(self, rows, contracts, receipt, *, previous_options=None, options=None):
         if self.position is not None or self.pending is not None or receipt.time() >= NO_ENTRY_AFTER:
             return
         candidates = []
@@ -142,7 +170,13 @@ class Policy:
             side = "CE" if r["direction"] == "BUY" else "PE"
             if ident in self.used or not self.eligible(r) or (r["symbol"], side) not in contracts:
                 continue
-            candidates.append((r, ident, contracts[(r["symbol"], side)]))
+            contract = contracts[(r["symbol"], side)]
+            if self.name == "confirmed_premium" and not premium_confirmation(
+                    (previous_options or {}).get(contract["key"]),
+                    (options or {}).get(contract["key"]), contract, receipt):
+                self.audit["premium_confirmation_rejected"] += 1
+                continue
+            candidates.append((r, ident, contract))
         if not candidates:
             return
         r, ident, contract = min(candidates, key=lambda v: (-(v[0]["reward_risk"] or 0), v[0]["symbol"]))
@@ -243,7 +277,7 @@ class Policy:
             self.audit["entry_depth_missing"] += 1
             return
         bid, ask, _, _ = q
-        if self.name in ("confirmed_liquidity", "confirmed_adaptive") and (ask - bid) / ask > MAX_SPREAD_PCT:
+        if self.name in ("confirmed_liquidity", "confirmed_premium", "confirmed_adaptive") and (ask - bid) / ask > MAX_SPREAD_PCT:
             self.audit["spread_rejected"] += 1
             return
         premium = ask * (1 + self.slippage)
@@ -324,6 +358,7 @@ def main():
     tape = iter(ticks(args.tape, args.day, audit))
     next_tick = next(tape, None)
     prior_frame = -1
+    previous_options = {}
 
     def consume(until):
         nonlocal next_tick
@@ -379,12 +414,14 @@ def main():
                             p.request_exit("underlying_stop_at_fill", ms(receipt))
                         elif sign * (p.position.target - px) <= 0:
                             p.request_exit("underlying_target_at_fill", ms(receipt))
-                p.decide(current, contracts, receipt)
+                p.decide(current, contracts, receipt, previous_options=previous_options, options=options)
+            previous_options = {key: (quote, receipt) for key, quote in options.items()}
 
     report = {"day": args.day, "capital_per_policy": args.capital,
               "slippage_bps_each_side": args.slippage_bps,
               "cost_schedule": COST_SCHEDULE_VERSION_V2, "adaptive_exit_policy": EXIT_POLICY,
               "entry_transaction": "BUY CE or BUY PE only",
+              "premium_confirmation_policy": "fresh successive full-lot depth, spread <= 2%, current bid > previous ask; fixed exits; experimental",
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
               "policies": {p.name: p.result() for p in policies},
