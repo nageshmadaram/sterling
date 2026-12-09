@@ -20,7 +20,11 @@ from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtec
 from app.services.snapback_costs_v2 import COST_SCHEDULE_VERSION_V2, statutory_charges_v2
 from app.engines.stepup import STEPUP_UNIVERSE_42
 
-POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_premium", "confirmed_adaptive")
+POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_premium", "confirmed_adaptive",
+            "standalone_raw_5", "standalone_confirmed_5", "standalone_premium_5")
+STANDALONE_POLICIES = frozenset(("standalone_raw_5", "standalone_confirmed_5", "standalone_premium_5"))
+STANDALONE_RISK = 0.05
+MAX_INITIAL_FRICTION_FRACTION_OF_RISK = 0.5
 MAX_QUOTE_AGE_MS = 15_000
 MAX_PROTECTION_GAP_MS = 30_000
 MAX_SPREAD_PCT = 0.02
@@ -153,10 +157,32 @@ class Policy:
         self.audit = Counter()
         self.net = 0.0
 
+    def standalone_depth(self, quote, contract, receipt):
+        """Real full-lot two-sided depth and affordable, cost-aware risk.
+        Reject at both decision and later fill, without forecast premium targets.
+        """
+        q = depth(quote, contract, receipt)
+        if q is None:
+            return None
+        bid, ask, bq, aq = q
+        qty = contract["lot_size"]
+        if min(bq, aq) < qty or (ask - bid) / ask > MAX_SPREAD_PCT:
+            return None
+        buy = ask * (1 + self.slippage)
+        sell = bid * (1 - self.slippage)
+        buy_fee = fees(contract, "BUY", buy)
+        sell_fee = fees(contract, "SELL", sell)
+        if buy * qty + buy_fee > min(self.capital, self.capital + self.net):
+            return None
+        friction = (buy - sell) * qty + buy_fee + sell_fee
+        if friction > buy * qty * STANDALONE_RISK * MAX_INITIAL_FRICTION_FRACTION_OF_RISK:
+            return None
+        return q
+
     def eligible(self, row):
         if not row.get("data_eligible") or not row["trigger_time"] or not row["transitions"]:
             return False
-        if self.name != "raw_ticks" and row["status"] != "WATCH":
+        if self.name not in ("raw_ticks", "standalone_raw_5", "standalone_premium_5") and row["status"] != "WATCH":
             return False
         sign = 1 if row["direction"] == "BUY" else -1
         return sign * (row["ltp"] - row["stop"]) > 0 and sign * (row["target"] - row["ltp"]) > 0
@@ -171,7 +197,11 @@ class Policy:
             if ident in self.used or not self.eligible(r) or (r["symbol"], side) not in contracts:
                 continue
             contract = contracts[(r["symbol"], side)]
-            if self.name == "confirmed_premium" and not premium_confirmation(
+            if self.name in STANDALONE_POLICIES and self.standalone_depth(
+                    (options or {}).get(contract["key"]), contract, receipt) is None:
+                self.audit["standalone_economics_rejected"] += 1
+                continue
+            if self.name in ("confirmed_premium", "standalone_premium_5") and not premium_confirmation(
                     (previous_options or {}).get(contract["key"]),
                     (options or {}).get(contract["key"]), contract, receipt):
                 self.audit["premium_confirmation_rejected"] += 1
@@ -272,7 +302,9 @@ class Policy:
                 or current["transitions"] != ident[1] or current["direction"] != r["direction"]):
             self.audit["entry_cancelled"] += 1
             return
-        q = depth(options.get(contract["key"]), contract, receipt)
+        q = (self.standalone_depth(options.get(contract["key"]), contract, receipt)
+             if self.name in STANDALONE_POLICIES else
+             depth(options.get(contract["key"]), contract, receipt))
         if q is None or q[3] < contract["lot_size"]:
             self.audit["entry_depth_missing"] += 1
             return
@@ -290,10 +322,12 @@ class Policy:
         self.position = Position(contract, current["direction"], ident, ms(receipt), premium,
                                  current["ltp"], current["stop"], current["target"],
                                  abs(current["ltp"] - current["stop"]), buy_cost, 0)
-        if self.name == "confirmed_adaptive":
+        if self.name == "confirmed_adaptive" or self.name in STANDALONE_POLICIES:
             self.position.underlying_protection = UnderlyingProtection.start(
                 current["direction"], current["ltp"], current["stop"], current["target"])
-            self.position.premium_protection = LongPremiumProtection.start(premium, contract["lot_size"])
+            self.position.premium_protection = LongPremiumProtection.start(
+                premium, contract["lot_size"], **({"risk_fraction": STANDALONE_RISK}
+                if self.name in STANDALONE_POLICIES else {}))
             self.position.last_depth_ms = ms(receipt)
             if q[2] >= contract["lot_size"]:
                 bid_proxy = bid * (1 - self.slippage)
@@ -439,6 +473,12 @@ def main():
               "cost_schedule": COST_SCHEDULE_VERSION_V2, "adaptive_exit_policy": EXIT_POLICY,
               "entry_transaction": "BUY CE or BUY PE only",
               "premium_confirmation_policy": "fresh successive full-lot depth, spread <= 2%, current bid > previous ask; fixed exits; experimental",
+              "standalone_candidate": {
+                  "risk_fraction": STANDALONE_RISK,
+                  "initial_friction_fraction_of_risk": MAX_INITIAL_FRICTION_FRACTION_OF_RISK,
+                  "entry_modes": sorted(STANDALONE_POLICIES),
+                  "qualification": "Frozen after Dec9 exploratory diagnosis; no PHP signal input or live execution."
+              },
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
               "opening_symbols": sorted(book.symbols),
