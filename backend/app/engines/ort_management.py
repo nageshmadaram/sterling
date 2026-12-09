@@ -32,8 +32,10 @@ def management(parent, primary, opposite, index, cutoff, first_model_close):
         if hit_stop:
             if fixed=="OPEN_OR_UNOBSERVED":
                 fixed="AMBIGUOUS_SAME_BAR" if hit_target else "STOP_TOUCHED"
-            ride="AMBIGUOUS_SAME_BAR" if hit_target and "primary" not in completed else "STOP_TOUCHED"
-            events.append({"kind":ride,"minute":m})
+            observed_stop="AMBIGUOUS_SAME_BAR" if hit_target and "primary" not in completed else "STOP_TOUCHED"
+            if ride!="COVERAGE_GAP":
+                ride=observed_stop
+            events.append({"kind":observed_stop,"minute":m})
             break
         if hit_target and "primary" not in completed:
             completed["primary"]=m
