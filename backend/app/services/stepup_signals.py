@@ -405,7 +405,8 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
         return
 
     if events:
-        _update_close_settled_label(runner, sym, engine_hms, post_close_idx, note)
+        _update_close_settled_label(runner, sym, engine_hms, post_close_idx, note or
+            "Broker quote observation clock; reference publisher trigger time unknown")
 
     if "09:15:00" <= engine_hms <= "23:59:59":
         tape = _ensure_tape_writer(runner)
@@ -478,7 +479,8 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             if runner.data_sources.get(sym) == "backfill_1m":
                 runner.data_sources[sym] = "hybrid_tape_and_1m"
             if events:
-                _update_close_settled_label(runner, sym, hms, post_close_tick, c_note)
+                _update_close_settled_label(runner, sym, hms, post_close_tick, c_note or
+                    "Observed broker ticker clock; reference publisher trigger time unknown")
         except ValueError:
             pass
     # Retain observations for symbols whose hydration is still pending.
@@ -547,6 +549,8 @@ def _replay_symbol_hybrid(
         symbol=sym, session_date=runner.session_date, session_open=session_open,
         bar0_close=bar0_c, ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
         day_high=bar0_h, day_low=bar0_l)
+    runner.close_settled_labels[sym] = (
+        "09:16:00", "Opening-minute close proxy; actual initial trigger time unknown")
     # Merge actual timestamped observations *inside* completed candles before
     # their closing observation. Retain bar close as an explicit proxy for
     # missing tick coverage; never synthesize high/low chronology.
@@ -582,13 +586,18 @@ def _replay_symbol_hybrid(
             ticks_replayed += 1
             if evs:
                 _update_close_settled_label(
-                    runner, sym, hms, ts_s > stop, tick.close_note)
+                    runner, sym, hms, ts_s > stop, tick.close_note or (
+                        "Observed broker ticker clock; reference publisher trigger time unknown"
+                        if tick.source == "ticker" else
+                        "Recorded broker observation clock; reference publisher trigger time unknown"))
         elif evs:
             if ts_s > stop:
                 _update_close_settled_label(runner, sym, hms, True,
                     "Completed closing-session candle; exact trigger and execution time unknown")
             else:
-                runner.close_settled_labels.pop(sym, None)
+                start_hms = datetime.fromtimestamp(ts_s - 60, IST).strftime("%H:%M:%S")
+                _update_close_settled_label(runner, sym, hms, False,
+                    f"Completed candle close proxy ({start_hms}–{hms}); exact trigger time unknown")
         last_ts_s = ts_s
     replayed = local_engine.get_state(sym)
     if replayed is not None:
