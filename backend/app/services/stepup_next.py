@@ -224,6 +224,8 @@ class StepUpNextBook:
                 row.update(status="WAIT", watch_side=None, reason=reason)
             elif evidence is not None and state is not None and state.active and not evidence.unavailable:
                 row["data_eligible"] = True
+            if open_now and now.time() >= time(15, 0) and row["status"] == "WATCH":
+                row.update(status="WAIT", watch_side=None, reason="New entry window closed; existing shadow exit tracking only")
             row["option_entry_action"] = ("BUY " + row["watch_side"]) if row["watch_side"] else None
             row["adaptive_shadow"] = None
             if evidence is not None and evidence.shadow is not None:
