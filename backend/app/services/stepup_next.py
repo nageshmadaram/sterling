@@ -56,6 +56,7 @@ class StepUpNextBook:
         self.symbols: dict[str, SymbolEvidence] = {}
         self.invalid: dict[str, str] = {}
         self.overflow = False
+        self.last_watches: dict[str, dict[str, Any]] = {}
 
     def observe(self, symbol: str, sample: Any) -> None:
         """Use timestamped ticker observations only, never candle extrema."""
@@ -123,12 +124,40 @@ class StepUpNextBook:
             evidence.transitions += len(events)
         elif evidence.event is not None and len(evidence.confirm_seconds) < MIN_CONFIRM_SECONDS:
             evidence.confirm_seconds.add(epoch)
+        # Preserve the latest qualified observation independently of current
+        # eligibility. This is a research observation, never an order or fill.
+        if (evidence.event_received is not None
+                and receipt - evidence.event_received >= CONFIRM_MS
+                and len(evidence.confirm_seconds) >= MIN_CONFIRM_SECONDS):
+            row = self.snapshot(seen, market_open=True, only_symbol=symbol)["rows"][0]
+            if row["status"] == "WATCH":
+                self.last_watches[symbol] = {**row, "qualified_at": seen.isoformat(timespec="milliseconds")}
 
-    def snapshot(self, now: datetime, *, market_open: bool, feed_blocked: bool = False) -> dict[str, Any]:
+    def restore_history(self, loaded: Any) -> None:
+        """Restore historical evidence only, never re-enable live admission after a gap."""
+        replay = StepUpNextBook(self.session_date)
+        for sym, bucket in loaded.by_symbol.items():
+            seen_ids: set[str] = set()
+            # Receipt order, not OHLC or an assumed intraminute path.
+            ticks = sorted((t for t in bucket.ticks
+                            if t.causal and t.source == "ticker"
+                            and type(t.received_ms) is int and t.observation_id),
+                           key=lambda t: t.received_ms)
+            for tick in ticks:
+                if tick.observation_id in seen_ids:
+                    continue
+                seen_ids.add(tick.observation_id)
+                replay.observe(sym, tick)
+        for sym, row in replay.last_watches.items():
+            previous = self.last_watches.get(sym)
+            if previous is None or row["qualified_at"] > previous["qualified_at"]:
+                self.last_watches[sym] = {**row, "replayed": True}
+
+    def snapshot(self, now: datetime, *, market_open: bool, feed_blocked: bool = False, only_symbol: str | None = None) -> dict[str, Any]:
         rows = []
         now_ms = int(now.timestamp() * 1000)
         open_now = market_open and now.date().isoformat() == self.session_date
-        for sym in STEPUP_UNIVERSE_42:
+        for sym in ((only_symbol,) if only_symbol is not None else STEPUP_UNIVERSE_42):
             evidence = self.symbols.get(sym)
             state = self.engine.get_state(sym)
             row: dict[str, Any] = {"symbol": sym, "status": "WAIT", "data_eligible": False, "direction": None,
@@ -194,4 +223,7 @@ class StepUpNextBook:
         return {"policy": POLICY, "research_only": True, "live_execution": False,
                 "option_economics_verified": False, "profitability_verified": False,
                 "observed_symbols": len(self.symbols),
-                "watch_count": sum(r["status"] == "WATCH" for r in rows), "rows": rows}
+                "watch_count": sum(r["status"] == "WATCH" for r in rows), "rows": rows,
+                "historical_watches": ([] if only_symbol is not None else
+                    [{**r, "status": "HISTORICAL", "data_eligible": False}
+                     for r in self.last_watches.values()])}
