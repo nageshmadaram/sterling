@@ -71,7 +71,13 @@ def follow(trade, underlying, option, contract, bps, variant):
             fill = i + 2
             sell = option[fill][0] * (1 - slip)
             net = (sell - premium) * qty - buy_fee - fee(contract, "SELL", sell)
+            # Boundary open is a sensitivity proxy, not a guaranteed executable
+            # quote: its timestamp coincides with completed-bar availability.
+            early_sell = option[i + 1][0] * (1 - slip)
+            early_net = (early_sell - premium) * qty - buy_fee - fee(contract, "SELL", early_sell)
             return {"net": net, "exit_bar": fill, "decision_bar": i, "reason": reason,
+                    "boundary_open_net_proxy": early_net,
+                    "boundary_vs_delayed_delta": early_net - net,
                     "decision_net_proxy": mark, "exit_latency_net_delta": net - mark,
                     "peak_net_close_proxy": max(marks), "worst_net_close_proxy": min(marks),
                     "final_underlying_stop": up.stop, "final_net_stop": op.stop_net_inr}
@@ -94,7 +100,7 @@ def main():
     result = {"session": DAY, "promotion_eligible": False, "live_execution": False,
               "qualification": "Matched-entry retrospective minute proxies; not a portfolio result. "
               "Exit delay and modeled charges preserved. No exact ticker or bid/ask replay, "
-              "no held-out validation. No threshold search.", "slippage": {}}
+              "no held-out validation. No threshold search. Boundary-open sensitivity uses a coincident-time price proxy, not an executable fill. Delayed baseline is unchanged.", "slippage": {}}
     for bps_s, policies in report["results"].items():
         bps = int(bps_s)
         reference = policies["confirmed_close"]
@@ -122,11 +128,27 @@ def main():
                              "worsened": sum(d < -1e-7 for d in deltas),
                              "unchanged": sum(abs(d) <= 1e-7 for d in deltas),
                              "exit_reasons": dict(Counter(r["exits"][v]["reason"] for r in rows)),
-                             "decision_to_fill_delta_sum": round(sum(r["exits"][v]["exit_latency_net_delta"] for r in rows),2)}
+                             "decision_to_fill_delta_sum": round(sum(r["exits"][v]["exit_latency_net_delta"] for r in rows),2),
+                             "boundary_open_net_sum": round(sum(r["exits"][v]["boundary_open_net_proxy"] for r in rows),2),
+                             "boundary_vs_delayed_delta_sum": round(sum(r["exits"][v]["boundary_vs_delayed_delta"] for r in rows),2),
+                             "boundary_improved": sum(r["exits"][v]["boundary_vs_delayed_delta"] > 1e-7 for r in rows),
+                             "boundary_worsened": sum(r["exits"][v]["boundary_vs_delayed_delta"] < -1e-7 for r in rows)}
         result["slippage"][bps_s] = {"baseline_reproduced": True, "aggregates": aggregates, "rows": rows}
     with args.output.open("x", encoding="utf-8") as f:
         json.dump(result, f, indent=2, allow_nan=False)
     print(json.dumps({k:v["aggregates"] for k,v in result["slippage"].items()},indent=2))
+    for bps_s, comparison in result["slippage"].items():
+        print("PER_TRADE_DIAGNOSTIC", bps_s, flush=True)
+        for row in comparison["rows"]:
+            v = row["exits"]["fixed"]
+            print(json.dumps({"symbol": row["symbol"], "entry_action": row["entry_action"],
+                "entry_bar": row["entry_bar"], "exit_reason": v["reason"],
+                "decision_net": round(v["decision_net_proxy"], 2),
+                "boundary_open_net": round(v["boundary_open_net_proxy"], 2),
+                "delayed_net": round(v["net"], 2),
+                "peak_net_before_exit": round(v["peak_net_close_proxy"], 2),
+                "worst_net_before_exit": round(v["worst_net_close_proxy"], 2),
+                "combined_net": round(row["exits"]["combined"]["net"], 2)}, allow_nan=False))
     print("MATCHED_EXIT_DIAGNOSTIC=COMPLETE")
 
 
