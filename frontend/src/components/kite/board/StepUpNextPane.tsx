@@ -40,7 +40,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <div className="stepup-next-message" role="status">
         {blocked || (loading ? 'Loading real Kite observations…' : !data ? 'Challenger observations unavailable.'
           : !marketOpen ? 'Regular market closed. No actionable watches.'
-          : 'CE / PE watch refers to underlying direction only. No option strike, premium or executable trade is implied.')}
+          : 'BUY CE and BUY PE are both long-option watches. Adaptive stops below track underlying prices only; no option fill is implied.')}
       </div>
       <div className="stepup-controls">
         <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..."
@@ -60,14 +60,14 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
             <thead><tr>
               <th scope="col">Symbol</th><th scope="col">Watch</th><th scope="col">LTP</th>
               <th scope="col">Ladder / target / stop</th><th scope="col">Reward / risk</th>
-              <th scope="col">Momentum / efficiency</th><th scope="col">Observed trigger</th>
+              <th scope="col">Momentum / efficiency</th><th scope="col">Observed trigger</th><th scope="col">Adaptive exit (underlying)</th>
               <th scope="col">Qualification</th>
             </tr></thead>
-            <tbody>{rows.length === 0 ? <tr><td colSpan={8} className="stepup-empty">No qualified observations to display.</td></tr> :
+            <tbody>{rows.length === 0 ? <tr><td colSpan={9} className="stepup-empty">No qualified observations to display.</td></tr> :
               rows.map(row => <tr key={row.symbol}>
-                <td><strong>{row.symbol}</strong><span className="stepup-sub">{row.direction ?? '—'}</span></td>
-                <td className={row.status === 'WATCH' ? row.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell' : ''}>
-                  <strong>{row.status === 'WATCH' ? `WATCH ${row.watch_side}` : 'WAIT'}</strong>
+                <td><strong>{row.symbol}</strong><span className="stepup-sub">{row.direction === 'BUY' ? 'Bullish' : row.direction === 'SELL' ? 'Bearish' : '—'}</span></td>
+                <td className={row.status === 'WATCH' ? 'stepup-cell-buy' : ''}>
+                  <strong>{row.status === 'WATCH' ? `BUY ${row.watch_side} WATCH` : 'WAIT'}</strong>
                 </td>
                 <td className="stepup-num">{fmt(row.ltp)}</td>
                 <td className="stepup-num">{fmt(row.entry)}<span className="stepup-sub">T: {fmt(row.target)}</span><span className="stepup-sub">SL: {fmt(row.stop)}</span></td>
@@ -75,12 +75,21 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
                 <td className="stepup-num">{row.momentum_r == null ? '—' : `${fmt(row.momentum_r)}R`}
                   <span className="stepup-sub">{row.efficiency == null ? '—' : `${fmt(row.efficiency * 100)}%`}</span></td>
                 <td className="stepup-num" title={row.received_at ?? undefined}>{fmt(row.trigger_price)}<span className="stepup-sub">{row.trigger_time ?? '—'}</span></td>
+                <td>{row.adaptive_shadow ? <>
+                  <strong>{row.adaptive_shadow.entry_action} · {row.adaptive_shadow.status === 'TRACKING'
+                    ? row.adaptive_shadow.stage : row.adaptive_shadow.status === 'EXIT_OBSERVED'
+                    ? 'Exit observed' : 'Unverified'}</strong>
+                  <span className="stepup-sub">Entry {fmt(row.adaptive_shadow.entry)} · Target {fmt(row.adaptive_shadow.target)}</span>
+                  <span className="stepup-sub">SL {fmt(row.adaptive_shadow.initial_stop)} → {fmt(row.adaptive_shadow.stop)}</span>
+                  <span className="stepup-sub">Peak {fmt(row.adaptive_shadow.peak_r)}R</span>
+                  {row.adaptive_shadow.exit_reason && <span className="stepup-sub">{row.adaptive_shadow.exit_reason.replace(/_/g, ' ')}</span>}
+                </> : 'Awaiting qualified observation'}</td>
                 <td>{row.reason}</td>
               </tr>)}</tbody>
           </table>
         </div>
       </div>
-      <p className="stepup-next-foot">The challenger requires a genuine opening observation and does not invent a historical tick path. Thresholds are experimental until independent net-cost validation.</p>
+      <p className="stepup-next-foot">The challenger requires a genuine opening observation and does not invent a historical tick path. Adaptive underlying protection is experimental. Option premium protection is evaluated using separately recorded bid/ask data; no live option position is managed.</p>
     </div>
   );
 }
