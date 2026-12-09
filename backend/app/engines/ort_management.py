@@ -69,17 +69,15 @@ def management(parent, primary, opposite, index, cutoff, first_model_close):
             for p in purges:
                 if p>=m:
                     continue
-                if first_model_close(primary,p,m,-1)!=m:
-                    continue
-                # Opposite premium and index must confirm the reverse
-                # direction on the same or earlier closed candle.
+                primary_close=first_model_close(primary,p,m,-1)
+                # All three reverse confirmations may be staggered.
                 a=first_model_close(opposite,p,m,1)
                 i=first_model_close(index,p,m,-direction)
-                if a is None or i is None or max(a,i,m)!=m:
+                if primary_close is None or a is None or i is None or max(primary_close,a,i)!=m:
                     continue
                 events.append({"kind":"REVERSE_MODEL_ONE_RESEARCH","minute":m,
                                "purge_minute":p,"close_reference":b.close,
-                               "confirmation_minutes":{"primary":m,"opposite":a,"index":i}})
+                               "confirmation_minutes":{"primary":primary_close,"opposite":a,"index":i}})
                 ride="REVERSE_MODEL_ONE_RESEARCH"
                 break
             if ride=="REVERSE_MODEL_ONE_RESEARCH":
