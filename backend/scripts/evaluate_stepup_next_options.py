@@ -468,6 +468,7 @@ def main():
     if not contracts:
         raise ValueError("No recorded session option universe")
     book = StepUpNextBook(args.day)
+    standalone_book = StepUpNextBook(args.day, seed_end=time(9, 16), include_initial=True)
     policies = [Policy(p, args.capital, args.slippage_bps) for p in POLICIES]
     audit = Counter()
     tape = iter(ticks(args.tape, args.day, audit))
@@ -485,8 +486,9 @@ def main():
         while next_tick is not None and next_tick[1].received_ms <= until:
             sym, sample = next_tick
             book.observe(sym, sample)
+            standalone_book.observe(sym, sample)
             for p in policies:
-                p.monitor(sym, sample, book)
+                p.monitor(sym, sample, standalone_book if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else book)
             next_tick = next(tape, None)
 
     def consume_reference(until):
@@ -496,8 +498,8 @@ def main():
         for source in sorted(ready, key=lambda s: clock(s["response_received"])):
             reference.observe(source)
 
-    def rows_at(dt):
-        return {r["symbol"]: r for r in book.snapshot(dt, market_open=time(9, 15) <= dt.time() < time(15, 30))["rows"]}
+    def rows_at(dt, model=book):
+        return {r["symbol"]: r for r in model.snapshot(dt, market_open=time(9, 15) <= dt.time() < time(15, 30))["rows"]}
 
     with args.paired.open(encoding="utf-8") as fh:
         for line in fh:
@@ -520,9 +522,10 @@ def main():
                 continue
             consume(ms(started))
             prior_rows = rows_at(started)
-            prior_reference_rows = reference.rows(prior_rows, started)
+            prior_standalone_rows = rows_at(started, standalone_book)
+            prior_reference_rows = reference.rows(prior_standalone_rows, started)
             for p in policies:
-                p.before_frame(prior_rows, started)
+                p.before_frame(prior_standalone_rows if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else prior_rows, started)
             options = kite.get("options") or {}
             audit["option_frames"] += 1
             audit["option_quote_rows"] += sum(q is not None for q in options.values())
@@ -543,16 +546,18 @@ def main():
             # already-started quote request.
             consume(ms(receipt))
             for p in policies:
-                p.fill_frame(prior_reference_rows if p.name in REFERENCE_POLICIES else prior_rows,
+                p.fill_frame(prior_reference_rows if p.name in REFERENCE_POLICIES else
+                             prior_standalone_rows if p.name in STANDALONE_POLICIES else prior_rows,
                              options, started, receipt)
             current = rows_at(receipt)
             consume_reference(receipt)
-            current_reference_rows = reference.rows(current, receipt)
+            current_standalone_rows = rows_at(receipt, standalone_book)
+            current_reference_rows = reference.rows(current_standalone_rows, receipt)
             for p in policies:
                 # A position opened at this receipt cannot retroactively act on
                 # intervening ticks, but may request an exit from the current state.
                 if p.position is not None and p.position.entry_receipt == ms(receipt):
-                    row = current[p.position.contract["symbol"]]
+                    row = (current_standalone_rows if p.name in ADAPTIVE_5_POLICIES or p.name in REFERENCE_POLICIES else current)[p.position.contract["symbol"]]
                     if not row["data_eligible"]:
                         p.request_exit("stale_underlying_at_fill", ms(receipt))
                     else:
@@ -562,7 +567,8 @@ def main():
                             p.request_exit("underlying_stop_at_fill", ms(receipt))
                         elif sign * (p.position.target - px) <= 0:
                             p.request_exit("underlying_target_at_fill", ms(receipt))
-                p.decide(current_reference_rows if p.name in REFERENCE_POLICIES else current,
+                p.decide(current_reference_rows if p.name in REFERENCE_POLICIES else
+                         current_standalone_rows if p.name in STANDALONE_POLICIES else current,
                          contracts, receipt, previous_options=previous_options, options=options)
             previous_options = {key: (quote, receipt) for key, quote in options.items()}
 
@@ -575,6 +581,10 @@ def main():
                   "risk_fraction": STANDALONE_RISK,
                   "initial_friction_fraction_of_risk": MAX_INITIAL_FRICTION_FRACTION_OF_RISK,
                   "entry_modes": sorted(STANDALONE_POLICIES),
+                  "opening_seed_end": "09:16:00",
+                  "initial_observed_state_candidate": True,
+                  "observed_opening_symbols": len(standalone_book.symbols),
+                  "invalid_symbols": dict(standalone_book.invalid),
                   "qualification": "Frozen after Dec9 exploratory diagnosis; no PHP signal input or live execution."
               },
               "php_benchmark": {"premarket_baseline_symbols": len(reference.baseline),
