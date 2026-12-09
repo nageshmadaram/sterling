@@ -14,7 +14,7 @@ IST = ZoneInfo("Asia/Kolkata")
 OPEN, ANCHOR, CLOSE = 555, 570, 930
 QUARTERS = ((570,660),(660,750),(750,840),(840,930))
 MANIPULATION_TIMES = (630,705,750,870)  # earlier classical model, not a later-model gate
-VERSION = "ORT_REFERENCE_3"
+VERSION = "ORT_REFERENCE_4"
 LIMITATIONS = (
     "Model #1 body boundary, SMT measurement and entry price are reconstructed, not author-verified.",
     "HTF narrative and exact OTE/KOD author settings are not formalized. Continuation observations use explicitly labelled supporting CRT/ICT research profiles.",
@@ -346,6 +346,10 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         "expiry":contract.expiry,"timestamp_ms":ts,"purge_minute":purge,
         "confirmation_minute":confirm,"entry":entry,"stop":stop,"target":target,
         "spot_at_signal":spot[confirm].close,"range":ref.name,"range_low":own["low"],
+        "opposite_token":pair[1].token if side=="CE" else pair[0].token,
+        "opposite_range_low":other["low"],"opposite_range_high":other["high"],
+        "index_range_low":index["low"],"index_range_high":index["high"],
+        "expiry_day":contract.expiry==day.isoformat(),
         "range_high":own["high"],"model":ref.model,"divergence":ref.divergence,
         "index_structure":index["kind"],"ce_structure":own["kind"] if side=="CE" else other["kind"],
         "pe_structure":own["kind"] if side=="PE" else other["kind"],
@@ -359,6 +363,17 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
         "smt_minimum":ref.minimum,"smt_upper":ref.upper,
         "threshold_status":"UPPER_BAND_MET" if smt_points>=ref.upper else "WITHIN_STATED_BAND",
         "model_one_level":body_level(primary,purge,1),
+        "entry_geometry":{
+            "purge_open":primary[purge].open,"purge_high":primary[purge].high,
+            "purge_low":primary[purge].low,"purge_close":primary[purge].close,
+            "primary_confirmation_close":primary[primary_close].close,
+            "primary_confirmation_open":primary[primary_close].open,
+            "primary_confirmation_high":primary[primary_close].high,
+            "primary_confirmation_low":primary[primary_close].low,
+            "selection":"UNRESOLVED_AUTHOR_ENTRY_VARIANT",
+            "reference_policy":"LAST_CORRELATED_CONFIRMATION_CLOSE",
+            "intrabar_order":"UNKNOWN_FROM_OHLC"
+        },
         "model_one_span":confirm-purge+5,
         "invalidation_pct":round(100*(entry-stop)/entry,4),
         "ote_kod_status":"SUPPORTING_RESEARCH_ONLY",
@@ -418,17 +433,10 @@ def replay(spot,contracts,histories,day,cutoff,*,previous_spot=None,previous_his
             grouped[key]=row
     for row in grouped.values():
         subsequent=histories[row["token"]]
-        outcome="OPEN_OR_UNOBSERVED"
-        for m in range(row["confirmation_minute"]+5,cutoff,5):
-            b=subsequent.get(m)
-            if b is None:
-                outcome="COVERAGE_GAP"
-                break
-            stop=b.low<=row["stop"]; target=b.high>=row["target"]
-            if stop or target:
-                outcome="AMBIGUOUS_SAME_BAR" if stop and target else "STOP_TOUCHED" if stop else "TARGET_TOUCHED"
-                break
-        row["outcome"]=outcome
+        from app.engines.ort_management import management
+        row["management"]=management(row,subsequent,histories.get(row["opposite_token"],{}),
+                                     spot,cutoff,first_model_close)
+        row["outcome"]=row["management"]["fixed_range_outcome"]
         from app.engines.ort_continuation import observations
         row["continuation_research"]=observations(row,subsequent,cutoff)
         last=subsequent.get(cutoff-5)
