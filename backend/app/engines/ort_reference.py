@@ -14,11 +14,13 @@ IST = ZoneInfo("Asia/Kolkata")
 OPEN, ANCHOR, CLOSE = 555, 570, 930
 QUARTERS = ((570,660),(660,750),(750,840),(840,930))
 MANIPULATION_TIMES = (630,705,750,870)  # earlier classical model, not a later-model gate
-VERSION = "ORT_REFERENCE_1"
+VERSION = "ORT_REFERENCE_2"
 LIMITATIONS = (
     "Model #1 body boundary, SMT measurement and entry price are reconstructed, not author-verified.",
-    "HTF narrative, OTE, KOD, previous-day targets and alternate confirmation variants are not yet formalized.",
-    "Nearest listed expiry is a provisional contract policy; GIFT Nifty and all-TS external confirmation are unavailable in this Kite scan.",
+    "HTF narrative and exact OTE/KOD geometry are not formalized; no guessed entry rules are used.",
+    "Previous-day quarters and two-SMT exceptions are separate research variants; exact historical fidelity remains unverified.",
+    "Nearest listed expiry is a provisional policy; expiry-day decay and alternate expiry rules need author verification.",
+    "GIFT Nifty is supplementary observed evidence; all-TS cross-index premium confirmation is not formalized.",
     "Q4 is observation only; source preference is Q2/Q3. No live execution.",
 )
 
@@ -42,6 +44,7 @@ class Reference:
     divergence: str
     minimum: float
     upper: float
+    prior: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,6 +113,37 @@ def references(m):
     return out
 
 
+def previous_references(m):
+    """Separate previous-session quarter variant (Noa #9128, #9734, #12474).
+    Negative coordinates denote the previous trading session, not calendar day.
+    Q4/earlier quarters are enumerated, not claimed equivalent to author choice.
+    """
+    if not OPEN<=m<CLOSE:
+        return []
+    return [Reference(f"Previous day Q{i+1}",a-1440,b-1440,OPEN,
+                      "Previous-day ORT","PRIOR",8,10,True)
+            for i,(a,b) in enumerate(QUARTERS)]
+
+
+def with_previous(today,previous):
+    return {**{m-1440:Bar(m-1440,b.open,b.high,b.low,b.close)
+               for m,b in (previous or {}).items()},**today}
+
+
+def candidate_references(m,include_previous=False):
+    return references(m)+(previous_references(m) if include_previous else [])
+
+
+def observed_since_reference(rows,ref,confirm):
+    if not ref.prior:
+        return segment(rows,ref.end,confirm+5)
+    tail=segment(rows,ref.end,CLOSE-1440) if ref.end<CLOSE-1440 else []
+    if ref.end<CLOSE-1440 and not tail:
+        return []
+    current=segment(rows,OPEN,confirm+5)
+    return tail+current if current else []
+
+
 def body_level(rows,purge,direction):
     p=rows.get(purge)
     if p is None:
@@ -152,6 +186,22 @@ def geometry(rows,ref,purge,direction):
     return {"kind":kind,"gap":round(gap,8),"low":low,"high":high,"extreme":extreme}
 
 
+def aligned_smt(rows,ref,primary,purge,direction):
+    """Noa #11677: compare pair candles at the TS instrument's matching times.
+    The selected reference extreme's earliest timestamp is a disclosed tie rule.
+    Preserve full-range non-confirmation independently of this point measure.
+    """
+    base=segment(primary,ref.start,ref.end)
+    if not base or purge not in rows:
+        return None
+    anchor=min(base,key=lambda b:(b.low,b.minute)).minute
+    if anchor not in rows:
+        return None
+    old,new=rows[anchor],rows[purge]
+    gap=(new.low-old.low) if direction==1 else (old.high-new.high)
+    return {"anchor_minute":anchor,"points":round(gap,8)}
+
+
 def reclaimed(g,b,direction):
     return g["low"]<b.close<g["high"]
 
@@ -172,11 +222,11 @@ def select_pair(spot,contracts,day):
     return max(ce,key=lambda c:c.strike),min(pe,key=lambda c:c.strike)
 
 
-def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats):
+def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats,*,gift=None):
     """Evaluate one candidate using only candles available by confirm close."""
     if not ref.end<=purge<confirm or purge<ref.active_start or confirm>=CLOSE:
         return None
-    if ref not in references(confirm) or ref not in references(purge):
+    if ref not in candidate_references(confirm,ref.prior) or ref not in candidate_references(purge,ref.prior):
         return None
     if not all(purge in x and confirm in x for x in (spot,ce,pe)):
         stats["missing_aligned_candles"]+=1
@@ -200,10 +250,13 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats):
         return None
     if index["kind"] not in ("TS","SMT"):
         return None
-    if side=="PE" and index["kind"]!="SMT":
-        stats["undocumented_pe_index_variant"]+=1
+    # Noa #10199 permits two TS or two SMT configurations. A PE with
+    # index TS is separately labelled as a symmetric reconstruction.
+    aligned=aligned_smt(opposite,ref,primary,purge,-1)
+    if aligned is None:
+        stats["missing_aligned_candles"]+=1
         return None
-    if other["gap"]<ref.minimum:
+    if aligned["points"]<ref.minimum or other["gap"]<ref.minimum:
         stats["below_smt_band"]+=1
         return None
     stats["smt_checks_passed"]+=1
@@ -211,13 +264,30 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats):
         return None
     if index["kind"]=="TS" and not reclaimed(index,spot[confirm],direction):
         return None
-    if not model_one(primary,purge,confirm,1) or not model_one(opposite,purge,confirm,-1):
+    primary_model=model_one(primary,purge,confirm,1)
+    opposite_model=model_one(opposite,purge,confirm,-1)
+    index_model=model_one(spot,purge,confirm,direction)
+    other_now=geometry(opposite,ref,confirm,-1)
+    index_now=geometry(spot,ref,confirm,direction)
+    if not other_now or other_now["gap"]<ref.minimum or not index_now:
+        return None
+    if not primary_model:
+        stats["primary_model_one_missing"]+=1
+        return None
+    # Strict model requires all three charts; #11620/#12489 allow a
+    # separate two-SMT variant when Model #1 is not perfect across all.
+    two_smt=index["kind"]=="SMT" and index_now["gap"]>0
+    if opposite_model and index_model:
+        variant="STRICT_MODEL_ONE"
+    elif two_smt:
+        variant="TWO_SMT_EXCEPTION"
+        stats["two_smt_exception"]+=1
+    else:
         stats["model_one_not_synchronized"]+=1
         return None
-    other_now=geometry(opposite,ref,confirm,-1)
-    if not other_now or other_now["gap"]<ref.minimum:
-        return None
-    observed=segment(primary,ref.end,confirm+5)
+    if side=="PE" and index["kind"]=="TS":
+        variant="SYMMETRIC_PE_REFERENCE"
+    observed=observed_since_reference(primary,ref,confirm)
     if not observed:
         stats["missing_range_candles"]+=1
         return None
@@ -234,6 +304,15 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats):
         return None
     at=datetime(day.year,day.month,day.day,confirm//60,confirm%60,tzinfo=IST)
     ts=int(at.timestamp()*1000)+300000
+    gift_structure=None
+    if gift:
+        g=geometry(gift,ref,purge,direction)
+        g_now=geometry(gift,ref,confirm,direction)
+        if g and g_now:
+            gift_structure={"kind":g["kind"],"gap":g["gap"],
+                            "model_one":model_one(gift,purge,confirm,direction),
+                            "nonconfirmation_at_close":g_now["gap"]>0}
+    smt_points=min(aligned["points"],other["gap"],other_now["gap"])
     return {
         "id":f"{day}:{contract.token}:{purge}:{confirm}:{ref.start}:{ref.end}",
         "symbol":contract.symbol,"token":contract.token,"side":side,"strike":contract.strike,
@@ -243,48 +322,59 @@ def evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats):
         "range_high":own["high"],"model":ref.model,"divergence":ref.divergence,
         "index_structure":index["kind"],"ce_structure":own["kind"] if side=="CE" else other["kind"],
         "pe_structure":own["kind"] if side=="PE" else other["kind"],
-        "smt_points":min(other["gap"],other_now["gap"]),
+        "smt_points":smt_points,"smt_aligned_points":aligned["points"],
+        "smt_anchor_minute":aligned["anchor_minute"],"smt_range_gap":other["gap"],
+        "gift_structure":gift_structure,"variant":variant,
+        "model_one_pairs":{"primary":primary_model,"opposite":opposite_model,"index":index_model},
+        "prior_reference":ref.prior,
         "smt_minimum":ref.minimum,"smt_upper":ref.upper,
-        "threshold_status":"UPPER_BAND_MET" if min(other["gap"],other_now["gap"])>=ref.upper else "WITHIN_STATED_BAND",
+        "threshold_status":"UPPER_BAND_MET" if smt_points>=ref.upper else "WITHIN_STATED_BAND",
         "model_one_level":body_level(primary,purge,1),
+        "model_one_span":confirm-purge+5,
+        "invalidation_pct":round(100*(entry-stop)/entry,4),
+        "ote_kod_status":"UNRESOLVED_AUTHOR_GEOMETRY",
         "q4":confirm>=840,"state":"REFERENCE_CANDIDATE","author_verified":False,
         "live_execution":False,
     }
 
 
-def replay(spot,contracts,histories,day,cutoff):
+def replay(spot,contracts,histories,day,cutoff,*,previous_spot=None,previous_histories=None,gift=None,previous_gift=None):
     """Causal intraday replay using the exact contract selected at purge close."""
     signals={}
     missing=set()
     stats=Counter()
+    include_previous=bool(previous_spot)
+    all_spot=with_previous(spot,previous_spot)
+    all_gift=with_previous(gift or {},previous_gift)
+    all_histories={token:with_previous(rows,(previous_histories or {}).get(token)) for token,rows in histories.items()}
     if cutoff>=OPEN+5 and not segment(spot,OPEN,cutoff):
         missing.add("INDEX_HISTORY_GAP")
     for purge in sorted(spot):
         if purge+5>cutoff:
             continue
-        refs=references(purge)
+        refs=candidate_references(purge,include_previous)
         if not refs:
             continue
         pair=select_pair(spot[purge].close,contracts,day)
         if pair is None:
             missing.add("ATM_PAIR_UNAVAILABLE")
             continue
-        ce,pe=(histories.get(c.token) for c in pair)
+        ce,pe=(all_histories.get(c.token) for c in pair)
         if not ce or not pe:
             missing.add("OPTION_HISTORY_UNAVAILABLE")
             continue
         for confirm in range(purge+5,min(purge+20,cutoff-5)+1,5):
             for ref in refs:
                 for side in ("CE","PE"):
-                    row=evaluate(spot,ce,pe,pair,day,purge,confirm,ref,side,stats)
+                    row=evaluate(all_spot,ce,pe,pair,day,purge,confirm,ref,side,stats,gift=all_gift)
                     if row:
                         signals[row["id"]]=row
     grouped={}
     # Adjacent quarter / previous CRT is the documented primary target.
     # Retain alternate reference levels rather than silently substituting them.
-    priority={"SSMT":0,"SMT":1,"OPENING":2}
+    priority={"SSMT":0,"SMT":1,"OPENING":2,"PRIOR":3}
     for row in sorted(signals.values(),key=lambda r:(r["timestamp_ms"],priority[r["divergence"]],r["id"])):
-        key=(row["token"],row["timestamp_ms"])
+        key=(row["token"],row["timestamp_ms"],row["model"],row["variant"])
         if key in grouped:
             grouped[key]["alternate_references"].append(row["range"])
             grouped[key]["alternate_ranges"].append({
