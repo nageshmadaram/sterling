@@ -94,7 +94,12 @@ def verify(payload):
     annotated=[compare_annotation(case,rows,coverage) for case in payload.get("annotated_cases",[])
                if case.get("session_date")==day.isoformat()
                and (not payload.get("market") or case.get("market")==payload["market"])]
+    from app.engines.ort_expiry import index_led, weekly_pair
+    expiry_context=index_led(spot,gift or {},contracts,histories,day,cutoff)
+    weekly_master=[Contract(**r) for r in payload.get("weekly_contract_master",[])]
+    weekly=weekly_pair(spot[max(spot)].close,weekly_master,day) if spot and "weekly_contract_master" in payload else {"status":"NOT_CAPTURED"}
     return {"session_date":day.isoformat(),"coverage":coverage,"diagnostics":diagnostics,
+            "expiry_context":expiry_context,"weekly_contract_reference":weekly,
             "candidate_count":len(rows),"comparisons":comparisons,"annotation_comparisons":annotated,
             "matched":sum(c["status"]=="MATCH" for c in comparisons),
             "total":len(comparisons),"author_verified":False,
