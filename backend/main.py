@@ -426,6 +426,9 @@ async def _application_lifespan(app: FastAPI):
     # Research-only supervisor is inert until explicitly provisioned by trusted code.
     from app.services import vector_runtime
     vector_supervisor_task = asyncio.create_task(vector_runtime.supervise(), name="vector-research-supervisor")
+    # Read-only StepUp real-data supervisor keeps 42 tokens streaming via KiteTicker + session tick tape.
+    from app.services import stepup_signals as _stepup_signals
+    stepup_supervisor_task = asyncio.create_task(_stepup_signals.supervise(), name="stepup-signal-supervisor")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -456,8 +459,9 @@ async def _application_lifespan(app: FastAPI):
     vector_supervisor_task.cancel()
     await asyncio.gather(vector_supervisor_task, return_exceptions=True)
     await vector_runtime.stop_all()
-    from app.services import stepup_signals as _stepup_signals
-    _stepup_signals.clear()
+    stepup_supervisor_task.cancel()
+    await asyncio.gather(stepup_supervisor_task, return_exceptions=True)
+    await _stepup_signals.stop()
 
     web_push_task.cancel()
     notification_task.cancel()

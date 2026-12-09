@@ -116,7 +116,7 @@ function StepUpSideTable({
                         {fmtPx(row.chg)} {fmtPct(row.pct_chg)}
                       </span>
                     </td>
-                    <td className={cellCls}>
+                    <td className={cellCls} title={row.signal_time_note ?? undefined}>
                       <strong>{row.direction ?? '—'}</strong>
                       <span className="stepup-sub">{row.signal_time ?? '—'}</span>
                     </td>
@@ -214,6 +214,13 @@ export function StepUpBoard({ onOpenChart }: Props) {
           <span>Updated: <strong>{data?.updated_time ?? '--:--:--'}</strong></span>
           <span>Session: <strong>{data?.session_date ?? '—'}</strong></span>
           <span>Hydrated: <strong>{data ? `${data.hydrated_count}/${data.total_count}` : '0/42'}</strong></span>
+          {data?.provenance && (
+            <span
+              title={`Real Zerodha Kite feed · Open live ${data.provenance.live_open_symbols}/42 · Ticks replayed ${data.provenance.recorded_ticks_replayed + data.provenance.live_ticks_applied} · 1m backfill bars ${data.provenance.backfill_1m_bars}`}
+            >
+              Feed: <strong>{data.provenance.live_tick_symbols > 0 ? `${data.provenance.live_tick_symbols}/42 Live` : '1m+Quote'}</strong>
+            </span>
+          )}
           <span>Read-only · V4 Kite</span>
         </div>
 

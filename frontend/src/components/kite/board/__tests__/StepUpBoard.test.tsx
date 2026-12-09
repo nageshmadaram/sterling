@@ -18,6 +18,16 @@ const sampleResponse = {
   hydrating: false,
   reason: null,
   hydrate_error: null,
+  provenance: {
+    source: 'zerodha_kite',
+    synthetic: false,
+    ticker_subscribed: true,
+    live_open_symbols: 42,
+    live_tick_symbols: 42,
+    recorded_ticks_replayed: 1200,
+    live_ticks_applied: 50,
+    backfill_1m_bars: 0,
+  },
   buy_count: 1,
   sell_count: 1,
   abstained_count: 0,
@@ -36,7 +46,8 @@ const sampleResponse = {
       high: 26041.85,
       low: 25840.2,
       direction: 'BUY' as const,
-      signal_time: '15:38:39',
+      signal_time: '15:30+ Close',
+      signal_time_note: 'Settled after 15:30 market close (Kite index feed 17:35:05)',
       entry: 25937.9,
       entry_level: 'open',
       exit: 25998,
@@ -115,6 +126,8 @@ describe('StepUpBoard', () => {
       expect(screen.getAllByRole('columnheader', { name: hdr })).toHaveLength(2);
     }
     expect(screen.getByText('O-H same')).toBeTruthy();
+    expect(screen.getByText('42/42 Live')).toBeTruthy();
+    expect(screen.getByText('15:30+ Close').closest('td')?.getAttribute('title')).toContain('17:35:05');
 
     fireEvent.click(screen.getByRole('button', { name: '1.NIFTY' }));
     expect(onOpenChart).toHaveBeenCalledWith('NSE:NIFTY 50');

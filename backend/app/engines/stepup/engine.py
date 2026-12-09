@@ -481,6 +481,10 @@ def project_row(
     symbol: str,
     state: Optional[StepUpState],
     quote: Optional[Mapping[str, Any]] = None,
+    *,
+    signal_time_override: Optional[str] = None,
+    signal_time_note: Optional[str] = None,
+    data_source: Optional[str] = None,
 ) -> dict[str, Any]:
     """Build API row matching all 8 MarketMaddy HTML table columns for UI display."""
     sym = normalize_symbol(symbol)
@@ -498,6 +502,7 @@ def project_row(
         float(prev_close_raw) if prev_close_raw is not None else None,
     )
     active = bool(state is not None and state.active)
+    sig_time = signal_time_override if signal_time_override is not None else (state.signal_time if state else None)
     return {
         "symbol": sym,
         "exchange": exch,
@@ -510,7 +515,9 @@ def project_row(
         "high": round(float(high_raw), 2) if high_raw is not None else None,
         "low": round(float(low_raw), 2) if low_raw is not None else None,
         "direction": state.direction if state else None,
-        "signal_time": state.signal_time if state else None,
+        "signal_time": sig_time,
+        "signal_time_note": signal_time_note,
+        "data_source": data_source,
         "entry": float(state.entry_price) if state else None,
         "entry_level": state.entry_label if state else None,
         "exit": float(state.target_price) if state else None,
