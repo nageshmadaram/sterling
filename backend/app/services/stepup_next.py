@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from math import isfinite
 from typing import Any
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from app.engines.stepup import STEPUP_UNIVERSE_42, StepUpLadderEngine
@@ -55,8 +56,12 @@ class SymbolEvidence:
 
 
 class StepUpNextBook:
-    def __init__(self, session_date: str):
+    def __init__(self, session_date: str, *, seed_end=SEED_END, include_initial=False):
+        if not SEED_START <= seed_end <= time(9, 16):
+            raise ValueError("Opening seed window outside experimental bounds")
         self.session_date = session_date
+        self.seed_end = seed_end
+        self.include_initial = include_initial
         self.engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
         self.symbols: dict[str, SymbolEvidence] = {}
         self.invalid: dict[str, str] = {}
@@ -85,7 +90,7 @@ class StepUpNextBook:
         if evidence is None:
             if dt.time() < SEED_START:
                 return
-            if dt.time() > SEED_END or seen.time() > SEED_END:
+            if dt.time() > self.seed_end or seen.time() > self.seed_end:
                 self.invalid[symbol] = "Opening observation missing; next full session required"
                 return
             if not _price(opening):
@@ -96,6 +101,15 @@ class StepUpNextBook:
             evidence = SymbolEvidence(float(opening), float(price), sample.hms, epoch, receipt)
             evidence.path.append((epoch, float(price)))
             self.symbols[symbol] = evidence
+            if self.include_initial:
+                state = self.engine.get_state(symbol)
+                if state is not None and state.active:
+                    # Initial state is an observed candidate, not an assumed
+                    # fill at the opening price or a fabricated transition.
+                    evidence.event = SimpleNamespace(at_ltp=price, ts=sample.hms)
+                    evidence.event_received = receipt
+                    evidence.confirm_seconds = {epoch}
+                    evidence.transitions = 1
             return
         if epoch < evidence.last_epoch or receipt < evidence.last_receipt:
             return
@@ -216,7 +230,7 @@ class StepUpNextBook:
                 reason = self.invalid[sym]
             elif not open_now:
                 reason = "Regular market closed; historical observation only"
-            elif evidence is None and now.time() > SEED_END:
+            elif evidence is None and now.time() > self.seed_end:
                 reason = "Opening ticker not captured; no reconstructed entry"
             elif evidence is not None and not 0 <= now_ms - evidence.last_receipt <= MAX_OBSERVATION_AGE_MS:
                 reason = "Current observation stale"
