@@ -16,10 +16,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app.services.stepup_next import StepUpNextBook, IST
+from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection, POLICY as EXIT_POLICY
 from app.services.snapback_costs_v2 import COST_SCHEDULE_VERSION_V2, statutory_charges_v2
 from app.engines.stepup import STEPUP_UNIVERSE_42
 
-POLICIES = ("raw_ticks", "confirmed", "confirmed_adaptive")
+POLICIES = ("raw_ticks", "confirmed", "confirmed_liquidity", "confirmed_adaptive")
 MAX_QUOTE_AGE_MS = 15_000
 MAX_SPREAD_PCT = 0.02
 NO_ENTRY_AFTER = time(15, 0)
@@ -108,6 +109,8 @@ class Position:
     favorable: float
     exit_reason: str | None = None
     exit_decided_ms: int | None = None
+    underlying_protection: UnderlyingProtection | None = None
+    premium_protection: LongPremiumProtection | None = None
 
 
 class Policy:
@@ -163,15 +166,16 @@ class Policy:
             return
         px = evidence.price
         sign = 1 if p.direction == "BUY" else -1
+        if p.underlying_protection is not None:
+            reason = p.underlying_protection.observe(px)
+            p.stop = p.underlying_protection.stop
+            if reason:
+                self.request_exit(reason, sample.received_ms)
+            return
         if sign * (px - p.stop) <= 0:
             self.request_exit("underlying_stop", sample.received_ms)
         elif sign * (p.target - px) <= 0:
             self.request_exit("underlying_target", sample.received_ms)
-        elif self.name == "confirmed_adaptive":
-            p.favorable = max(p.favorable, sign * (px - p.underlying))
-            if p.favorable >= p.initial_risk:
-                proposed = p.underlying + sign * (p.favorable - 0.5 * p.initial_risk)
-                p.stop = max(p.stop, proposed) if sign == 1 else min(p.stop, proposed)
 
     def before_frame(self, rows, started):
         if self.position is not None:
@@ -195,15 +199,27 @@ class Policy:
                 net = gross - p.buy_cost - sell_cost
                 self.net += net
                 self.trades.append({"contract": p.contract["key"], "symbol": p.contract["symbol"],
-                    "side": p.contract["side"], "quantity": p.contract["lot_size"],
+                    "side": p.contract["side"], "entry_action": "BUY " + p.contract["side"],
+                    "exit_action": "SELL_TO_CLOSE " + p.contract["side"], "quantity": p.contract["lot_size"],
                     "entry_receipt_ms": p.entry_receipt, "exit_receipt_ms": ms(receipt),
                     "buy_price_proxy": p.premium, "sell_price_proxy": px,
                     "gross": gross, "fees": p.buy_cost + sell_cost, "net": net,
-                    "exit_reason": p.exit_reason})
+                    "exit_reason": p.exit_reason,
+                    "initial_underlying_stop": p.underlying_protection.initial_stop if p.underlying_protection else None,
+                    "final_underlying_stop": p.stop,
+                    "premium_peak_net_inr": p.premium_protection.peak_net_inr if p.premium_protection else None,
+                    "premium_stop_net_inr": p.premium_protection.stop_net_inr if p.premium_protection else None})
                 self.position = None
-            elif (self.name == "confirmed_adaptive" and not p.exit_reason and q is not None
-                  and q[0] <= p.premium * 0.8):
-                self.request_exit("option_premium_protection", ms(receipt))
+            elif p.premium_protection is not None and not p.exit_reason:
+                if q is None or q[2] < p.contract["lot_size"]:
+                    self.audit["protection_depth_missing"] += 1
+                else:
+                    bid_proxy = q[0] * (1 - self.slippage)
+                    net_liquidation = ((bid_proxy - p.premium) * p.contract["lot_size"]
+                                       - p.buy_cost - fees(p.contract, "SELL", bid_proxy))
+                    reason = p.premium_protection.observe(net_liquidation)
+                    if reason:
+                        self.request_exit(reason, ms(receipt))
             return
         if self.pending is None:
             return
@@ -221,7 +237,7 @@ class Policy:
             self.audit["entry_depth_missing"] += 1
             return
         bid, ask, _, _ = q
-        if self.name == "confirmed_adaptive" and (ask - bid) / ask > MAX_SPREAD_PCT:
+        if self.name in ("confirmed_liquidity", "confirmed_adaptive") and (ask - bid) / ask > MAX_SPREAD_PCT:
             self.audit["spread_rejected"] += 1
             return
         premium = ask * (1 + self.slippage)
@@ -234,6 +250,10 @@ class Policy:
         self.position = Position(contract, current["direction"], ident, ms(receipt), premium,
                                  current["ltp"], current["stop"], current["target"],
                                  abs(current["ltp"] - current["stop"]), buy_cost, 0)
+        if self.name == "confirmed_adaptive":
+            self.position.underlying_protection = UnderlyingProtection.start(
+                current["direction"], current["ltp"], current["stop"], current["target"])
+            self.position.premium_protection = LongPremiumProtection.start(premium, contract["lot_size"])
         self.audit["paper_entries"] += 1
 
     def result(self):
@@ -336,7 +356,8 @@ def main():
 
     report = {"day": args.day, "capital_per_policy": args.capital,
               "slippage_bps_each_side": args.slippage_bps,
-              "cost_schedule": COST_SCHEDULE_VERSION_V2,
+              "cost_schedule": COST_SCHEDULE_VERSION_V2, "adaptive_exit_policy": EXIT_POLICY,
+              "entry_transaction": "BUY CE or BUY PE only",
               "contracts": len(contracts), "audit": dict(audit),
               "observed_opening_symbols": len(book.symbols),
               "policies": {p.name: p.result() for p in policies},
