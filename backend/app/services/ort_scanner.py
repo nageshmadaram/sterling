@@ -16,6 +16,8 @@ from app.engines.ort_reference import (
 )
 from app.services.ort_evidence import capture_payload, save_capture
 from app.engines.ort_htf import context as htf_context, daily_rows
+from app.engines.ort_expiry import index_led, weekly_pair
+from dataclasses import asdict
 from app.services.exchanges.kite.client import BACKGROUND_CALLS, _research_option_matches_underlying
 from app.services.exchanges.kite.errors import KiteError, KiteTokenError
 from app.services.kite_engine import market_hours
@@ -29,7 +31,7 @@ _JOBS = {}
 _SCAN_LIMIT = asyncio.Semaphore(2)
 
 
-def contracts_from_master(rows, name, exchange, day):
+def contracts_from_master(rows, name, exchange, day, *, nearest_only=True):
     if not isinstance(rows,list) or not rows:
         raise ValueError("Option master unavailable")
     result={}
@@ -64,6 +66,8 @@ def contracts_from_master(rows, name, exchange, day):
         tokens.add(token)
     if not result:
         raise ValueError("No matching option contracts")
+    if not nearest_only:
+        return list(result.values())
     expiry=min(key[0] for key in result)
     return [c for c in result.values() if c.expiry==expiry]
 
@@ -123,6 +127,7 @@ async def acquire_htf(client,market,day,cutoff,spot,spot_token,exchange,history)
 
 async def acquire(client,market,day,cutoff,account):
     """Reconstruct a regular session from synchronized real broker candles."""
+    started=monotonic()
     exchange,spot_token=_binding(market)
     reply=_base(account,market,day,cutoff)
     coverage=set()
@@ -167,7 +172,12 @@ async def acquire(client,market,day,cutoff,account):
         if not previous_spot:
             coverage.add("PREVIOUS_INDEX_HISTORY_UNAVAILABLE")
         raw=await client.get_pcr_instrument_master(exchange)
-        contracts=contracts_from_master(raw,market,exchange,day)
+        all_contracts=contracts_from_master(raw,market,exchange,day,nearest_only=False)
+        expiry=min(c.expiry for c in all_contracts)
+        contracts=[c for c in all_contracts if c.expiry==expiry]
+        next_week=day+timedelta(days=7-day.weekday())
+        weekly_contracts=[c for c in all_contracts if next_week.isoformat()<=c.expiry<(next_week+timedelta(days=7)).isoformat()]
+        weekly=weekly_pair(spot[max(spot)].close,weekly_contracts,day)
         wanted={}
         # Most recent purge-time ATM pairs get priority if the bounded history
         # budget is exhausted. Older omitted pairs are explicit coverage gaps.
@@ -203,7 +213,10 @@ async def acquire(client,market,day,cutoff,account):
             coverage.add("GIFT_HISTORY_INCOMPLETE")
         htf={"status":"UNAVAILABLE","author_verified":False,"as_of_minute":cutoff}
         htf_evidence=None
+        expiry_context=index_led(spot,gift,contracts,histories,day,cutoff)
         try:
+            if monotonic()-started>SCAN_TIMEOUT-20:
+                raise asyncio.TimeoutError
             htf,htf_evidence=await asyncio.wait_for(
                 acquire_htf(client,market,day,cutoff,spot,spot_token,exchange,history),
                 timeout=12,
@@ -222,6 +235,7 @@ async def acquire(client,market,day,cutoff,account):
                                     previous_gift=previous_gift,coverage=coverage)
             if htf_evidence is not None:
                 payload["htf_context_evidence"]=htf_evidence
+            payload["weekly_contract_master"]=[asdict(c) for c in sorted(weekly_contracts,key=lambda c:c.token)]
             archive_digest=await asyncio.to_thread(save_capture,payload)
         except (OSError,ValueError,TypeError,EOFError):
             coverage.add("ARCHIVE_WRITE_FAILED")
@@ -234,6 +248,7 @@ async def acquire(client,market,day,cutoff,account):
                 "gift_nifty":gift_status,"previous_session_date":prior.isoformat() if prior else None,
                 "archive_status":"SAVED" if archive_digest else "UNAVAILABLE",
                 "archive_digest":archive_digest,"htf_context":htf,
+                "expiry_context":expiry_context,"weekly_contract_reference":weekly,
                 "status":"INCOMPLETE" if coverage else "OBSERVED",
                 "diagnostics":{**stats,"spot_candles":len(spot),
                                "required_contracts":len(wanted),
