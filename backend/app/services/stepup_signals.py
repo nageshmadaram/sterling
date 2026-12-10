@@ -710,6 +710,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                 close = min(int(now_history.timestamp())//60*60,
                             _hms_to_epoch(runner.session_date,"15:30:00"))
                 runner.next_book.minute_proxy_as_of[sym] = datetime.fromtimestamp(close,IST).isoformat()
+                runner.next_book.minute_proxy_received_at[sym] = now_history.isoformat()
         except Exception:
             _log.exception("StepUp Next minute proxy unavailable for %s", sym)
         if already_hydrated:
@@ -847,10 +848,17 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     except ValueError:
         return {**empty, "reason": "INVALID_SESSION_DATE"}
     if (day.isoformat() != session_date or day > now.date() or
-            day < now.date() - timedelta(days=7)):
-        return {**empty, "reason": "HISTORY_DATE_OUTSIDE_SEVEN_DAY_WINDOW"}
+            day < now.date() - timedelta(days=90)):
+        return {**empty, "reason": "HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW"}
     if day == now.date() and now.time() < time(15, 30):
-        return {**empty, "reason": "SESSION_IN_PROGRESS_USE_LIVE"}
+        # Current session history is the account-scoped live ledger and
+        # completed-minute research; no independent historical runner.
+        current = _runners.get((user.user_id,str(acct.id)))
+        if current is None or current.session_date != session_date:
+            return {**empty,"reason":"SESSION_IN_PROGRESS_USE_LIVE"}
+        return {**empty,"reason":reason,"next_strategy":current.next_book.snapshot(now,market_open=True,
+            feed_blocked=(not current.ticker_subscribed or bool(current.next_queue) or current.tick_queue_overflow
+                or bool(current.tick_tape and current.tick_tape.dropped_frames)))}
     acct_id = str(acct.id)
     book = StepUpNextBook(session_date)
     loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)

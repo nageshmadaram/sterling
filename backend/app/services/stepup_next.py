@@ -63,6 +63,7 @@ class StepUpNextBook:
         self.replay_coverage: dict[str, Any] = {}
         self.minute_proxy: dict[str, list[dict[str, Any]]] = {}
         self.minute_proxy_as_of: dict[str, str] = {}
+        self.minute_proxy_received_at: dict[str, str] = {}
         self.signal_sink: Callable[[dict[str, Any]], None] | None = None
 
     def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
@@ -287,6 +288,26 @@ class StepUpNextBook:
             elif evidence is not None and state is not None and state.active and not evidence.unavailable:
                 row["data_eligible"] = True
             rows.append(row)
+        # A completed close fetched near its close is a current research
+        # candidate, distinct from a ticker watch or a historical replay.
+        minute_candidates = []
+        if open_now and now.time()<time(15,0) and only_symbol is None:
+            for sym,records in self.minute_proxy.items():
+                seen=self.minute_proxy_received_at.get(sym)
+                covered=self.minute_proxy_as_of.get(sym)
+                if not seen or not covered:
+                    continue
+                observed=datetime.fromisoformat(seen)
+                end=datetime.fromisoformat(covered)
+                if not (0 <= (observed-end).total_seconds() <= 30 and
+                        0 <= (now-observed).total_seconds() <= 30 and
+                        0 <= (now-end).total_seconds() < 60):
+                    continue
+                for r in records:
+                    if r["outcome"]=="PENDING" and datetime.fromisoformat(r["qualified_at"])==end:
+                        minute_candidates.append({**r,"received_at":seen,"evidence_kind":"FRESH_MINUTE_CLOSE",
+                                                  "data_eligible":False,"status":"HISTORICAL",
+                                                  "reason":"Fresh completed-minute research candidate; not a ticker watch or option order"})
         return {"policy": POLICY, "research_only": True, "live_execution": False,
                 "option_economics_verified": False, "profitability_verified": False,
                 "observed_symbols": len(self.symbols),
@@ -299,6 +320,7 @@ class StepUpNextBook:
                 "replay_coverage": self.replay_coverage,
                 "minute_proxy_symbols": len(self.minute_proxy),
                 "minute_proxy_as_of": dict(self.minute_proxy_as_of),
+                "minute_candidates": minute_candidates,
                 "live_blockers": dict(self.invalid),
                 "opening_window_missed": open_now and now.time()>SEED_END and not self.symbols,
                 "live_feed_blocked": bool(feed_blocked or self.overflow),

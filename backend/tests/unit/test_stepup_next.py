@@ -179,3 +179,15 @@ def test_opening_blocker_is_distinct_from_no_qualified_signal():
     assert result["opening_window_missed"] is True
     assert result["watch_count"]==0
     assert result["live_execution"] is False
+
+
+def test_current_minute_candidate_expires_and_remains_non_actionable():
+    book=StepUpNextBook(DAY)
+    book.minute_proxy["INFY"]=[{"outcome":"PENDING","qualified_at":DAY+"T12:32:00+05:30"}]
+    book.minute_proxy_as_of["INFY"]=DAY+"T12:32:00+05:30"
+    book.minute_proxy_received_at["INFY"]=DAY+"T12:32:05+05:30"
+    r=book.snapshot(dt("12:32:10"),market_open=True)
+    assert len(r["minute_candidates"])==1
+    assert r["minute_candidates"][0]["data_eligible"] is False
+    assert r["watch_count"]==0
+    assert book.snapshot(dt("12:33:00"),market_open=True)["minute_candidates"]==[]
