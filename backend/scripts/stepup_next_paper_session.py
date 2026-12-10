@@ -156,7 +156,7 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, alternatives=None):
+                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, alternatives=None):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
@@ -187,11 +187,13 @@ class NextPaperSession:
         if pullback_research:
             from scripts.stepup_next_pullback import PullbackPolicy
             self.policies.append(PullbackPolicy(capital,slippage_bps,self.emit))
-        if strike_research:
+        if strike_research or account_risk_research:
             from scripts.stepup_next_strikes import StrikePolicy, LANES as STRIKE_LANES
-            if not alternatives or not any(len(v)>1 for v in alternatives.values()):
+            if strike_research and (not alternatives or not any(len(v)>1 for v in alternatives.values())):
                 raise ValueError("adjacent-strike evidence required for strike research")
-            self.policies.extend(StrikePolicy(lane,capital,slippage_bps,self.emit,alternatives) for lane in STRIKE_LANES)
+            lanes = STRIKE_LANES if strike_research else (STRIKE_LANES[1],)
+            self.policies.extend(StrikePolicy(lane,capital,slippage_bps,self.emit,alternatives or {})
+                                 for lane in lanes)
 
     def emit(self, event):
         self.sequence += 1

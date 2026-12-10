@@ -23,3 +23,20 @@ def test_risk_threshold_is_relative_to_available_cash():
     assert risk_admitted(80,100,20000)
     assert not risk_admitted(81,100,20000)
     assert not risk_admitted(80,100,19000)
+
+
+def test_account_risk_lane_does_not_require_alternate_contracts():
+    from scripts.stepup_next_paper_session import NextPaperSession
+    from scripts.stepup_next_strikes import LANES
+    contracts={("INFY","CE"):{"key":"NFO:INFYCE"}}
+    s=NextPaperSession("2026-12-10",contracts,20000,25,lambda _:None,
+                       account_risk_research=True)
+    assert [p.lane for p in s.policies if getattr(p,"lane",None) in LANES]==[LANES[1]]
+
+
+def test_strike_lane_requires_alternate_evidence():
+    import pytest
+    from scripts.stepup_next_paper_session import NextPaperSession
+    with pytest.raises(ValueError,match="adjacent-strike evidence"):
+        NextPaperSession("2026-12-10",{("INFY","CE"):{"key":"NFO:INFYCE"}},
+                         20000,25,lambda _:None,strike_research=True)
