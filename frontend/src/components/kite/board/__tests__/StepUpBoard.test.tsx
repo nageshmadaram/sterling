@@ -227,3 +227,15 @@ describe('StepUp Next date navigation', () => {
     expect(dateInput.value).toBe('2026-12-09');
   });
 });
+
+
+it('keeps historical dates selectable without a live quote session date', () => {
+  render(<StepUpNextPane loading={false} marketOpen={false} blocked="Reconnect Kite" />);
+  const input = screen.getByLabelText('History session date') as HTMLInputElement;
+  expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  const current = input.value;
+  fireEvent.click(screen.getByRole('button', {name: 'Previous date'}));
+  expect(input.value < current).toBe(true);
+  fireEvent.click(screen.getByRole('button', {name: 'Current session'}));
+  expect(input.value).toBe(current);
+});

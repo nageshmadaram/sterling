@@ -65,7 +65,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const minuteRows = valid(historicalData) ? (historicalData?.minute_proxy_signals ?? []).filter(matches) : [];
   const coverage = historicalData?.replay_coverage;
   const historyLoading = needsHistory ? historyQuery.isFetching : loading;
-  const historyReason = needsHistory ? matchedHistory?.reason ?? (sameSession ? blocked : null) : null;
+  const historyReason = needsHistory ? (matchedHistory ? matchedHistory.reason : sameSession || !sessionDate ? blocked : null) : null;
   const historyReasons: Record<string,string> = {
     NO_REGULAR_TRADING_SESSION: 'No regular trading session on this date.',
     HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW: 'Choose a date within the available 90-day history window.',

@@ -166,6 +166,10 @@ export function useStepUpHistory(sessionDate: string, enabled: boolean) {
     gcTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     queryFn: ({signal}) => {
+      // Manual refetch bypasses React Query's enabled flag.
+      if (isSim || !accountId || !sessionDate) {
+        throw new Error('StepUp history requires an active real broker account');
+      }
       const qs = new URLSearchParams({history_date: sessionDate});
       if (accountId) qs.set('account_id', accountId);
       return api.get<StepUpHistoryResponse>(`/api/v1/stepup/signals?${qs}`, {signal});
