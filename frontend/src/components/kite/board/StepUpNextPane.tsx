@@ -56,6 +56,10 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const minuteRows = valid(historicalData) ? (historicalData?.minute_proxy_signals ?? []).filter(matches) : [];
   const coverage = historicalData?.replay_coverage;
   const historyLoading = requestedDate ? historyQuery.isFetching : loading;
+  const intradayRows = !blocked && valid(data) ? (data?.minute_proxy_signals ?? []).filter(matches) : [];
+  const asOf = Object.values(data?.minute_proxy_as_of ?? {}).sort();
+  const openingMissing = data?.opening_window_missed === true;
+  const feedBlocked = data?.live_feed_blocked === true;
 
   return <div className="stepup-scroll stepup-next">
     <header className="stepup-next-intro"><h3>StepUp Next</h3>
@@ -76,7 +80,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
         <div><span>Current watches</span><strong>{!blocked && marketOpen ? data?.watch_count ?? 0 : 0}</strong></div>
         <div><span>Generated observations</span><strong>{!blocked ? data?.signal_ledger?.length ?? 0 : 0}</strong></div>
       </div>
-      <div className="stepup-next-message" role="status">{blocked || (loading ? 'Loading…' : !marketOpen ? 'Market closed. Open History to see recorded signals.' : liveRows.length ? 'Underlying watches only; no option contract or fill implied.' : 'No currently qualified watches. New qualifying observations will appear here.')}</div>
+      <div className="stepup-next-message" role="status">{blocked || (loading ? 'Loading…' : !marketOpen ? 'Market closed. Open History to see recorded signals.' : openingMissing ? 'Live ticker opening window missed. Strict live watches are blocked for this session. Completed-minute research is shown separately below.' : feedBlocked ? 'Live ticker evidence is incomplete. Strict live watches are blocked.' : liveRows.length ? 'Underlying watches only; no option contract or fill implied.' : 'No currently qualified watches.')}</div>
       <div className="stepup-panel"><div className="stepup-panel-head"><span className="stepup-panel-title">LIVE QUALIFIED WATCHES</span><span className="stepup-panel-count">{liveRows.length}</span></div>
         <div className="stepup-table-wrap"><table className="stepup-table" aria-label="StepUp Next research signals">
           <thead><tr><th>Symbol</th><th>Watch</th><th>LTP</th><th>Entry</th><th>Target</th><th>Stop</th><th>Reward/risk</th><th>Trigger (IST)</th></tr></thead>
@@ -84,9 +88,11 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
             <td>{fmt(r.ltp)}</td><td>{fmt(r.entry)}</td><td>{fmt(r.target)}</td><td>{fmt(r.stop)}</td><td>{fmt(r.reward_risk)}</td><td>{r.trigger_time ?? '—'}</td></tr>) : <tr><td colSpan={8} className="stepup-empty">No live qualified watches.</td></tr>}</tbody>
         </table></div></div>
       <HistoryTable title="SESSION SIGNALS GENERATED" rows={!blocked && valid(data) ? (data?.signal_ledger ?? []).filter(matches) : []}/>
+      <div className="stepup-next-message">Completed-minute research: {data?.minute_proxy_symbols ?? 0}/42 covered{asOf.length ? ' · latest coverage '+asOf[asOf.length-1].slice(11,19)+' IST' : ''}. These are reconstructed underlying signals, not live option entries.</div>
+      <HistoryTable title="TODAY · COMPLETED-MINUTE RESEARCH" rows={intradayRows}/>
     </> : <>
       <div className="stepup-controls">
-        <label>Session <input type="date" aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
+        <label>Session <input type="date" max={sessionDate} aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
         <button type="button" className="stepup-btn" disabled={!(selectedDate || sessionDate) || historyQuery.isFetching} onClick={() => {
           const chosen = selectedDate || sessionDate || '';
           if (chosen === requestedDate) void historyQuery.refetch(); else setRequestedDate(chosen);

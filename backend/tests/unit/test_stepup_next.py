@@ -162,3 +162,20 @@ def test_minute_proxy_requires_complete_grid_and_is_never_live():
     complete = [(start + 60*i, "", 1000.0, 1000.1, 999.9, 1000.1) for i in range(375)]
     assert replay_completed_minutes("INFY", DAY, complete[:-1]) is None
     assert replay_completed_minutes("INFY", DAY, complete) == []
+
+
+def test_intraday_minute_replay_uses_only_completed_contiguous_bars():
+    from app.services.stepup_next import replay_completed_minutes
+    start=int(dt("09:15:00").timestamp())
+    bars=[(start+60*i,"",1000.,1001.,999.,1000.) for i in range(20)]
+    assert replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:18:30"))==[]
+    assert replay_completed_minutes("INFY",DAY,[bars[0],bars[2]],as_of=dt("09:18:30")) is None
+    assert replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:15:30")) is None
+
+
+def test_opening_blocker_is_distinct_from_no_qualified_signal():
+    book=StepUpNextBook(DAY)
+    result=book.snapshot(dt("12:32:00"),market_open=True)
+    assert result["opening_window_missed"] is True
+    assert result["watch_count"]==0
+    assert result["live_execution"] is False

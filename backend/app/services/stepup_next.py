@@ -62,6 +62,7 @@ class StepUpNextBook:
         self.pending_signals: dict[str, set[str]] = {}
         self.replay_coverage: dict[str, Any] = {}
         self.minute_proxy: dict[str, list[dict[str, Any]]] = {}
+        self.minute_proxy_as_of: dict[str, str] = {}
         self.signal_sink: Callable[[dict[str, Any]], None] | None = None
 
     def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
@@ -297,6 +298,10 @@ class StepUpNextBook:
                            key=lambda r: (r["qualified_at"], r["signal_id"]), reverse=True)),
                 "replay_coverage": self.replay_coverage,
                 "minute_proxy_symbols": len(self.minute_proxy),
+                "minute_proxy_as_of": dict(self.minute_proxy_as_of),
+                "live_blockers": dict(self.invalid),
+                "opening_window_missed": open_now and now.time()>SEED_END and not self.symbols,
+                "live_feed_blocked": bool(feed_blocked or self.overflow),
                 "minute_proxy_signals": ([] if only_symbol is not None else
                     sorted((r for records in self.minute_proxy.values() for r in records),
                            key=lambda r: (r["qualified_at"], r["signal_id"]), reverse=True)),
@@ -305,7 +310,7 @@ class StepUpNextBook:
                      for r in self.last_watches.values()])}
 
 
-def replay_completed_minutes(symbol: str, session_date: str, parsed: list) -> list[dict[str, Any]] | None:
+def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as_of: datetime | None = None) -> list[dict[str, Any]] | None:
     """Independent minute-close proxy, NOT the live tick policy or option trades.
 
     Same confirmation approximation as the frozen confirmed_close research:
@@ -314,7 +319,13 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list) -> li
     Independent underlying candidates, not the portfolio-selected trades.
     """
     start = int(datetime.fromisoformat(session_date + "T09:15:00+05:30").timestamp())
-    if [b[0] for b in parsed] != list(range(start, start + 375 * 60, 60)):
+    end = start + 375 * 60
+    if as_of is not None:
+        if as_of.tzinfo is None or as_of.astimezone(IST).date().isoformat()<session_date:
+            return None
+        end=min(end,int(as_of.timestamp())//60*60)
+        parsed=[b for b in parsed if b[0]<end]
+    if end<=start or [b[0] for b in parsed] != list(range(start,end,60)):
         return None
     engine = StepUpLadderEngine()
     opening = parsed[0][2]
@@ -373,6 +384,7 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list) -> li
         records.append(record)
         pending.append(record)
         used.add(seq)
-    for record in pending:
-        record["outcome"] = "SESSION_END_CLOSE_PROXY"
+    if end==start+375*60:
+        for record in pending:
+            record["outcome"] = "SESSION_END_CLOSE_PROXY"
     return records

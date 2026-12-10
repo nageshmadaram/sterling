@@ -73,6 +73,10 @@ export interface StepUpNextResponse {
   signal_ledger?: StepUpHistoricalWatch[];
   minute_proxy_signals?: StepUpHistoricalWatch[];
   minute_proxy_symbols?: number;
+  minute_proxy_as_of?: Record<string,string>;
+  opening_window_missed?: boolean;
+  live_feed_blocked?: boolean;
+  live_blockers?: Record<string,string>;
   replay_coverage?: { recorded_ticker_symbols?: number; recorded_ticker_ticks?: number; seeded_symbols?: number; invalid_symbols?: Record<string, string> };
 }
 
