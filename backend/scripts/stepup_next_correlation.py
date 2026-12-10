@@ -24,7 +24,7 @@ class ReturnCorrelation:
             return
         for sym,row in rows.items():
             px=row.get("ltp")
-            if not positive(px):
+            if not row.get("data_eligible") or not positive(px):
                 continue
             try:
                 stamp=ms(clock(row["received_at"]))

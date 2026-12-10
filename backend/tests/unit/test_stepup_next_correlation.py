@@ -9,8 +9,8 @@ def feed(book,n):
     for i in range(n):
         at=now+timedelta(minutes=i)
         price*=exp(.002 if i%2 else -.001)
-        book.observe({"A":{"ltp":price,"received_at":at.isoformat()},
-                      "B":{"ltp":2*price,"received_at":at.isoformat()}},at)
+        book.observe({"A":{"data_eligible":True,"ltp":price,"received_at":at.isoformat()},
+                      "B":{"data_eligible":True,"ltp":2*price,"received_at":at.isoformat()}},at)
     return at
 
 

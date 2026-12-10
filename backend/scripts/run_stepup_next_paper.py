@@ -86,7 +86,17 @@ def read_universe(path,day):
     return selected,primary
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None):
+    if expected_commit is not None:
+        import re
+        import subprocess
+        if not re.fullmatch(r"[0-9a-f]{40}",expected_commit):
+            raise ValueError("expected full source commit SHA")
+        source_root=Path(__file__).resolve().parents[2]
+        def git(*args):
+            return subprocess.check_output(["git","-C",str(source_root),*args],text=True).strip()
+        if git("rev-parse","HEAD")!=expected_commit or git("status","--porcelain","--untracked-files=normal"):
+            raise ValueError("frozen source checkout mismatch or dirty worktree")
     day_value = date.fromisoformat(day)
     selected, contracts, alternatives = read_expanded_universe(universe, day_value)
     all_contracts = [c for group in alternatives.values() for c in group]
@@ -101,7 +111,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     manifest = {"day": day, "version": VERSION, "input_mode": "PAIRED_BENCHMARK_ISOLATED" if paired_benchmark else "KITE_ONLY",
-                "input_sha256": fingerprints, "capital_per_policy": capital,
+                "input_sha256": fingerprints, "capital_per_policy": capital, "source_commit": expected_commit,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
                 "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research, "pullback_research": pullback_research, "strike_research": strike_research, "account_risk_research": account_risk_research, "portfolio_research": portfolio_research,
                 "account_scope": scope, "account_scope_status": "MATCHED_CAPTURE_METADATA_AND_TAPE_FILENAME" if scope else "UNVERIFIED_LEGACY_CAPTURE"}
@@ -234,11 +244,12 @@ def main():
     ap.add_argument("--strike-research",action="store_true",help="Require recorded adjacent strikes and compare isolated risk lanes")
     ap.add_argument("--account-risk-research",action="store_true",help="Evaluate account risk qualification with primary contracts only")
     ap.add_argument("--portfolio-research", action="store_true", help="Compare independent shared-budget two-slot portfolios")
+    ap.add_argument("--expected-commit",help="Require clean checkout of full frozen research commit")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research, expected_commit=args.expected_commit)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 
