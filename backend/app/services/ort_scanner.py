@@ -110,17 +110,28 @@ async def acquire_htf(client,market,day,cutoff,spot,spot_token,exchange,history)
     to=f"{day-timedelta(days=1)} 23:59:59"
     a=daily_rows(await client.get_historical(spot_token,"day",frm,to),day)
     b=daily_rows(await client.get_historical(peer_token,"day",frm,to),day)
+    calendar_decisions={}
     def regular(d):
-        if market_hours.special_session(d) is not None:
-            raise ValueError("HTF special session not modeled")
-        return (market_hours.is_trading_day(d,exchange)
-                and market_hours.is_trading_day(d,peer_exchange))
+        key=d.isoformat()
+        if key not in calendar_decisions:
+            try:
+                if market_hours.special_session(d) is not None:
+                    raise ValueError("HTF special session not modeled")
+                calendar_decisions[key]=bool(market_hours.is_trading_day(d,exchange)
+                                             and market_hours.is_trading_day(d,peer_exchange))
+            except (LookupError,ValueError):
+                calendar_decisions[key]="UNKNOWN_OR_SPECIAL"
+        decision=calendar_decisions[key]
+        if decision=="UNKNOWN_OR_SPECIAL":
+            raise ValueError("HTF calendar unknown or special")
+        return decision
     result=htf_context(day,cutoff,spot,peer,a,b,regular)
     result["peer_market"]=peer_market
     evidence={"peer_market":peer_market,"peer_token":peer_token,
               "spot_daily":{d.isoformat():list(v) for d,v in a.items()},
               "peer_daily":{d.isoformat():list(v) for d,v in b.items()},
               "peer_intraday":[[m,x.open,x.high,x.low,x.close] for m,x in sorted(peer.items())],
+              "calendar_decisions":calendar_decisions,
               "observation":result}
     return result,evidence
 
