@@ -52,6 +52,9 @@ class ExhaustionPolicy(ConditionalPolicy):
             return False
         return self.lane == LANES[0] or quality(row)
 
+    def ranking_score(self, econ):
+        return econ["friction_weighted_score"] if self.lane == LANES[2] else econ["underlying_rr"]
+
     def decide(self, rows, contracts, receipt, *, previous_options=None, options=None):
         if self.position is not None or self.pending is not None or receipt.time() >= NO_ENTRY_AFTER:
             return
@@ -75,7 +78,7 @@ class ExhaustionPolicy(ConditionalPolicy):
                 self.audit["depth_cost_or_capital_rejected"] += 1
                 continue
             econ = rank_economics(row, c, q, self.slippage)
-            score = econ["friction_weighted_score"] if self.lane == LANES[2] else econ["underlying_rr"]
+            score = self.ranking_score(econ)
             candidates.append((score, row, ident, c, econ))
         if not candidates:
             return
