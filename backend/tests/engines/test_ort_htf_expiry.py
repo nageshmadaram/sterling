@@ -94,3 +94,27 @@ def test_daily_parser_excludes_current_day_and_rejects_duplicate():
     assert list(daily_rows({"candles":[prior,today]},DAY))==[date(2026,9,10)]
     with pytest.raises(ValueError):
         daily_rows({"candles":[prior,prior]},DAY)
+
+
+def test_monday_extremes_are_directional_references_not_targets():
+    a,b,spot,peer=fixture()
+    row=context(DAY,560,spot,peer,a,b,is_regular)["periods"][0]
+    monday=row["monday_direction_reference"]
+    assert monday["date"]=="2026-09-07"
+    assert monday["role"]=="DIRECTION_PROBE_NOT_TARGET"
+    assert monday["status"]=="OBSERVED"
+    assert monday["spot_low"]==100 and monday["spot_low_broken"]
+    assert not monday["spot_high_broken"] and not monday["peer_low_broken"]
+    assert not monday["peer_high_broken"] and not monday["author_verified"]
+    assert "target" not in monday
+
+
+def test_monday_reference_never_substitutes_another_session():
+    a,b,spot,peer=fixture()
+    def monday_holiday(d):
+        return is_regular(d) and d!=date(2026,9,7)
+    r=context(DAY,560,spot,peer,a,b,monday_holiday)
+    assert r["periods"][0]["monday_direction_reference"]["status"]=="MONDAY_NOT_REGULAR"
+    monday_day=date(2026,9,7)
+    r=context(monday_day,560,spot,peer,a,b,is_regular)
+    assert r["periods"][0]["monday_direction_reference"]["status"]=="MONDAY_NOT_COMPLETED"
