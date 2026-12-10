@@ -156,7 +156,7 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False):
+                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
@@ -184,6 +184,9 @@ class NextPaperSession:
         if utilization_research:
             from scripts.stepup_next_utilization_quotes import UtilizationPolicy, LANES as UTILIZATION_LANES
             self.policies.extend(UtilizationPolicy(lane, capital, slippage_bps, self.emit) for lane in UTILIZATION_LANES)
+        if pullback_research:
+            from scripts.stepup_next_pullback import PullbackPolicy
+            self.policies.append(PullbackPolicy(capital,slippage_bps,self.emit))
 
     def emit(self, event):
         self.sequence += 1
