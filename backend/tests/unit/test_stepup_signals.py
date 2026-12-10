@@ -627,3 +627,47 @@ def test_history_distinguishes_partial_or_missing_candle_coverage(monkeypatch, c
     assert len(result["minute_proxy_errors"]) == 42 - int(complete)
     assert not result["minute_proxy_signals"]
     assert result["live_execution"] is False
+
+
+def test_current_history_reports_expired_login_not_missing_runner(monkeypatch):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat("2026-12-10T12:00:00+05:30").astimezone(tz)
+
+    acct = SimpleNamespace(id="acc-1", user_id="default", is_paper=False,
+                           connected=False, token_is_live=False, last_login_at_ms=1)
+    monkeypatch.setattr(stepup_signals, "datetime", FixedDateTime)
+    monkeypatch.setattr(stepup_signals, "is_trading_day", lambda *a: True)
+    monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct)
+    monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
+    user = UserContext(user_id="default", role="operator", view="live")
+    response = asyncio.run(stepup_signals.get_history(user, "2026-12-10"))
+    assert response["reason"] == "MARKET_DATA_LOGIN_REQUIRED"
+    assert response["next_strategy"] is None
+
+
+def test_current_history_does_not_mark_preopen_as_market_open(monkeypatch):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat("2026-12-10T09:00:00+05:30").astimezone(tz)
+
+    acct = SimpleNamespace(id="acc-1", user_id="default", is_paper=False,
+                           connected=True, token_is_live=True, last_login_at_ms=1)
+    runner = stepup_signals.SessionRunner("default", "acc-1", 1, "2026-12-10")
+    seen = []
+    def snapshot(now, *, market_open, feed_blocked):
+        seen.append(market_open)
+        return {"live_execution": False}
+    monkeypatch.setattr(runner.next_book, "snapshot", snapshot)
+    monkeypatch.setattr(stepup_signals, "_runners", {("default", "acc-1"): runner})
+    monkeypatch.setattr(stepup_signals, "datetime", FixedDateTime)
+    monkeypatch.setattr(stepup_signals, "is_trading_day", lambda *a: True)
+    monkeypatch.setattr(stepup_signals, "session_phase", lambda *a, **kw: "preopen")
+    monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct)
+    monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
+    user = UserContext(user_id="default", role="operator", view="live")
+    response = asyncio.run(stepup_signals.get_history(user, "2026-12-10"))
+    assert response["reason"] is None
+    assert seen == [False]

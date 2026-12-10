@@ -45,11 +45,18 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const [requestedDate, setRequestedDate] = useState('');
   const [search, setSearch] = useState('');
   const [side, setSide] = useState<'ALL' | 'CE' | 'PE'>('ALL');
-  const historyQuery = useStepUpHistory(requestedDate, view === 'history' && !!requestedDate && requestedDate !== sessionDate);
-  const historicalData = requestedDate && requestedDate !== sessionDate
-    ? (historyQuery.data?.session_date === requestedDate ? historyQuery.data.next_strategy : undefined)
+  // A disconnected broker can suppress the live query entirely. History must
+  // remain independently selectable for the active account.
+  const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const currentDate = sessionDate || todayIst;
+  const historySession = requestedDate || currentDate;
+  const sameSession = historySession === sessionDate;
+  const needsHistory = !sameSession || (!marketOpen && (!!blocked || !data || (data.minute_proxy_symbols ?? 0) < 42));
+  const historyQuery = useStepUpHistory(historySession, view === 'history' && needsHistory);
+  const matchedHistory = historyQuery.data?.session_date === historySession ? historyQuery.data : undefined;
+  const historicalData = needsHistory
+    ? (matchedHistory ? matchedHistory.next_strategy : sameSession && !blocked ? data : undefined)
     : data;
-  const historySession = requestedDate || sessionDate || '—';
   const matches = (row: {symbol: string; watch_side: string | null}) =>
     row.symbol.includes(search.trim().toUpperCase()) && (side === 'ALL' || row.watch_side === side);
   const valid = (result?: StepUpNextResponse | null) => result?.research_only === true && result.live_execution === false;
@@ -57,8 +64,8 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const historicalRows = valid(historicalData) ? (historicalData?.signal_ledger ?? historicalData?.historical_watches ?? []).filter(matches) : [];
   const minuteRows = valid(historicalData) ? (historicalData?.minute_proxy_signals ?? []).filter(matches) : [];
   const coverage = historicalData?.replay_coverage;
-  const historyLoading = requestedDate && requestedDate !== sessionDate ? historyQuery.isFetching : loading;
-  const historyReason = requestedDate !== sessionDate ? historyQuery.data?.reason : null;
+  const historyLoading = needsHistory ? historyQuery.isFetching : loading;
+  const historyReason = needsHistory ? matchedHistory?.reason ?? (sameSession ? blocked : null) : null;
   const historyReasons: Record<string,string> = {
     NO_REGULAR_TRADING_SESSION: 'No regular trading session on this date.',
     HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW: 'Choose a date within the available 90-day history window.',
@@ -72,12 +79,12 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const openingMissing = data?.opening_window_missed === true;
   const feedBlocked = data?.live_feed_blocked === true;
   const freshMinutes = !blocked && marketOpen && valid(data) ? (data?.minute_candidates ?? []).filter(matches) : [];
-  const historyMin = sessionDate ? new Date(Date.parse(sessionDate+'T00:00:00Z')-90*86400000).toISOString().slice(0,10) : undefined;
+  const historyMin = new Date(Date.parse(currentDate+'T00:00:00Z')-90*86400000).toISOString().slice(0,10);
   const shiftDate = (offset: number) => {
-    const base = requestedDate || selectedDate || sessionDate;
+    const base = requestedDate || selectedDate || currentDate;
     if (!base || !/^\d{4}-\d{2}-\d{2}$/.test(base) || !Number.isFinite(Date.parse(base+'T00:00:00Z'))) return;
     const next = new Date(Date.parse(base+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
-    if ((sessionDate && next>sessionDate) || (historyMin && next<historyMin)) return;
+    if (next>currentDate || (historyMin && next<historyMin)) return;
     setSelectedDate(next); setRequestedDate(next);
   };
 
@@ -114,14 +121,14 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <HistoryTable title="TODAY · COMPLETED-MINUTE RESEARCH" rows={intradayRows}/>
     </> : <>
       <div className="stepup-controls">
-        <label>Session <input type="date" min={historyMin} max={sessionDate} aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
-        <button type="button" className="stepup-btn" disabled={!(selectedDate || sessionDate) || historyQuery.isFetching} onClick={() => {
-          const chosen = selectedDate || sessionDate || '';
-          if (chosen === sessionDate) {setRequestedDate(''); setSelectedDate('');}
+        <label>Session <input type="date" min={historyMin} max={currentDate} aria-label="History session date" className="stepup-input" value={selectedDate || currentDate} onChange={e => setSelectedDate(e.target.value)}/></label>
+        <button type="button" className="stepup-btn" disabled={historyQuery.isFetching} onClick={() => {
+          const chosen = selectedDate || currentDate;
+          if (chosen === currentDate) {setRequestedDate(''); setSelectedDate(''); if (historySession === currentDate && needsHistory) void historyQuery.refetch();}
           else if (chosen === requestedDate) void historyQuery.refetch(); else setRequestedDate(chosen);
         }}>Load history</button>
-        <button type="button" className="stepup-btn" disabled={!sessionDate || (requestedDate || selectedDate || sessionDate)===historyMin} onClick={()=>shiftDate(-1)}>Previous date</button>
-        <button type="button" className="stepup-btn" disabled={!sessionDate || (requestedDate || selectedDate || sessionDate)>=sessionDate} onClick={()=>shiftDate(1)}>Next date</button>
+        <button type="button" className="stepup-btn" disabled={(requestedDate || selectedDate || currentDate)===historyMin} onClick={()=>shiftDate(-1)}>Previous date</button>
+        <button type="button" className="stepup-btn" disabled={(requestedDate || selectedDate || currentDate)>=currentDate} onClick={()=>shiftDate(1)}>Next date</button>
         <button type="button" className="stepup-btn" onClick={() => {setRequestedDate(''); setSelectedDate('');}}>Current session</button>
       </div>
       <div className="stepup-next-metrics">
@@ -130,7 +137,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
         <div><span>Opening ticker coverage</span><strong>{coverage?.seeded_symbols ?? 0}/42</strong></div>
         <div><span>Minute replay coverage</span><strong>{historicalData?.minute_proxy_symbols ?? 0}/42</strong></div>
       </div>
-      <div className="stepup-next-message" role="status">{historyLoading ? 'Recovering recorded observations and completed candles…' : historyQuery.isError && requestedDate && requestedDate !== sessionDate ? 'History request failed.' : historyReason ? (historyReasons[historyReason] ?? historyReason) : 'History is not an actionable current trade. Recorded signals and retrospective proxies are kept separate.'}</div>
+      <div className="stepup-next-message" role="status">{historyLoading ? 'Recovering recorded observations and completed candles…' : needsHistory && historyQuery.isError ? 'History request failed.' : historyReason ? (historyReasons[historyReason] ?? historyReason) : 'History is not an actionable current trade. Recorded signals and retrospective proxies are kept separate.'}</div>
       <HistoryTable title="RECORDED AND TICK-REPLAY SIGNALS" rows={historicalRows}/>
       <HistoryTable title="MINUTE-CLOSE REPLAY · NOT LIVE-GENERATED" rows={minuteRows}/>
       <p className="stepup-next-foot">No inferred intraminute sequence. A missing opening ticker cannot be manufactured from minute bars. Outcomes describe underlying-price observations, not option fills or profit. Date lookup covers up to 90 calendar days of available broker candles; recorded ticker history depends on the retained seven-day tape window.</p>

@@ -908,14 +908,19 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     if day == now.date() and now.time() < time(15, 30):
         # Current session history is the account-scoped live ledger and
         # completed-minute research; no independent historical runner.
+        if reason is not None:
+            return {**empty, "reason": reason}
         current = _runners.get((user.user_id,str(acct.id)))
         if (current is None or current.session_date != session_date or
-                reason is not None or current.login_stamp != acct.last_login_at_ms):
+                current.login_stamp != acct.last_login_at_ms):
             return {**empty,"reason":"SESSION_IN_PROGRESS_USE_LIVE"}
-        return {**empty,"reason":reason,"next_strategy":current.next_book.snapshot(now,market_open=True,
+        market_open = (session_phase(now, exchange="NSE") in ("continuous", "special_continuous")
+                       and time(9, 15) <= now.time() < time(15, 30))
+        return {**empty,"reason":None,"next_strategy":current.next_book.snapshot(now,market_open=market_open,
             feed_blocked=(not current.ticker_subscribed or bool(current.next_queue) or current.tick_queue_overflow
                 or bool(current.tick_tape and current.tick_tape.dropped_frames)))}
     acct_id = str(acct.id)
+    original_stamp = getattr(acct, "last_login_at_ms", None)
     book = StepUpNextBook(session_date)
     loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
     await asyncio.to_thread(book.restore_history, loaded)
@@ -924,7 +929,7 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     if reason is None:
         try:
             client = await accounts.acquire_client(acct)
-            stamp = acct.last_login_at_ms
+            stamp = original_stamp
             if not _account_matches(user.user_id, acct_id, stamp, client):
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
             tokens = await _resolve_tokens(client)
@@ -965,7 +970,9 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
         except Exception:
             reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
     current = accounts.get_active(user.user_id)
-    if current is None or current.user_id != user.user_id or str(current.id) != acct_id:
+    if (current is None or current.user_id != user.user_id or str(current.id) != acct_id
+            or current.is_paper or accounts.is_sim_account(current)
+            or getattr(current, "last_login_at_ms", None) != original_stamp):
         return {**empty, "reason": "ACCOUNT_CHANGED"}
     return {**empty, "reason": reason, "next_strategy": book.snapshot(now, market_open=False)}
 
