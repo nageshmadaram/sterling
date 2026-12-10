@@ -62,6 +62,47 @@ def compare_annotation(case,rows,coverage):
             "diagnostics":diagnostics,"exact_trade_verified":False}
 
 
+def replay_htf(payload,day,cutoff,spot):
+    """Recompute HTF context using only archived candles and calendar decisions.
+
+    Older captures lacking the calendar record remain unverifiable; never
+    substitute today's exchange calendar for historical evidence.
+    """
+    evidence=payload.get("htf_context_evidence")
+    if not isinstance(evidence,dict) or "calendar_decisions" not in evidence:
+        return {"status":"HTF_NOT_REPLAYABLE","reason":"CALENDAR_EVIDENCE_MISSING","author_verified":False}
+    from datetime import datetime
+    from app.engines.ort_reference import IST
+    from app.engines.ort_htf import context, daily_rows
+
+    def daily(series):
+        return daily_rows({"candles":[[f"{d}T00:00:00+05:30",*v] for d,v in series.items()]},day)
+    try:
+        decisions=evidence["calendar_decisions"]
+        if not isinstance(decisions,dict) or any(type(v) is not bool and v!="UNKNOWN_OR_SPECIAL" for v in decisions.values()):
+            raise ValueError("Invalid archived calendar decisions")
+        missing=set()
+        def regular(d):
+            key=d.isoformat()
+            if key not in decisions:
+                missing.add(key)
+                raise LookupError("Archived session decision missing")
+            value=decisions[key]
+            if type(value) is not bool:
+                raise ValueError("Archived session unknown or special")
+            return value
+        peer=parse_bars({"candles":[[datetime(day.year,day.month,day.day,m//60,m%60,tzinfo=IST).isoformat(),*v]
+                                   for m,*v in evidence["peer_intraday"]]},day,cutoff)
+        observed=context(day,cutoff,spot,peer,daily(evidence["spot_daily"]),daily(evidence["peer_daily"]),regular)
+        observed["peer_market"]=evidence["peer_market"]
+        return {"status":"HTF_INCOMPLETE_CALENDAR" if missing else
+                "HTF_REPLAY_MATCH" if observed==evidence.get("observation") else "HTF_REPLAY_MISMATCH",
+                "missing_calendar_dates":sorted(missing),"reconstructed":observed,
+                "author_verified":False}
+    except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
+        return {"status":"HTF_NOT_REPLAYABLE","reason":"INVALID_ARCHIVED_EVIDENCE","author_verified":False}
+
+
 def verify(payload):
     day=date.fromisoformat(payload["session_date"])
     cutoff=int(payload["cutoff_minute"])
@@ -100,6 +141,7 @@ def verify(payload):
     weekly=weekly_pair(spot[max(spot)].close,weekly_master,day) if spot and "weekly_contract_master" in payload else {"status":"NOT_CAPTURED"}
     return {"session_date":day.isoformat(),"coverage":coverage,"diagnostics":diagnostics,
             "expiry_context":expiry_context,"weekly_contract_reference":weekly,
+            "htf_replay":replay_htf(payload,day,cutoff,spot),
             "candidate_count":len(rows),"comparisons":comparisons,"annotation_comparisons":annotated,
             "matched":sum(c["status"]=="MATCH" for c in comparisons),
             "total":len(comparisons),"author_verified":False,
