@@ -555,3 +555,13 @@ def test_preopen_hydration_subscribes_without_historical_calls_and_captures_open
     runner.tick_tape.flush_and_close(timeout_s=5)
     tape = stepup_tape.load_session_tape(DAY, runner.user_id, runner.account_id)
     assert [t.hms for t in tape.by_symbol["NIFTY"].ticks] == ["09:15:22"]
+
+
+def test_next_minute_refresh_finishes_session_and_stops_after_full_coverage():
+    runner = _runner()
+    assert stepup_signals._next_minute_refresh_due(runner,_at("15:31:00"))
+    runner.next_book.minute_proxy_as_of.update({
+        sym:DAY+"T15:30:00+05:30" for sym in STEPUP_UNIVERSE_42})
+    assert not stepup_signals._next_minute_refresh_due(runner,_at("15:31:00"))
+    assert stepup_signals._next_minute_refresh_due(runner,_at("12:00:00"))
+    assert not stepup_signals._next_minute_refresh_due(runner,_at("16:06:00"))
