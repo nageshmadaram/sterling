@@ -161,9 +161,15 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                         sources.sort(key=lambda x:x[0])
                     else:
                         stats["missing_source_batches"]+=1
+                        if record.get("pair_completed"):
+                            missing={"response_received":record["pair_completed"],"complete":False}
+                            sources.append((ms(clock(missing["response_received"])),missing))
+                            sources.sort(key=lambda x:x[0])
                 frame = record.get("kite")
                 if frame is None:
                     stats["missing_quote_batches"] += 1
+                    if record.get("pair_completed"):
+                        consume(ms(clock(record["pair_completed"])))
                     continue
                 started, receipt = clock(frame["request_started"]), clock(frame["response_received"])
                 if started.date() != day_value or receipt.date() != day_value or receipt < started:

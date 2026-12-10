@@ -112,7 +112,7 @@ def summarize(directory,summary):
         if bench is not None:
             require(bench["policy"]==NAME,"wrong reference policy")
             policies[NAME]=bench["result"]
-            if not bench["premarket_baseline_symbols"] or not bench["observed_session_symbols"]:
+            if bench["premarket_baseline_symbols"]!=42 or not bench["observed_session_symbols"]:
                 baseline_ok=False
                 issues.append(f"{bps}:MISSING_PHP_BASELINE_OR_SESSION")
         require(LEAD in policies,"frozen primary challenger missing")
@@ -135,6 +135,8 @@ def summarize(directory,summary):
             issues.append(f"{bps}:EARLY_OR_MISSING_OPTION_END")
         if cov["max_regular_frame_gap_ms"]>30000:
             issues.append(f"{bps}:QUOTE_GAP_OVER_30S")
+        if cov.get("primary_contracts")!=84:
+            issues.append(f"{bps}:INCOMPLETE_PRIMARY_UNIVERSE")
         if cov["contracts_with_full_lot_depth"]<cov["selected_contracts"]:
             issues.append(f"{bps}:PARTIAL_FULL_LOT_DEPTH_COVERAGE")
         all_results[str(bps)]={"policies":{name:reconcile(p,grouped[name],m["capital_per_policy"],name) for name,p in policies.items()},
@@ -150,6 +152,8 @@ def summarize(directory,summary):
         issues.append("ACCOUNT_SCOPE_NOT_RECONCILED")
     if summary.get("option_capture_disabled"):
         issues.append("OPTION_CAPTURE_DISABLED")
+    if summary.get("incomplete_pairs",0)>0:
+        issues.append("CAPTURE_INCOMPLETE_PAIRS")
     rows={}
     for name in sorted(expected):
         vals=[all_results[str(b)]["policies"][name]["complete_net_pnl"] for b in BPS]
