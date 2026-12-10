@@ -64,6 +64,7 @@ class StepUpNextBook:
         self.minute_proxy: dict[str, list[dict[str, Any]]] = {}
         self.minute_proxy_as_of: dict[str, str] = {}
         self.minute_proxy_received_at: dict[str, str] = {}
+        self.minute_proxy_errors: dict[str, str] = {}
         self.signal_sink: Callable[[dict[str, Any]], None] | None = None
 
     def _settle_signals(self, symbol: str, price: float, receipt: int, *, gap=False) -> None:
@@ -295,12 +296,12 @@ class StepUpNextBook:
             for sym,records in self.minute_proxy.items():
                 seen=self.minute_proxy_received_at.get(sym)
                 covered=self.minute_proxy_as_of.get(sym)
-                if not seen or not covered:
+                if not seen or not covered or sym in self.minute_proxy_errors:
                     continue
                 observed=datetime.fromisoformat(seen)
                 end=datetime.fromisoformat(covered)
-                if not (0 <= (observed-end).total_seconds() <= 30 and
-                        0 <= (now-observed).total_seconds() <= 30 and
+                if not (0 <= (observed-end).total_seconds() < 60 and
+                        0 <= (now-observed).total_seconds() < 60 and
                         0 <= (now-end).total_seconds() < 60):
                     continue
                 for r in records:
@@ -320,6 +321,7 @@ class StepUpNextBook:
                 "replay_coverage": self.replay_coverage,
                 "minute_proxy_symbols": len(self.minute_proxy),
                 "minute_proxy_as_of": dict(self.minute_proxy_as_of),
+                "minute_proxy_errors": dict(self.minute_proxy_errors),
                 "minute_candidates": minute_candidates,
                 "live_blockers": dict(self.invalid),
                 "opening_window_missed": open_now and now.time()>SEED_END and not self.symbols,

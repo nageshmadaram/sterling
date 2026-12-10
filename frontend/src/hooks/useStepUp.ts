@@ -74,6 +74,7 @@ export interface StepUpNextResponse {
   minute_proxy_signals?: StepUpHistoricalWatch[];
   minute_proxy_symbols?: number;
   minute_proxy_as_of?: Record<string,string>;
+  minute_proxy_errors?: Record<string,string>;
   minute_candidates?: StepUpHistoricalWatch[];
   opening_window_missed?: boolean;
   live_feed_blocked?: boolean;

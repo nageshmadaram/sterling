@@ -36,7 +36,8 @@ IST = ZoneInfo("Asia/Kolkata")
 _log = logging.getLogger(__name__)
 _HISTORICAL_INTERVAL_DELAY_S = 0.36
 _HISTORICAL_CONCURRENCY = 2
-_NEXT_MINUTE_REFRESH_SECONDS = 180.0
+_NEXT_MINUTE_REFRESH_SECONDS = 60.0
+_NEXT_MINUTE_SETTLE_SECONDS = 5.0
 _MAX_LIVE_TICKS = 20_000
 _STEPUP_TICKER_OWNER = "stepup"
 
@@ -671,10 +672,15 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
                   and (now_for_minutes.date().isoformat() > runner.session_date or now_for_minutes.time() >= time(9,16))
                   and _time.monotonic() >= runner.next_minute_retry_after)
     if minute_due:
-        runner.next_minute_retry_after = _time.monotonic() + _NEXT_MINUTE_REFRESH_SECONDS
+        elapsed = now_for_minutes.second + now_for_minutes.microsecond / 1_000_000
+        runner.next_minute_retry_after = _time.monotonic() + (
+            _NEXT_MINUTE_REFRESH_SECONDS - elapsed + _NEXT_MINUTE_SETTLE_SECONDS)
+    # Pace request starts across both workers; no overlapping hydration jobs.
+    request_lock = asyncio.Lock()
+    last_request_start = 0.0
 
     async def _one(sym: str) -> None:
-        nonlocal provisional_seen
+        nonlocal provisional_seen, last_request_start
         already_hydrated = sym in runner.hydrated
         if already_hydrated and not minute_due:
             return
@@ -686,7 +692,11 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         async with sem:
             if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
-            await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+            async with request_lock:
+                await asyncio.sleep(max(0.0, _HISTORICAL_INTERVAL_DELAY_S -
+                                             (_time.monotonic() - last_request_start)))
+                request_started = datetime.now(IST)
+                last_request_start = _time.monotonic()
             try:
                 resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
             except (KiteTokenError, KitePermissionError):
@@ -704,14 +714,18 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         now_history = datetime.now(IST)
         try:
             records = replay_completed_minutes(sym, runner.session_date,
-                        _parse_1m_candles(runner.session_date, candles), as_of=now_history)
+                        _parse_1m_candles(runner.session_date, candles), as_of=request_started)
             if records is not None:
                 runner.next_book.minute_proxy[sym] = records
-                close = min(int(now_history.timestamp())//60*60,
+                close = min(int(request_started.timestamp())//60*60,
                             _hms_to_epoch(runner.session_date,"15:30:00"))
                 runner.next_book.minute_proxy_as_of[sym] = datetime.fromtimestamp(close,IST).isoformat()
                 runner.next_book.minute_proxy_received_at[sym] = now_history.isoformat()
+                runner.next_book.minute_proxy_errors.pop(sym, None)
+            else:
+                runner.next_book.minute_proxy_errors[sym] = "Incomplete completed-minute grid"
         except Exception:
+            runner.next_book.minute_proxy_errors[sym] = "Minute replay unavailable"
             _log.exception("StepUp Next minute proxy unavailable for %s", sym)
         if already_hydrated:
             return
@@ -850,6 +864,11 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     if (day.isoformat() != session_date or day > now.date() or
             day < now.date() - timedelta(days=90)):
         return {**empty, "reason": "HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW"}
+    try:
+        if not is_trading_day(day, "NSE"):
+            return {**empty,"reason":"NO_REGULAR_TRADING_SESSION"}
+    except LookupError:
+        return {**empty,"reason":"HISTORY_CALENDAR_UNVERIFIED"}
     if day == now.date() and now.time() < time(15, 30):
         # Current session history is the account-scoped live ledger and
         # completed-minute research; no independent historical runner.
