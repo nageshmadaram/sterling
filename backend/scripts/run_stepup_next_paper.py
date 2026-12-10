@@ -1,6 +1,6 @@
 """Run isolated StepUp Next paper challenger on completed Kite captures.
 
-A paired file may be supplied, but its source/PHP field is never read.
+A paired file may be supplied. The source/PHP field is read only by an explicitly enabled isolated benchmark; standalone policies never consume it.
 Append-only lifecycle JSONL and a final summary are written into a new
 research directory. No broker connection, execution, or production writes.
 """
@@ -58,13 +58,13 @@ def read_universe(path, day):
     return selected, result
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False):
     day_value = date.fromisoformat(day)
     selected, contracts = read_universe(universe, day_value)
     inputs = {"kite": kite, "universe": universe, "tape": tape}
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    manifest = {"day": day, "version": VERSION, "input_mode": "KITE_ONLY",
+    manifest = {"day": day, "version": VERSION, "input_mode": "PAIRED_BENCHMARK_ISOLATED" if paired_benchmark else "KITE_ONLY",
                 "input_sha256": fingerprints, "capital_per_policy": capital,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
                 "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research,
@@ -77,19 +77,41 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
             ledger.flush()
 
         session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research)
+        benchmark = None
+        sources = []
+        if paired_benchmark:
+            from scripts.stepup_next_reference_comparator import PairedReferenceSession
+            benchmark = PairedReferenceSession(day_value, contracts, capital, slippage_bps, session.emit)
         stream = iter(ticks(tape, day, stats))
         next_tick = next(stream, None)
 
         def consume(stamp):
             nonlocal next_tick
-            while next_tick is not None and next_tick[1].received_ms <= stamp:
-                symbol, sample = next_tick
-                session.tick(symbol, sample)
-                next_tick = next(stream, None)
+            while True:
+                tick_at = next_tick[1].received_ms if next_tick is not None else float("inf")
+                source_at = sources[0][0] if sources else float("inf")
+                if min(tick_at,source_at)>stamp:
+                    break
+                if source_at<tick_at:
+                    _, source = sources.pop(0)
+                    benchmark.source(source)
+                else:
+                    symbol, sample = next_tick
+                    session.tick(symbol, sample)
+                    if benchmark is not None:
+                        benchmark.tick(symbol,sample)
+                    next_tick = next(stream,None)
 
         with kite.open(encoding="utf-8") as fh:
             for line in fh:
                 record = json.loads(line)
+                if benchmark is not None:
+                    source = record.get("source")
+                    if isinstance(source,dict) and source.get("response_received"):
+                        sources.append((ms(clock(source["response_received"])),source))
+                        sources.sort(key=lambda x:x[0])
+                    else:
+                        stats["missing_source_batches"]+=1
                 frame = record.get("kite")
                 if frame is None:
                     stats["missing_quote_batches"] += 1
@@ -98,24 +120,32 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                 if started.date() != day_value or receipt.date() != day_value or receipt < started:
                     raise ValueError("noncausal frame")
                 if receipt <= selected:
+                    consume(ms(receipt))
                     continue
                 consume(ms(started))
                 session.begin_request(started)
+                if benchmark is not None:
+                    benchmark.begin(started)
                 consume(ms(receipt))
                 options = frame.get("options") or {}
                 if not isinstance(options, dict):
                     raise ValueError("invalid option quote mapping")
                 session.end_request(receipt, options)
+                if benchmark is not None:
+                    benchmark.end(started,receipt,options)
                 stats["option_frames"] += 1
         # Remaining ticks cannot create fills, but may invalidate a still
         # pending entry or request an exit that remains unresolved.
-        while next_tick is not None:
-            symbol, sample = next_tick
-            session.tick(symbol, sample)
-            next_tick = next(stream, None)
+        consume(10**16)
         if not stats["option_frames"]:
             raise ValueError("no post-selection option frames")
+        # Finish the reference before session finalization so the event
+        # count in the common report includes benchmark events.
+        benchmark_result = benchmark.finish(max(session.last_receipt,
+            ms(benchmark.last_source) if benchmark.last_source else -1)) if benchmark is not None else None
         result = session.finish()
+        if benchmark_result is not None:
+            result["php_benchmark"] = benchmark_result
         os.fsync(ledger.fileno())
     if any(digest(path) != fingerprints[name] for name, path in inputs.items()):
         raise ValueError("capture changed during replay; no final report published")
@@ -144,11 +174,12 @@ def main():
     ap.add_argument("--quality-research", action="store_true", help="Include quality entry and isolated exit challengers")
     ap.add_argument("--exhaustion-research", action="store_true", help="Include frozen exhaustion initial-only quote challengers")
     ap.add_argument("--utilization-research", action="store_true", help="Include separate capital utilization challengers")
+    ap.add_argument("--paired-benchmark", action="store_true", help="Isolated observed PHP initial-only comparator")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 
