@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 from app.engines.stepup import STEPUP_UNIVERSE_42
-from scripts.evaluate_stepup_standalone import clock, ms, positive, ticks
+from scripts.evaluate_stepup_standalone import clock, ms, positive, ticks, depth
 from scripts.stepup_next_paper_session import NextPaperSession, VERSION
 
 
@@ -71,6 +71,9 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                 "account_scope": "caller_supplied_capture_not_independently_verified"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
+    full_lot = Counter()
+    first_frame = last_frame = None
+    max_gap_ms = 0
     with (output / "events.jsonl").open("x", encoding="utf-8") as ledger:
         def sink(event):
             ledger.write(json.dumps(event, allow_nan=False, sort_keys=True) + "\n")
@@ -130,6 +133,16 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                 options = frame.get("options") or {}
                 if not isinstance(options, dict):
                     raise ValueError("invalid option quote mapping")
+                if receipt.time().isoformat() >= "09:15:00" and receipt.time().isoformat() < "15:30:00":
+                    if first_frame is None:
+                        first_frame=receipt
+                    if last_frame is not None:
+                        max_gap_ms=max(max_gap_ms,ms(receipt)-ms(last_frame))
+                    last_frame=receipt
+                    for c in contracts.values():
+                        q=depth(options.get(c["key"]),c,receipt)
+                        if q is not None and min(q[2],q[3])>=c["lot_size"]:
+                            full_lot[c["key"]]+=1
                 session.end_request(receipt, options)
                 if benchmark is not None:
                     benchmark.end(started,receipt,options)
@@ -150,8 +163,14 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     if any(digest(path) != fingerprints[name] for name, path in inputs.items()):
         raise ValueError("capture changed during replay; no final report published")
     result.update(manifest=manifest, input_audit=dict(stats),
+                  capture_coverage={"first_regular_option_frame":first_frame.isoformat() if first_frame else None,
+                     "last_regular_option_frame":last_frame.isoformat() if last_frame else None,
+                     "max_regular_frame_gap_ms":max_gap_ms,
+                     "full_lot_frames_per_contract":{c["key"]:full_lot[c["key"]] for c in contracts.values()},
+                     "contracts_with_full_lot_depth":len(full_lot),
+                     "selected_contracts":len(contracts)},
                   integrity_status=("INPUT_ISSUES" if stats["invalid_tape_rows"] or
-                      stats["nonmonotonic_or_duplicate_tape_rows"] or stats["missing_quote_batches"]
+                      stats["nonmonotonic_or_duplicate_tape_rows"] or stats["missing_quote_batches"] or stats["missing_source_batches"]
                       else "NO_COUNTED_PARSE_OR_MISSING_BATCH_ISSUES"),
                   qualification="Research quote proxies only. Complete session coverage and capture account identity must be verified independently.")
     # A missing report.json means aborted/incomplete run; never infer success
