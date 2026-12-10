@@ -105,16 +105,19 @@ class QualityPolicy(EconomicPolicy):
         finally:
             self.in_decision = False
 
+    def initial_protections(self,p):
+        if self.mode is None:
+            return super().initial_protections(p)
+        return protection(self.mode,p.direction,p.underlying,p.stop,p.target,
+                          p.premium,p.contract["lot_size"])
+
     def receive(self, request_rows, receipt_rows, options, started, receipt):
         old = self.position
         super().receive(request_rows, receipt_rows, options, started, receipt)
         if self.mode is None or old is not None or self.position is None:
             return
         p = self.position
-        p.underlying_protection, p.premium_protection = protection(
-            self.mode, p.direction, p.underlying, p.stop, p.target,
-            p.premium, p.contract["lot_size"])
-        # Preserve any already requested initial-risk exit.
+        # Protection was attached before the first liquidation observation.
         self._event("EXIT_POLICY_ATTACHED", ms(receipt), signal_id=list(p.signal_id),
                     contract=self._contract(p.contract), exit_policy=self.mode)
 

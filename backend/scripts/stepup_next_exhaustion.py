@@ -91,13 +91,14 @@ class ExhaustionPolicy(ConditionalPolicy):
                     underlying_target=row["target"], ranking_score=score,
                     admitted_candidates=len(candidates), **econ)
 
+    def initial_protections(self,p):
+        return protection("initial_only",p.direction,p.underlying,p.stop,p.target,
+                          p.premium,p.contract["lot_size"],risk_fraction=STANDALONE_RISK)
+
     def receive(self, request_rows, receipt_rows, options, started, receipt):
         before = self.position
         super().receive(request_rows, receipt_rows, options, started, receipt)
         p = self.position
         if before is None and p is not None:
-            p.underlying_protection, p.premium_protection = protection(
-                "initial_only", p.direction, p.underlying, p.stop, p.target,
-                p.premium, p.contract["lot_size"], risk_fraction=STANDALONE_RISK)
             self._event("EXIT_POLICY_ATTACHED", ms(receipt), contract=self._contract(p.contract),
                         signal_id=list(p.signal_id), exit_policy="initial_only")

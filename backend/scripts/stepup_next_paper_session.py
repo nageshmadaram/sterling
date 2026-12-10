@@ -29,6 +29,8 @@ class ConditionalPolicy(Policy):
         super().__init__(name, capital, slippage_bps)
         self.emit = emit
         self.last_option_stamp = {}
+        self._deferred_exit_event = None
+        self._opening = False
 
     def _event(self, kind, at, **fields):
         self.emit({"policy": self.name, "kind": kind, "receipt_ms": at,
@@ -74,8 +76,11 @@ class ConditionalPolicy(Policy):
         was_pending = p is not None and p.exit_reason is not None
         super().request_exit(reason, stamp)
         if p is not None and not was_pending and p.exit_reason is not None:
-            self._event("EXIT_INTENT", stamp, contract=self._contract(p.contract),
-                        signal_id=list(p.signal_id), reason=reason)
+            fields = dict(contract=self._contract(p.contract),signal_id=list(p.signal_id),reason=reason)
+            if self._opening:
+                self._deferred_exit_event = (stamp,fields)
+            else:
+                self._event("EXIT_INTENT",stamp,**fields)
 
     def _fresh_for_action(self, quote, contract, receipt, after_ms):
         if depth(quote, contract, receipt) is None:
@@ -115,7 +120,11 @@ class ConditionalPolicy(Policy):
                     effective = {**options, key: None}
         # Conditional fill retains request-start geometry and uses receipt
         # state only as a veto; it never enters on a future ladder level.
-        super().fill_frame(request_rows, effective, started, receipt)
+        self._opening = before is None
+        try:
+            super().fill_frame(request_rows, effective, started, receipt)
+        finally:
+            self._opening = False
         if before is None and self.position is not None:
             p = self.position
             q = options[p.contract["key"]]
@@ -126,6 +135,10 @@ class ConditionalPolicy(Policy):
                         premium_risk_inr=p.premium_protection.risk_inr,
                         quote_time_ms=self.last_option_stamp[p.contract["key"]],
                         request_started_ms=ms(started))
+            if self._deferred_exit_event is not None:
+                stamp, fields = self._deferred_exit_event
+                self._deferred_exit_event = None
+                self._event("EXIT_INTENT",stamp,**fields)
         elif before is not None and self.position is not None:
             key = before.contract["key"]
             q = effective.get(key)

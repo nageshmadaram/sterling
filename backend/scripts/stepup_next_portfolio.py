@@ -61,9 +61,11 @@ class PortfolioPolicy:
         self.peak_positions=0
         self.peak_cash=0.
         self.peak_risk=0.
+        self._receipt_budget=None
 
     def budget(self):
-        return max(0.,min(self.capital,self.capital+sum(s.net for s in self.slots)))
+        actual=max(0.,min(self.capital,self.capital+sum(s.net for s in self.slots)))
+        return min(actual,self._receipt_budget) if self._receipt_budget is not None else actual
 
     def commitments(self,exclude=None):
         out=[]
@@ -128,11 +130,16 @@ class PortfolioPolicy:
         # Proceeds observed at receipt are not assumed before receipt.
         active=[s for s in self.slots if s.position is not None]
         waiting=[s for s in self.slots if s.position is None]
-        for s in active+waiting:
-            s.receive(request_rows,receipt_rows,options,started,receipt)
-            if s.pending is None:
-                s.reserved=(0.,0.)
-            self.sample_exposure()
+        # Pending fills are never financed by a same-response exit.
+        self._receipt_budget=self.budget()
+        try:
+            for s in waiting+active:
+                s.receive(request_rows,receipt_rows,options,started,receipt)
+                if s.pending is None:
+                    s.reserved=(0.,0.)
+                self.sample_exposure()
+        finally:
+            self._receipt_budget=None
 
     def decide(self,rows,contracts,receipt,*,previous_options=None,options=None):
         for s in self.slots:

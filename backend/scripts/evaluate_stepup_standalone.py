@@ -385,6 +385,11 @@ class Policy:
                   and ms(started) - p.last_depth_ms > MAX_PROTECTION_GAP_MS):
                 self.request_exit("option_depth_stale", ms(started))
 
+    def initial_protections(self, p):
+        return (UnderlyingProtection.start(p.direction,p.underlying,p.stop,p.target),
+                LongPremiumProtection.start(p.premium,p.contract["lot_size"],
+                    **({"risk_fraction":STANDALONE_RISK} if self.name in ADAPTIVE_5_POLICIES else {})))
+
     def fill_frame(self, rows, options, started, receipt):
         p = self.position
         if p is not None:
@@ -403,7 +408,8 @@ class Policy:
                     "exit_action": "SELL_TO_CLOSE " + p.contract["side"], "quantity": p.contract["lot_size"],
                     "entry_receipt_ms": p.entry_receipt, "exit_receipt_ms": ms(receipt),
                     "buy_price_proxy": p.premium, "sell_price_proxy": px,
-                    "gross": gross, "fees": p.buy_cost + sell_cost, "net": net,
+                    "gross": gross, "buy_fee": p.buy_cost, "sell_fee": sell_cost,
+                    "fees": p.buy_cost + sell_cost, "net": net,
                     "exit_reason": p.exit_reason,
                     "initial_underlying_stop": p.underlying_protection.initial_stop if p.underlying_protection else None,
                     "final_underlying_stop": p.stop,
@@ -454,11 +460,7 @@ class Policy:
                                  current["ltp"], current["stop"], current["target"],
                                  abs(current["ltp"] - current["stop"]), buy_cost, 0)
         if self.name == "confirmed_adaptive" or self.name in ADAPTIVE_5_POLICIES:
-            self.position.underlying_protection = UnderlyingProtection.start(
-                current["direction"], current["ltp"], current["stop"], current["target"])
-            self.position.premium_protection = LongPremiumProtection.start(
-                premium, contract["lot_size"], **({"risk_fraction": STANDALONE_RISK}
-                if self.name in ADAPTIVE_5_POLICIES else {}))
+            self.position.underlying_protection, self.position.premium_protection = self.initial_protections(self.position)
             self.position.last_depth_ms = ms(receipt)
             if q[2] >= contract["lot_size"]:
                 bid_proxy = bid * (1 - self.slippage)
