@@ -154,6 +154,7 @@ def working_tree_clean() -> bool | None:
                 text=True,
                 timeout=10,
                 cwd=repo_root(),
+                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
             )
         except Exception:  # pragma: no cover - environment dependent
             return None

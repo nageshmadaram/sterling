@@ -36,7 +36,8 @@ def checkout_sha():
 def source_dirty():
     try:
         result = subprocess.run(["git", "status", "--porcelain", "--", "app", "main.py"],
-                                cwd=ROOT, capture_output=True, text=True, timeout=3, check=True)
+                                cwd=ROOT, capture_output=True, text=True, timeout=3, check=True,
+                                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
         return bool(result.stdout.strip())
     except (OSError, subprocess.SubprocessError):
         from app.core.build_artifact_identity import artifact_identity
