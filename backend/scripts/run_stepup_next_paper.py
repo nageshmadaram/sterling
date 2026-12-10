@@ -27,12 +27,13 @@ def digest(path):
     return h.hexdigest()
 
 
-def read_universe(path, day):
+def read_expanded_universe(path, day):
     doc = json.loads(path.read_text(encoding="utf-8"))
     selected = clock(doc["selected_at"])
     if selected.date() != day:
         raise ValueError("wrong contract selection day")
     result = {}
+    groups = {}
     keys = set()
     tokens = set()
     for key, c in doc["contracts"].items():
@@ -43,9 +44,15 @@ def read_universe(path, day):
                 or not positive(c.get("strike")) or date.fromisoformat(c["expiry"]) <= day):
             raise ValueError("invalid option master record")
         ident = (c["symbol"], c["side"])
-        if ident in result or key in keys or c["instrument_token"] in tokens:
+        offset = c.get("strike_offset",0)
+        if type(offset) is not int or offset not in (-1,0,1):
+            raise ValueError("invalid strike offset")
+        group = groups.setdefault(ident,{})
+        if offset in group or key in keys or c["instrument_token"] in tokens:
             raise ValueError("duplicate option contract")
-        result[ident] = c
+        group[offset] = c
+        if offset==0:
+            result[ident] = c
         keys.add(key)
         tokens.add(c["instrument_token"])
     if not result:
@@ -55,19 +62,41 @@ def read_universe(path, day):
         c = result[symbol, side]
         if other is None or (other["strike"], other["expiry"]) != (c["strike"], c["expiry"]):
             raise ValueError("unpaired strike/expiry")
-    return selected, result
+    for ident, group in groups.items():
+        if ident not in result:
+            raise ValueError("missing primary contract")
+        sym,side=ident
+        other=groups.get((sym,"PE" if side=="CE" else "CE"),{})
+        if set(group)!=set(other):
+            raise ValueError("unpaired alternate contracts")
+        primary=group[0]
+        strikes=set()
+        for offset,c in group.items():
+            pair=other[offset]
+            if (c["strike"],c["expiry"])!=(pair["strike"],pair["expiry"]) or c["expiry"]!=primary["expiry"]:
+                raise ValueError("invalid alternate expiry or pair")
+            if c["strike"] in strikes or (offset and offset*(c["strike"]-primary["strike"])<=0):
+                raise ValueError("invalid alternate strike ordering")
+            strikes.add(c["strike"])
+    return selected, result, {ident:tuple(g[k] for k in sorted(g)) for ident,g in groups.items()}
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False):
+def read_universe(path,day):
+    selected, primary, _ = read_expanded_universe(path,day)
+    return selected,primary
+
+
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False):
     day_value = date.fromisoformat(day)
-    selected, contracts = read_universe(universe, day_value)
+    selected, contracts, alternatives = read_expanded_universe(universe, day_value)
+    all_contracts = [c for group in alternatives.values() for c in group]
     inputs = {"kite": kite, "universe": universe, "tape": tape}
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     manifest = {"day": day, "version": VERSION, "input_mode": "PAIRED_BENCHMARK_ISOLATED" if paired_benchmark else "KITE_ONLY",
                 "input_sha256": fingerprints, "capital_per_policy": capital,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
-                "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research, "pullback_research": pullback_research,
+                "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research, "pullback_research": pullback_research, "strike_research": strike_research,
                 "account_scope": "caller_supplied_capture_not_independently_verified"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
@@ -79,7 +108,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
             ledger.write(json.dumps(event, allow_nan=False, sort_keys=True) + "\n")
             ledger.flush()
 
-        session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research, pullback_research=pullback_research)
+        session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research, pullback_research=pullback_research, strike_research=strike_research, alternatives=alternatives)
         benchmark = None
         sources = []
         if paired_benchmark:
@@ -139,7 +168,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                     if last_frame is not None:
                         max_gap_ms=max(max_gap_ms,ms(receipt)-ms(last_frame))
                     last_frame=receipt
-                    for c in contracts.values():
+                    for c in all_contracts:
                         q=depth(options.get(c["key"]),c,receipt)
                         if q is not None and min(q[2],q[3])>=c["lot_size"]:
                             full_lot[c["key"]]+=1
@@ -166,9 +195,9 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                   capture_coverage={"first_regular_option_frame":first_frame.isoformat() if first_frame else None,
                      "last_regular_option_frame":last_frame.isoformat() if last_frame else None,
                      "max_regular_frame_gap_ms":max_gap_ms,
-                     "full_lot_frames_per_contract":{c["key"]:full_lot[c["key"]] for c in contracts.values()},
+                     "full_lot_frames_per_contract":{c["key"]:full_lot[c["key"]] for c in all_contracts},
                      "contracts_with_full_lot_depth":len(full_lot),
-                     "selected_contracts":len(contracts)},
+                     "selected_contracts":len(all_contracts), "primary_contracts":len(contracts)},
                   integrity_status=("INPUT_ISSUES" if stats["invalid_tape_rows"] or
                       stats["nonmonotonic_or_duplicate_tape_rows"] or stats["missing_quote_batches"] or stats["missing_source_batches"]
                       else "NO_COUNTED_PARSE_OR_MISSING_BATCH_ISSUES"),
@@ -195,11 +224,12 @@ def main():
     ap.add_argument("--utilization-research", action="store_true", help="Include separate capital utilization challengers")
     ap.add_argument("--paired-benchmark", action="store_true", help="Isolated observed PHP initial-only comparator")
     ap.add_argument("--pullback-research", action="store_true", help="Include causal pullback entry challenger")
+    ap.add_argument("--strike-research",action="store_true",help="Require recorded adjacent strikes and compare isolated risk lanes")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 

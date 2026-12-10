@@ -128,14 +128,15 @@ async def run(args):
                         and kite.get("count") == 42):
                     masters = master_task.result()
                     contracts = choose_contracts(masters, kite["rows"],
-                                                 datetime.now(IST).date().isoformat())
+                                                 datetime.now(IST).date().isoformat(), neighbors=getattr(args,"strike_neighbors",0))
                     master_resolved = True
                     selected_count = len(contracts)
                     (args.output / "option-universe.json").write_text(json.dumps(
                         {"selected_at": clock(), "underlying_receipt": kite["response_received"],
                          "account_scope": scope,
-                         "policy": "nearest non-same-day expiry, common nearest strike",
-                         "contracts": contracts, "eligible_symbols": len(contracts) // 2,
+                         "policy": "nearest non-same-day expiry, common nearest strike plus optional adjacent pairs",
+                         "strike_neighbors": getattr(args,"strike_neighbors",0),
+                         "contracts": contracts, "eligible_symbols": len({c["symbol"] for c in contracts.values()}),
                          "qualification": "Frozen from observed current-session master and available underlying prices; no retrospective reselection."},
                         indent=2, allow_nan=False) + "\n")
                     print("OPTION_UNIVERSE", len(contracts), "CONTRACTS", flush=True)
@@ -209,5 +210,6 @@ if __name__ == "__main__":
     parser.add_argument("--allow-five-second", action="store_true")
     parser.add_argument("--probe", action="store_true", help="Validate one real pair and exit")
     parser.add_argument("--account-scope", help="Expected 24-hex tenant/account tape scope")
+    parser.add_argument("--strike-neighbors",type=int,choices=(0,1),default=0,help="Include adjacent same-expiry CE/PE pairs")
     parser.add_argument("--options", action="store_true", help="Capture frozen option top-of-book quotes in the same batch")
     asyncio.run(run(parser.parse_args()))
