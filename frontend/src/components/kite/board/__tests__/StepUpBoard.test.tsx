@@ -110,6 +110,7 @@ vi.mock('../../../../hooks/useKite', () => ({
   useKiteStatus: () => ({ isSuccess: true, data: { connected: true, account_id: 'acc-1' } }),
 }));
 vi.mock('../../../../hooks/useStepUp', () => ({
+  useStepUpPaperHistory: () => ({isFetching:false,isError:false,data:undefined,refetch:vi.fn()}),
   useStepUpHistory: () => ({ isFetching: false, isError: false, data: undefined, refetch: vi.fn() }),
   useStepUpSignals: () => ({ isSuccess: true, isLoading: false, isError: false, data: sampleResponse }),
   resyncStepUpSignals: (...args: unknown[]) => mockResync(...args),
