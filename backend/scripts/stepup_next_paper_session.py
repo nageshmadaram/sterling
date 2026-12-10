@@ -156,7 +156,7 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, alternatives=None):
+                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, alternatives=None):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
@@ -194,6 +194,9 @@ class NextPaperSession:
             lanes = STRIKE_LANES if strike_research else (STRIKE_LANES[1],)
             self.policies.extend(StrikePolicy(lane,capital,slippage_bps,self.emit,alternatives or {})
                                  for lane in lanes)
+        if portfolio_research:
+            from scripts.stepup_next_portfolio import PortfolioPolicy, LANES as PORTFOLIO_LANES
+            self.policies.extend(PortfolioPolicy(lane,capital,slippage_bps,self.emit) for lane in PORTFOLIO_LANES)
 
     def emit(self, event):
         self.sequence += 1

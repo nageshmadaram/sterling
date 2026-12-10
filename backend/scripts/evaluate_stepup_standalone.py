@@ -285,6 +285,9 @@ class Policy:
         self.audit = Counter()
         self.net = 0.0
 
+    def available_budget(self):
+        return min(self.capital, self.capital + self.net)
+
     def standalone_depth(self, quote, contract, receipt):
         """Real full-lot two-sided depth and affordable, cost-aware risk.
         Reject at both decision and later fill, without forecast premium targets.
@@ -300,7 +303,7 @@ class Policy:
         sell = bid * (1 - self.slippage)
         buy_fee = fees(contract, "BUY", buy)
         sell_fee = fees(contract, "SELL", sell)
-        if buy * qty + buy_fee > min(self.capital, self.capital + self.net):
+        if buy * qty + buy_fee > self.available_budget():
             return None
         friction = (buy - sell) * qty + buy_fee + sell_fee
         if friction > buy * qty * STANDALONE_RISK * MAX_INITIAL_FRICTION_FRACTION_OF_RISK:
@@ -442,7 +445,7 @@ class Policy:
             return
         premium = ask * (1 + self.slippage)
         buy_cost = fees(contract, "BUY", premium)
-        budget = min(self.capital, self.capital + self.net)
+        budget = self.available_budget()
         if premium * contract["lot_size"] + buy_cost > budget:
             self.audit["capital_rejected"] += 1
             return
