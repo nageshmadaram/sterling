@@ -210,3 +210,20 @@ describe('StepUpBoard', () => {
     expect(screen.getByRole('status').textContent).toContain('Switch to Broker book');
   });
 });
+
+
+describe('StepUp Next date navigation', () => {
+  it('navigates prior dates and returns to the current session', () => {
+    render(<StepUpNextPane data={sampleResponse.next_strategy} sessionDate="2026-12-09" loading={false} marketOpen={false}/>);
+    const dateInput=screen.getByLabelText('History session date') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('button',{name:'Previous date'}));
+    expect(dateInput.value).toBe('2026-12-08');
+    fireEvent.click(screen.getByRole('button',{name:'Next date'}));
+    expect(dateInput.value).toBe('2026-12-09');
+    fireEvent.change(dateInput,{target:{value:'2026-11-20'}});
+    fireEvent.click(screen.getByRole('button',{name:'Load history'}));
+    expect(dateInput.value).toBe('2026-11-20');
+    fireEvent.click(screen.getByRole('button',{name:'Current session'}));
+    expect(dateInput.value).toBe('2026-12-09');
+  });
+});

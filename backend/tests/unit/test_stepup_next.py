@@ -162,3 +162,58 @@ def test_minute_proxy_requires_complete_grid_and_is_never_live():
     complete = [(start + 60*i, "", 1000.0, 1000.1, 999.9, 1000.1) for i in range(375)]
     assert replay_completed_minutes("INFY", DAY, complete[:-1]) is None
     assert replay_completed_minutes("INFY", DAY, complete) == []
+
+
+def test_intraday_minute_replay_uses_only_completed_contiguous_bars():
+    from app.services.stepup_next import replay_completed_minutes
+    start=int(dt("09:15:00").timestamp())
+    bars=[(start+60*i,"",1000.,1001.,999.,1000.) for i in range(20)]
+    assert replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:18:30"))==[]
+    assert replay_completed_minutes("INFY",DAY,[bars[0],bars[2]],as_of=dt("09:18:30")) is None
+    assert replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:15:30")) is None
+
+
+def test_opening_blocker_is_distinct_from_no_qualified_signal():
+    book=StepUpNextBook(DAY)
+    result=book.snapshot(dt("12:32:00"),market_open=True)
+    assert result["opening_window_missed"] is True
+    assert result["watch_count"]==0
+    assert result["live_execution"] is False
+
+
+def test_current_minute_candidate_expires_and_remains_non_actionable():
+    book=StepUpNextBook(DAY)
+    book.minute_proxy["INFY"]=[{"outcome":"PENDING","qualified_at":DAY+"T12:32:00+05:30"}]
+    book.minute_proxy_as_of["INFY"]=DAY+"T12:32:00+05:30"
+    book.minute_proxy_received_at["INFY"]=DAY+"T12:32:05+05:30"
+    r=book.snapshot(dt("12:32:10"),market_open=True)
+    assert len(r["minute_candidates"])==1
+    assert r["minute_candidates"][0]["data_eligible"] is False
+    assert r["watch_count"]==0
+    assert book.snapshot(dt("12:33:00"),market_open=True)["minute_candidates"]==[]
+
+
+def test_intraday_replay_can_generate_a_real_qualified_close_without_opening_ticks():
+    from app.services.stepup_next import replay_completed_minutes
+    start=int(dt("09:15:00").timestamp())
+    closes=(1000.1,1009.1,1009.3,1019.0)
+    bars=[(start+60*i,"",1000.,max(1000.,px),min(1000.,px),px)
+          for i,px in enumerate(closes)]
+    records=replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:18:05"))
+    assert len(records)==1
+    assert records[0]["watch_side"]=="CE"
+    assert records[0]["qualified_at"]==DAY+"T09:18:00+05:30"
+    assert records[0]["outcome"]=="PENDING"
+    assert records[0]["data_eligible"] is False
+    later=replay_completed_minutes("INFY",DAY,bars,as_of=dt("09:19:05"))
+    assert later[0]["outcome"]=="TARGET_CLOSE_PROXY"
+
+
+def test_fresh_minute_candidate_excluded_after_replay_failure():
+    book=StepUpNextBook(DAY)
+    book.minute_proxy["INFY"]=[{"outcome":"PENDING","qualified_at":DAY+"T12:32:00+05:30"}]
+    book.minute_proxy_as_of["INFY"]=DAY+"T12:32:00+05:30"
+    book.minute_proxy_received_at["INFY"]=DAY+"T12:32:40+05:30"
+    assert len(book.snapshot(dt("12:32:45"),market_open=True)["minute_candidates"])==1
+    book.minute_proxy_errors["INFY"]="Incomplete completed-minute grid"
+    assert book.snapshot(dt("12:32:45"),market_open=True)["minute_candidates"]==[]

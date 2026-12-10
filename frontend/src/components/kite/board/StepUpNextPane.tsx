@@ -25,7 +25,7 @@ function HistoryTable({ title, rows }: { title: string; rows: StepUpHistoricalWa
         <td>{fmt(row.target)}</td><td>{fmt(row.stop)}</td>
         <td>{outcomes[row.outcome ?? ''] ?? 'Outcome unavailable'}
           {row.outcome_at && <span className="stepup-sub">{row.outcome_at.slice(11,19)} · {fmt(row.outcome_price)}</span>}</td>
-        <td>{row.evidence_kind === 'MINUTE_CLOSE_PROXY' ? 'Minute-close replay' :
+        <td>{row.evidence_kind === 'FRESH_MINUTE_CLOSE' ? 'Fresh completed close' : row.evidence_kind === 'MINUTE_CLOSE_PROXY' ? 'Minute-close replay' :
           row.replayed ? 'Recorded ticker replay' : 'Recorded qualification'}</td>
       </tr>) : <tr><td colSpan={9} className="stepup-empty">No signals supported by this evidence.</td></tr>}</tbody>
     </table></div>
@@ -45,8 +45,10 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const [requestedDate, setRequestedDate] = useState('');
   const [search, setSearch] = useState('');
   const [side, setSide] = useState<'ALL' | 'CE' | 'PE'>('ALL');
-  const historyQuery = useStepUpHistory(requestedDate, view === 'history' && !!requestedDate);
-  const historicalData = requestedDate ? historyQuery.data?.next_strategy : data;
+  const historyQuery = useStepUpHistory(requestedDate, view === 'history' && !!requestedDate && requestedDate !== sessionDate);
+  const historicalData = requestedDate && requestedDate !== sessionDate
+    ? (historyQuery.data?.session_date === requestedDate ? historyQuery.data.next_strategy : undefined)
+    : data;
   const historySession = requestedDate || sessionDate || '—';
   const matches = (row: {symbol: string; watch_side: string | null}) =>
     row.symbol.includes(search.trim().toUpperCase()) && (side === 'ALL' || row.watch_side === side);
@@ -55,7 +57,28 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const historicalRows = valid(historicalData) ? (historicalData?.signal_ledger ?? historicalData?.historical_watches ?? []).filter(matches) : [];
   const minuteRows = valid(historicalData) ? (historicalData?.minute_proxy_signals ?? []).filter(matches) : [];
   const coverage = historicalData?.replay_coverage;
-  const historyLoading = requestedDate ? historyQuery.isFetching : loading;
+  const historyLoading = requestedDate && requestedDate !== sessionDate ? historyQuery.isFetching : loading;
+  const historyReason = requestedDate !== sessionDate ? historyQuery.data?.reason : null;
+  const historyReasons: Record<string,string> = {
+    NO_REGULAR_TRADING_SESSION: 'No regular trading session on this date.',
+    HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW: 'Choose a date within the available 90-day history window.',
+    HISTORY_CALENDAR_UNVERIFIED: 'Trading calendar unavailable for this date.',
+    MARKET_DATA_LOGIN_REQUIRED: 'Reconnect Kite to recover historical candles. Retained ticker records may still be available.',
+    HISTORICAL_BROKER_DATA_UNAVAILABLE: 'Broker candles unavailable; showing retained observations only.',
+  };
+  const intradayRows = !blocked && valid(data) ? (data?.minute_proxy_signals ?? []).filter(matches) : [];
+  const asOf = Object.values(data?.minute_proxy_as_of ?? {}).sort();
+  const openingMissing = data?.opening_window_missed === true;
+  const feedBlocked = data?.live_feed_blocked === true;
+  const freshMinutes = !blocked && marketOpen && valid(data) ? (data?.minute_candidates ?? []).filter(matches) : [];
+  const historyMin = sessionDate ? new Date(Date.parse(sessionDate+'T00:00:00Z')-90*86400000).toISOString().slice(0,10) : undefined;
+  const shiftDate = (offset: number) => {
+    const base = requestedDate || selectedDate || sessionDate;
+    if (!base || !/^\d{4}-\d{2}-\d{2}$/.test(base) || !Number.isFinite(Date.parse(base+'T00:00:00Z'))) return;
+    const next = new Date(Date.parse(base+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+    if ((sessionDate && next>sessionDate) || (historyMin && next<historyMin)) return;
+    setSelectedDate(next); setRequestedDate(next);
+  };
 
   return <div className="stepup-scroll stepup-next">
     <header className="stepup-next-intro"><h3>StepUp Next</h3>
@@ -73,24 +96,31 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <div className="stepup-next-metrics">
         <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
         <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
-        <div><span>Current watches</span><strong>{!blocked && marketOpen ? data?.watch_count ?? 0 : 0}</strong></div>
+        <div><span>Current ticker watches</span><strong>{!blocked && marketOpen ? data?.watch_count ?? 0 : 0}</strong></div>
+        <div><span>Fresh minute candidates</span><strong>{freshMinutes.length}</strong></div>
         <div><span>Generated observations</span><strong>{!blocked ? data?.signal_ledger?.length ?? 0 : 0}</strong></div>
       </div>
-      <div className="stepup-next-message" role="status">{blocked || (loading ? 'Loading…' : !marketOpen ? 'Market closed. Open History to see recorded signals.' : liveRows.length ? 'Underlying watches only; no option contract or fill implied.' : 'No currently qualified watches. New qualifying observations will appear here.')}</div>
+      <div className="stepup-next-message" role="status">{blocked || (loading ? 'Loading…' : !marketOpen ? 'Market closed. Open History to see recorded signals.' : openingMissing ? 'Live ticker opening window missed. Strict live watches are blocked for this session. Completed-minute research is shown separately below.' : feedBlocked ? 'Live ticker evidence is incomplete. Strict live watches are blocked.' : liveRows.length ? 'Underlying watches only; no option contract or fill implied.' : 'No currently qualified watches.')}</div>
       <div className="stepup-panel"><div className="stepup-panel-head"><span className="stepup-panel-title">LIVE QUALIFIED WATCHES</span><span className="stepup-panel-count">{liveRows.length}</span></div>
         <div className="stepup-table-wrap"><table className="stepup-table" aria-label="StepUp Next research signals">
           <thead><tr><th>Symbol</th><th>Watch</th><th>LTP</th><th>Entry</th><th>Target</th><th>Stop</th><th>Reward/risk</th><th>Trigger (IST)</th></tr></thead>
           <tbody>{liveRows.length ? liveRows.map(r => <tr key={r.symbol}><td><strong>{r.symbol}</strong></td><td className={r.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>WATCH {r.watch_side}</td>
             <td>{fmt(r.ltp)}</td><td>{fmt(r.entry)}</td><td>{fmt(r.target)}</td><td>{fmt(r.stop)}</td><td>{fmt(r.reward_risk)}</td><td>{r.trigger_time ?? '—'}</td></tr>) : <tr><td colSpan={8} className="stepup-empty">No live qualified watches.</td></tr>}</tbody>
         </table></div></div>
+      <HistoryTable title="FRESH COMPLETED-MINUTE CANDIDATES · RESEARCH" rows={freshMinutes}/>
       <HistoryTable title="SESSION SIGNALS GENERATED" rows={!blocked && valid(data) ? (data?.signal_ledger ?? []).filter(matches) : []}/>
+      <div className="stepup-next-message">Completed-minute research: {data?.minute_proxy_symbols ?? 0}/42 covered{asOf.length ? ' · latest coverage '+asOf[asOf.length-1].slice(11,19)+' IST' : ''}{Object.keys(data?.minute_proxy_errors ?? {}).length ? ' · incomplete symbols '+Object.keys(data?.minute_proxy_errors ?? {}).length : ''}. These are reconstructed underlying signals, not live option entries.</div>
+      <HistoryTable title="TODAY · COMPLETED-MINUTE RESEARCH" rows={intradayRows}/>
     </> : <>
       <div className="stepup-controls">
-        <label>Session <input type="date" aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
+        <label>Session <input type="date" min={historyMin} max={sessionDate} aria-label="History session date" className="stepup-input" value={selectedDate || sessionDate || ''} onChange={e => setSelectedDate(e.target.value)}/></label>
         <button type="button" className="stepup-btn" disabled={!(selectedDate || sessionDate) || historyQuery.isFetching} onClick={() => {
           const chosen = selectedDate || sessionDate || '';
-          if (chosen === requestedDate) void historyQuery.refetch(); else setRequestedDate(chosen);
+          if (chosen === sessionDate) {setRequestedDate(''); setSelectedDate('');}
+          else if (chosen === requestedDate) void historyQuery.refetch(); else setRequestedDate(chosen);
         }}>Load history</button>
+        <button type="button" className="stepup-btn" disabled={!sessionDate || (requestedDate || selectedDate || sessionDate)===historyMin} onClick={()=>shiftDate(-1)}>Previous date</button>
+        <button type="button" className="stepup-btn" disabled={!sessionDate || (requestedDate || selectedDate || sessionDate)>=sessionDate} onClick={()=>shiftDate(1)}>Next date</button>
         <button type="button" className="stepup-btn" onClick={() => {setRequestedDate(''); setSelectedDate('');}}>Current session</button>
       </div>
       <div className="stepup-next-metrics">
@@ -99,10 +129,10 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
         <div><span>Opening ticker coverage</span><strong>{coverage?.seeded_symbols ?? 0}/42</strong></div>
         <div><span>Minute replay coverage</span><strong>{historicalData?.minute_proxy_symbols ?? 0}/42</strong></div>
       </div>
-      <div className="stepup-next-message" role="status">{historyLoading ? 'Recovering recorded observations and completed candles…' : historyQuery.isError && requestedDate ? 'History request failed.' : requestedDate && historyQuery.data?.reason ? historyQuery.data.reason : 'History is not an actionable current trade. Recorded signals and retrospective proxies are kept separate.'}</div>
+      <div className="stepup-next-message" role="status">{historyLoading ? 'Recovering recorded observations and completed candles…' : historyQuery.isError && requestedDate && requestedDate !== sessionDate ? 'History request failed.' : historyReason ? (historyReasons[historyReason] ?? historyReason) : 'History is not an actionable current trade. Recorded signals and retrospective proxies are kept separate.'}</div>
       <HistoryTable title="RECORDED AND TICK-REPLAY SIGNALS" rows={historicalRows}/>
       <HistoryTable title="MINUTE-CLOSE REPLAY · NOT LIVE-GENERATED" rows={minuteRows}/>
-      <p className="stepup-next-foot">No inferred intraminute sequence. A missing opening ticker cannot be manufactured from minute bars. Outcomes describe underlying-price observations, not option fills or profit. History lookup currently covers the retained seven-day tape window.</p>
+      <p className="stepup-next-foot">No inferred intraminute sequence. A missing opening ticker cannot be manufactured from minute bars. Outcomes describe underlying-price observations, not option fills or profit. Date lookup covers up to 90 calendar days of available broker candles; recorded ticker history depends on the retained seven-day tape window.</p>
     </>}
   </div>;
 }

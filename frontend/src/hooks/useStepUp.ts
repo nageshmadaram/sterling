@@ -54,7 +54,7 @@ export interface StepUpHistoricalWatch extends Omit<StepUpNextRow, 'status'> {
   qualified_at: string;
   replayed?: boolean;
   signal_id?: string;
-  evidence_kind?: 'TICKER_QUALIFICATION' | 'RECORDED_TICKER_REPLAY' | 'MINUTE_CLOSE_PROXY';
+  evidence_kind?: 'TICKER_QUALIFICATION' | 'RECORDED_TICKER_REPLAY' | 'MINUTE_CLOSE_PROXY' | 'FRESH_MINUTE_CLOSE';
   outcome?: string;
   outcome_at?: string | null;
   outcome_price?: number | null;
@@ -73,6 +73,12 @@ export interface StepUpNextResponse {
   signal_ledger?: StepUpHistoricalWatch[];
   minute_proxy_signals?: StepUpHistoricalWatch[];
   minute_proxy_symbols?: number;
+  minute_proxy_as_of?: Record<string,string>;
+  minute_proxy_errors?: Record<string,string>;
+  minute_candidates?: StepUpHistoricalWatch[];
+  opening_window_missed?: boolean;
+  live_feed_blocked?: boolean;
+  live_blockers?: Record<string,string>;
   replay_coverage?: { recorded_ticker_symbols?: number; recorded_ticker_ticks?: number; seeded_symbols?: number; invalid_symbols?: Record<string, string> };
 }
 

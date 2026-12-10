@@ -36,6 +36,8 @@ IST = ZoneInfo("Asia/Kolkata")
 _log = logging.getLogger(__name__)
 _HISTORICAL_INTERVAL_DELAY_S = 0.36
 _HISTORICAL_CONCURRENCY = 2
+_NEXT_MINUTE_REFRESH_SECONDS = 60.0
+_NEXT_MINUTE_SETTLE_SECONDS = 5.0
 _MAX_LIVE_TICKS = 20_000
 _STEPUP_TICKER_OWNER = "stepup"
 
@@ -77,6 +79,7 @@ class SessionRunner:
     tick_queue_overflow: bool = False
     next_book: StepUpNextBook = field(init=False)
     next_history_loaded: bool = False
+    next_minute_retry_after: float = 0.0
     next_queue: deque[tuple[str, stepup_tape.TapeTick]] = field(
         default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
     )
@@ -657,17 +660,34 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
     sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
     frm = f"{runner.session_date} 09:15:00"
     to = f"{runner.session_date} 15:40:00"
-    loaded_tape = await asyncio.to_thread(
-        stepup_tape.load_session_tape, runner.session_date, runner.user_id, runner.account_id
-    )
-    tape_writer = _ensure_tape_writer(runner)
-    tape_writer.seed_existing_keys(loaded_tape)
+    # Minute-only refreshes use broker candles, not the growing ticker
+    # tape. Initial hydration and historical recovery still need the tape.
+    loaded_tape = None
+    if not runner.next_history_loaded or len(runner.hydrated) < len(STEPUP_UNIVERSE_42):
+        loaded_tape = await asyncio.to_thread(
+            stepup_tape.load_session_tape, runner.session_date, runner.user_id, runner.account_id
+        )
+        tape_writer = _ensure_tape_writer(runner)
+        tape_writer.seed_existing_keys(loaded_tape)
 
     provisional_seen = False
+    now_for_minutes = datetime.now(IST)
+    minute_due = (now_for_minutes.date().isoformat() >= runner.session_date
+                  and (now_for_minutes.date().isoformat() > runner.session_date or now_for_minutes.time() >= time(9,16))
+                  and _time.monotonic() >= runner.next_minute_retry_after)
+    if minute_due:
+        elapsed = now_for_minutes.second + now_for_minutes.microsecond / 1_000_000
+        runner.next_minute_retry_after = _time.monotonic() + (
+            _NEXT_MINUTE_REFRESH_SECONDS - elapsed + _NEXT_MINUTE_SETTLE_SECONDS)
+    # Pace request starts across both workers; no overlapping hydration jobs.
+    request_lock = asyncio.Lock()
+    last_request_start = 0.0
 
     async def _one(sym: str) -> None:
-        nonlocal provisional_seen
-        if sym in runner.hydrated:
+        nonlocal provisional_seen, last_request_start
+        already_hydrated = sym in runner.hydrated
+        if already_hydrated and (not minute_due or
+                runner.next_book.minute_proxy_as_of.get(sym) == runner.session_date+"T15:30:00+05:30"):
             return
         candles: list[Any] = []
         # A global online window does not prove any individual symbol's coverage.
@@ -677,7 +697,11 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         async with sem:
             if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
-            await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+            async with request_lock:
+                await asyncio.sleep(max(0.0, _HISTORICAL_INTERVAL_DELAY_S -
+                                             (_time.monotonic() - last_request_start)))
+                request_started = datetime.now(IST)
+                last_request_start = _time.monotonic()
             try:
                 resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
             except (KiteTokenError, KitePermissionError):
@@ -685,30 +709,39 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             except (KiteNetworkError, KiteError, Exception) as exc:
                 _log.warning("StepUp 1m fetch failed for %s (%s): %s", sym, runner.user_id, exc)
                 runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+                runner.next_book.minute_proxy_errors[sym] = "Historical request failed"
                 return
             if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
             candles = resp.get("candles", []) if isinstance(resp, dict) else []
 
-        # Only complete closed-session grids; no live admission from this proxy.
+        # Replay only completed regular-session candles. Keep separate
+        # from strict ticker watches and never fabricate opening ticks.
         now_history = datetime.now(IST)
-        if (now_history.date().isoformat() > runner.session_date or
-                (now_history.date().isoformat() == runner.session_date and now_history.time() >= time(15, 30))):
-            try:
-                if sym not in runner.next_book.minute_proxy:
-                    records = replay_completed_minutes(sym, runner.session_date,
-                                                       _parse_1m_candles(runner.session_date, candles))
-                    if records is not None:
-                        runner.next_book.minute_proxy[sym] = records
-            except Exception:
-                _log.exception("StepUp Next minute proxy unavailable for %s", sym)
+        try:
+            records = replay_completed_minutes(sym, runner.session_date,
+                        _parse_1m_candles(runner.session_date, candles), as_of=request_started)
+            if records is not None:
+                runner.next_book.minute_proxy[sym] = records
+                close = min(int(request_started.timestamp())//60*60,
+                            _hms_to_epoch(runner.session_date,"15:30:00"))
+                runner.next_book.minute_proxy_as_of[sym] = datetime.fromtimestamp(close,IST).isoformat()
+                runner.next_book.minute_proxy_received_at[sym] = now_history.isoformat()
+                runner.next_book.minute_proxy_errors.pop(sym, None)
+            else:
+                runner.next_book.minute_proxy_errors[sym] = "Incomplete completed-minute grid"
+        except Exception:
+            runner.next_book.minute_proxy_errors[sym] = "Minute replay unavailable"
+            _log.exception("StepUp Next minute proxy unavailable for %s", sym)
+        if already_hydrated:
+            return
 
         quote = runner.quotes.get(_quote_key(sym), {})
         # Include observations received while history was fetched. Merge
         # the initial disk snapshot and the in-memory queue by identity.
         # The callback and this synchronous section run on the event loop.
         queued = [sample for token, sample in tuple(runner.tick_queue) if token == tok]
-        bucket = loaded_tape.by_symbol.get(sym, stepup_tape.SymbolTape())
+        bucket = loaded_tape.by_symbol.get(sym, stepup_tape.SymbolTape()) if loaded_tape is not None else stepup_tape.SymbolTape()
         merged = list(bucket.ticks)
         seen = {t.observation_id for t in merged if t.observation_id is not None}
         merged.extend(t for t in queued if t.observation_id not in seen)
@@ -743,6 +776,8 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
             # restart cannot prove that observations were never dropped.
             recovered = StepUpNextBook(runner.session_date)
             try:
+                if loaded_tape is None:
+                    raise RuntimeError("Historical recovery requires loaded tape")
                 await asyncio.to_thread(recovered.restore_history, loaded_tape)
                 runner.next_book.replay_coverage = recovered.replay_coverage
                 for key, record in recovered.signal_ledger.items():
@@ -804,7 +839,8 @@ async def supervise() -> None:
                         if (_runner_needs_refresh(runner, _runtime_session_date(now_ist).isoformat(),
                                                   acct.last_login_at_ms)
                                 or (preopen and not warm_ready)
-                                or (not preopen and len(runner.hydrated) < len(STEPUP_UNIVERSE_42))):
+                                or (not preopen and len(runner.hydrated) < len(STEPUP_UNIVERSE_42))
+                                or _next_minute_refresh_due(runner,now_ist)):
                             await get_signals(user, account_id=str(acct.id))
                         else:
                             await _ensure_ticker_subscription(runner)
@@ -821,6 +857,17 @@ def _runner_needs_refresh(runner: Optional[SessionRunner], session_date: str, st
     return runner is None or runner.session_date != session_date or runner.login_stamp != stamp
 
 
+def _next_minute_refresh_due(runner: SessionRunner, now: datetime) -> bool:
+    if runner.session_date != now.date().isoformat() or now.time()<time(9,16) or now.time()>time(16,5):
+        return False
+    if _time.monotonic()<runner.next_minute_retry_after:
+        return False
+    if now.time()<time(15,30):
+        return True
+    close=runner.session_date+"T15:30:00+05:30"
+    return any(runner.next_book.minute_proxy_as_of.get(sym)!=close for sym in STEPUP_UNIVERSE_42)
+
+
 async def get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None) -> dict[str, Any]:
     """Independent historical query; never replaces the live runner or subscribes."""
     now = datetime.now(IST)
@@ -833,10 +880,22 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     except ValueError:
         return {**empty, "reason": "INVALID_SESSION_DATE"}
     if (day.isoformat() != session_date or day > now.date() or
-            day < now.date() - timedelta(days=7)):
-        return {**empty, "reason": "HISTORY_DATE_OUTSIDE_SEVEN_DAY_WINDOW"}
+            day < now.date() - timedelta(days=90)):
+        return {**empty, "reason": "HISTORY_DATE_OUTSIDE_NINETY_DAY_WINDOW"}
+    try:
+        if not is_trading_day(day, "NSE"):
+            return {**empty,"reason":"NO_REGULAR_TRADING_SESSION"}
+    except LookupError:
+        return {**empty,"reason":"HISTORY_CALENDAR_UNVERIFIED"}
     if day == now.date() and now.time() < time(15, 30):
-        return {**empty, "reason": "SESSION_IN_PROGRESS_USE_LIVE"}
+        # Current session history is the account-scoped live ledger and
+        # completed-minute research; no independent historical runner.
+        current = _runners.get((user.user_id,str(acct.id)))
+        if current is None or current.session_date != session_date:
+            return {**empty,"reason":"SESSION_IN_PROGRESS_USE_LIVE"}
+        return {**empty,"reason":reason,"next_strategy":current.next_book.snapshot(now,market_open=True,
+            feed_blocked=(not current.ticker_subscribed or bool(current.next_queue) or current.tick_queue_overflow
+                or bool(current.tick_tape and current.tick_tape.dropped_frames)))}
     acct_id = str(acct.id)
     book = StepUpNextBook(session_date)
     loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
@@ -994,9 +1053,11 @@ async def get_signals(
         for sym in STEPUP_UNIVERSE_42:
             _apply_quote_sample(runner, sym, runner.quotes.get(_quote_key(sym), {}), now_hms)
 
+        next_minutes_due = _next_minute_refresh_due(runner,now_ist)
         need_hydrate = (
-            len(runner.hydrated) < len(STEPUP_UNIVERSE_42)
-            and (refresh or _time.monotonic() >= runner.prebar_retry_after)
+            (len(runner.hydrated) < len(STEPUP_UNIVERSE_42)
+             and (refresh or _time.monotonic() >= runner.prebar_retry_after))
+            or next_minutes_due
         )
         if need_hydrate and (runner.hydrate_task is None or runner.hydrate_task.done()):
             runner.hydrate_task = asyncio.create_task(
