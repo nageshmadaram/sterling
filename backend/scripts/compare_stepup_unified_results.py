@@ -146,6 +146,8 @@ def summarize(directory,summary):
         issues.append("CAPTURE_STARTED_AFTER_OPEN")
     if clock(summary["ended"])<clock(summary["scheduled_end"]):
         issues.append("CAPTURE_ENDED_BEFORE_SCHEDULE")
+    if common.get("account_scope_status")!="MATCHED_CAPTURE_METADATA_AND_TAPE_FILENAME" or not common.get("account_scope") or summary.get("account_scope")!=common.get("account_scope"):
+        issues.append("ACCOUNT_SCOPE_NOT_RECONCILED")
     if summary.get("option_capture_disabled"):
         issues.append("OPTION_CAPTURE_DISABLED")
     rows={}

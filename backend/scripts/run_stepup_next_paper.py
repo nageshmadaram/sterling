@@ -90,6 +90,13 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     day_value = date.fromisoformat(day)
     selected, contracts, alternatives = read_expanded_universe(universe, day_value)
     all_contracts = [c for group in alternatives.values() for c in group]
+    universe_doc=json.loads(universe.read_text())
+    scope=universe_doc.get("account_scope")
+    expected_name=f"{day}_{scope}.jsonl" if scope is not None else None
+    if scope is not None:
+        import re
+        if not isinstance(scope,str) or not re.fullmatch(r"[0-9a-f]{24}",scope) or tape.name!=expected_name:
+            raise ValueError("capture and ticker filename scope mismatch")
     inputs = {"kite": kite, "universe": universe, "tape": tape}
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -97,7 +104,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                 "input_sha256": fingerprints, "capital_per_policy": capital,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
                 "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research, "pullback_research": pullback_research, "strike_research": strike_research, "account_risk_research": account_risk_research, "portfolio_research": portfolio_research,
-                "account_scope": "caller_supplied_capture_not_independently_verified"}
+                "account_scope": scope, "account_scope_status": "MATCHED_CAPTURE_METADATA_AND_TAPE_FILENAME" if scope else "UNVERIFIED_LEGACY_CAPTURE"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
     full_lot = Counter()

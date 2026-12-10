@@ -12,7 +12,7 @@ from scripts.evaluate_stepup_standalone import IST, ms, STANDALONE_RISK, fees
 from scripts.stepup_next_exhaustion import ExhaustionPolicy, LANES as BASE
 
 LANES=("exhaustion_two_slot_cash_v1","exhaustion_two_slot_risk_v1",
-       "exhaustion_two_slot_direction_v1")
+       "exhaustion_two_slot_direction_v1","exhaustion_two_slot_correlation_v1")
 PER_TRADE_RISK=.02
 AGGREGATE_RISK=.04
 SLOTS=2
@@ -62,6 +62,11 @@ class PortfolioPolicy:
         self.peak_cash=0.
         self.peak_risk=0.
         self._receipt_budget=None
+        self._correlation=None
+        self._correlation_receipt=None
+        if lane==LANES[3]:
+            from scripts.stepup_next_correlation import ReturnCorrelation
+            self._correlation=ReturnCorrelation()
 
     def budget(self):
         actual=max(0.,min(self.capital,self.capital+sum(s.net for s in self.slots)))
@@ -97,6 +102,15 @@ class PortfolioPolicy:
                 return "portfolio_aggregate_risk_rejected"
         if self.lane==LANES[2] and any(c["side"]==contract["side"] for c,_,_ in other):
             return "portfolio_direction_concentration_rejected"
+        if self._correlation is not None:
+            for c,_,_ in other:
+                if self._correlation_receipt is None:
+                    return "portfolio_correlation_unavailable"
+                ok,signed,n=self._correlation.admitted(contract,c,self._correlation_receipt)
+                if signed is None:
+                    return "portfolio_correlation_unavailable"
+                if not ok:
+                    return "portfolio_correlation_concentration_rejected"
         return None
 
     def sample_exposure(self):
@@ -128,6 +142,9 @@ class PortfolioPolicy:
         # First service existing exposures; then requalify pending fills
         # sequentially against the shared cash and remaining reservations.
         # Proceeds observed at receipt are not assumed before receipt.
+        if self._correlation is not None:
+            self._correlation.observe(receipt_rows,receipt)
+            self._correlation_receipt=receipt
         active=[s for s in self.slots if s.position is not None]
         waiting=[s for s in self.slots if s.position is None]
         # Pending fills are never financed by a same-response exit.
@@ -195,4 +212,6 @@ class PortfolioPolicy:
                              "per_trade_risk_fraction":PER_TRADE_RISK if self.lane!=LANES[0] else None,
                              "aggregate_risk_fraction":AGGREGATE_RISK if self.lane!=LANES[0] else None,
                              "one_per_direction":self.lane==LANES[2],
-                             "qualification":"Direction concentration proxy only; not a correlation or hedge model."}}
+                             "signed_correlation_limit":.70 if self.lane==LANES[3] else None,
+                             "minimum_paired_returns":30 if self.lane==LANES[3] else None,
+                             "qualification":"Underlying return correlation and direction are concentration proxies, not option covariance or hedge guarantees."}}
