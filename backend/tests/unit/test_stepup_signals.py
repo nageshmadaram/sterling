@@ -565,3 +565,65 @@ def test_next_minute_refresh_finishes_session_and_stops_after_full_coverage():
     assert not stepup_signals._next_minute_refresh_due(runner,_at("15:31:00"))
     assert stepup_signals._next_minute_refresh_due(runner,_at("12:00:00"))
     assert not stepup_signals._next_minute_refresh_due(runner,_at("16:06:00"))
+
+
+def test_history_request_gate_spaces_concurrent_request_starts(monkeypatch):
+    monkeypatch.setattr(stepup_signals, "_HISTORICAL_INTERVAL_DELAY_S", 0.015)
+
+    async def run():
+        starts = []
+
+        async def caller():
+            await stepup_signals._pace_historical_request()
+            starts.append(asyncio.get_running_loop().time())
+
+        await asyncio.gather(*(caller() for _ in range(6)))
+        assert len(starts) == 6
+        assert all(b - a >= 0.014 for a, b in zip(starts, starts[1:]))
+
+    asyncio.run(run())
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_history_distinguishes_partial_or_missing_candle_coverage(monkeypatch, complete):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat("2026-12-10T15:40:00+05:30").astimezone(tz)
+
+    acct = SimpleNamespace(id="acc-1", user_id="default", is_paper=False,
+                           connected=True, token_is_live=True, last_login_at_ms=1)
+    day = "2026-12-09"
+    symbol = STEPUP_UNIVERSE_42[0]
+
+    class Client:
+        async def get_historical(self, *args, **kwargs):
+            return {"candles": []}
+
+    async def acquire(_acct):
+        return Client()
+
+    async def tokens(_client):
+        return {symbol: 1}
+
+    monkeypatch.setattr(stepup_signals, "datetime", FixedDateTime)
+    monkeypatch.setattr(stepup_signals, "is_trading_day", lambda *a: True)
+    monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct)
+    monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
+    monkeypatch.setattr(stepup_signals.accounts, "acquire_client", acquire)
+    monkeypatch.setattr(stepup_signals, "_account_matches", lambda *a: True)
+    monkeypatch.setattr(stepup_signals, "_resolve_tokens", tokens)
+    monkeypatch.setattr(stepup_signals, "_HISTORICAL_INTERVAL_DELAY_S", 0.0)
+    # Empty list means complete coverage with no qualifying signals, not missing data.
+    monkeypatch.setattr(stepup_signals, "replay_completed_minutes",
+                        lambda *a, **kw: [] if complete else None)
+    user = UserContext(user_id="default", role="operator", view="live")
+    response = asyncio.run(stepup_signals.get_history(user, day))
+    assert response["reason"] == ("HISTORICAL_BROKER_DATA_PARTIAL" if complete
+                                  else "HISTORICAL_BROKER_DATA_UNAVAILABLE")
+    result = response["next_strategy"]
+    assert result["minute_proxy_symbols"] == int(complete)
+    assert len(result["minute_proxy_errors"]) == 42 - int(complete)
+    assert not result["minute_proxy_signals"]
+    assert result["live_execution"] is False

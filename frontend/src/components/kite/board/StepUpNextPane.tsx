@@ -65,6 +65,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
     HISTORY_CALENDAR_UNVERIFIED: 'Trading calendar unavailable for this date.',
     MARKET_DATA_LOGIN_REQUIRED: 'Reconnect Kite to recover historical candles. Retained ticker records may still be available.',
     HISTORICAL_BROKER_DATA_UNAVAILABLE: 'Broker candles unavailable; showing retained observations only.',
+    HISTORICAL_BROKER_DATA_PARTIAL: 'Incomplete broker candle coverage. Results are limited to the symbols with complete data.',
   };
   const intradayRows = !blocked && valid(data) ? (data?.minute_proxy_signals ?? []).filter(matches) : [];
   const asOf = Object.values(data?.minute_proxy_as_of ?? {}).sort();

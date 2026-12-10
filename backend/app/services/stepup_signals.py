@@ -90,6 +90,27 @@ class SessionRunner:
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
 _lock = asyncio.Lock()
+_historical_loop: asyncio.AbstractEventLoop | None = None
+_historical_start_lock: asyncio.Lock | None = None
+_historical_next_start = 0.0
+
+
+async def _pace_historical_request() -> None:
+    """Share request-start pacing across live hydration and date lookup tasks.
+
+    The production service uses one event loop; reset the gate for a new loop
+    (including isolated test loops). This limits StepUp requests, not other
+    strategies or separate processes sharing the broker entitlement.
+    """
+    global _historical_loop, _historical_start_lock, _historical_next_start
+    loop = asyncio.get_running_loop()
+    if _historical_loop is not loop:
+        _historical_loop = loop
+        _historical_start_lock = asyncio.Lock()
+        _historical_next_start = 0.0
+    async with _historical_start_lock:
+        await asyncio.sleep(max(0.0, _historical_next_start - loop.time()))
+        _historical_next_start = loop.time() + _HISTORICAL_INTERVAL_DELAY_S
 
 
 def _close_runner_resources(runner: SessionRunner) -> None:
@@ -679,12 +700,10 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         elapsed = now_for_minutes.second + now_for_minutes.microsecond / 1_000_000
         runner.next_minute_retry_after = _time.monotonic() + (
             _NEXT_MINUTE_REFRESH_SECONDS - elapsed + _NEXT_MINUTE_SETTLE_SECONDS)
-    # Pace request starts across both workers; no overlapping hydration jobs.
-    request_lock = asyncio.Lock()
-    last_request_start = 0.0
+    # Request starts share a gate with independent historical queries.
 
     async def _one(sym: str) -> None:
-        nonlocal provisional_seen, last_request_start
+        nonlocal provisional_seen
         already_hydrated = sym in runner.hydrated
         if already_hydrated and (not minute_due or
                 runner.next_book.minute_proxy_as_of.get(sym) == runner.session_date+"T15:30:00+05:30"):
@@ -697,11 +716,10 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
         async with sem:
             if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
                 return
-            async with request_lock:
-                await asyncio.sleep(max(0.0, _HISTORICAL_INTERVAL_DELAY_S -
-                                             (_time.monotonic() - last_request_start)))
-                request_started = datetime.now(IST)
-                last_request_start = _time.monotonic()
+            await _pace_historical_request()
+            if not _account_matches(runner.user_id, runner.account_id, runner.login_stamp, client):
+                return
+            request_started = datetime.now(IST)
             try:
                 resp = await client.get_historical(tok, "minute", frm, to, continuous=False, oi=False)
             except (KiteTokenError, KitePermissionError):
@@ -891,7 +909,8 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
         # Current session history is the account-scoped live ledger and
         # completed-minute research; no independent historical runner.
         current = _runners.get((user.user_id,str(acct.id)))
-        if current is None or current.session_date != session_date:
+        if (current is None or current.session_date != session_date or
+                reason is not None or current.login_stamp != acct.last_login_at_ms):
             return {**empty,"reason":"SESSION_IN_PROGRESS_USE_LIVE"}
         return {**empty,"reason":reason,"next_strategy":current.next_book.snapshot(now,market_open=True,
             feed_blocked=(not current.ticker_subscribed or bool(current.next_queue) or current.tick_queue_overflow
@@ -910,12 +929,17 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
             tokens = await _resolve_tokens(client)
             sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
+            for sym in STEPUP_UNIVERSE_42:
+                if sym not in tokens:
+                    book.minute_proxy_errors[sym] = "Instrument token unavailable"
 
             async def replay_one(sym, token):
                 async with sem:
                     if not _account_matches(user.user_id, acct_id, stamp, client):
                         return
-                    await asyncio.sleep(_HISTORICAL_INTERVAL_DELAY_S)
+                    await _pace_historical_request()
+                    if not _account_matches(user.user_id, acct_id, stamp, client):
+                        return
                     try:
                         result = await client.get_historical(token, "minute", session_date + " 09:15:00",
                                                              session_date + " 15:29:00", continuous=False, oi=False)
@@ -924,12 +948,20 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
                                                           _parse_1m_candles(session_date, candles))
                         if records is not None:
                             book.minute_proxy[sym] = records
+                            book.minute_proxy_as_of[sym] = session_date + "T15:30:00+05:30"
+                        else:
+                            book.minute_proxy_errors[sym] = "Incomplete completed-minute grid"
                     except Exception:
+                        book.minute_proxy_errors[sym] = "Historical request or replay failed"
                         _log.debug("StepUp history minute series unavailable for %s", sym)
 
             await asyncio.gather(*(replay_one(sym, token) for sym, token in tokens.items()))
             if not _account_matches(user.user_id, acct_id, stamp, client):
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
+            if not book.minute_proxy:
+                reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
+            elif len(book.minute_proxy) < len(STEPUP_UNIVERSE_42):
+                reason = "HISTORICAL_BROKER_DATA_PARTIAL"
         except Exception:
             reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
     current = accounts.get_active(user.user_id)
