@@ -118,3 +118,43 @@ def test_monday_reference_never_substitutes_another_session():
     monday_day=date(2026,9,7)
     r=context(monday_day,560,spot,peer,a,b,is_regular)
     assert r["periods"][0]["monday_direction_reference"]["status"]=="MONDAY_NOT_COMPLETED"
+
+
+def test_htf_archive_replay_uses_frozen_calendar_and_detects_mismatch():
+    from app.engines.ort_verify import replay_htf
+    a,b,spot,peer=fixture()
+    decisions={}
+    def recorded_regular(d):
+        decisions[d.isoformat()]=is_regular(d)
+        return decisions[d.isoformat()]
+    expected=context(DAY,560,spot,peer,a,b,recorded_regular)
+    expected["peer_market"]="BANKNIFTY"
+    evidence={
+        "peer_market":"BANKNIFTY",
+        "spot_daily":{d.isoformat():list(v) for d,v in a.items()},
+        "peer_daily":{d.isoformat():list(v) for d,v in b.items()},
+        "peer_intraday":[[m,x.open,x.high,x.low,x.close] for m,x in sorted(peer.items())],
+        "calendar_decisions":decisions,
+        "observation":expected,
+    }
+    payload={"htf_context_evidence":evidence}
+    result=replay_htf(payload,DAY,560,spot)
+    assert result["status"]=="HTF_REPLAY_MATCH"
+    assert result["reconstructed"]==expected
+    assert result["author_verified"] is False
+    evidence["observation"]={**expected,"status":"CHANGED"}
+    assert replay_htf(payload,DAY,560,spot)["status"]=="HTF_REPLAY_MISMATCH"
+    del decisions["2026-09-07"]
+    result=replay_htf(payload,DAY,560,spot)
+    assert result["status"]=="HTF_INCOMPLETE_CALENDAR"
+    assert result["missing_calendar_dates"]==["2026-09-07"]
+    del evidence["calendar_decisions"]
+    assert replay_htf(payload,DAY,560,spot)["status"]=="HTF_NOT_REPLAYABLE"
+
+
+def test_htf_archive_replay_rejects_malformed_calendar():
+    from app.engines.ort_verify import replay_htf
+    _,_,spot,_=fixture()
+    payload={"htf_context_evidence":{"calendar_decisions":{"2026-09-07":1}}}
+    result=replay_htf(payload,DAY,560,spot)
+    assert result["reason"]=="INVALID_ARCHIVED_EVIDENCE"
