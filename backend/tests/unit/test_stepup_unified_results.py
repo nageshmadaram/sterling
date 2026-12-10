@@ -50,3 +50,32 @@ def test_fee_tampering_rejected():
     e["trade"]["buy_fee"]+=1
     with pytest.raises(ValueError,match="trade fee"):
         reconcile(result([a,e]),[a,e],20000,"exhaustion_initial_quote_v1")
+
+
+@pytest.mark.parametrize("metric",["profit_factor","closed_trade_drawdown","net_expectancy","win_rate"])
+def test_reported_comparison_metric_tampering_rejected(metric):
+    a,b=opened("INFY",0,1,60),opened("TCS",0,4,60)
+    events=[a,closed(a,3,62),b,closed(b,5,58)]
+    policy=result(events)
+    policy[metric]=999999
+    with pytest.raises(ValueError,match=f"reported {metric} mismatch"):
+        reconcile(policy,events,20000,"exhaustion_initial_quote_v1")
+
+
+def test_same_receipt_portfolio_exits_are_grouped_for_drawdown():
+    a,b=opened("INFY",0,1,60),opened("TCS",1,2,60)
+    events=[a,b,closed(a,3,62),closed(b,3,58)]
+    policy=result(events)
+    metrics=reconcile(policy,events,20000,LANES[0])
+    assert metrics["closed_trade_drawdown"]==max(0,-policy["net_closed_pnl"])
+    assert metrics["win_rate"]==.5
+    assert metrics["total_closed_charges"]>0
+    assert metrics["gross_closed_pnl"]==0
+
+
+def test_unresolved_event_must_match_signal_identity():
+    a=opened("INFY",0,1,60)
+    unresolved={**a,"kind":"PAPER_UNRESOLVED","receipt_ms":2,"signal_id":["INFY",99]}
+    policy={**result([a]),"complete_net_pnl":None,"unresolved_positions":1}
+    with pytest.raises(ValueError,match="unresolved position mismatch"):
+        reconcile(policy,[a,unresolved],20000,"exhaustion_initial_quote_v1")

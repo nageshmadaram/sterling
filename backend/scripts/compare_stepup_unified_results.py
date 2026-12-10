@@ -76,7 +76,8 @@ def reconcile(policy,events,capital,lane):
             net+=t["net"]
             closed.append(t)
         else:
-            require(slot in active and slot not in unresolved and active[slot]["contract"]==c,"unresolved position mismatch")
+            require(slot in active and slot not in unresolved and active[slot]["contract"]==c
+                    and active[slot]["signal_id"]==e["signal_id"],"unresolved position mismatch")
             unresolved.add(slot)
     require(set(active)==unresolved,"missing unresolved-position event")
     require(len(closed)==policy["closed_trades"] and len(unresolved)==policy["unresolved_positions"],"position count mismatch")
@@ -85,11 +86,37 @@ def reconcile(policy,events,capital,lane):
     require(near(round(net,2),policy["net_closed_pnl"]),"closed net mismatch")
     complete=policy["complete_net_pnl"]
     require((complete is None) if unresolved or not closed else near(complete,round(net,2)),"complete net mismatch")
+    # Derive all comparison metrics from reconciled closed trades rather
+    # than trusting the report's summary. Aggregate simultaneous portfolio
+    # exits at the same receipt time; their arbitrary ordering is not risk.
+    wins=sum(max(0,t["net"]) for t in closed)
+    losses=sum(max(0,-t["net"]) for t in closed)
+    if lane in PORTFOLIO_LANES:
+        grouped=defaultdict(float)
+        for t in closed:
+            grouped[t["exit_receipt_ms"]]+=t["net"]
+        deltas=[v for _,v in sorted(grouped.items())]
+    else:
+        deltas=[t["net"] for t in closed]
+    equity=peak=drawdown=0.
+    for delta in deltas:
+        equity+=delta
+        peak=max(peak,equity)
+        drawdown=max(drawdown,peak-equity)
+    metrics={"profit_factor":round(wins/losses,4) if losses else None,
+             "closed_trade_drawdown":round(drawdown,2),
+             "net_expectancy":round(net/len(closed),2) if closed else None,
+             "win_rate":sum(t["net"]>0 for t in closed)/len(closed) if closed else None}
+    for key,value in metrics.items():
+        if key in policy:
+            require((policy[key] is None if value is None else near(policy[key],value)),
+                    f"reported {key} mismatch")
     return {"closed_trades":len(closed),"unresolved_positions":len(unresolved),
             "net_closed_pnl":round(net,2),"complete_net_pnl":complete,
             "peak_cash_committed_inr":round(peak_cash,2),"peak_positions":peak_count,
-            "profit_factor":policy.get("profit_factor"),"closed_trade_drawdown":policy.get("closed_trade_drawdown"),
-            "net_expectancy":policy.get("net_expectancy"),"audit":policy["audit"]}
+            "gross_closed_pnl":round(sum(t["gross"] for t in closed),2),
+            "total_closed_charges":round(sum(t["fees"] for t in closed),2),
+            **metrics,"audit":policy["audit"]}
 
 
 def summarize(directory,summary):

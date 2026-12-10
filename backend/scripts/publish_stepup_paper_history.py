@@ -7,7 +7,7 @@ from scripts.stepup_paper_cards import export_cards
 from scripts.compare_stepup_unified_results import summarize
 
 
-def publish(run,capture,destination):
+def publish(run,capture,destination,tape):
     result=json.loads((run/"unified-results.json").read_text())
     summary_path=capture/"capture-summary.json"
     universe_path=capture/"option-universe.json"
@@ -22,7 +22,9 @@ def publish(run,capture,destination):
             or result.get("live_execution") is not False or result.get("promotion_eligible") is not False
             or digest(summary_path)!=result["capture_summary_sha256"]
             or digest(universe_path)!=m["input_sha256"]["universe"]
-            or digest(capture/"paired.jsonl")!=m["input_sha256"]["kite"]):
+            or digest(capture/"paired.jsonl")!=m["input_sha256"]["kite"]
+            or tape.name!=f"{day}_{scope}.jsonl"
+            or digest(tape)!=m["input_sha256"]["tape"]):
         raise ValueError("reconciled scoped evidence required")
     recomputed=summarize(run,summary)
     if any(result.get(k)!=v for k,v in recomputed.items()):
@@ -60,10 +62,11 @@ def main():
     ap.add_argument("--run",type=Path,required=True)
     ap.add_argument("--capture",type=Path,required=True)
     ap.add_argument("--state-root",type=Path,required=True)
+    ap.add_argument("--tape",type=Path,required=True)
     a=ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
-    print("PUBLISHED_PAPER_REPORT",publish(a.run.resolve(),a.capture.resolve(),a.state_root.resolve()))
+    print("PUBLISHED_PAPER_REPORT",publish(a.run.resolve(),a.capture.resolve(),a.state_root.resolve(),a.tape.resolve()))
 
 
 if __name__=="__main__":

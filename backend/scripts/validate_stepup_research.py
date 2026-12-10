@@ -31,7 +31,7 @@ TESTS=(
     "test_stepup_holdout.py","test_stepup_next_quality.py","test_stepup_next_economic.py",
     "test_stepup_next_utilization_quotes.py","test_stepup_next_utilization.py",
     "test_stepup_standalone_options.py","test_stepup_research_book.py",
-    "test_stepup_paper_cards.py",
+    "test_stepup_paper_cards.py","test_stepup_paper_history.py",
 )
 
 
@@ -82,6 +82,7 @@ def validate(day,capture,tape,output,commit):
          "STERLING_STATE_ROOT":str(state),"STERLING_DB_PATH":str(state/"research.sqlite3"),
          "STERLING_ROOT":str(ROOT),"PYTHONPATH":str(ROOT/"backend")+":"+str(ROOT),
          "PYTHONDONTWRITEBYTECODE":"1","PYTHONUNBUFFERED":"1"}
+    print("TEST_LOG="+str(output/"tests.log"),flush=True)
     with (output/"tests.log").open("x") as fh:
         subprocess.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider",
                         *["tests/unit/"+t for t in TESTS]],cwd=ROOT/"backend",
