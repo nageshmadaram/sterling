@@ -19,7 +19,7 @@ from scripts.run_stepup_next_paper import digest,read_expanded_universe,run
 from scripts.compare_stepup_unified_results import BPS,summarize
 from scripts.stepup_paper_cards import export_cards
 
-MIN_FREE=1024**3
+MIN_FREE=3*1024**3
 ROOT=Path(__file__).resolve().parents[2]
 TESTS=(
     "test_stepup_capture_scope.py","test_stepup_next_exhaustion.py",
@@ -97,9 +97,11 @@ def validate(day,capture,tape,output,commit):
             20000,bps,economic=True,quality_research=True,exhaustion_research=True,
             utilization_research=True,paired_benchmark=True,pullback_research=True,
             strike_research=expanded,account_risk_research=True,portfolio_research=True,
-            expected_commit=commit)
+            expected_commit=commit,minimum_free_bytes=MIN_FREE)
     if any(digest(v)!=before[k] for k,v in paths.items()):
         raise ValueError("evidence changed during validation; no unified report")
+    if shutil.disk_usage(output).free<MIN_FREE:
+        raise ValueError("output storage reserve exhausted before consolidation")
     result=summarize(output,summary)
     result["evidence_sha256"]=before
     result["test_status"]="PASSED"

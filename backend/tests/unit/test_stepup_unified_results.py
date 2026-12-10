@@ -79,3 +79,14 @@ def test_unresolved_event_must_match_signal_identity():
     policy={**result([a]),"complete_net_pnl":None,"unresolved_positions":1}
     with pytest.raises(ValueError,match="unresolved position mismatch"):
         reconcile(policy,[a,unresolved],20000,"exhaustion_initial_quote_v1")
+
+
+@pytest.mark.parametrize("baseline,session,qualified", [
+    (42,42,True), (42,1,False), (41,42,False), (0,0,False)
+])
+def test_php_comparison_requires_full_reference_universe(baseline,session,qualified):
+    from scripts.compare_stepup_unified_results import complete_reference_coverage
+    assert complete_reference_coverage({
+        "premarket_baseline_symbols":baseline,
+        "observed_session_symbols":session,
+    }) is qualified

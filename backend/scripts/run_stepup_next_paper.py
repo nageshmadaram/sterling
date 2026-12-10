@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 
 from app.engines.stepup import STEPUP_UNIVERSE_42
 from scripts.evaluate_stepup_standalone import clock, ms, positive, ticks, depth
@@ -86,7 +87,7 @@ def read_universe(path,day):
     return selected,primary
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None, minimum_free_bytes=0):
     if expected_commit is not None:
         import re
         import subprocess
@@ -110,6 +111,10 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     inputs = {"kite": kite, "universe": universe, "tape": tape}
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    def require_output_space():
+        if minimum_free_bytes and shutil.disk_usage(output).free < minimum_free_bytes:
+            raise ValueError("research output storage reserve exhausted; no final report")
+    require_output_space()
     manifest = {"day": day, "version": VERSION, "input_mode": "PAIRED_BENCHMARK_ISOLATED" if paired_benchmark else "KITE_ONLY",
                 "input_sha256": fingerprints, "capital_per_policy": capital, "source_commit": expected_commit,
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
@@ -121,7 +126,12 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     first_frame = last_frame = None
     max_gap_ms = 0
     with (output / "events.jsonl").open("x", encoding="utf-8") as ledger:
+        event_count = 0
         def sink(event):
+            nonlocal event_count
+            if event_count % 128 == 0:
+                require_output_space()
+            event_count += 1
             ledger.write(json.dumps(event, allow_nan=False, sort_keys=True) + "\n")
             ledger.flush()
 
@@ -227,6 +237,7 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                   qualification="Research quote proxies only. Complete session coverage and capture account identity must be verified independently.")
     # A missing report.json means aborted/incomplete run; never infer success
     # from the presence of a manifest or a partially populated event ledger.
+    require_output_space()
     with (output / "report.json").open("x", encoding="utf-8") as fh:
         json.dump(result, fh, indent=2, allow_nan=False)
     return result

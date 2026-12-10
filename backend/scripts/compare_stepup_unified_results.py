@@ -119,6 +119,12 @@ def reconcile(policy,events,capital,lane):
             **metrics,"audit":policy["audit"]}
 
 
+def complete_reference_coverage(benchmark):
+    """A nonempty subset is not a qualified full-universe PHP comparator."""
+    return (benchmark.get("premarket_baseline_symbols") == 42
+            and benchmark.get("observed_session_symbols") == 42)
+
+
 def summarize(directory,summary):
     all_results={}
     expected=None
@@ -139,7 +145,7 @@ def summarize(directory,summary):
         if bench is not None:
             require(bench["policy"]==NAME,"wrong reference policy")
             policies[NAME]=bench["result"]
-            if bench["premarket_baseline_symbols"]!=42 or not bench["observed_session_symbols"]:
+            if not complete_reference_coverage(bench):
                 baseline_ok=False
                 issues.append(f"{bps}:MISSING_PHP_BASELINE_OR_SESSION")
         require(LEAD in policies,"frozen primary challenger missing")

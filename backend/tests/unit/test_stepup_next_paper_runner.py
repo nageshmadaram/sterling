@@ -44,3 +44,18 @@ def test_kite_only_empty_evidence_is_not_profit(tmp_path):
     assert (out / "report.json").exists()
     with pytest.raises(FileExistsError):
         run(DAY, kite, u, tape, out, 20000, 25)
+
+
+def test_runner_blocks_when_output_storage_reserve_unavailable(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import scripts.run_stepup_next_paper as runner
+    u=universe(tmp_path)
+    tape=tmp_path/"tape.jsonl"
+    tape.write_text("")
+    kite=tmp_path/"kite.jsonl"
+    kite.write_text("")
+    monkeypatch.setattr(runner.shutil,"disk_usage",lambda path: SimpleNamespace(free=1))
+    out=tmp_path/"result"
+    with pytest.raises(ValueError,match="storage reserve exhausted"):
+        run(DAY,kite,u,tape,out,20000,25,minimum_free_bytes=2)
+    assert not (out/"report.json").exists()
