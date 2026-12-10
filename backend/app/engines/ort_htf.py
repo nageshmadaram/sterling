@@ -94,6 +94,29 @@ def context(day,cutoff,spot,peer,spot_daily,peer_daily,is_regular):
                    high_nonconfirmation=high_break[0]!=high_break[1],
                    spot_above_open=now[0]["close"]>now[0]["open"],
                    peer_above_open=now[1]["close"]>now[1]["open"])
+        if label=="WEEK":
+            # Noa, 2026-11-22: Monday extremes probe weekly direction,
+            # not targets. Never substitute another weekday for Monday.
+            monday={"date":start.isoformat(),"role":"DIRECTION_PROBE_NOT_TARGET",
+                    "author_verified":False,"status":"MONDAY_NOT_COMPLETED"}
+            if start<day:
+                if start not in current_dates:
+                    monday["status"]="MONDAY_NOT_REGULAR"
+                elif start not in spot_daily or start not in peer_daily:
+                    monday["status"]="MONDAY_DATA_MISSING"
+                else:
+                    sm,pm=spot_daily[start],peer_daily[start]
+                    # Strict break, not equal touch; this is a descriptive
+                    # geometry convention, not an author entry rule.
+                    spot_after=_range([spot_daily[d] for d in current_dates if d>start]+[(current[0]["open"],current[0]["high"],current[0]["low"],current[0]["close"])])
+                    peer_after=_range([peer_daily[d] for d in current_dates if d>start]+[(current[1]["open"],current[1]["high"],current[1]["low"],current[1]["close"])])
+                    monday.update(status="OBSERVED",spot_high=sm[1],spot_low=sm[2],
+                                  peer_high=pm[1],peer_low=pm[2],
+                                  spot_high_broken=spot_after["high"]>sm[1],
+                                  spot_low_broken=spot_after["low"]<sm[2],
+                                  peer_high_broken=peer_after["high"]>pm[1],
+                                  peer_low_broken=peer_after["low"]<pm[2])
+            row["monday_direction_reference"]=monday
         result["periods"].append(row)
     result["status"]="OBSERVED" if all(r["status"]=="OBSERVED" for r in result["periods"]) else "PARTIAL"
     return result
