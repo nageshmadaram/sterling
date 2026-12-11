@@ -16,6 +16,7 @@ from scripts.stepup_option_quotes import choose_contracts, summarize_option_quot
 from app.engines.stepup import STEPUP_UNIVERSE_42
 from app.services import stepup_signals
 from app.services.exchanges.kite import accounts
+from scripts.stepup_capture_scope import account_scope, select_account
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -66,12 +67,12 @@ async def run(args):
         raise SystemExit("Database must be inside the isolated research state root")
 
     accounts.bootstrap()
-    eligible = [a for a in accounts.live_accounts()
-                if a.is_active and not a.is_paper and a.access_token_enc
-                and a.connected and a.token_is_live is True]
-    if len(eligible) != 1:
-        raise SystemExit("Exactly one eligible real broker account required")
-    account = eligible[0]
+    try:
+        account = select_account(accounts.live_accounts(), getattr(args,"account_scope",None))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    scope = account_scope(account)
+    print("ACCOUNT_SCOPE_VERIFIED", scope, flush=True)
     client = await accounts.acquire_client(account)
     keys = [stepup_signals._quote_key(sym) for sym in STEPUP_UNIVERSE_42]
     args.output.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -118,13 +119,15 @@ async def run(args):
                         and kite.get("count") == len(keys)):
                     masters = master_task.result()
                     contracts = choose_contracts(masters, kite["rows"],
-                                                 datetime.now(IST).date().isoformat())
+                                                 datetime.now(IST).date().isoformat(), neighbors=getattr(args,"strike_neighbors",0))
                     master_resolved = True
                     selected_count = len(contracts)
                     (args.output / "option-universe.json").write_text(json.dumps(
                         {"selected_at": clock(), "underlying_receipt": kite["response_received"],
-                         "policy": "nearest non-same-day expiry, common nearest strike",
-                         "contracts": contracts, "eligible_symbols": len(contracts) // 2,
+                         "account_scope": scope,
+                         "policy": "nearest non-same-day expiry, common nearest strike plus optional adjacent pairs",
+                         "strike_neighbors": getattr(args,"strike_neighbors",0),
+                         "contracts": contracts, "eligible_symbols": len({c["symbol"] for c in contracts.values()}),
                          "qualification": "Frozen from observed current-session master and available underlying prices; no retrospective reselection."},
                         indent=2, allow_nan=False) + "\n")
                     print("OPTION_UNIVERSE", len(contracts), "CONTRACTS", flush=True)
@@ -165,7 +168,7 @@ async def run(args):
             await asyncio.gather(master_task, return_exceptions=True)
         await accounts.release_client(str(account.id))
         (args.output / "capture-summary.json").write_text(json.dumps(
-            {"started": started, "ended": clock(), "batches": count,
+            {"started": started, "ended": clock(), "account_scope": scope, "batches": count,
              "complete_batches": complete, "incomplete_batches": count - complete,
              "max_consecutive_incomplete_batches": max_consecutive_missing,
              "probe": args.probe, "option_capture_requested": args.options,
@@ -186,5 +189,7 @@ if __name__ == "__main__":
     parser.add_argument("--authorized", action="store_true")
     parser.add_argument("--allow-five-second", action="store_true")
     parser.add_argument("--probe", action="store_true", help="Validate one real Kite batch and exit")
+    parser.add_argument("--account-scope", help="Expected 24-hex tenant/account tape scope")
+    parser.add_argument("--strike-neighbors",type=int,choices=(0,1),default=0,help="Include adjacent same-expiry CE/PE pairs")
     parser.add_argument("--options", action="store_true", help="Capture frozen option top-of-book quotes in the same batch")
     asyncio.run(run(parser.parse_args()))

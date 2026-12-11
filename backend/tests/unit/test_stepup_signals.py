@@ -192,7 +192,7 @@ def test_stepup_endpoints_are_strictly_read_only_and_require_auth():
     grant_kite("default")
     app = create_app()
     stepup_routes = routes_under(app, "/api/v1/stepup")
-    assert len(stepup_routes) == 2
+    assert len(stepup_routes) == 3
     for path, methods in stepup_routes:
         assert methods <= {"GET", "HEAD", "OPTIONS"}, path
 
