@@ -169,7 +169,7 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, alternatives=None, instrument_types=None):
+                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, alternatives=None, instrument_types=None, context_spec=None, context_settings=None):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
@@ -186,6 +186,14 @@ class NextPaperSession:
         self.finished = False
         self.policies = [ConditionalPolicy(p, capital, slippage_bps, self.emit)
                          for p in sorted(STANDALONE_POLICIES)]
+        self.context = None
+        if (context_spec is None) != (context_settings is None):
+            raise ValueError('context requires both dated universe and frozen settings')
+        if context_spec is not None:
+            from scripts.stepup_unified_context_replay import RecordedContext, ContextPolicy, POLICIES
+            self.context = RecordedContext(context_spec, context_settings)
+            self.policies.extend(ContextPolicy(p,self.context,capital,slippage_bps,self.emit) for p in POLICIES)
+            self.policies.append(ContextPolicy('adaptive',self.context,capital,slippage_bps,self.emit,mode='sectoral'))
         if economic:
             from scripts.stepup_next_economic import EconomicPolicy, LANES
             self.policies.extend(EconomicPolicy(lane, capital, slippage_bps, self.emit) for lane in LANES)
@@ -232,6 +240,8 @@ class NextPaperSession:
 
     def tick(self, symbol, sample):
         self._advance(sample.received_ms)
+        if self.context is not None:
+            self.context.observe(symbol,sample)
         self.book.observe(symbol, sample)
         for p in self.policies:
             p.monitor(symbol, sample, self.book)
