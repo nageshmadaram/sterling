@@ -24,10 +24,11 @@ class Observation:
     start_price: float
     end_price: float
 
-    def observed_return(self, start_ms, end_ms, as_of_ms):
+    def observed_return(self, start_ms, end_ms, as_of_ms, max_age_ms=0):
         if (type(self.start_ms) is not int or type(self.end_ms) is not int
                 or type(self.received_ms) is not int
-                or self.start_ms != start_ms or self.end_ms != end_ms
+                or not 0 <= start_ms - self.start_ms <= max_age_ms
+                or not 0 <= end_ms - self.end_ms <= max_age_ms
                 or not self.start_ms < self.end_ms <= self.received_ms <= as_of_ms
                 or not finite(self.start_price) or not finite(self.end_price)
                 or min(self.start_price, self.end_price) <= 0):
@@ -45,6 +46,7 @@ class Config:
     breadth_threshold: float
     min_index_coverage: float
     min_relative_strength: float
+    max_observation_age_ms: int = 0
 
     def __post_init__(self):
         if (not all(finite(v) and 0 < v <= 1 for v in
@@ -52,7 +54,8 @@ class Config:
                 or type(self.min_sector_peers) is not int or self.min_sector_peers < 1
                 or not finite(self.deadband) or self.deadband < 0
                 or not finite(self.breadth_threshold) or not .5 < self.breadth_threshold <= 1
-                or not finite(self.min_relative_strength) or self.min_relative_strength < 0):
+                or not finite(self.min_relative_strength) or self.min_relative_strength < 0
+                or type(self.max_observation_age_ms) is not int or self.max_observation_age_ms < 0):
             raise ValueError("invalid frozen ranking configuration")
 
 
@@ -81,7 +84,9 @@ def qualify(*, universe, sector_by_symbol, index_symbols, observations, candidat
 
     Each candidate is an existing signal with symbol, side, received_ms,
     expires_ms, reward_risk, and execution_eligible (validated by the caller).
-    Observation windows must be identical and fully received by as_of_ms.
+    Observation query windows are identical. Actual observed endpoint times may
+    precede those boundaries by at most the frozen freshness limit; no prices
+    are interpolated and no observation received after as_of_ms is consumed.
     Universe contains stock names only; index_symbols is independently dated.
     Sectoral mode returns up to limit per sector; Unified up to limit overall.
     No claim of execution eligibility is independently established by this module.
@@ -100,7 +105,7 @@ def qualify(*, universe, sector_by_symbol, index_symbols, observations, candidat
     for symbol in stocks | indices:
         obs = observations.get(symbol)
         if isinstance(obs, Observation):
-            value = obs.observed_return(start_ms,end_ms,as_of_ms)
+            value = obs.observed_return(start_ms,end_ms,as_of_ms,cfg.max_observation_age_ms)
             if value is not None:
                 returns[symbol] = value
     breadth = group_context(returns, stocks, cfg.min_market_coverage, cfg)
@@ -154,7 +159,9 @@ def qualify(*, universe, sector_by_symbol, index_symbols, observations, candidat
                 reject("insufficient_context_coverage"); continue
             if own_dir != sign:
                 reject("underlying_not_aligned"); continue
-            conflicts = int(market == -sign) + int(sd == -sign)
+            # Do not hide an opposing broad-market leg inside a divergent regime.
+            market_conflict = bd == -sign or ix == -sign
+            conflicts = int(market_conflict) + int(sd == -sign)
             # Explicit research hypothesis: one conflict may qualify if
             # independent relative strength passes the frozen threshold.
             if conflicts == 2 or (conflicts and (relative is None or relative < cfg.min_relative_strength)):
@@ -163,9 +170,17 @@ def qualify(*, universe, sector_by_symbol, index_symbols, observations, candidat
             reject("policy_alignment"); continue
         alignment = int(market == sign) + int(sd == sign)
         # Lexicographic ranking avoids arbitrary mixing of incompatible units.
-        # Remaining original reward/risk is primary, context and relative strength
-        # are tie-breakers. Baselines share reward/risk ranking only.
-        rank = (rr, alignment, relative if relative is not None else float("-inf")) if policy == "adaptive" else (rr, 0, 0)
+        # Baselines share reward/risk ranking only.
+        strength = relative if relative is not None else float('-inf')
+        # Regime-specific ranking is a frozen hypothesis. No calibrated weights.
+        if policy != 'adaptive':
+            rank = (rr, 0, 0)
+        elif regime == 'TRENDING':
+            rank = (alignment, rr, strength)
+        elif regime == 'DIVERGENT':
+            rank = (int(sd == sign), strength, rr)
+        else:
+            rank = (strength, rr, alignment)
         output.append((rank, {**row,"sector":sector,"market_regime":regime,
                              "market_direction":market,"sector_direction":sd,
                              "stock_direction":own_dir,"relative_strength":relative,
