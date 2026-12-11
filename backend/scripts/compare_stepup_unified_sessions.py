@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 from scripts.run_stepup_unified_research import read, write, reproduce, clock, digest, source_commit
+from app.services.stepup_unified_coverage import issues_for_coverage
 
 
 def fingerprint(value):
@@ -41,7 +42,7 @@ def summarize(sources):
         if common is not None and common!=signature:
             raise ValueError("different account/source/settings/universe-policy/interval/lanes")
         common=signature
-        issues=[]
+        issues=issues_for_coverage(reproduced)
         first=clock(reproduced["first_receipt"])
         last=clock(reproduced["last_receipt"])
         if first.time()>time(9,16):
@@ -114,7 +115,7 @@ def summarize(sources):
             "settings_sha256":common[2],"config_sha256":common[3],"interval_seconds":common[4],
             "days":ordered,"coverage":{d:{"issues":days[d]["issues"],
                 "max_gap_seconds":days[d]["max_gap_seconds"],
-                "frames":days[d]["report"]["frames"],"requested_option_quotes":days[d]["report"]["requested_option_quotes"],
+                "frames":days[d]["report"]["frames"],"coverage":days[d]["report"]["coverage"],"requested_option_quotes":days[d]["report"]["requested_option_quotes"],
                 "missing_required_option_quotes":days[d]["report"]["missing_required_option_quotes"]}
                 for d in ordered},"policies":lanes,
             "comparison_has_capture_issues":any(days[d]["issues"] for d in ordered),
