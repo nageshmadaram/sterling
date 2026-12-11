@@ -5,6 +5,7 @@ from separately timestamped requests. A later quote is needed for each
 simulated entry or exit. No broker writes, invented premiums, or order routes.
 """
 from dataclasses import dataclass
+from collections import Counter
 from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
 from app.services.stepup_dynamic_book import ms, clock
@@ -88,6 +89,8 @@ class PaperLane:
         self.last_at=-1
         self.day=None
         self.finished=False
+        self.peak_committed=0.
+        self.peak_positions=0
 
     def required_contracts(self):
         return {x.contract["key"]:x.contract for x in self.pending.values()} | {
@@ -207,6 +210,8 @@ class PaperLane:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
                 self.exit(p,"OPTION_DEPTH_STALE",at)
+        self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
+        self.peak_positions=max(self.peak_positions,len(self.positions))
         if not fresh or not time(9,15)<=receipt.time()<time(15,0):
             return
         for r in evaluation["lanes"][self.policy]:
@@ -240,7 +245,29 @@ class PaperLane:
         self.pending.clear()
         for p in self.positions.values():
             self.emit("PAPER_UNRESOLVED",self.last_at,p.intent.ident,reason=p.exit_reason or "CAPTURE_ENDED")
+        wins=sum(max(0,t["net"]) for t in self.trades)
+        losses=sum(max(0,-t["net"]) for t in self.trades)
+        deltas=Counter()
+        for t in self.trades:
+            deltas[t["exit_at"]]+=t["net"]
+        equity=peak=drawdown=0.
+        for at,delta in sorted(deltas.items()):
+            equity+=delta
+            peak=max(peak,equity)
+            drawdown=max(drawdown,peak-equity)
+        side_metrics={}
+        for side in ("CE","PE"):
+            trades=[t for t in self.trades if t["side"]==side]
+            side_metrics[side]={"closed_trades":len(trades),"net_closed_pnl":sum(t["net"] for t in trades)}
         return {"policy":self.policy,"closed_trades":len(self.trades),
+                "gross_closed_pnl":sum(t["gross"] for t in self.trades),
+                "modeled_charges":sum(t["gross"]-t["net"] for t in self.trades),
+                "net_expectancy":self.net/len(self.trades) if self.trades else None,
+                "profit_factor":wins/losses if losses else None,
+                "win_rate":sum(t["net"]>0 for t in self.trades)/len(self.trades) if self.trades else None,
+                "closed_trade_drawdown":drawdown,"peak_cash_committed":self.peak_committed,
+                "peak_positions":self.peak_positions,"by_side":side_metrics,
+                "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
                 "complete_net_pnl":self.net if not self.positions else None,
                 "trades":self.trades,"events":self.events,"live_execution":False,
