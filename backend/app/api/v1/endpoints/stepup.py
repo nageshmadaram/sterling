@@ -13,7 +13,7 @@ from app.engines.stepup import (
     STEPUP_UNIVERSE_42,
     V4_FACTORS,
 )
-from app.services import stepup_signals, stepup_paper_history, strategy_universe_config, stepup_dynamic_scan
+from app.services import stepup_signals, stepup_paper_history, strategy_universe_config, stepup_dynamic_scan, stepup_unified_history
 
 router = APIRouter(prefix="/stepup", tags=["stepup"])
 
@@ -119,3 +119,14 @@ async def put_stepup_classification(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
     return await strategy_universe_config.save_classification(user, account_id, document)
+
+
+@router.get("/unified-history")
+async def get_unified_history(
+    response: Response,
+    session_date: str = Query(..., min_length=10, max_length=10),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await stepup_unified_history.get_history(user, session_date, account_id)
