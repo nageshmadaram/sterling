@@ -22,6 +22,9 @@ def validate_summary(doc,day,scope):
     if (not isinstance(doc,dict) or doc.get("schema")!="stepup-unified-summary-v1"
             or doc.get("day")!=day or doc.get("account_scope")!=scope
             or doc.get("live_execution") is not False or doc.get("promotion_eligible") is not False
+            or doc.get("research_only") is not True or doc.get("actionable") is not False
+            or not isinstance(doc.get("capture_issues"),list)
+            or any(not isinstance(v,str) for v in doc["capture_issues"])
             or not re.fullmatch(r"[0-9a-f]{40}",doc.get("source_commit") or "")
             or not re.fullmatch(r"[0-9a-f]{64}",doc.get("frames_sha256") or "")):
         raise ValueError("invalid Unified artifact identity")
@@ -40,13 +43,17 @@ def validate_summary(doc,day,scope):
         bps=row.get("slippage_bps")
         if not number(bps) or not 0<=bps<=100 or (sep and suffix!=f"{bps:g}bps"):
             raise ValueError("invalid scenario identity")
-        grouped.setdefault(bps,set()).add(p)
+        if p in grouped.setdefault(bps,set()):
+            raise ValueError("duplicate comparison lane")
+        grouped[bps].add(p)
         for k in COUNTS:
             if type(row.get(k)) is not int or row[k]<0:
                 raise ValueError("invalid count")
         for k in METRICS:
             if k not in row or (row[k] is not None and not number(row[k])):
                 raise ValueError("invalid metric")
+        if row["win_rate"] is not None and not 0<=row["win_rate"]<=1:
+            raise ValueError("invalid win rate")
         if row["unresolved_positions"] and row["complete_net_pnl"] is not None:
             raise ValueError("unresolved position mislabeled")
         if row["missing_mark_frames"] and row["complete_mark_drawdown"] is not None:
