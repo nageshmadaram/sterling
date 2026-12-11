@@ -259,7 +259,12 @@ async def capture(args):
                         "option_batches":o_batches,"requested_options":requested,"options":options}
                 if session.original is not None:
                     record.update(underlying_ticker=underlying_ticks,option_ticker=option_ticks)
-                log.write(json.dumps(record,default=str,allow_nan=False)+"\n")
+                encoded=json.dumps(record,default=str,allow_nan=False)+"\n"
+                # Preserve the reserve before committing a possibly large tick
+                # frame. No silent truncation or deletion of prior evidence.
+                if shutil.disk_usage(output).free<args.minimum_free_bytes+len(encoded.encode("utf-8")):
+                    raise ValueError("capture storage reserve insufficient for complete frame")
+                log.write(encoded)
                 log.flush()
                 os.fsync(log.fileno())
                 session.receive_options(options,o_start,o_receipt,**option_ticks)
