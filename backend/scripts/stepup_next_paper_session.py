@@ -169,13 +169,14 @@ class NextPaperSession:
     """
 
     def __init__(self, day: str, contracts: dict, capital: float, slippage_bps: float,
-                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, alternatives=None):
+                 sink: Callable[[dict], None], *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, alternatives=None, instrument_types=None):
         self.day = date.fromisoformat(day)
         if not positive(capital) or not isfinite(slippage_bps) or not 0 <= slippage_bps <= 100:
             raise ValueError("invalid research budget")
         if not contracts:
             raise ValueError("missing observed contracts")
-        self.book = StepUpNextBook(day, seed_end=time(9, 16), include_initial=True)
+        self.book = StepUpNextBook(day, seed_end=time(9, 16), include_initial=True,
+                                  instrument_types=instrument_types)
         self.contracts = contracts
         self.sequence = 0
         self.sink = sink
