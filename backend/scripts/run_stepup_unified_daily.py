@@ -52,6 +52,8 @@ def preflight(config):
     """Validate local setup without database writes or broker requests."""
     if not isinstance(config,dict):
         raise ValueError("research config object required")
+    if config.get("signal_source","original") not in ("original","experimental"):
+        raise ValueError("invalid research signal source")
     if config.get("authorized") is not True:
         raise ValueError("explicit operator market data authorization required")
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
@@ -159,7 +161,8 @@ def run(config):
         command=[sys.executable,"-m","scripts.run_stepup_unified_research","capture",
                  "--output",str(capture),"--settings",str(settings),"--account-scope",scope,
                  "--end",datetime.combine(now.date(),time(15,30),tzinfo=IST).isoformat(),
-                 "--minimum-free-bytes",str(reserve),"--interval",str(config.get("interval",15)),"--authorized"]
+                 "--minimum-free-bytes",str(reserve),"--interval",str(config.get("interval",15)),"--authorized",
+                 "--signal-source",config.get("signal_source","original")]
         for k,arg in (("classification","--classification"),("universe_config","--universe-config")):
             if config.get(k):
                 command.extend([arg,str(Path(config[k]).expanduser().resolve(strict=True))])
