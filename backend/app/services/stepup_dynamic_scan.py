@@ -123,7 +123,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         unified=evaluate_unified(rows,plan,sectors,market,sector_results,trackers=state.setdefault("unified_trackers",{}),at=evaluation_at)
         def display(r):
             key=r["symbol"]
-            return {**r,"key":key,"symbol":catalog[key]["symbol"],
+            return {**r,"key":key,"symbol":catalog[key]["symbol"],"broker_token":catalog[key]["instrument_token"],
                     "watch_side":"CE" if r["direction"]=="BUY" else "PE"}
         market_watches=[display(r) for r in gate_watches(rows,plan["candidates"],market)]
         for sector in sector_results:
