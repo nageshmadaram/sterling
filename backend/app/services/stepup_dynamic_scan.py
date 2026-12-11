@@ -81,9 +81,15 @@ async def scan(user, account_id, mode="market"):
         unresolved=len(plan["quarantine"])
         if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
             breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
-        market=state["market"].update(breadth,ms(now))
+        evaluation_at=book.last_receipt if breadth["candidate"] and book.last_receipt>=0 else ms(now)
+        # Duplicate browser polls cannot advance persistence. If a prior
+        # invalidation occurred after the last quote, require a new frame.
+        if state["market"].last_at is not None and evaluation_at<state["market"].last_at:
+            breadth.update(candidate=None,reason="WAITING_FOR_NEW_FRAME")
+            evaluation_at=ms(now)
+        market=state["market"].update(breadth,evaluation_at)
         # Both policies update on identical observations, regardless of UI toggle.
-        sector_results=sector_watches(rows,sectors,market,state["sectors"],ms(now)) if doc else []
+        sector_results=sector_watches(rows,sectors,market,state["sectors"],evaluation_at) if doc else []
         def display(r):
             key=r["symbol"]
             return {**r,"key":key,"symbol":catalog[key]["symbol"],
@@ -99,6 +105,8 @@ async def scan(user, account_id, mode="market"):
                 "watch_count":len(watches),"watches":watches,"market_breadth":market,
                 "sector_results":sector_results,"sector_mapping_coverage":sectors["coverage"] if doc else None,
                 "classification_issue":classification_issue,"identity_quarantined":unresolved,
+                "candidate_venues":plan["candidate_venues"],
+                "identity_quality_counts":{q:sum(plan["identity_quality"].get(i)==q for i in plan["references"]) for q in ("VERIFIED_ISIN","PROVISIONAL_LINK","SINGLE_LISTING_UNVERIFIED")},
                 "reason":state["error"] or (classification_issue if mode=="sector" else None),
                 "research_only":True,"live_execution":False,"profitability_verified":False,
                 "qualification":"Independent equity regime and sector research watches; not executable option signals. Candidate rankings are not portfolio allocation. No new entries after 15:00; continuous equity observations end by 15:30."}
