@@ -25,11 +25,10 @@ def index_master(master):
     return dict(indexed)
 
 
-def select_contract(item, watch, master, day, segments):
-    side = "CE" if watch.get("direction") == "BUY" else "PE" if watch.get("direction") == "SELL" else None
-    spot = watch.get("ltp")
-    if side is None or not positive(spot):
-        return None
+def select_pair(item, spot, master, day, segments):
+    """Return both observed listed contracts at a common near-ATM strike."""
+    if not positive(spot):
+        return {}
     families = {(f["exchange"], f["name"]) for f in item["option_families"]
                 if f["paired_options"] and f["exchange"] in ("NFO", "BFO") and f["exchange"] in segments}
     pairs = defaultdict(lambda: defaultdict(list))
@@ -49,12 +48,17 @@ def select_contract(item, watch, master, day, segments):
     candidates = [(k,v) for k,v in pairs.items() if len(v["CE"]) == len(v["PE"]) == 1
                   and v["CE"][0]["instrument_token"] != v["PE"][0]["instrument_token"]]
     if not candidates:
-        return None
+        return {}
     (ex, name, expiry, strike), pair = min(candidates,key=lambda kv:(kv[0][0]!="NFO",kv[0][2],abs(kv[0][3]-spot),kv[0][3],kv[0][1]))
-    r = pair[side][0]
-    return {"key": ex+":"+r["tradingsymbol"], "exchange": ex, "side": side,
-            "expiry": expiry.isoformat(), "strike": strike, "lot_size": r["lot_size"],
-            "instrument_token": r["instrument_token"], "selection_spot": spot}
+    return {side:{"key":ex+":"+r["tradingsymbol"],"exchange":ex,"side":side,
+                  "expiry":expiry.isoformat(),"strike":strike,"lot_size":r["lot_size"],
+                  "instrument_token":r["instrument_token"],"selection_spot":spot}
+            for side,legs in pair.items() for r in legs if side in ("CE","PE")}
+
+
+def select_contract(item, watch, master, day, segments):
+    side="CE" if watch.get("direction")=="BUY" else "PE" if watch.get("direction")=="SELL" else None
+    return select_pair(item,watch.get("ltp"),master,day,segments).get(side) if side else None
 
 
 def preview(contract, quote, receipt, *, slippage_bps=25):
