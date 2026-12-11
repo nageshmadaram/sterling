@@ -43,12 +43,12 @@ class DynamicNextTickerBook:
         symbol, book = self.books[key]
         book.observe(symbol, sample)
 
-    def invalidate_seeded(self, reason):
+    def invalidate_seeded(self, reason, received_ms):
         """A disconnected feed cannot establish the missed ladder path."""
         for symbol, book in self.books.values():
             if symbol in book.symbols and symbol not in book.invalid:
                 evidence=book.symbols[symbol]
-                book._settle_signals(symbol,evidence.price,evidence.last_receipt,gap=True)
+                book._settle_signals(symbol,evidence.price,received_ms,gap=True)
                 book.invalid[symbol]=reason
 
     def snapshot(self, now, *, market_open, feed_blocked=False):
@@ -83,6 +83,7 @@ def on_ticker_ticks(user_id, account_id, ticks, *, unix_ms):
     state = _collectors.get(user_id)
     if state is None or state["account"] != str(account_id) or state["book"].overflow:
         return
+    state["ever_connected"]=True
     if datetime.fromtimestamp(unix_ms/1000,IST).date().isoformat()!=state["book"].day:
         return
     queue = state["queue"]
@@ -116,6 +117,7 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     tokens = list(state["book"].token_to_key)
     status = ticker_manager.status(user_id)
     subscribed = set(status.get("subscribed") or [])
+    # Conservative local per-socket budget; actual entitlement still requires verification.
     if subscribe and tokens and len(set(tokens)|subscribed)>3000:
         state["subscription_issue"]="SHARED_TICKER_CAPACITY_EXCEEDED"
         state["subscribed"]=False
@@ -135,11 +137,15 @@ def drain(user_id, state, now):
     status = ticker_manager.status(user_id)
     blocked = (not state["subscribed"] or status.get("connected") is not True
                or status.get("account_id") != state["account"])
+    connected=status.get("connected") is True and status.get("account_id")==state["account"]
+    if connected:
+        state["ever_connected"]=True
+    elif state.get("ever_connected"):
+        state["disconnect_pending"]=True
     if state.get("disconnect_pending"):
-        # Drain only the causally known prefix before the disconnect; never
-        # resume a seeded path from an unknown interval. New genuine seeds
-        # remain possible only in the original opening window.
-        book.invalidate_seeded("Ticker disconnected; observed ladder path interrupted")
+        # Discard ambiguous queued observations across the disconnect. Never
+        # resume a seeded path from an unknown interval.
+        book.invalidate_seeded("Ticker disconnected; observed ladder path interrupted",int(now.timestamp()*1000))
         queue.clear()
         state["disconnect_pending"]=False
     if book.overflow:
