@@ -169,7 +169,7 @@ class DynamicSnapshotBook:
             # receipt window; require enough actual observations after gaps.
             samples = [(t,p) for t,p in s.history if 0 <= at-t <= WINDOW_MS]
             ready = fresh and len(samples)>=MIN_SAMPLES and samples[-1][0]-samples[0][0]>=240_000
-            row.update(trend_ready=ready,trend_direction=None,trend_return=None,trend_strength=None)
+            row.update(trend_ready=ready,trend_direction=None,trend_return=None,trend_strength=None,trend_acceleration=None)
             if ready:
                 start=median(p for _,p in samples[:3])
                 end=median(p for _,p in samples[-3:])
@@ -177,8 +177,10 @@ class DynamicSnapshotBook:
                 step=median(abs(b[1]/a[1]-1) for a,b in zip(samples,samples[1:]))
                 threshold=max(BREAKOUT_FRACTION,2*step)
                 direction="BUY" if change>threshold else "SELL" if change < -threshold else None
+                mid=median(p for _,p in samples[len(samples)//2-1:len(samples)//2+2])
+                acceleration=end/mid-1-(mid/start-1)
                 row.update(trend_return=change,trend_direction=direction,
-                           trend_strength=abs(change)/threshold)
+                           trend_strength=abs(change)/threshold,trend_acceleration=acceleration)
             sig = s.signal
             if fresh and sig and 0 <= at-sig.stamp <= SIGNAL_LIFETIME_MS:
                 risk = sig.sign*(s.price-sig.stop)
