@@ -165,3 +165,46 @@ class ScannerPacing(unittest.IsolatedAsyncioTestCase):
                 client.get_quote.assert_not_awaited()
             finally:
                 os.close(fd)
+
+
+class ObservedHistoryStructure(unittest.TestCase):
+    def test_no_observations_do_not_create_history_files(self):
+        from app.services import stepup_next_observed_history as h
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as d:
+            root=Path(d)/"data"
+            with patch.object(h,"state_path",return_value=root):
+                self.assertEqual(h.save("a"*24,"2026-12-11",[]),"NO_QUALIFIED_OBSERVATIONS")
+                self.assertFalse(root.exists())
+                result=h.load("a"*24,"2026-12-11")
+                self.assertEqual(result["rows"],[])
+                self.assertFalse(result["active_state_restorable"])
+
+    def test_history_scope_and_no_actionable_restore(self):
+        from app.services import stepup_next_observed_history as h
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+        with TemporaryDirectory() as d:
+            with patch.object(h,"state_path",return_value=Path(d)/"data"):
+                path=h._directory("a"*24,create=True)/"2026-12-11.json"
+                doc=h._empty("2026-12-11","a"*24)
+                doc["active_state_restorable"]=True
+                path.write_text(json.dumps(doc))
+                path.chmod(0o600)
+                with self.assertRaisesRegex(ValueError,"invalid observed history identity"):
+                    h.load("a"*24,"2026-12-11")
+                self.assertEqual(h.load("b"*24,"2026-12-11")["rows"],[])
+                with self.assertRaises(ValueError):
+                    h.load("../unsafe","2026-12-11")
+
+    def test_blocked_or_experimental_snapshots_never_become_history(self):
+        from app.services import stepup_next_observed_history as h
+        for snapshot in (
+            {"signal_source":"experimental","market_open":True,"live_execution":False},
+            {"signal_source":"original","market_open":False,"live_execution":False},
+            {"signal_source":"original","market_open":True,"live_execution":False,
+             "original_ticker":{"feed_blocked":True}},
+        ):
+            self.assertEqual(h.observation_rows(snapshot,1),[])
