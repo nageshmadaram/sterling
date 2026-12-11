@@ -1,9 +1,10 @@
-"""Authenticated read-only StepUp ladder signal endpoints. No order execution."""
+"""Authenticated StepUp signals and universe preferences. No order execution."""
 from __future__ import annotations
 
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
 
 from app.core.auth import UserContext, get_current_user
 from app.engines.stepup import (
@@ -12,7 +13,7 @@ from app.engines.stepup import (
     STEPUP_UNIVERSE_42,
     V4_FACTORS,
 )
-from app.services import stepup_signals, stepup_paper_history
+from app.services import stepup_signals, stepup_paper_history, strategy_universe_config
 
 router = APIRouter(prefix="/stepup", tags=["stepup"])
 
@@ -64,3 +65,35 @@ async def get_stepup_paper_history(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
     return await stepup_paper_history.get_history(user,session_date,account_id)
+
+
+class UniverseUpdate(BaseModel):
+    config: dict[str, Any]
+    expected_revision: str = Field(min_length=64, max_length=64)
+
+
+@router.get("/universe")
+async def get_stepup_universe(
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    search: str = Query("", max_length=200),
+    segment: str = Query("", max_length=8),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await strategy_universe_config.get_universe(
+        user, account_id, search=search, segment=segment, offset=offset, limit=limit)
+
+
+@router.put("/universe")
+async def put_stepup_universe(
+    update: UniverseUpdate,
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await strategy_universe_config.save_universe(
+        user, account_id, update.config, update.expected_revision)
