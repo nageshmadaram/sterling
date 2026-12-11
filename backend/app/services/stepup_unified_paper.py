@@ -67,7 +67,7 @@ class Position:
 
 class PaperLane:
     def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction):
-        if policy not in POLICIES:
+        if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
             raise ValueError("invalid slippage scenario")
