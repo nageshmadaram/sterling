@@ -5,7 +5,8 @@ from datetime import datetime, date
 import time
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
-from app.services import strategy_universe_config as universe, stepup_signals, stepup_classification
+from app.services import strategy_universe_config as universe, stepup_signals, stepup_classification, stepup_unified_quote_gate
+from app.services.stepup_tape import scope_digest
 from app.services.strategy_universe import selected_keys, fingerprint
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms, clock
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
@@ -21,8 +22,7 @@ _states={}
 _lock=asyncio.Lock()
 INTERVAL=15
 _log=logging.getLogger(__name__)
-_last_quote_start={}
-_quote_pause_until={}
+
 
 
 async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
@@ -32,6 +32,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         raise HTTPException(422,"INVALID_BREADTH_MODE")
     async with _lock:
         key,catalog,coverage,client,stamp=await universe.context(user,account_id)
+        quote_scope=scope_digest(user.user_id,account_id)
         config=universe.load_config(key)
         now=datetime.now(IST)
         day=now.date().isoformat()
@@ -73,7 +74,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             try:
                 for i in range(0,len(eligible),500):
                     chunk=eligible[i:i+500]
-                    response=await paced_quote(client,key,[catalog[k]["quote_key"] for k in chunk])
+                    response=await paced_quote(client,quote_scope,[catalog[k]["quote_key"] for k in chunk])
                     if not isinstance(response,dict):
                         raise ValueError("quote mapping invalid")
                     shard_received=datetime.now(IST)
@@ -155,7 +156,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     if keys:
                         if len(keys)>500:
                             raise ValueError("option preview batch too large")
-                        option_quotes=await paced_quote(client,key,keys)
+                        option_quotes=await paced_quote(client,quote_scope,keys)
                     else:
                         option_quotes={}
                     receipt=datetime.now(IST)
@@ -243,20 +244,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
 
 
 async def paced_quote(client, scope, keys):
-    """Coordinate this scanner's quote requests across UI and worker calls.
-
-    Called under the scanner lock. Not a global broker budget guarantee.
-    """
-    if time.monotonic()<_quote_pause_until.get(scope,0):
-        raise RuntimeError("STEPUP_QUOTE_COOLDOWN")
-    await asyncio.sleep(max(0,1.1-(time.monotonic()-_last_quote_start.get(scope,-1e9))))
-    _last_quote_start[scope]=time.monotonic()
-    try:
-        return await asyncio.wait_for(client.get_quote(keys),timeout=10)
-    except Exception as exc:
-        if getattr(exc,"status_code",None)==429 or "429" in str(exc) or "rate limit" in str(exc).lower():
-            _quote_pause_until[scope]=time.monotonic()+60
-        raise
+    return await stepup_unified_quote_gate.quote(client,scope,keys)
 
 
 async def supervise():
@@ -281,8 +269,6 @@ async def supervise():
                 for key in list(_states):
                     if key not in live_keys:
                         _states.pop(key,None)
-                        _last_quote_start.pop(key,None)
-                        _quote_pause_until.pop(key,None)
             for uid,aid,stamp in sorted(active):
                 if not stepup_signals._account_matches(uid,aid,stamp):
                     continue
@@ -318,5 +304,3 @@ async def stop():
     async with _lock:
         await ticker_book.prune(set())
         _states.clear()
-        _last_quote_start.clear()
-        _quote_pause_until.clear()
