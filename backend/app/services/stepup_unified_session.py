@@ -1,0 +1,97 @@
+"""Shared causal session driver for six Unified paper comparison policies.
+
+Call observe_underlyings with actual broker snapshots. Capture the contract
+keys returned by option_request, including previously held/pending contracts,
+then call receive_options. A collector/replay must preserve both clocks.
+"""
+from datetime import date, time
+from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
+from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
+from app.services.stepup_unified import evaluate, POLICIES
+from app.services.stepup_unified_options import select_contract
+from app.services.stepup_unified_paper import PaperLane
+
+
+class UnifiedPaperSession:
+    def __init__(self, day, catalog, master, selected, segments, limits, **friction):
+        self.day=date.fromisoformat(day)
+        self.catalog,self.master,self.segments=catalog,master,segments
+        self.plan=scanner_plan(catalog,selected)
+        self.sectors=sector_plan(catalog,self.plan)
+        self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
+        self.market=Regime()
+        self.sector_regimes={}
+        self.trackers={}
+        self.lanes={p:PaperLane(p,limits,**friction) for p in POLICIES}
+        self.pending_frame=None
+        self.last_option_receipt=-1
+        self.finished=False
+        self.frames=0
+        self.missing_option_keys=0
+
+    def observe_underlyings(self, quotes, receipt):
+        if self.finished or self.pending_frame is not None:
+            raise ValueError("previous frame incomplete or session finalized")
+        if receipt.tzinfo is None or receipt.date()!=self.day or ms(receipt)<=self.last_option_receipt:
+            raise ValueError("invalid underlying receipt")
+        if not time(9,15)<=receipt.time()<time(15,30):
+            raise ValueError("outside regular equity session")
+        filtered={k:v for k,v in quotes.items() if k in self.catalog and isinstance(v,dict)
+                  and v.get("instrument_token")==self.catalog[k]["instrument_token"]}
+        self.book.observe(filtered,receipt)
+        rows=self.book.rows(receipt)
+        breadth=summarize_breadth(rows,self.plan["references"])
+        unresolved=len(self.plan["quarantine"])
+        if unresolved and len(self.plan["references"])/(len(self.plan["references"])+unresolved)<.80:
+            breadth.update(candidate=None,coverage=0,reason="ECONOMIC_IDENTITY_COVERAGE_LOW")
+        market=self.market.update(breadth,ms(receipt))
+        sectors=sector_watches(rows,self.sectors,market,self.sector_regimes,ms(receipt))
+        evaluated=evaluate(rows,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(receipt))
+        selected={}
+        for lane in evaluated["lanes"].values():
+            for r in lane:
+                key=r["symbol"]
+                if key not in selected:
+                    c=select_contract(self.catalog[key],r,self.master,self.day,self.segments)
+                    if c:
+                        selected[key]=c
+        required={}
+        def add(c):
+            k=c["key"]
+            if k in required and required[k]["instrument_token"]!=c["instrument_token"]:
+                raise ValueError("contract key identity conflict")
+            required[k]=c
+        for c in selected.values():
+            add(c)
+        for lane in self.lanes.values():
+            for c in lane.required_contracts().values():
+                add(c)
+        self.pending_frame=(receipt,rows,evaluated,selected,required)
+        return sorted(required)
+
+    def receive_options(self, quotes, started, receipt):
+        if self.pending_frame is None or self.finished:
+            raise ValueError("missing underlying frame")
+        if started.tzinfo is None or receipt.tzinfo is None:
+            raise ValueError("explicit option receipt clocks required")
+        observed,rows,evaluated,selected,required=self.pending_frame
+        if not (observed<=started<=receipt and receipt.date()==started.date()==self.day
+                and ms(started)>self.last_option_receipt):
+            raise ValueError("noncausal option frame")
+        self.missing_option_keys+=sum(not isinstance(quotes.get(k),dict) for k in required)
+        for lane in self.lanes.values():
+            lane.step(rows,evaluated,selected,quotes,observed,started,receipt)
+        self.pending_frame=None
+        self.last_option_receipt=ms(receipt)
+        self.frames+=1
+
+    def finish(self):
+        if self.pending_frame is not None or self.finished or not self.frames:
+            raise ValueError("cannot finalize missing or incomplete session")
+        self.finished=True
+        return {"day":self.day.isoformat(),"frames":self.frames,
+                "missing_required_option_quotes":self.missing_option_keys,
+                "underlying_audit":dict(self.book.audit),
+                "policies":{name:lane.finish() for name,lane in self.lanes.items()},
+                "live_execution":False,"promotion_eligible":False,
+                "qualification":"Common observed inputs; paper-only research; missing depth is never fabricated."}
