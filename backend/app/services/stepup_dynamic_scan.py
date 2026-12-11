@@ -8,7 +8,8 @@ from app.services import strategy_universe_config as universe, stepup_signals, s
 from app.services.strategy_universe import selected_keys, fingerprint
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
-from app.services.kite_engine.market_hours import session_phase
+from app.services.kite_engine.market_hours import session_phase, is_trading_day
+from app.core.exchange_calendar import special_session
 from app.services.stepup_unified import evaluate as evaluate_unified
 from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services.stepup_next_qualification import select_original
@@ -56,7 +57,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
         if source=="original":
             clock_minutes=now.hour*60+now.minute
             ticker_state=await ticker_book.prepare(user.user_id,account_id,stamp,day,catalog,plan,identity,
-                subscribe=9*60<=clock_minutes<15*60+30 and now.weekday()<5)
+                subscribe=9*60<=clock_minutes<15*60+30 and is_trading_day(now.date(),exchange="NSE") and special_session(now.date()) is None)
             if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                 raise HTTPException(409,"ACCOUNT_CHANGED")
         open_now=session_phase(now,exchange="NSE")=="continuous" and now.hour*60+now.minute<930
@@ -181,7 +182,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
                             p={"contract":contract,"status":"WAIT","reason":"UNDERLYING_NO_LONGER_CURRENT","live_execution":False}
                         state["option_previews"][k]=p
                     if ticker_state is not None:
-                        watches=[r for r in watches if r["key"] in current and current[r["key"]]["transitions"]==r["transitions"] and current[r["key"]]["direction"]==r["direction"] and receipt.hour*60+receipt.minute<900]
+                        watches=[display(current[r["key"]]) for r in watches if r["key"] in current and current[r["key"]]["transitions"]==r["transitions"] and current[r["key"]]["direction"]==r["direction"] and receipt.hour*60+receipt.minute<900]
                     state["option_receipt"]=ms(receipt)
                 except HTTPException:
                     raise
