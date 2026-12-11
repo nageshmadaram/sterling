@@ -1144,3 +1144,35 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Create or update matching Arc To-do when runtime accessible, read back saved real ID and reconcile this pending record."
 }
 ```
+
+
+## StepUp Next Unified original integration — 11 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-original-integration-20261211",
+  "status": "pending",
+  "title": "StepUp Next original generator and dynamic contextual qualification",
+  "branch": "engineering/dynamic-instrument-universe-20261211",
+  "goal": "Reconcile the latest ZIP handover's original signal behavior with the dynamic Unified and Sectoral implementation.",
+  "scope": "Dynamic original ticker adapter, authenticated read-only scanner, qualification caps, research separation, original-ticker capture/replay, independent comparison lanes, source-specific coverage, and atomic account universe configuration.",
+  "blocker": "Local Sterling To-do and Ubuntu runtime unavailable through GitHub connector; authenticated broker, live browser, data collection, and actual socket/rate entitlement checks not performed.",
+  "plan": [
+    "Preserve original signal mathematics and dynamically classify broker candidates.",
+    "Integrate original ticker watches into independent context qualification and show Unified/Sectoral in the default Signals view.",
+    "Retain experimental research and add source-separated original capture/replay with identical settings across policies.",
+    "Verify exact-commit source and runtime, then collect genuine market observations only."
+  ],
+  "verification": [
+    "Open StepUp Next Signals in a real connected account before the regular session; check Unified top five, Sectoral top two per sector, and original underlying levels.",
+    "Open Research tools to verify experimental scanner and research results are separate.",
+    "Run exact-commit source verification in an isolated worktree; inspect account/identity, quote timestamps, ticker coverage, and option previews without authorizing live orders."
+  ],
+  "validation": [
+    "Original checkpoint 9de9278a CI run 48806524357 verified successful.",
+    "New integration source committed through 0014224d7519c5c8ecf83c07f4ebe99d0108dcef; four non-market structural checks added. Earlier iteration CI parse step passed but run 48814014184 was cancelled by newer pushes. Current exact-head CI completion not verified.",
+    "No synthetic market prices, historical reconciliation, market replay, local runtime acceptance, deployment, or live execution performed."
+  ],
+  "reconciliation": "Create or update the Sterling To-do item when local runtime access is restored; attach exact-head CI and operator verification evidence."
+}
+```
