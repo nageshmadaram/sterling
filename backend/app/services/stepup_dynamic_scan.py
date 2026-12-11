@@ -1,12 +1,13 @@
 """Account-scoped equity breadth research scanner, no order execution."""
 import asyncio
+import logging
 from datetime import datetime, date
 import time
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from app.services import strategy_universe_config as universe, stepup_signals, stepup_classification
 from app.services.strategy_universe import selected_keys, fingerprint
-from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
+from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms, clock
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
 from app.services.kite_engine.market_hours import session_phase, is_trading_day
 from app.core.exchange_calendar import special_session
@@ -19,9 +20,11 @@ IST=ZoneInfo("Asia/Kolkata")
 _states={}
 _lock=asyncio.Lock()
 INTERVAL=15
+_log=logging.getLogger(__name__)
+_last_quote_start={}
 
 
-async def scan(user, account_id, mode="unified", *, source="experimental"):
+async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
     if source not in ("experimental", "original"):
         raise HTTPException(422,"INVALID_SIGNAL_SOURCE")
     if mode not in ("market","sector","unified"):
@@ -60,7 +63,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
                 subscribe=9*60<=clock_minutes<15*60+30 and is_trading_day(now.date(),exchange="NSE") and special_session(now.date()) is None)
             if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                 raise HTTPException(409,"ACCOUNT_CHANGED")
-        open_now=session_phase(now,exchange="NSE")=="continuous" and now.hour*60+now.minute<930
+        open_now=session_phase(now,exchange="NSE")=="continuous" and special_session(now.date()) is None and now.hour*60+now.minute<930
         new_frame=False
         if open_now and eligible and time.monotonic()-state["at"]>=INTERVAL:
             state["at"]=time.monotonic()
@@ -68,17 +71,14 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
             frame_started=time.monotonic()
             try:
                 for i in range(0,len(eligible),500):
-                    if i:
-                        await asyncio.sleep(1.1)
                     chunk=eligible[i:i+500]
-                    response=await asyncio.wait_for(client.get_quote([catalog[k]["quote_key"] for k in chunk]),timeout=10)
+                    response=await paced_quote(client,key,[catalog[k]["quote_key"] for k in chunk])
                     if not isinstance(response,dict):
                         raise ValueError("quote mapping invalid")
                     shard_received=datetime.now(IST)
                     for k in chunk:
                         q=response.get(catalog[k]["quote_key"])
                         if isinstance(q,dict) and q.get("instrument_token")==catalog[k]["instrument_token"]:
-                            from app.services.stepup_dynamic_book import clock
                             try:
                                 if clock(q.get("exchange_timestamp") or q.get("timestamp")) > shard_received:
                                     continue
@@ -103,7 +103,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
                 book.missing_frame()
                 state["error"]="BROKER_QUOTE_UNAVAILABLE"
         now=datetime.now(IST)
-        open_now=session_phase(now,exchange="NSE")=="continuous" and now.hour*60+now.minute<930
+        open_now=session_phase(now,exchange="NSE")=="continuous" and special_session(now.date()) is None and now.hour*60+now.minute<930
         rows=book.rows(now) if open_now else {}
         breadth=summarize_breadth(rows,plan["references"])
         # Do not hide materially unresolved identities in the denominator.
@@ -141,7 +141,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
         # Read-only option economics are deliberately separate from the raw
         # directional qualification. Cache only within a single observed frame.
         option_previews={}
-        if (mode=="unified" or source=="original") and watches and open_now:
+        if include_previews and (mode=="unified" or source=="original") and watches and open_now:
             preview_identity=(source,mode,book.last_receipt,tuple((r["key"],r["transitions"]) for r in watches))
             if new_frame or state.get("preview_identity")!=preview_identity:
                 state["preview_identity"]=preview_identity
@@ -152,10 +152,9 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
                     contracts={r["key"]:select_contract(catalog[r["key"]],r,master,date.fromisoformat(day),config["segments"]) for r in watches}
                     keys=sorted({c["key"] for c in contracts.values() if c})
                     if keys:
-                        await asyncio.sleep(1.1)
                         if len(keys)>500:
                             raise ValueError("option preview batch too large")
-                        option_quotes=await asyncio.wait_for(client.get_quote(keys),timeout=10)
+                        option_quotes=await paced_quote(client,key,keys)
                     else:
                         option_quotes={}
                     receipt=datetime.now(IST)
@@ -205,3 +204,63 @@ async def scan(user, account_id, mode="unified", *, source="experimental"):
                 "reason":state["error"] or (classification_issue if mode in ("sector","unified") else None),
                 "research_only":True,"live_execution":False,"profitability_verified":False,
                 "qualification":("Original StepUp Next ticker watches with independent market/sector qualification; read-only." if source=="original" else "Experimental rolling-breakout research watches; not executable option signals. No new entries after 15:00.")}
+
+
+async def paced_quote(client, scope, keys):
+    """Coordinate this scanner's quote requests across UI and worker calls.
+
+    Called under the scanner lock. Not a global broker budget guarantee.
+    """
+    await asyncio.sleep(max(0,1.1-(time.monotonic()-_last_quote_start.get(scope,-1e9))))
+    _last_quote_start[scope]=time.monotonic()
+    return await asyncio.wait_for(client.get_quote(keys),timeout=10)
+
+
+async def supervise():
+    """Read-only pre-open enrollment and shared context refresh without a browser."""
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+    from types import SimpleNamespace
+    while True:
+        active=set()
+        try:
+            now=datetime.now(IST)
+            if (db.is_initialized() and is_trading_day(now.date(),exchange="NSE")
+                    and special_session(now.date()) is None
+                    and 9*60<=now.hour*60+now.minute<15*60+30):
+                for acct in accounts.live_accounts():
+                    uid,aid,stamp=acct.user_id,str(acct.id),acct.last_login_at_ms
+                    if stepup_signals._account_matches(uid,aid,stamp):
+                        active.add((uid,aid,stamp))
+            async with _lock:
+                await ticker_book.prune(active)
+                ticker_book.drain_active(now)
+                live_keys={universe.config_key(uid,aid) for uid,aid,_ in active}
+                for key in list(_states):
+                    if key not in live_keys:
+                        _states.pop(key,None)
+                        _last_quote_start.pop(key,None)
+            for uid,aid,stamp in sorted(active):
+                if not stepup_signals._account_matches(uid,aid,stamp):
+                    continue
+                try:
+                    # Same shared book, interval and lock as authenticated UI requests.
+                    # The background path does not request option previews.
+                    await scan(SimpleNamespace(user_id=uid,view="real"),aid,
+                               source="original",include_previews=False)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    _log.warning("StepUp Next observation refresh failed: %s",type(exc).__name__)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.warning("StepUp Next supervision failed: %s",type(exc).__name__)
+        await asyncio.sleep(2 if active else 15)
+
+
+async def stop():
+    async with _lock:
+        await ticker_book.prune(set())
+        _states.clear()
+        _last_quote_start.clear()
