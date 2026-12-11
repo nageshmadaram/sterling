@@ -56,12 +56,21 @@ class SymbolEvidence:
 
 
 class StepUpNextBook:
-    def __init__(self, session_date: str, *, seed_end=SEED_END, include_initial=False):
+    def __init__(self, session_date: str, *, seed_end=SEED_END, include_initial=False, instrument_types=None):
         if not SEED_START <= seed_end <= time(9, 16):
             raise ValueError("Opening seed window outside experimental bounds")
         self.session_date = session_date
         self.seed_end = seed_end
         self.include_initial = include_initial
+        self.instrument_types = dict(instrument_types) if instrument_types is not None else None
+        self.universe = tuple(self.instrument_types) if self.instrument_types is not None else STEPUP_UNIVERSE_42
+        self.allowed_symbols = frozenset(self.universe)
+        if not self.allowed_symbols:
+            raise ValueError("empty research universe")
+        if self.instrument_types is not None:
+            from app.engines.stepup.engine import resolve_instrument_type
+            for symbol, kind in self.instrument_types.items():
+                resolve_instrument_type(symbol, kind)
         self.engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
         self.symbols: dict[str, SymbolEvidence] = {}
         self.invalid: dict[str, str] = {}
@@ -69,7 +78,7 @@ class StepUpNextBook:
 
     def observe(self, symbol: str, sample: Any) -> None:
         """Use timestamped ticker observations only, never candle extrema."""
-        if self.overflow or symbol not in STEPUP_UNIVERSE_42 or symbol in self.invalid:
+        if self.overflow or symbol not in self.allowed_symbols or symbol in self.invalid:
             return
         if sample.source != "ticker" or sample.from_post_close_feed:
             return
@@ -97,7 +106,8 @@ class StepUpNextBook:
                 return
             self.engine.seed_from_open_bar(
                 symbol=symbol, session_date=self.session_date,
-                session_open=opening, bar0_close=price, ts=sample.hms)
+                session_open=opening, bar0_close=price, ts=sample.hms,
+                explicit_type=self.instrument_types[symbol] if self.instrument_types is not None else None)
             evidence = SymbolEvidence(float(opening), float(price), sample.hms, epoch, receipt)
             evidence.path.append((epoch, float(price)))
             self.symbols[symbol] = evidence
@@ -172,7 +182,8 @@ class StepUpNextBook:
             evidence.shadow.exit_reason = "data_integrity_lost"
 
     def snapshot(self, now: datetime, *, market_open: bool, feed_blocked: bool = False,
-                 symbols=STEPUP_UNIVERSE_42) -> dict[str, Any]:
+                 symbols=None) -> dict[str, Any]:
+        symbols = self.universe if symbols is None else symbols
         rows = []
         now_ms = int(now.timestamp() * 1000)
         open_now = market_open and now.date().isoformat() == self.session_date
