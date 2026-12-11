@@ -381,3 +381,63 @@ class PassiveRuntimeEvidence(unittest.TestCase):
         self.assertFalse(result["profitability_verified"])
         drain.assert_not_called()
         quote.assert_not_called()
+
+
+class DailyCaptureRecovery(unittest.TestCase):
+    def test_single_preopen_retry_preserves_original_attempt(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            self.assertEqual(allocate_attempt(day,now),day)
+            (day/"capture").mkdir()
+            marker=day/"capture"/"manifest.json"
+            marker.write_text("retained control metadata")
+            (day/"capture"/"frames.jsonl").touch()
+            self.assertEqual(allocate_attempt(day,now),day/"preopen-retry")
+            self.assertEqual(marker.read_text(),"retained control metadata")
+            with self.assertRaisesRegex(ValueError,"retry already allocated"):
+                allocate_attempt(day,now)
+
+    def test_attempt_with_observed_bytes_cannot_be_restarted(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            allocate_attempt(day,now)
+            (day/"capture").mkdir()
+            # Non-market file sentinel only: not a price, quote or trade fixture.
+            (day/"capture"/"frames.jsonl").write_bytes(b"nonempty")
+            with self.assertRaisesRegex(ValueError,"existing observed frames"):
+                allocate_attempt(day,now)
+            self.assertFalse((day/"preopen-retry").exists())
+
+    def test_late_attempt_refused_without_allocating_directory(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            with self.assertRaisesRegex(ValueError,"pre-open"):
+                allocate_attempt(day,datetime(2026,12,11,9,15,tzinfo=IST))
+            self.assertFalse(day.exists())
+
+    def test_snapshot_budget_includes_committed_wal_pages(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from contextlib import closing
+        import sqlite3
+        from scripts.run_stepup_unified_daily import snapshot_bytes
+        with TemporaryDirectory() as tmp:
+            db=Path(tmp)/"storage-only.sqlite"
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA wal_autocheckpoint=0")
+                conn.execute("CREATE TABLE control (payload BLOB)")
+                conn.execute("INSERT INTO control VALUES (zeroblob(131072))")
+                conn.commit()
+                self.assertGreater(snapshot_bytes(db),db.stat().st_size)
