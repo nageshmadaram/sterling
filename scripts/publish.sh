@@ -3,7 +3,7 @@
 # The production host's existing timer performs deployment; never restart here.
 set -Eeuo pipefail
 umask 077
-export GIT_TERMINAL_PROMPT=0 GIT_PAGER=cat GH_PROMPT_DISABLED=1
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat GH_PROMPT_DISABLED=1
 REPO=nageshmadaram/sterling
 fail() { printf 'PUBLISH_BLOCKED=%s\n' "$*" >&2; exit 2; }
 phase=initializing

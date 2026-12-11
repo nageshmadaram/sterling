@@ -38,6 +38,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Sterling
+Environment=GIT_OPTIONAL_LOCKS=0
 ExecStart=/bin/bash -o pipefail -c "git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && git show origin/main:scripts/deploy.sh | /bin/bash -s -- --poll"
 TimeoutStartSec=25min
 UNIT
@@ -66,15 +67,41 @@ if [[ "$mode" != --poll ]]; then
 fi
 phase=concurrency
 # The systemd oneshot alone does not serialize direct --poll invocations.
-# Keep the lock outside the Git index and leave any native Git lock untouched.
+# Serialize Sterling writers. Native Git locks are handled separately.
 git_dir="$(git rev-parse --absolute-git-dir)"
 exec 9>"$git_dir/sterling-deploy.flock"
-flock -n 9 || fail 'DEPLOY_BUSY: another Sterling poll owns the deployment lock'
+if ! flock -n 9; then
+  report deferred 'DEPLOY_BUSY: another Sterling poll owns the deployment lock; timer will retry'
+  exit 0
+fi
 check_index_lock() {
-  local index_lock
+  local index_lock rc
+  index_lock="$(git rev-parse --path-format=absolute --git-path index.lock)"
+  if [[ ! -e "$index_lock" && ! -L "$index_lock" ]]; then return 0; fi
+  # Read from the fetched commit so even an old checkout can recover itself.
+  if git show "$target:scripts/recover_git_index_lock.py" | python3 - "$index_lock"; then
+    return 0
+  else
+    rc=$?
+  fi
+  if [[ "$rc" == 75 ]]; then
+    report deferred 'Index lock retained; timer will retry without restarting services'
+    exit 0
+  fi
+  fail "Git lock recovery failed (exit=$rc); original evidence preserved"
+}
+checkout_write() {
+  local rc index_lock
+  check_index_lock
+  if git "$@"; then return 0; else rc=$?; fi
   index_lock="$(git rev-parse --path-format=absolute --git-path index.lock)"
   if [[ -e "$index_lock" || -L "$index_lock" ]]; then
-    fail "GIT_INDEX_LOCK_PRESENT: $index_lock; inspect owner/age; never remove automatically"
+    # A writer could have appeared after the first check. Recover or defer,
+    # then retry the native command once, never force-reset or remove edits.
+    check_index_lock
+    git "$@"
+  else
+    return "$rc"
   fi
 }
 phase=fetch
@@ -84,8 +111,7 @@ target="$(git rev-parse 'origin/main^{commit}')"
 # Select the intended checkout. Ordinary Git conflict errors still apply;
 # no hard reset, forced checkout, automatic stash or deletion of local work.
 if [[ "$(git branch --show-current)" != main ]]; then
-  check_index_lock
-  git switch main
+  checkout_write switch main
 fi
 head="$(git rev-parse HEAD)"
 backend_sha() {
@@ -116,8 +142,7 @@ if ! systemctl --user is-active --quiet sterling-backend.service; then
 fi
 phase=checkout
 if [[ "$head" != "$target" ]]; then
-  check_index_lock
-  git merge --ff-only "$target"
+  checkout_write merge --ff-only "$target"
 fi
 # No pre-deployment storage probe, clean-tree audit, dependency/migration
 # manifest gate, broker inventory, local exposure, SAFE MODE or HALT gate.
