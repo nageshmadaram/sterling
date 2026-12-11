@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
+import { StepUpQualifiedPane } from './StepUpQualifiedPane';
 import { StepUpUnifiedHistory } from './StepUpUnifiedHistory';
 import { useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
 
@@ -43,8 +44,8 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   marketOpen: boolean;
   onLegacyLiveChange?: (enabled: boolean) => void;
 }) {
-  const [viewOverride, setViewOverride] = useState<'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
-  const view = viewOverride ?? 'live';
+  const [viewOverride, setViewOverride] = useState<'qualified' | 'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
+  const view = viewOverride ?? 'qualified';
   const [researchOpen, setResearchOpen] = useState(false);
   const setView = (next: NonNullable<typeof viewOverride>) => {
     setViewOverride(next);
@@ -102,23 +103,24 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <p>Original StepUp Next ticker watches. Underlying levels only; option execution is not authorized.</p>
       <span className="stepup-abstain">Research only · no order execution</span></header>
     <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
-      <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Signals</button>
+      <button type="button" role="tab" aria-selected={view === 'qualified'} className="stepup-btn" onClick={() => setView('qualified')}>Signals</button>
       <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
       <button type="button" className="stepup-btn" aria-expanded={researchOpen} onClick={() => {
-        if (researchOpen && (view === 'universe' || view === 'unified-history' || view === 'paper')) setView('live');
+        if (researchOpen && (view === 'universe' || view === 'unified-history' || view === 'paper' || view === 'live')) setView('qualified');
         setResearchOpen(!researchOpen);
       }}>Research tools</button>
       {researchOpen && <>
+        <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Original fixed-universe history view</button>
         <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Experimental scanner</button>
         <button type="button" role="tab" aria-selected={view === 'unified-history'} className="stepup-btn" onClick={() => setView('unified-history')}>Research results</button>
         <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
       </>}
     </div>
-    {view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
+    {view !== 'qualified' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
       {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
     </div>}
-    {view === 'universe' ? <StepUpUniversePane/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
+    {view === 'qualified' ? <StepUpQualifiedPane/> : view === 'universe' ? <StepUpUniversePane/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
       <div className="stepup-next-metrics">
         <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
         <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
