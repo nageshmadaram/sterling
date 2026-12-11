@@ -14,7 +14,7 @@ from app.services.stepup_unified_correlation import aligned_correlation
 
 
 class UnifiedPaperSession:
-    def __init__(self, day, catalog, master, selected, segments, limits, **friction):
+    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,master,segments
         self.plan=scanner_plan(catalog,selected)
@@ -25,7 +25,15 @@ class UnifiedPaperSession:
         self.trackers={}
         self.limits=limits
         self.correlation_keys={**self.plan['candidates'],**self.plan['references']}
-        self.lanes={p:PaperLane(p,limits,**friction) for p in POLICIES}
+        if slippage_scenarios is None:
+            self.lanes={p:PaperLane(p,limits,**friction) for p in POLICIES}
+        else:
+            if "slippage_bps" in friction or not isinstance(slippage_scenarios,list) or not slippage_scenarios:
+                raise ValueError("specify either one slippage rate or explicit scenarios")
+            if any(type(v) not in (int,float) or not 0<=v<=100 for v in slippage_scenarios) or len(set(slippage_scenarios))!=len(slippage_scenarios):
+                raise ValueError("invalid or duplicate slippage scenarios")
+            self.lanes={f"{p}@{bps:g}bps":PaperLane(p,limits,slippage_bps=bps,**friction)
+                        for bps in sorted(slippage_scenarios) for p in POLICIES}
         self.pending_frame=None
         self.last_option_receipt=-1
         self.finished=False
