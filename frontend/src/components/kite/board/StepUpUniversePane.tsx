@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
@@ -37,6 +37,12 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
   const [scanEnabled,setScanEnabled]=useState(false);
   const [mode,setMode]=useState<'market'|'sector'|'unified'>('unified');
   const [classification,setClassification]=useState('');
+  const [classificationName,setClassificationName]=useState('');
+  const [classificationUrl,setClassificationUrl]=useState('');
+  const [loadingClassification,setLoadingClassification]=useState(false);
+  const [draggingClassification,setDraggingClassification]=useState(false);
+  const classificationInput=useRef<HTMLInputElement>(null);
+  const classificationBusy=useRef(false);
   const [importing,setImporting]=useState(false);
   const [importStatus,setImportStatus]=useState('');
   const params=new URLSearchParams({account_id:accountId,search,segment,offset:String(offset),limit:'100'});
@@ -70,17 +76,59 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
     }catch(e){setError(e instanceof Error?e.message:'Universe save failed. Reload before retrying.');}
     finally{setSaving(false);}
   };
+  const parseClassification=(text:string)=>{
+    const clean=text.replace(/^\uFEFF/,'');
+    if(new TextEncoder().encode(clean).byteLength>8*1024*1024)throw new Error('Classification exceeds 8 MiB.');
+    let document:unknown;
+    try { document=JSON.parse(clean); }
+    catch(e){throw new Error('Invalid JSON: '+(e instanceof Error?e.message:'Unable to parse document'));}
+    if(!document||typeof document!=='object'||Array.isArray(document))throw new Error('Expected a JSON classification object.');
+    const d=document as {source?:unknown;known_at?:unknown;valid_until?:unknown;rows?:unknown};
+    if(typeof d.source!=='string'||typeof d.known_at!=='string'||typeof d.valid_until!=='string'||!Array.isArray(d.rows)||d.rows.length<1||d.rows.length>50000)
+      throw new Error('Expected source, known_at, valid_until and 1–50,000 rows.');
+    return {document,rowCount:d.rows.length};
+  };
+  const prepareClassification=async(read:()=>Promise<string>,name:string)=>{
+    if(classificationBusy.current)return;
+    classificationBusy.current=true;
+    setLoadingClassification(true);setImportStatus('');setClassification('');setClassificationName('');
+    try {
+      const text=await read();
+      if(new TextEncoder().encode(text).byteLength>8*1024*1024)throw new Error('Classification exceeds 8 MiB.');
+      const {rowCount}=parseClassification(text);
+      setClassification(text.replace(/^\uFEFF/,''));setClassificationName(name);
+      setImportStatus(rowCount.toLocaleString('en-IN')+' rows parsed. Select Import classification to validate and save.');
+    }catch(e){setImportStatus(e instanceof Error?e.message:'Unable to read classification.');}
+    finally{classificationBusy.current=false;setLoadingClassification(false);}
+  };
+  const loadClassificationFile=(file:File)=>{
+    if(!/\.json$/i.test(file.name)||file.size>8*1024*1024){
+      if(!classificationBusy.current){setClassification('');setClassificationName('');setImportStatus('Choose one JSON file, at most 8 MiB. Extract ZIP files first.');}
+      return;
+    }
+    void prepareClassification(async()=>new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),file.name);
+  };
+  const loadClassificationUrl=()=>{
+    const url=classificationUrl.trim();
+    if(!url)return;
+    void prepareClassification(async()=>{
+      const document=await api.post<unknown>('/api/v1/stepup/classification-url?'+new URLSearchParams({account_id:accountId}),{url});
+      return JSON.stringify(document);
+    },'URL document');
+  };
   const importClassification=async()=>{
+    if(classificationBusy.current)return;
+    classificationBusy.current=true;
     setImporting(true);setImportStatus('');
     try {
-      const document:unknown=JSON.parse(classification);
-      await api.put('/api/v1/stepup/classification?'+new URLSearchParams({account_id:accountId}),document);
-      setImportStatus('Classification saved. Source supplied by operator; not independently verified.');
-      setClassification('');
+      const {document}=parseClassification(classification);
+      const result=await api.put<{row_count:number;valid_until:string}>('/api/v1/stepup/classification?'+new URLSearchParams({account_id:accountId}),document);
+      setImportStatus('Classification saved · '+result.row_count.toLocaleString('en-IN')+' rows · valid until '+result.valid_until+'. Source supplied by operator; not independently verified.');
+      setClassification('');setClassificationName('');
       await qc.invalidateQueries({queryKey:['stepup-dynamic-scan',accountId]});
       await qc.invalidateQueries({queryKey:['stepup-original-scan',accountId]});
     } catch(e){setImportStatus(e instanceof Error?e.message:'Classification import failed');}
-    finally{setImporting(false);}
+    finally{classificationBusy.current=false;setImporting(false);}
   };
   return <div className="stepup-panel">
     <div className="stepup-panel-head"><span className="stepup-panel-title">DYNAMIC INSTRUMENT UNIVERSE</span>
@@ -117,8 +165,25 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
       <button className="stepup-btn" disabled={!q.data||offset+100>=q.data.match_count} onClick={()=>setOffset(offset+100)}>Next</button></div>
     <details><summary>Import security and sector classification</summary>
       <p>JSON document: source, known_at, valid_until, rows (key, isin, sector). Use an authoritative dated listing; no guessed sectors.</p>
-      <textarea aria-label="Classification JSON" value={classification} onChange={e=>setClassification(e.target.value)} rows={5}/>
-      <button type="button" className="stepup-btn" disabled={!classification.trim()||importing} onClick={()=>void importClassification()}>{importing?'Importing…':'Import classification'}</button>
+      <div className="stepup-controls" style={{border:'1px dashed currentColor',padding:12,borderRadius:8,outline:draggingClassification?'2px solid currentColor':undefined}}
+        onDragOver={e=>{e.preventDefault();if(!loadingClassification&&!importing){e.dataTransfer.dropEffect='copy';setDraggingClassification(true);}}}
+        onDragLeave={()=>setDraggingClassification(false)}
+        onDrop={e=>{e.preventDefault();setDraggingClassification(false);if(loadingClassification||importing)return;if(e.dataTransfer.files.length===1)loadClassificationFile(e.dataTransfer.files[0]);else {setClassification('');setClassificationName('');setImportStatus('Drop exactly one JSON file.');}}}>
+        <input ref={classificationInput} type="file" accept=".json,application/json" aria-label="Choose classification JSON file" hidden
+          disabled={loadingClassification||importing} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)loadClassificationFile(file);}}/>
+        <button type="button" className="stepup-btn" disabled={loadingClassification||importing} onClick={()=>classificationInput.current?.click()}>Upload JSON file</button>
+        <span>{draggingClassification?'Drop JSON here':'or drag and drop a JSON file here (max 8 MiB)'}</span>
+      </div>
+      <div className="stepup-controls">
+        <input className="stepup-input" type="url" aria-label="Classification JSON URL" placeholder="https://raw.githubusercontent.com/…/classification.json" value={classificationUrl} disabled={loadingClassification||importing} onChange={e=>setClassificationUrl(e.target.value)}/>
+        <button type="button" className="stepup-btn" disabled={!classificationUrl.trim()||loadingClassification||importing} onClick={loadClassificationUrl}>Load URL</button>
+      </div>
+      <p className="stepup-sub">URL import supports public direct JSON links from raw.githubusercontent.com and gist.githubusercontent.com. Other hosts: download the file and upload it. URL loading never saves automatically.</p>
+      <label>Or paste classification JSON
+        <textarea aria-label="Classification JSON" value={classification} disabled={loadingClassification||importing} onChange={e=>{setClassification(e.target.value);setClassificationName('');setImportStatus('');}} rows={5}/>
+      </label>
+      {classificationName&&<p>Loaded: {classificationName}</p>}
+      <button type="button" className="stepup-btn" disabled={!classification.trim()||loadingClassification||importing} onClick={()=>void importClassification()}>{importing?'Importing…':loadingClassification?'Loading…':'Import classification'}</button>
       <p role="status">{importStatus}</p>
     </details>
     {research&&<>

@@ -441,3 +441,64 @@ class DailyCaptureRecovery(unittest.TestCase):
                 conn.execute("INSERT INTO control VALUES (zeroblob(131072))")
                 conn.commit()
                 self.assertGreater(snapshot_bytes(db),db.stat().st_size)
+
+
+class ClassificationURLImport(unittest.IsolatedAsyncioTestCase):
+    """Transport/schema controls only; no simulated prices or profitability evidence."""
+    def test_url_is_restricted_to_public_raw_json_hosts(self):
+        from app.services.strategy_universe_config import classification_url
+        from fastapi import HTTPException
+        good="https://raw.githubusercontent.com/owner/repo/main/classification.json"
+        self.assertEqual(classification_url(good),good)
+        for bad in ("http://raw.githubusercontent.com/a.json",
+                    "https://127.0.0.1/a.json",
+                    "https://169.254.169.254/a.json",
+                    "https://raw.githubusercontent.com.evil.test/a.json",
+                    "https://raw.githubusercontent.com@evil.test/a.json",
+                    "https://raw.githubusercontent.com:443/a.json",
+                    "https://raw.githubusercontent.com/a.json?token=secret",
+                    "https://raw.githubusercontent.com/../a.json",
+                    "https://raw.githubusercontent.com/a%2fb.json",
+                    "https://github.com/owner/repo/blob/main/a.json"):
+            with self.subTest(url=bad), self.assertRaises(HTTPException):
+                classification_url(bad)
+
+    async def test_download_is_bounded_and_does_not_follow_redirects(self):
+        import httpx
+        from fastapi import HTTPException
+        from app.services import strategy_universe_config as config
+        url="https://raw.githubusercontent.com/owner/repo/main/classification.json"
+        real_client=httpx.AsyncClient
+        for status,body,expected in ((200,b'{"rows":[]}',None),
+                                     (302,b'',422),
+                                     (200,b'not JSON',422),
+                                     (200,b'x'*33,413)):
+            def handler(request):
+                self.assertEqual(str(request.url),url)
+                self.assertNotIn("authorization",request.headers)
+                self.assertNotIn("cookie",request.headers)
+                return httpx.Response(status,headers={"Location":"http://127.0.0.1/"},
+                                      stream=httpx.ByteStream(body))
+            def client(**kwargs):
+                self.assertFalse(kwargs["trust_env"])
+                self.assertFalse(kwargs["follow_redirects"])
+                return real_client(transport=httpx.MockTransport(handler),**kwargs)
+            with patch.object(config.httpx,"AsyncClient",side_effect=client), patch.object(config,"MAX_CLASSIFICATION_BYTES",32):
+                if expected is None:
+                    self.assertEqual(await config.fetch_classification_url(url),{"rows":[]})
+                else:
+                    with self.assertRaises(HTTPException) as error:
+                        await config.fetch_classification_url(url)
+                    self.assertEqual(error.exception.status_code,expected)
+
+    async def test_account_refusal_prevents_external_fetch_and_writes(self):
+        from fastapi import HTTPException
+        from app.services import strategy_universe_config as config
+        with patch.object(config,"context",AsyncMock(side_effect=HTTPException(409,"ACCOUNT_CHANGED"))), \
+             patch.object(config,"fetch_classification_url",AsyncMock()) as download, \
+             patch.object(config.db,"set_config_strict") as save:
+            with self.assertRaises(HTTPException):
+                await config.preview_classification_url(Mock(),"account",
+                    "https://raw.githubusercontent.com/owner/repo/main/a.json")
+            download.assert_not_called()
+            save.assert_not_called()

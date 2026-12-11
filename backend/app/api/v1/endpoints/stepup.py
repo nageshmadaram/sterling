@@ -122,6 +122,22 @@ async def put_stepup_classification(
     return await strategy_universe_config.save_classification(user, account_id, document)
 
 
+class ClassificationURL(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+@router.post("/classification-url")
+async def load_stepup_classification_url(
+    body: ClassificationURL,
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Preview a public classification JSON; never writes configuration."""
+    response.headers["Cache-Control"] = "no-store, private"
+    return await strategy_universe_config.preview_classification_url(user, account_id, body.url)
+
+
 @router.get("/unified-history")
 async def get_unified_history(
     response: Response,

@@ -3,10 +3,14 @@
 Preferences are scoped to the active real account and owner; no order route.
 The catalog is discovered afresh on broker-cache refresh, never a static list.
 """
+import asyncio
 from datetime import datetime
 import hashlib
 import json
 from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
+import re
+import httpx
 
 from fastapi import HTTPException
 
@@ -126,3 +130,62 @@ async def save_classification(user, account_id, document):
     return {"source":doc["source"],"known_at":doc["known_at"],"valid_until":doc["valid_until"],
             "row_count":len(doc["rows"]),"fingerprint":stepup_classification.digest(doc),
             "source_independently_verified":False,"live_execution":False}
+
+# Only fixed, public content hosts. Never fetch arbitrary network destinations,
+# follow redirects, use environment proxies or send broker/session credentials.
+CLASSIFICATION_URL_HOSTS = frozenset({"raw.githubusercontent.com", "gist.githubusercontent.com"})
+MAX_CLASSIFICATION_BYTES = 8 * 1024 * 1024
+
+
+def classification_url(value):
+    try:
+        url = urlsplit(value)
+        if (url.scheme != "https" or url.netloc not in CLASSIFICATION_URL_HOSTS
+                or url.query or url.fragment or not re.fullmatch(r"/[A-Za-z0-9._/-]+\.json", url.path, re.IGNORECASE)
+                or any(part in ("", ".", "..") for part in url.path[1:].split("/"))):
+            raise ValueError("unsupported URL")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, "Use a public direct HTTPS .json URL from raw.githubusercontent.com or gist.githubusercontent.com; other hosts require file upload.") from exc
+    return "https://" + url.netloc + url.path
+
+
+async def fetch_classification_url(url):
+    target = classification_url(url)
+    async def download():
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), trust_env=False, follow_redirects=False) as client:
+            async with client.stream("GET", target, headers={"Accept":"application/json", "Accept-Encoding":"identity"}) as response:
+                if response.status_code != 200:
+                    raise HTTPException(422, "URL must return a public JSON file directly (no redirects or login).")
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise HTTPException(422, "Compressed URL response is unsupported; download and upload instead.")
+                data = bytearray()
+                async for chunk in response.aiter_raw(chunk_size=65536):
+                    if len(data) + len(chunk) > MAX_CLASSIFICATION_BYTES:
+                        raise HTTPException(413, "Classification exceeds 8 MiB.")
+                    data.extend(chunk)
+        try:
+            return json.loads(data.decode("utf-8-sig"))
+        except (UnicodeError, ValueError, RecursionError) as exc:
+            raise HTTPException(422, "URL does not contain valid UTF-8 JSON.") from exc
+    try:
+        return await asyncio.wait_for(download(), timeout=15.0)
+    except (httpx.HTTPError, asyncio.TimeoutError) as exc:
+        raise HTTPException(502, "Classification URL could not be retrieved. Download and upload the file instead.") from exc
+
+
+async def preview_classification_url(user, account_id, url):
+    # Check account before any network request; validate against the same
+    # broker catalog and schema as the eventual explicit save.
+    classification_url(url)
+    _, catalog, _, client, stamp = await context(user, account_id)
+    document = await fetch_classification_url(url)
+    try:
+        doc = stepup_classification.validate_document(document, datetime.now(IST))
+        if any(r["key"] not in catalog or catalog[r["key"]]["kind"] != "stock" for r in doc["rows"]):
+            raise ValueError("classification contains unknown/nonstock listing")
+        stepup_classification.enrich(catalog, doc)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not stepup_signals._account_matches(user.user_id, account_id, stamp, client):
+        raise HTTPException(409, "ACCOUNT_CHANGED")
+    return doc
