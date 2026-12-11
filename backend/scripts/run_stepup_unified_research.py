@@ -23,7 +23,7 @@ from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
 
 IST=ZoneInfo("Asia/Kolkata")
-VERSION="stepup-unified-observations-v2"
+VERSION="stepup-unified-observations-v3"
 
 
 def read(path):
@@ -208,23 +208,23 @@ async def capture(args):
         await accounts.release_client(str(account.id))
 
 
-def replay(args):
-    source=args.capture.resolve()
+def reproduce(source, *, completed):
     manifest=read(source/"manifest.json")
     master_path=source/"master.json"
     frames=source/"frames.jsonl"
-    capture_report=read(source/"report.json")
+    manifest_hash=digest(source/"manifest.json")
+    before=digest(frames)
     if source_commit()!=manifest["source_commit"]:
         raise ValueError("replay requires original clean source commit")
-    if digest(source/"manifest.json")!=capture_report["manifest_sha256"]:
-        raise ValueError("capture manifest fingerprint mismatch")
-    before=digest(frames)
-    if digest(master_path)!=manifest["master_sha256"] or before!=capture_report["frames_sha256"]:
-        raise ValueError("capture fingerprint mismatch")
+    if digest(master_path)!=manifest["master_sha256"]:
+        raise ValueError("capture instrument master fingerprint mismatch")
     session,_=make_session(manifest,read(master_path))
     known=clock(manifest["master_received"])
     with frames.open(encoding="utf-8") as log:
         for i,line in enumerate(log,1):
+            # Never salvage a half-written JSON object or invent a frame.
+            if not line.endswith("\n"):
+                raise ValueError("truncated frame; preserve original capture")
             rec=json.loads(line)
             if rec["sequence"]!=i:
                 raise ValueError("capture sequence mismatch")
@@ -239,18 +239,39 @@ def replay(args):
             if requested!=rec["requested_options"]:
                 raise ValueError("recorded contract requests differ from frozen replay")
             session.receive_options(rec["options"],o_start,o_receipt)
-    if digest(frames)!=before or session.frames!=capture_report["frames"]:
-        raise ValueError("capture changed or incomplete")
+    if (digest(frames)!=before or digest(source/"manifest.json")!=manifest_hash
+            or digest(master_path)!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]):
+        raise ValueError("capture or source changed during replay")
     result=session.finish()
-    result["capture_completed"]=True
+    result["capture_completed"]=completed
     result["frames_sha256"]=before
-    result["manifest_sha256"]=digest(source/"manifest.json")
+    result["manifest_sha256"]=manifest_hash
+    return result
+
+
+def replay(args):
+    source=args.capture.resolve()
+    capture_report=read(source/"report.json")
+    if capture_report.get("capture_completed") is not True:
+        raise ValueError("completed capture report required")
+    result=reproduce(source,completed=True)
     if result!=capture_report:
         raise ValueError("replay does not reproduce frozen capture report")
-    if source_commit()!=manifest["source_commit"]:
-        raise ValueError("research source changed during replay")
     write(args.output,result)
-    print(json.dumps({"replay":"REPRODUCED","frames":session.frames,
+    print(json.dumps({"replay":"REPRODUCED","frames":result["frames"],
+                      "live_execution":False,"promotion_eligible":False}))
+
+
+def recover(args):
+    source=args.capture.resolve()
+    if (source/"report.json").exists():
+        raise ValueError("completed report exists; use exact replay instead")
+    result=reproduce(source,completed=False)
+    # A recovered report is not a completed session, and is deliberately
+    # ineligible for the normal publication path.
+    result["recovery_only"]=True
+    write(args.output,result)
+    print(json.dumps({"recovery":"PARTIAL_ONLY","frames":result["frames"],
                       "live_execution":False,"promotion_eligible":False}))
 
 
@@ -272,13 +293,18 @@ def main():
     r=sub.add_parser("replay")
     r.add_argument("--capture",type=Path,required=True)
     r.add_argument("--output",type=Path,required=True)
+    partial=sub.add_parser("recover")
+    partial.add_argument("--capture",type=Path,required=True)
+    partial.add_argument("--output",type=Path,required=True)
     args=p.parse_args()
     if args.command=="capture":
         if args.minimum_free_bytes<=0:
             p.error("positive storage reserve required")
         asyncio.run(capture(args))
-    else:
+    elif args.command=="replay":
         replay(args)
+    else:
+        recover(args)
 
 
 if __name__=="__main__":
