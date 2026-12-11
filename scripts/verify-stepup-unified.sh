@@ -40,6 +40,7 @@ routes={r.path:set(r.methods or ()) for r in router.routes}
 assert routes["/stepup/unified-history"]=={"GET"}
 assert routes["/stepup/dynamic-scan"]=={"GET"}
 assert routes["/stepup/next-observed-history"]=={"GET"}
+assert routes["/stepup/next-runtime-status"]=={"GET"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
