@@ -69,6 +69,15 @@ CI performs source parsing, dependency install, imports, read-only route checks
 and frontend build without accessing real market data. No synthetic market data
 is used by these checks.
 
+Baseline capture requests both nearest non-same-day CE/PE contracts for every
+fresh, broker-discovered candidate, independently of policy watches; held and
+pending contracts are retained. This is not whole-chain coverage. The collector
+records actual response clocks and missing quotes. Paper selection considers the
+full ranked list after economic and portfolio checks; the dashboard still shows
+up to five watches.
+
+For explicit research-setting sensitivity, use `python -m scripts.run_stepup_unified_research sensitivity --capture /absolute/capture --settings /absolute/alternate.json --output /new/alternative.json`. Original reproduction is required first. Only originally requested and recorded quotes are eligible; absent alternative strike requests are counted and unresolved results remain incomplete. This command does not optimize thresholds or establish out-of-sample performance.
+
 For matched multi-session analysis, invoke
 `python -m scripts.compare_stepup_unified_sessions --capture /absolute/session1/capture --capture /absolute/session2/capture --output /new/report.json`.
 Every input is replayed before comparison; mismatched source, settings, account,
