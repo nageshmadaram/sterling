@@ -97,7 +97,7 @@ async def scan(user, account_id, mode="unified"):
         market=state["market"].update(breadth,evaluation_at)
         # Both policies update on identical observations, regardless of UI toggle.
         sector_results=sector_watches(rows,sectors,market,state["sectors"],evaluation_at) if doc else []
-        unified=evaluate_unified(rows,plan,sectors,market,sector_results)
+        unified=evaluate_unified(rows,plan,sectors,market,sector_results,trackers=state.setdefault("unified_trackers",{}),at=evaluation_at)
         def display(r):
             key=r["symbol"]
             return {**r,"key":key,"symbol":catalog[key]["symbol"],
