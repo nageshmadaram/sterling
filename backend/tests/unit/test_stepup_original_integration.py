@@ -107,6 +107,23 @@ class OriginalIntegration(unittest.TestCase):
         book.observe.assert_not_called()
 
 
+    def test_membership_edit_retains_only_unchanged_listing_identity(self):
+        item={"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",
+              "symbol":"RELIANCE","kind":"stock","instrument_token":1}
+        catalog={"NSE:RELIANCE":item}
+        plan={"candidates":{"identity":"NSE:RELIANCE"}}
+        old=DynamicNextTickerBook("2026-12-11",catalog,plan)
+        same=DynamicNextTickerBook("2026-12-11",catalog,plan)
+        self.assertEqual(same.retain_continuous(old),{1})
+        self.assertIs(same.books["NSE:RELIANCE"][1],old.books["NSE:RELIANCE"][1])
+        changed=DynamicNextTickerBook("2026-12-11",
+            {"NSE:RELIANCE":{**item,"instrument_token":2}},plan)
+        self.assertEqual(changed.retain_continuous(old),set())
+        self.assertIsNot(changed.books["NSE:RELIANCE"][1],old.books["NSE:RELIANCE"][1])
+        tomorrow=DynamicNextTickerBook("2026-12-14",catalog,plan)
+        self.assertEqual(tomorrow.retain_continuous(old),set())
+
+
 class ScannerPacing(unittest.IsolatedAsyncioTestCase):
     async def test_quote_rate_failure_enters_cooldown(self):
         from app.services import stepup_dynamic_scan as scan
