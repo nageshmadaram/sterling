@@ -76,19 +76,28 @@ async def get_universe(user, account_id, **filters):
 
 
 async def save_universe(user, account_id, config, expected_revision):
-    key, catalog, coverage, _, _ = await context(user, account_id)
+    key, catalog, coverage, client, stamp = await context(user, account_id)
     try:
         config = validate_config(config)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    old = load_config(key)
-    if revision(old) != expected_revision:
-        raise HTTPException(409, "UNIVERSE_CHANGED_RELOAD")
-    new_keys = (set(config["include"]) | set(config["exclude"])) - (set(old["include"]) | set(old["exclude"]))
-    if not new_keys <= catalog.keys():
-        raise HTTPException(422, "UNKNOWN_INSTRUMENT_KEY")
-    # No await between revision check and durable write in this worker.
-    db.set_config_strict(key, json.dumps(config, sort_keys=True, separators=(",",":")))
+    if not db.is_available():
+        raise HTTPException(503, "UNIVERSE_STORAGE_UNAVAILABLE")
+    # Serialize revision comparison and write across workers/processes.
+    # The SQLite transaction, not the event-loop scheduling, is the guard.
+    with db.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+            raise HTTPException(409,"ACCOUNT_CHANGED")
+        row=conn.execute("SELECT value FROM system_config WHERE key=?",(key,)).fetchone()
+        old=validate_config(json.loads(row["value"])) if row and row["value"] else default_config()
+        if revision(old) != expected_revision:
+            raise HTTPException(409, "UNIVERSE_CHANGED_RELOAD")
+        new_keys=(set(config["include"])|set(config["exclude"]))-(set(old["include"])|set(old["exclude"]))
+        if not new_keys <= catalog.keys():
+            raise HTTPException(422, "UNKNOWN_INSTRUMENT_KEY")
+        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)",
+                     (key,json.dumps(config,sort_keys=True,separators=(",",":"))))
     return payload(catalog, coverage, config)
 
 
@@ -103,7 +112,7 @@ def load_classification(key, now):
 
 
 async def save_classification(user, account_id, document):
-    key,catalog,_,_,_=await context(user,account_id)
+    key,catalog,_,client,stamp=await context(user,account_id)
     try:
         doc=stepup_classification.validate_document(document,datetime.now(IST))
         if any(r["key"] not in catalog or catalog[r["key"]]["kind"]!="stock" for r in doc["rows"]):
@@ -111,6 +120,8 @@ async def save_classification(user, account_id, document):
         stepup_classification.enrich(catalog,doc)
     except (ValueError, TypeError, KeyError) as exc:
         raise HTTPException(422,str(exc)) from exc
+    if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+        raise HTTPException(409,"ACCOUNT_CHANGED")
     db.set_config_strict(key+":classification",json.dumps(doc,separators=(",",":")))
     return {"source":doc["source"],"known_at":doc["known_at"],"valid_until":doc["valid_until"],
             "row_count":len(doc["rows"]),"fingerprint":stepup_classification.digest(doc),
