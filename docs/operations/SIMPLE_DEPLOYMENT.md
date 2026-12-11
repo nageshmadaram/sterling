@@ -56,6 +56,20 @@ release is running or that health checks passed. Inspect publisher/service
 status when needed. Merged branch cleanup remains an independent housekeeping
 job and still requires its own exact deployment evidence before deletion.
 
+## Automatic abandoned-index-lock recovery
+
+The deployment worker uses the recovery helper from the fetched target commit,
+before checkout, so recovery works even when the installed source is older.
+A stable empty regular index lock owned by the deployment user, at least two
+minutes old, with no apparent open handle or same-user Git process across two
+observations, is moved intact to a unique quarantine under the Git directory.
+The worker then continues normally. Recent, nonempty, foreign, linked or
+apparently active locks are preserved; the existing timer retries instead of
+restarting services or falsely reporting a submitted release. Recovery relies
+on Linux process visibility and fuser; arbitrary external writers remain
+outside Sterling's advisory lock. A genuine disk or Git error is not suppressed.
+Read-only runtime Git commands disable optional index refreshes.
+
 ## Before public launch
 
 Restore and validate all deferred requirements listed in

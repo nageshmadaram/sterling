@@ -11,6 +11,8 @@
 # itself with uvicorn. If environment loading/import fails, this process exits
 # non-zero and uvicorn is never started.
 set -euo pipefail
+# Runtime source inspection must not refresh the shared production Git index.
+export GIT_OPTIONAL_LOCKS=0
 
 cd "$(dirname "$0")"
 mkdir -p logs
