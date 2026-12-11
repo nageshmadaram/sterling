@@ -91,12 +91,15 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                     raise HTTPException(409,"ACCOUNT_CHANGED")
                 receipt=datetime.now(IST)
+                state["last_context_attempt_at"]=receipt.isoformat()
+                state["context_batch_span_seconds"]=round(time.monotonic()-frame_started,3)
                 if receipt.date().isoformat()!=day or session_phase(receipt,exchange="NSE")!="continuous" or receipt.hour*60+receipt.minute>=930:
                     book.missing_frame()
                 elif time.monotonic()-frame_started>10:
                     raise ValueError("underlying snapshot batch skew too large")
                 else:
                     book.observe(quotes,receipt)
+                    state["last_context_receipt_at"]=receipt.isoformat()
                     new_frame=True
                 state["error"]=None
             except HTTPException:
@@ -240,7 +243,11 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
-                "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),"universe_fingerprint":universe_id,
+                "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),
+                "context_last_receipt_at":state.get("last_context_receipt_at"),
+                "context_last_attempt_at":state.get("last_context_attempt_at"),
+                "context_batch_span_seconds":state.get("context_batch_span_seconds"),
+                "supervisor_last_cycle_at":state.get("supervisor_last_cycle_at"),"universe_fingerprint":universe_id,
                 "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
                 "fresh_count":market["fresh"],"buy_count":market["buy"],"sell_count":market["sell"],
@@ -258,22 +265,29 @@ async def paced_quote(client, scope, keys):
     return await stepup_unified_quote_gate.quote(client,scope,keys)
 
 
-async def supervise():
-    """Read-only pre-open enrollment and shared context refresh without a browser."""
+def active_accounts(now):
+    """Account enrollment has no network or order access."""
     from app.services import db
     from app.services.exchanges.kite import accounts
+    active=set()
+    if (db.is_available() and is_trading_day(now.date(),exchange="NSE")
+            and special_session(now.date()) is None
+            and 9*60<=now.hour*60+now.minute<15*60+30):
+        for acct in accounts.live_accounts():
+            uid,aid,stamp=acct.user_id,str(acct.id),acct.last_login_at_ms
+            if stepup_signals._account_matches(uid,aid,stamp):
+                active.add((uid,aid,stamp))
+    return active
+
+
+async def supervise():
+    """Read-only pre-open enrollment and shared context refresh without a browser."""
     from types import SimpleNamespace
     while True:
         active=set()
         try:
             now=datetime.now(IST)
-            if (db.is_available() and is_trading_day(now.date(),exchange="NSE")
-                    and special_session(now.date()) is None
-                    and 9*60<=now.hour*60+now.minute<15*60+30):
-                for acct in accounts.live_accounts():
-                    uid,aid,stamp=acct.user_id,str(acct.id),acct.last_login_at_ms
-                    if stepup_signals._account_matches(uid,aid,stamp):
-                        active.add((uid,aid,stamp))
+            active=active_accounts(now)
             async with _lock:
                 await ticker_book.prune(active)
                 live_keys={universe.config_key(uid,aid) for uid,aid,_ in active}
@@ -290,6 +304,9 @@ async def supervise():
                                source="original",include_previews=False)
                     if not stepup_signals._account_matches(uid,aid,stamp):
                         continue
+                    current=_states.get(universe.config_key(uid,aid))
+                    if current and current["identity"][:2]==(result["session_date"],stamp):
+                        current["supervisor_last_cycle_at"]=result["evaluated_at"]
                     observations=observed_history.observation_rows(result,stamp)
                     if observations:
                         try:
