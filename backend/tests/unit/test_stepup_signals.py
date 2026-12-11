@@ -186,15 +186,16 @@ def test_stepup_service_isolates_simulation_and_hydrates_live_broker(monkeypatch
     assert res["reason"] is None
 
 
-def test_stepup_endpoints_are_strictly_read_only_and_require_auth():
+def test_stepup_signal_endpoints_are_read_only_with_explicit_universe_preference_write():
     from main import create_app
 
     grant_kite("default")
     app = create_app()
     stepup_routes = routes_under(app, "/api/v1/stepup")
-    assert len(stepup_routes) == 3
+    assert {path for path, _ in stepup_routes} == {"/api/v1/stepup/"+name for name in ("signals","contract","paper-history","universe","dynamic-scan")}
     for path, methods in stepup_routes:
-        assert methods <= {"GET", "HEAD", "OPTIONS"}, path
+        allowed = {"GET", "HEAD", "OPTIONS", "PUT"} if path.endswith("/universe") else {"GET", "HEAD", "OPTIONS"}
+        assert methods <= allowed, path
 
     with TestClient(app) as client:
         c_res = client.get("/api/v1/stepup/contract")
