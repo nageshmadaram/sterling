@@ -38,7 +38,7 @@ def summarize(sources):
             raise ValueError("duplicate or invalid market session")
         signature=(manifest["account_scope"],manifest["source_commit"],
                    fingerprint(manifest["settings"]),fingerprint(manifest["config"]),
-                   manifest["interval_seconds"],tuple(sorted(reproduced["policies"])))
+                   manifest["interval_seconds"],manifest["schema"],tuple(sorted(reproduced["policies"])))
         if common is not None and common!=signature:
             raise ValueError("different account/source/settings/universe-policy/interval/lanes")
         common=signature
@@ -118,6 +118,7 @@ def summarize(sources):
                 "frames":days[d]["report"]["frames"],"coverage":days[d]["report"]["coverage"],"requested_option_quotes":days[d]["report"]["requested_option_quotes"],
                 "missing_required_option_quotes":days[d]["report"]["missing_required_option_quotes"]}
                 for d in ordered},"policies":lanes,
+            "capture_schema":common[5],
             "comparison_has_capture_issues":any(days[d]["issues"] for d in ordered),
             "qualification":"Fixed daily research capital; sums of closed paper returns, not compounded or actual account returns.",
             "research_only":True,"live_execution":False,"promotion_eligible":False}
