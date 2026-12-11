@@ -43,6 +43,14 @@ class DynamicNextTickerBook:
         symbol, book = self.books[key]
         book.observe(symbol, sample)
 
+    def invalidate_seeded(self, reason):
+        """A disconnected feed cannot establish the missed ladder path."""
+        for symbol, book in self.books.values():
+            if symbol in book.symbols and symbol not in book.invalid:
+                evidence=book.symbols[symbol]
+                book._settle_signals(symbol,evidence.price,evidence.last_receipt,gap=True)
+                book.invalid[symbol]=reason
+
     def snapshot(self, now, *, market_open, feed_blocked=False):
         rows = {}
         for key, (symbol, book) in self.books.items():
@@ -52,7 +60,10 @@ class DynamicNextTickerBook:
             rows[key] = {**result["rows"][0], "symbol": key, "display_symbol": symbol}
         return {"rows": rows, "expected": len(self.books)+len(self.unsupported),
                 "supported": len(self.books), "observed": sum(bool(b.symbols) for _, b in self.books.values()),
-                "unsupported": dict(self.unsupported), "live_execution": False,
+                "unsupported": dict(self.unsupported),
+                "invalid": {key:book.invalid[symbol] for key,(symbol,book) in self.books.items() if symbol in book.invalid},
+                "opening_missing": sum(not book.symbols for _,book in self.books.values()) if now.hour*60+now.minute>=9*60+16 else 0,
+                "live_execution": False,
                 "source": "original_stepup_next_ticker"}
 
 
@@ -96,7 +107,7 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
         previous = state
         state = {"identity": identity, "account": account_id, "stamp": stamp,
                  "book": DynamicNextTickerBook(day, catalog, plan), "queue": deque(maxlen=_CAPACITY),
-                 "subscribed": False}
+                 "subscribed": False, "ever_connected": False, "disconnect_pending": False}
         _collectors[user_id] = state
         if previous and previous["account"] == account_id and previous["stamp"] == stamp:
             removed = sorted(set(previous["book"].token_to_key) - set(state["book"].token_to_key))
@@ -105,6 +116,11 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     tokens = list(state["book"].token_to_key)
     status = ticker_manager.status(user_id)
     subscribed = set(status.get("subscribed") or [])
+    if subscribe and tokens and len(set(tokens)|subscribed)>3000:
+        state["subscription_issue"]="SHARED_TICKER_CAPACITY_EXCEEDED"
+        state["subscribed"]=False
+        return state
+    state["subscription_issue"]=None
     if subscribe and tokens and (not state["subscribed"] or status.get("account_id") != account_id
                                  or not set(tokens) <= subscribed):
         response = await ticker_manager.subscribe(user_id, tokens, mode="full", owner=OWNER)
@@ -119,6 +135,13 @@ def drain(user_id, state, now):
     status = ticker_manager.status(user_id)
     blocked = (not state["subscribed"] or status.get("connected") is not True
                or status.get("account_id") != state["account"])
+    if state.get("disconnect_pending"):
+        # Drain only the causally known prefix before the disconnect; never
+        # resume a seeded path from an unknown interval. New genuine seeds
+        # remain possible only in the original opening window.
+        book.invalidate_seeded("Ticker disconnected; observed ladder path interrupted")
+        queue.clear()
+        state["disconnect_pending"]=False
     if book.overflow:
         queue.clear()
     else:
@@ -143,6 +166,7 @@ def snapshot(user_id,state,now,*,market_open):
     result = book.snapshot(now, market_open=market_open, feed_blocked=blocked)
     result["feed_blocked"] = blocked
     result["queue_depth"] = len(state["queue"])
+    result["subscription_issue"] = state.get("subscription_issue")
     return result
 
 
@@ -185,3 +209,13 @@ async def prune(active):
 def drain_active(now):
     for user_id,state in list(_collectors.items()):
         drain(user_id,state,now)
+
+
+def on_stream_status(user_id, account_id, connected):
+    state=_collectors.get(user_id)
+    if state is None or state["account"]!=str(account_id):
+        return
+    if connected:
+        state["ever_connected"]=True
+    elif state.get("ever_connected"):
+        state["disconnect_pending"]=True
