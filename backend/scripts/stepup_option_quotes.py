@@ -48,7 +48,7 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, n
             except (ValueError, TypeError, KeyError, OverflowError):
                 continue
             tsym = str(r.get("tradingsymbol") or "")
-            if (expiry < current if explicit else expiry <= current) or not positive(strike) or lot <= 0 or token <= 0 or not tsym:
+            if expiry <= current or not positive(strike) or lot <= 0 or token <= 0 or not tsym:
                 continue
             key = (expiry, strike)
             group = by_symbol.setdefault(sym, {}).setdefault(key, {})
