@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
-from app.services import db, stepup_signals
+from app.services import db, stepup_signals, stepup_classification
 from app.services.exchanges.kite import accounts
 from app.services.strategy_universe import (
     SEGMENTS, discover, default_config, validate_config, selected_keys, revision, fingerprint, scanner_exclusion,
@@ -90,3 +90,28 @@ async def save_universe(user, account_id, config, expected_revision):
     # No await between revision check and durable write in this worker.
     db.set_config_strict(key, json.dumps(config, sort_keys=True, separators=(",",":")))
     return payload(catalog, coverage, config)
+
+
+def load_classification(key, now):
+    raw=db.get_config_strict(key+":classification","")
+    if not raw:
+        return None, "CLASSIFICATION_NOT_IMPORTED"
+    try:
+        return stepup_classification.validate_document(json.loads(raw),now), None
+    except (ValueError, TypeError, KeyError):
+        return None, "CLASSIFICATION_EXPIRED_OR_INVALID"
+
+
+async def save_classification(user, account_id, document):
+    key,catalog,_,_,_=await context(user,account_id)
+    try:
+        doc=stepup_classification.validate_document(document,datetime.now(IST))
+        if any(r["key"] not in catalog or catalog[r["key"]]["kind"]!="stock" for r in doc["rows"]):
+            raise ValueError("classification contains unknown/nonstock listing")
+        stepup_classification.enrich(catalog,doc)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(422,str(exc)) from exc
+    db.set_config_strict(key+":classification",json.dumps(doc,separators=(",",":")))
+    return {"source":doc["source"],"known_at":doc["known_at"],"valid_until":doc["valid_until"],
+            "row_count":len(doc["rows"]),"fingerprint":stepup_classification.digest(doc),
+            "source_independently_verified":False,"live_execution":False}
