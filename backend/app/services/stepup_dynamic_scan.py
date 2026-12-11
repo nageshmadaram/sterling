@@ -101,9 +101,10 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             except HTTPException:
                 book.missing_frame()
                 raise
-            except Exception:
+            except Exception as exc:
                 book.missing_frame()
-                state["error"]="BROKER_QUOTE_UNAVAILABLE"
+                message=str(exc)
+                state["error"]=message if message.startswith("STEPUP_") and len(message)<100 else "BROKER_QUOTE_UNAVAILABLE"
         now=datetime.now(IST)
         open_now=session_phase(now,exchange="NSE")=="continuous" and special_session(now.date()) is None and now.hour*60+now.minute<930
         rows=book.rows(now) if open_now else {}
@@ -229,6 +230,14 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             latest["qualified_counts"]=checked["qualified_counts"]
             latest["raw_watch_count"]=len(checked["raw_watches"])
             original=latest
+            # The original endpoint must never expose experimental watches
+            # under a generic "unified" or sector-results response field.
+            unified={**checked,"raw_watches":[display(r) for r in checked["raw_watches"]],
+                "lanes":{p:[display(r) for r in v] for p,v in checked["lanes"].items()},
+                "unified":[display(r) for r in checked["unified"]],
+                "sectoral":[display(r) for r in checked["sectoral"]]}
+            for sector in sector_results:
+                sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"universe_fingerprint":universe_id,
                 "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
