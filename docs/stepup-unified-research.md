@@ -293,3 +293,30 @@ rather than checking the reserve only before broker requests. This reduces
 the risk of a large observation batch consuming the reserved storage; it
 does not guarantee storage availability against unrelated concurrent
 writers. No incomplete capture is relabelled as a completed session.
+
+
+### Passive authenticated runtime evidence
+
+Signals > Runtime verification reads the new GET /stepup/next-runtime-status
+endpoint only while the disclosure is open. It does not call the instrument
+catalog, request quotes, process queued ticks, create market observations,
+enable a timer or invoke order routes. It reports startup-frozen backend
+commit, IST check/session time, market phase, active account eligibility,
+worker enrollment and last completed worker cycle, ticker status, expected
+tokens, opening/invalid counts, queue/overflow, latest context receipt and
+batch span, and history-write status. The report contains no owner/account
+identifier, credentials, market prices or P&L. A foreign or changed account
+receives no worker details. Copy runtime evidence exports the diagnostic JSON
+only. A connected ticker or installed source revision is not evidence of
+complete market coverage; regular-session observations and actual elapsed
+receipt intervals still need independent acceptance. Outside the regular
+session the worker may legitimately be unenrolled.
+
+For initial local triage use only read-only service, checkout, storage and
+health checks. Do not run another npm install, create another worktree,
+enable the research timer, or change live-execution state solely for this
+check. Latest source CI is necessary but not sufficient for release/runtime
+acceptance; the previous exact commit 447f1cd67cf6ea031e5b690989c6c4b2fdcd3709
+passed CI 48823494907. Runtime evidence from an older deployed commit does not
+validate this branch. Verify the intended runtime release before collecting
+any actual-session evidence.
