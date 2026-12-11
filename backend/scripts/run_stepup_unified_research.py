@@ -133,6 +133,8 @@ async def capture(args):
         previous_request=-1e9
         tick_buffer=[]
         tick_overflow=False
+        tick_gap=False
+        tick_ever_connected=False
         if session.original is not None:
             from app.services.exchanges.kite.ticker import KiteTicker
             tokens=set(session.original.token_to_key)
@@ -156,11 +158,18 @@ async def capture(args):
                     tick_buffer.append({"token":token,"received_ms":stamp,
                         "tick":{k:tick.get(k) for k in ("last_price","last_trade_time","exchange_timestamp","timestamp")},
                         "opening":ohlc.get("open") if isinstance(ohlc,dict) else None})
-            ticker=KiteTicker(account.api_key,account.access_token,on_ticks=on_ticks)
+            async def on_status(status):
+                nonlocal tick_gap,tick_ever_connected
+                if status.get("connected") is True:
+                    tick_ever_connected=True
+                elif tick_ever_connected:
+                    tick_gap=True
+            ticker=KiteTicker(account.api_key,account.access_token,on_ticks=on_ticks,on_status=on_status)
             await ticker.subscribe(sorted(tokens),mode="full")
             await ticker.start()
 
         def take_ticks(receipt):
+            nonlocal tick_gap
             if ticker is None:
                 return {}
             if tick_overflow:
@@ -169,7 +178,9 @@ async def capture(args):
             boundary=int(receipt.timestamp()*1000)
             events=[e for e in tick_buffer if e["received_ms"]<=boundary]
             tick_buffer[:]=[e for e in tick_buffer if e["received_ms"]>boundary]
-            return {"ticker_events":events,"ticker_connected":bool(ticker.connected)}
+            connected=bool(ticker.connected) and not tick_gap
+            tick_gap=False
+            return {"ticker_events":events,"ticker_connected":connected}
 
         async def batches(keys):
             nonlocal previous_request
