@@ -1179,3 +1179,10 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Create or update the Sterling To-do item when local runtime access is restored; attach exact-head CI and operator verification evidence."
 }
 ```
+
+
+## StepUp classification import reliability — 12 December 2026
+
+- Branch: `fix/stepup-classification-import-20261212`. Operator reported repeated browser JSON parse failures during manual paste; exact failed textarea bytes unavailable.
+- Implemented direct UTF-8 JSON file selection, drag/drop, parsed row count, explicit save, paste fallback, and restricted public HTTPS raw GitHub/Gist JSON URL preview. No arbitrary network fetches, redirects, credentials, automatic save or live execution changes. Existing account-scoped validation retained. URL transport regression checks added.
+- Live Arc tracker unavailable; reconcile this pending entry after authenticated access. Publication/runtime and authenticated import verification must be reported separately; no market performance assertion.
