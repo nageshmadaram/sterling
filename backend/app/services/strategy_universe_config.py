@@ -49,7 +49,7 @@ async def context(user, account_id):
                       "available": any(isinstance(r,dict) and r.get("exchange")==seg for r in master)}
                 for seg in SEGMENTS if seg!="MF"}
     coverage["MF"] = {"master_rows":len(mf), "available":mf_ok}
-    return config_key(user.user_id, aid), catalog, coverage
+    return config_key(user.user_id, aid), catalog, coverage, client, stamp
 
 
 def payload(catalog, coverage, config, *, search="", segment="", offset=0, limit=100):
@@ -71,12 +71,12 @@ def payload(catalog, coverage, config, *, search="", segment="", offset=0, limit
 
 
 async def get_universe(user, account_id, **filters):
-    key, catalog, coverage = await context(user, account_id)
+    key, catalog, coverage, _, _ = await context(user, account_id)
     return payload(catalog, coverage, load_config(key), **filters)
 
 
 async def save_universe(user, account_id, config, expected_revision):
-    key, catalog, coverage = await context(user, account_id)
+    key, catalog, coverage, _, _ = await context(user, account_id)
     try:
         config = validate_config(config)
     except ValueError as exc:
