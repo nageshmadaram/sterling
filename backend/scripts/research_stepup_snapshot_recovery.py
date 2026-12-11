@@ -26,6 +26,8 @@ from scripts.compare_stepup_unified_results import reconcile, BPS
 
 VERSION = "stepup-next-snapshot-recovery-v1"
 LANE = "snapshot_breakout_confirmed_v1"
+FILTER_MODES = ("baseline", "php_top5", "next_top5")
+REFERENCE_MAX_AGE_MS = 30_000
 WINDOW_MS = 300_000
 MIN_SPAN_MS = 180_000
 MIN_SAMPLES = 12
@@ -180,10 +182,97 @@ def verify_commit(commit):
         raise ValueError("clean frozen source checkout required")
 
 
-def replay(day, capture, output, capital, bps, commit):
+def majority_shortlist(buys, sells):
+    """Exactly one side; ties abstain; top five on the winning column."""
+    if len(buys) == len(sells):
+        return None, ()
+    return ("BUY", tuple(buys[:5])) if len(buys) > len(sells) else ("SELL", tuple(sells[:5]))
+
+
+class BreadthFilter:
+    def __init__(self, mode, day):
+        if mode not in FILTER_MODES:
+            raise ValueError("unknown breadth mode")
+        self.mode, self.day = mode, day
+        self.latest = None
+        self.pending_sources = []
+        self.audit = Counter()
+
+    def queue_source(self, source):
+        if self.mode != "php_top5" or not isinstance(source, dict):
+            return
+        try:
+            receipt = clock(source["response_received"])
+            if receipt.date() != self.day:
+                raise ValueError("wrong date")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            self.audit["invalid_reference_timestamp"] += 1
+            return
+        self.pending_sources.append((ms(receipt), source))
+        self.pending_sources.sort(key=lambda item: item[0])
+
+    def shortlist(self, rows, at):
+        if self.mode == "php_top5":
+            while self.pending_sources and self.pending_sources[0][0] <= at:
+                candidate = self.pending_sources.pop(0)
+                if self.latest is None or candidate[0] > self.latest[0]:
+                    self.latest = candidate
+            if self.latest is None or not 0 <= at-self.latest[0] <= REFERENCE_MAX_AGE_MS:
+                self.audit["reference_missing_or_stale"] += 1
+                return None, ()
+            source = self.latest[1]
+            raw = source.get("rows")
+            if (source.get("complete") is not True or not isinstance(raw, dict)
+                    or set(raw) != set(STEPUP_UNIVERSE_42)):
+                self.audit["reference_incomplete"] += 1
+                return None, ()
+            columns = {"BUY": [], "SELL": []}
+            for sym, r in raw.items():
+                if not isinstance(r, dict) or r.get("direction") not in columns:
+                    self.audit["reference_invalid_direction"] += 1
+                    return None, ()
+                # Original captured DOM order is retained by JSON mappings.
+                # Prefer explicit displayed ranks where all are available.
+                cells = r.get("raw_cells")
+                match = re.match(r"^\s*(\d+)\s*\.", str(cells[0])) if isinstance(cells, list) and cells else None
+                columns[r["direction"]].append((sym, int(match.group(1)) if match else None))
+            def ordered(items):
+                if items and all(rank is not None for _, rank in items):
+                    if len({rank for _, rank in items}) != len(items):
+                        return None
+                    items = sorted(items, key=lambda v: v[1])
+                return [sym for sym, _ in items]
+            buys, sells = ordered(columns["BUY"]), ordered(columns["SELL"])
+            if buys is None or sells is None:
+                self.audit["reference_rank_ambiguous"] += 1
+                return None, ()
+        else:
+            # Next-only mode counts fresh confirmed watches; ranks by
+            # remaining underlying R/R, then stable symbol order.
+            valid = [r for r in rows.values() if r.get("data_eligible")
+                     and r.get("status") == "WATCH" and r.get("direction") in ("BUY", "SELL")]
+            ranked = sorted(valid, key=lambda r: (-(r.get("reward_risk") or 0), r["symbol"]))
+            buys = [r["symbol"] for r in ranked if r["direction"] == "BUY"]
+            sells = [r["symbol"] for r in ranked if r["direction"] == "SELL"]
+        side, shortlist = majority_shortlist(buys, sells)
+        self.audit["buy_majority" if side == "BUY" else "sell_majority" if side == "SELL" else "tie"] += 1
+        return side, shortlist
+
+    def entry_rows(self, rows, at):
+        if self.mode == "baseline":
+            return rows
+        side, shortlist = self.shortlist(rows, at)
+        allowed = set(shortlist)
+        # Mask only admission, not underlying data or position protection.
+        return {s: r if s in allowed and r.get("direction") == side
+                else {**r, "status": "WAIT"} for s, r in rows.items()}
+
+
+def replay(day, capture, output, capital, bps, commit, *, filter_mode="baseline"):
     book = SnapshotBook(day)
     selected, contracts, _ = read_expanded_universe(capture/"option-universe.json", book.day)
     events = []
+    breadth = BreadthFilter(filter_mode, book.day)
     policy = ConditionalPolicy("standalone_confirmed_5", capital, bps,
                                lambda e: events.append({**e, "policy": LANE}))
     counts = Counter()
@@ -192,7 +281,9 @@ def replay(day, capture, output, capital, bps, commit):
     prior = -1
     with (capture/"paired.jsonl").open() as fh:
         for line in fh:
-            frame = json.loads(line).get("kite")
+            record = json.loads(line)
+            breadth.queue_source(record.get("source"))
+            frame = record.get("kite")
             if frame is None:
                 counts["missing_quote_batch"] += 1
                 book.missing_frame()
@@ -207,7 +298,8 @@ def replay(day, capture, output, capital, bps, commit):
             first = receipt if first is None else first
             last = receipt
             request_rows = book.rows(started)
-            policy.check_intent(request_rows, ms(started), "state_invalid_at_request")
+            entry_request_rows = breadth.entry_rows(request_rows, ms(started))
+            policy.check_intent(entry_request_rows, ms(started), "breadth_or_state_invalid_at_request")
             policy.before_frame(request_rows, started)
             p = policy.position
             prior_generation = book.states[p.contract["symbol"]].generation if p is not None else None
@@ -226,9 +318,11 @@ def replay(day, capture, output, capital, bps, commit):
             options = frame.get("options") or {}
             if not isinstance(options, dict):
                 raise ValueError("invalid option quote mapping")
-            policy.receive(request_rows, rows, options, started, receipt)
+            entry_rows = breadth.entry_rows(rows, ms(receipt))
+            policy.receive(entry_request_rows, entry_rows, options, started, receipt)
             if receipt.time() < NO_ENTRY_AFTER:
-                policy.decide(rows, contracts, receipt, previous_options=previous_options, options=options)
+                policy.decide(entry_rows, contracts, receipt, previous_options=previous_options, options=options)
+            counts["filtered_watch_rows"] += sum(r["status"] == "WATCH" for r in entry_rows.values())
             previous_options = {key: (q, receipt) for key, q in options.items()}
             counts["processed_frames"] += 1
             counts["watch_rows"] += sum(r["status"] == "WATCH" for r in rows.values())
@@ -241,7 +335,9 @@ def replay(day, capture, output, capital, bps, commit):
     with (folder/"events.jsonl").open("x") as fh:
         for i, event in enumerate(events, 1):
             fh.write(json.dumps({"sequence": i, "day": day, **event}, allow_nan=False)+"\n")
-    return {"policy": LANE, "metrics": result, "frame_audit": dict(counts),
+    return {"policy": LANE, "filter_mode": filter_mode, "breadth_audit": dict(breadth.audit),
+            "strike_mode": "FROZEN_ATM_AT_CAPTURE_SELECTION",
+            "metrics": result, "frame_audit": dict(counts),
             "snapshot_audit": dict(book.audit), "observed_symbols": len(book.observed),
             "first_receipt": first.isoformat(), "last_receipt": last.isoformat(),
             "event_count": len(events), "events_sha256": digest(folder/"events.jsonl"),
@@ -283,7 +379,7 @@ def capture_provenance(summary, universe, session, *, allow_unverified_legacy=Fa
     return "UNVERIFIED_LEGACY_CAPTURE"
 
 
-def run(day, capture, output, capital, commit, *, allow_unverified_legacy=False):
+def run(day, capture, output, capital, commit, *, allow_unverified_legacy=False, filter_mode="baseline"):
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         raise ValueError("offline execution guard required")
     if not positive(capital):
@@ -309,12 +405,14 @@ def run(day, capture, output, capital, commit, *, allow_unverified_legacy=False)
     for bps in BPS:
         if shutil.disk_usage(output).free < MIN_FREE:
             raise ValueError("output reserve exhausted")
-        results[str(bps)] = replay(day, capture, output, capital, bps, commit)
+        results[str(bps)] = replay(day, capture, output, capital, bps, commit, filter_mode=filter_mode)
     if before != {p.name: digest(p) for p in paths}:
         raise ValueError("capture changed during replay")
     report = {"version": VERSION, "day": day, "source_commit": commit, "capital": capital,
               "evidence_sha256": before, "results": results, "live_execution": False,
-              "capture_provenance": provenance,
+              "capture_provenance": provenance, "filter_mode": filter_mode,
+              "strike_mode": "FROZEN_ATM_AT_CAPTURE_SELECTION",
+              "dynamic_atm_verified": False,
               "account_scope_verified": False,
               "capture_issues": (["ACCOUNT_SCOPE_NOT_RECONCILED"]
                                  if provenance == "UNVERIFIED_LEGACY_CAPTURE" else []),
@@ -335,6 +433,7 @@ if __name__ == "__main__":
     ap.add_argument("--commit", required=True)
     ap.add_argument("--allow-unverified-legacy", action="store_true",
                     help="Allow missing (never conflicting) scope metadata for descriptive offline replay only")
+    ap.add_argument("--filter-mode", choices=FILTER_MODES, default="baseline")
     a = ap.parse_args()
     run(a.day, a.capture.resolve(), a.output.resolve(), a.capital, a.commit,
-        allow_unverified_legacy=a.allow_unverified_legacy)
+        allow_unverified_legacy=a.allow_unverified_legacy, filter_mode=a.filter_mode)
