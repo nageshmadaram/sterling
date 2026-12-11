@@ -9,6 +9,7 @@ from app.services.strategy_universe import selected_keys, fingerprint
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
 from app.services.kite_engine.market_hours import session_phase
+from app.services.stepup_unified import evaluate as evaluate_unified
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -17,7 +18,7 @@ INTERVAL=15
 
 
 async def scan(user, account_id, mode="market"):
-    if mode not in ("market","sector"):
+    if mode not in ("market","sector","unified"):
         raise HTTPException(422,"INVALID_BREADTH_MODE")
     async with _lock:
         key,catalog,coverage,client,stamp=await universe.context(user,account_id)
@@ -87,6 +88,7 @@ async def scan(user, account_id, mode="market"):
         market=state["market"].update(breadth,evaluation_at)
         # Both policies update on identical observations, regardless of UI toggle.
         sector_results=sector_watches(rows,sectors,market,state["sectors"],evaluation_at) if doc else []
+        unified=evaluate_unified(rows,plan,sectors,market,sector_results)
         def display(r):
             key=r["symbol"]
             return {**r,"key":key,"symbol":catalog[key]["symbol"],
@@ -94,16 +96,18 @@ async def scan(user, account_id, mode="market"):
         market_watches=[display(r) for r in gate_watches(rows,plan["candidates"],market)]
         for sector in sector_results:
             sector["watches"]=[display(r) for r in sector["watches"]]
-        watches=market_watches if mode=="market" else [r for s in sector_results for r in s["watches"]]
+        unified["raw_watches"]=[display(r) for r in unified["raw_watches"]]
+        unified["lanes"]={p:[display(r) for r in v] for p,v in unified["lanes"].items()}
+        watches=(market_watches if mode=="market" else unified["lanes"]["unified"] if mode=="unified" else [r for s in sector_results for r in s["watches"]])
         return {"session_date":day,"market_open":open_now,"universe_fingerprint":universe_id,
                 "mode":mode,"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
                 "fresh_count":market["fresh"],"buy_count":market["buy"],"sell_count":market["sell"],
                 "watch_count":len(watches),"watches":watches,"market_breadth":market,
-                "sector_results":sector_results,"sector_mapping_coverage":sectors["coverage"] if doc else None,
+                "unified":unified,"sector_results":sector_results,"sector_mapping_coverage":sectors["coverage"] if doc else None,
                 "classification_issue":classification_issue,"identity_quarantined":unresolved,
                 "candidate_venues":plan["candidate_venues"],
                 "identity_quality_counts":{q:sum(plan["identity_quality"].get(i)==q for i in plan["references"]) for q in ("VERIFIED_ISIN","PROVISIONAL_LINK","SINGLE_LISTING_UNVERIFIED")},
-                "reason":state["error"] or (classification_issue if mode=="sector" else None),
+                "reason":state["error"] or (classification_issue if mode in ("sector","unified") else None),
                 "research_only":True,"live_execution":False,"profitability_verified":False,
                 "qualification":"Independent equity regime and sector research watches; not executable option signals. Candidate rankings are not portfolio allocation. No new entries after 15:00; continuous equity observations end by 15:30."}
