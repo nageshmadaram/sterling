@@ -309,3 +309,21 @@ class ScannerRequestPath(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as failure:
                 await scan.scan(user,"account",source="original",include_previews=False)
             self.assertEqual(failure.exception.detail,"ACCOUNT_CHANGED")
+
+
+class OriginalOutcomeBoundary(unittest.TestCase):
+    def test_original_outcome_mapping_does_not_use_current_geometry(self):
+        from app.services.stepup_unified_paper import original_exit_reason
+        # Enumerated control-flow states, not simulated prices or returns.
+        for outcome,reason in (("PENDING",None),
+                ("STOP_OBSERVED","ORIGINAL_STOP_OBSERVED"),
+                ("TARGET_OBSERVED","ORIGINAL_TARGET_OBSERVED"),
+                ("UNRESOLVED_GAP","ORIGINAL_UNRESOLVED_GAP")):
+            records={("NSE:RELIANCE",1):{"outcome":outcome}}
+            self.assertEqual(original_exit_reason(records,"NSE:RELIANCE",1),reason)
+            self.assertEqual(original_exit_reason(records,"NSE:RELIANCE",2),"ORIGINAL_OUTCOME_UNAVAILABLE")
+            self.assertEqual(original_exit_reason(records,"BSE:RELIANCE",1),"ORIGINAL_OUTCOME_UNAVAILABLE")
+
+    def test_empty_original_book_has_no_recoverable_outcome(self):
+        book=DynamicNextTickerBook("2026-12-11",{},{"candidates":{}})
+        self.assertEqual(book.observed_outcomes(),{})
