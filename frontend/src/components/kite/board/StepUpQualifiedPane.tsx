@@ -27,7 +27,7 @@ export function StepUpQualifiedPane(){
   const data=enabled&&!q.isError&&q.data?.signal_source==='original'&&q.data.mode===mode&&q.data.live_execution===false&&now-q.dataUpdatedAt<=20000?q.data:undefined;
   const coverage=data?.original_ticker;
   const fresh=(r:Watch)=>{const age=now-Date.parse(r.received_at);return Number.isFinite(age)&&age>=0&&age<=10000;};
-  const watches=data?.market_open&&!coverage?.feed_blocked?(data.watches??[]).filter(r=>fresh(r)&&(side==='ALL'||r.watch_side===side)):[];
+  const watches=data?.market_open&&coverage&&!coverage.feed_blocked?(data.watches??[]).filter(r=>fresh(r)&&(side==='ALL'||r.watch_side===side)):[];
   const message=!enabled?'Connect a real Kite account.':q.isError?'Scanner unavailable; no cached watches are shown.':!data?'Waiting for fresh broker observations.':!data.market_open?'Market closed. The backend prepares the scanner before the next regular session.':coverage?.feed_blocked?'Ticker evidence incomplete. No qualified watches.':coverage?.opening_missing===coverage?.supported&&!!coverage?.supported?'Opening evidence missing. A complete new session is required.':data.reason??(!watches.length?'No currently qualified watches.':'Original StepUp Next watches; no order execution.');
   return <div className="stepup-panel">
     <div className="stepup-controls" aria-label="StepUp Next qualification">
