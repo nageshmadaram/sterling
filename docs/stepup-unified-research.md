@@ -179,3 +179,36 @@ listing identity retention and rate-limit cooldown. These are software tests,
 not market-performance tests. Previous local verification and CI pass apply
 to 9d8162c only; verify the current exact revision separately.
 
+
+
+### P0 presentation and cross-process quote coordination
+
+The normal StepUp Next tabs now expose Signals, Universe and History.
+Universe settings/classification import no longer require the experimental
+scanner. Both scanner query families are invalidated after settings updates.
+History fetches independently when the legacy poll is disabled. Qualified
+watches render as responsive cards with explicit original underlying entry,
+stop and target; separately observed option strike/expiry/lot/bid/ask and
+modeled costs are never relabelled as underlying levels or actual fills.
+The five-second UI refresh is not a five-second broker context refresh;
+the shared context book retains its 15-second cadence. Actual browser
+geometry and authenticated account behavior still require acceptance.
+
+The StepUp Next scanner and isolated capture process now use a per-account
+kernel file lock and shared monotonic request clock under the private
+`/run/user/<uid>/sterling-stepup-quotes` directory. Both processes must use
+the same OS user and account scope. Quote requests are serialized and start
+at least 1.1 seconds apart, with a shared 60-second cooldown on reported 429s.
+The lock releases on process exit; an unavailable or unsafe runtime directory
+or lock contention fails closed. Only a tiny timing record is written, not
+raw prices. Other strategies, different OS users/hosts and external broker
+clients are outside this coordination contract. Genuine request cadence and
+broker entitlement remain unverified. The original API's nested qualification
+and sector watches are source-consistent rather than experimental projections.
+
+Prior exact-revision CI `48817957312` passed on
+`a7f266cf5140df0496ad822d6b324b729b1d8255`. New structural tests cover the
+shared lock using temporary files and no fabricated market prices. Updated
+CI and actual runtime are separate acceptance steps. No persistent market
+archive, full restart recovery, market performance, deployment or live
+execution is claimed.
