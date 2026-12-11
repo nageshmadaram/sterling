@@ -36,7 +36,7 @@ jobs:
           paths = list(Path("backend/app/services").glob("stepup_unified*.py"))
           paths += [Path("backend/scripts") / name for name in (
               "run_stepup_unified_research.py", "run_stepup_unified_daily.py",
-              "publish_stepup_unified_summary.py")]
+              "publish_stepup_unified_summary.py", "compare_stepup_unified_sessions.py")]
           for path in paths:
               compile(path.read_text(encoding="utf-8"), str(path), "exec")
           print("UNIFIED_SYNTAX=PASS", len(paths))
