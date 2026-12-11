@@ -14,6 +14,7 @@ class DynamicNextTickerBook:
         self.books = {}
         self.token_to_key = {}
         self.unsupported = {}
+        self.listing_identity = {}
         for identity, key in sorted(plan["candidates"].items()):
             item = catalog[key]
             kind = item["kind"]
@@ -33,7 +34,19 @@ class DynamicNextTickerBook:
                 continue
             self.books[key] = (symbol, StepUpNextBook(day, instrument_types={symbol: kind}))
             self.token_to_key[token] = key
+            self.listing_identity[key]=(identity,token,kind,symbol)
         self.overflow = False
+
+    def retain_continuous(self, previous):
+        """Keep original opening/ladder state only for unchanged broker identities."""
+        if previous.day!=self.day or previous.overflow:
+            return set()
+        retained=set()
+        for key,identity in self.listing_identity.items():
+            if previous.listing_identity.get(key)==identity:
+                self.books[key]=previous.books[key]
+                retained.add(identity[1])
+        return retained
 
     def observe(self, token, sample):
         """Samples must be original ticker events, not HTTP/candle proxies."""
@@ -109,11 +122,20 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
         state = {"identity": identity, "account": account_id, "stamp": stamp,
                  "book": DynamicNextTickerBook(day, catalog, plan), "queue": deque(maxlen=_CAPACITY),
                  "subscribed": False, "ever_connected": False, "disconnect_pending": False}
-        _collectors[user_id] = state
         if previous and previous["account"] == account_id and previous["stamp"] == stamp:
+            # An account preference edit must not erase the opening evidence of
+            # the unchanged, continuously subscribed candidates.
+            retained=state["book"].retain_continuous(previous["book"])
+            if retained:
+                state["queue"].extend(item for item in previous["queue"] if item[0] in retained)
+                state["ever_connected"]=previous.get("ever_connected",False)
+                state["disconnect_pending"]=previous.get("disconnect_pending",False)
             removed = sorted(set(previous["book"].token_to_key) - set(state["book"].token_to_key))
+            _collectors[user_id] = state
             if removed:
                 await ticker_manager.release(user_id, removed, owner=OWNER)
+        else:
+            _collectors[user_id]=state
     tokens = list(state["book"].token_to_key)
     status = ticker_manager.status(user_id)
     subscribed = set(status.get("subscribed") or [])
