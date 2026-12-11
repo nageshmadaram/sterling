@@ -31,7 +31,10 @@ for p in paths:
     compile(p.read_text(encoding="utf-8"),str(p),"exec")
     mod=".".join(p.relative_to("backend").with_suffix("").parts)
     importlib.import_module(mod)
+for p in map(Path,("backend/main.py","backend/app/services/exchanges/kite/ticker_manager.py")):
+    compile(p.read_text(encoding="utf-8"),str(p),"exec")
 print("UNIFIED_SOURCE_IMPORTS=PASS",len(paths))
+print("UNIFIED_WORKER_LIFECYCLE_SYNTAX=PASS")
 from app.api.v1.endpoints.stepup import router
 routes={r.path:set(r.methods or ()) for r in router.routes}
 assert routes["/stepup/unified-history"]=={"GET"}
