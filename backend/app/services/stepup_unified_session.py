@@ -10,6 +10,7 @@ from app.services.stepup_market_breadth import scanner_plan, sector_plan, summar
 from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_contract
 from app.services.stepup_unified_paper import PaperLane
+from app.services.stepup_unified_correlation import aligned_correlation
 
 
 class UnifiedPaperSession:
@@ -22,6 +23,8 @@ class UnifiedPaperSession:
         self.market=Regime()
         self.sector_regimes={}
         self.trackers={}
+        self.limits=limits
+        self.correlation_keys={**self.plan['candidates'],**self.plan['references']}
         self.lanes={p:PaperLane(p,limits,**friction) for p in POLICIES}
         self.pending_frame=None
         self.last_option_receipt=-1
@@ -105,8 +108,15 @@ class UnifiedPaperSession:
         checked["lanes"]={p:[kept[r["symbol"]] for r in evaluated["lanes"][p]
                              if r["symbol"] in kept and kept[r["symbol"]]["decisions"][p]["qualified"]]
                           for p in POLICIES}
+        cache={}
+        def correlation(a,b):
+            pair=tuple(sorted((a,b)))
+            if pair not in cache:
+                cache[pair]=aligned_correlation(self.book,self.correlation_keys.get(a),
+                    self.correlation_keys.get(b),ms(receipt),self.limits.min_paired_returns)
+            return cache[pair]
         for lane in self.lanes.values():
-            lane.step(current,checked,selected,quotes,observed,started,receipt)
+            lane.step(current,checked,selected,quotes,observed,started,receipt,correlation=correlation)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
         self.frames+=1
