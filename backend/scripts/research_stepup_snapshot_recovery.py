@@ -52,7 +52,9 @@ class Signal:
 class State:
     history: deque = field(default_factory=deque)
     quote_ms: int = -1
+    trade_ms: int = -1
     receipt_ms: int = -1
+    generation: int = 0
     price: float | None = None
     signal: Signal | None = None
     sequence: int = 0
@@ -71,7 +73,13 @@ class SnapshotBook:
         state.history.clear()
         state.signal = None
         state.valid = False
+        state.generation += 1
         self.audit[reason] += 1
+
+    def missing_frame(self):
+        for state in self.states.values():
+            if state.valid or state.history:
+                self.reset(state, "missing_frame_reset")
 
     def observe(self, quotes, receipt):
         at = ms(receipt)
@@ -106,7 +114,9 @@ class SnapshotBook:
                 continue
             if s.receipt_ms >= 0 and (at-s.receipt_ms > MAX_AGE_MS or stamp-s.quote_ms > MAX_AGE_MS):
                 self.reset(s, "gap_reset")
-            s.quote_ms, s.receipt_ms, s.price, s.valid = stamp, at, px, True
+            s.quote_ms, s.trade_ms, s.receipt_ms, s.price, s.valid = stamp, trade_ms, at, px, True
+            if traded is None:
+                self.audit["exchange_timestamp_only"] += 1
             self.observed.add(sym)
             self.audit["accepted_snapshot"] += 1
             while s.history and at-s.history[0][0] > WINDOW_MS:
@@ -143,7 +153,8 @@ class SnapshotBook:
         rows = {}
         for sym, s in self.states.items():
             fresh = (market and s.valid and 0 <= at-s.receipt_ms <= MAX_AGE_MS
-                     and 0 <= at-s.quote_ms <= MAX_AGE_MS)
+                     and 0 <= at-s.quote_ms <= MAX_AGE_MS
+                     and 0 <= at-s.trade_ms <= MAX_AGE_MS)
             row = {"symbol": sym, "data_eligible": fresh, "status": "WAIT",
                    "direction": None, "ltp": s.price, "stop": None, "target": None,
                    "trigger_time": None, "transitions": s.sequence, "reward_risk": None}
@@ -184,6 +195,7 @@ def replay(day, capture, output, capital, bps, commit):
             frame = json.loads(line).get("kite")
             if frame is None:
                 counts["missing_quote_batch"] += 1
+                book.missing_frame()
                 continue
             started, receipt = clock(frame["request_started"]), clock(frame["response_received"])
             if (started.date() != book.day or receipt.date() != book.day
@@ -197,13 +209,14 @@ def replay(day, capture, output, capital, bps, commit):
             request_rows = book.rows(started)
             policy.check_intent(request_rows, ms(started), "state_invalid_at_request")
             policy.before_frame(request_rows, started)
+            p = policy.position
+            prior_generation = book.states[p.contract["symbol"]].generation if p is not None else None
             book.observe(frame.get("rows"), receipt)
             rows = book.rows(receipt)
-            p = policy.position
             if p is not None and not p.exit_reason:
                 r = rows[p.contract["symbol"]]
                 state = book.states[p.contract["symbol"]]
-                if not r["data_eligible"]:
+                if not r["data_eligible"] or state.generation != prior_generation:
                     policy.request_exit("underlying_snapshot_unavailable", ms(receipt))
                 elif state.receipt_ms == ms(receipt) and p.underlying_protection is not None:
                     reason = p.underlying_protection.observe(r["ltp"])
