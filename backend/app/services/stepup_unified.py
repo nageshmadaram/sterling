@@ -5,7 +5,7 @@ ranking. Missing evidence is distinct from neutral evidence. A candidate
 never votes for its own supporting market or sector context.
 """
 from math import isfinite
-from app.services.stepup_market_breadth import summarize_breadth, FRESH_FRACTION
+from app.services.stepup_market_breadth import summarize_breadth, FRESH_FRACTION, Regime, PERSISTENCE_MS, MAX_GAP_MS
 
 POLICIES = ("stock", "market", "sector", "strict", "divergence", "unified")
 SIDES = ("BUY", "SELL")
@@ -16,18 +16,42 @@ def finite(x):
     return type(x) in (int, float) and isfinite(x)
 
 
-def context(rows, refs, regime, identity, minimum):
-    peers = {k: v for k, v in refs.items() if k != identity}
+class ContextTracker:
+    """Track independent peer breadth before candidate watches appear."""
+    def __init__(self):
+        self.regime = Regime()
+        self.previous = None
+        self.transition_until = -1
+
+    def update(self, breadth, at, minimum):
+        enough = breadth["expected"] >= minimum and (breadth["coverage"] or 0) >= FRESH_FRACTION
+        candidate = breadth["candidate"] if enough else None
+        if self.regime.last_at is not None and at-self.regime.last_at > MAX_GAP_MS:
+            self.previous = None
+            self.transition_until = -1
+        if self.previous in SIDES and candidate != self.previous:
+            self.transition_until = at+PERSISTENCE_MS
+        self.previous = candidate
+        persisted = self.regime.update({**breadth,"candidate":candidate},at)
+        if not enough:
+            state = "UNKNOWN"
+        elif candidate:
+            state = candidate if persisted["admitted_side"] == candidate and at >= self.transition_until else "TRANSITION"
+        elif at < self.transition_until:
+            state = "TRANSITION"
+        elif breadth["reason"] == "BREADTH_PARTICIPATION_LOW":
+            state = "SIDEWAYS"
+        else:
+            state = "MIXED"
+        return {**persisted,"state":state}
+
+
+def context(rows, refs, tracker, identity, minimum, at, *, enabled=True):
+    peers = {k:v for k,v in refs.items() if k != identity}
     b = summarize_breadth(rows, peers, min_members=minimum)
-    if len(peers) < minimum or (b["coverage"] or 0) < FRESH_FRACTION:
-        state = "UNKNOWN"
-    elif b["candidate"]:
-        state = b["candidate"] if regime.get("admitted_side") == b["candidate"] else "TRANSITION"
-    elif b["reason"] == "BREADTH_PARTICIPATION_LOW":
-        state = "SIDEWAYS"
-    else:
-        state = "MIXED"
-    return {**b, "state": state}
+    if not enabled:
+        b.update(candidate=None,coverage=0,reason="REFERENCE_CONTEXT_INCOMPLETE")
+    return tracker.update(b,at,minimum)
 
 
 def admit(policy, side, broad, sector, is_index, relative, accelerating):
@@ -56,7 +80,7 @@ def admit(policy, side, broad, sector, is_index, relative, accelerating):
     return False, "CONTEXT_CONFLICT"
 
 
-def evaluate(rows, plan, sectors, market, sector_results, *, top_n=5):
+def evaluate(rows, plan, sectors, market, sector_results, *, trackers, at, top_n=5):
     """Return raw watches and comparable ranked hypothesis lanes.
 
     Top N is a display maximum, not a trade quota or position allocation.
@@ -64,25 +88,21 @@ def evaluate(rows, plan, sectors, market, sector_results, *, top_n=5):
     No missing sector is substituted with a guessed label.
     """
     sector_by_id = {i: s for s, refs in sectors["references"].items() for i in refs}
-    sector_regimes = {s["sector"]: {**s, "admitted_side": s.get("observed_admitted_side")} for s in sector_results}
     lanes = {p: [] for p in POLICIES}
     raw = []
     mapping_ok = (sectors["coverage"] or 0) >= FRESH_FRACTION
     for identity, key in plan["candidates"].items():
         r = rows.get(key, {})
+        broad = context(rows,plan["references"],trackers.setdefault(("market",identity),ContextTracker()),identity,2,at,enabled=(market.get("coverage") or 0)>=FRESH_FRACTION)
+        is_index = identity.startswith("INDEX:")
+        name = sector_by_id.get(identity)
+        sector = context(rows,sectors["references"].get(name,{}),trackers.setdefault(("sector",identity),ContextTracker()),identity,2,at,enabled=bool(name and mapping_ok))
         side = r.get("direction")
         rr, strength = r.get("reward_risk"), r.get("trend_strength")
         if not (r.get("data_eligible") and r.get("status") == "WATCH" and
                 side in SIDES and r.get("trend_direction") == side and
                 finite(rr) and rr >= 1.5 and finite(strength) and strength > 0):
             continue
-        broad = context(rows, plan["references"], market, identity, 2)
-        if (market.get("coverage") or 0) < FRESH_FRACTION:
-            broad["state"] = "UNKNOWN"
-        is_index = identity.startswith("INDEX:")
-        name = sector_by_id.get(identity)
-        sector = context(rows, sectors["references"][name],
-                         sector_regimes.get(name, {}), identity, 2) if name and mapping_ok else {"state": "UNKNOWN", "median_return": None}
         sign = 1 if side == "BUY" else -1
         move = r.get("trend_return")
         acceleration = r.get("trend_acceleration")
