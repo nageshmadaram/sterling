@@ -11,29 +11,41 @@ from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_pair, index_master, preview
 from app.services.stepup_unified_paper import PaperLane
 from app.services.stepup_unified_correlation import aligned_correlation
+from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
+from app.services.stepup_next_qualification import select_original
 
 
 class UnifiedPaperSession:
-    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, **friction):
+    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,index_master(master),segments
         self.plan=scanner_plan(catalog,selected,segments=segments)
         self.sectors=sector_plan(catalog,self.plan)
         self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
+        if signal_source not in ("experimental","original"):
+            raise ValueError("invalid signal source")
+        self.signal_source=signal_source
+        self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
+        self.policies=POLICIES+("sectoral",) if self.original is not None else POLICIES
+        self.last_ticker_receipt=-1
+        self.ticker_observations=0
+        self.ticker_rejected=0
+        self.ticker_blocked_frames=0
+        self.ticker_connected=False
         self.market=Regime()
         self.sector_regimes={}
         self.trackers={}
         self.limits=limits
         self.correlation_keys={**self.plan['candidates'],**self.plan['references']}
         if slippage_scenarios is None:
-            self.lanes={p:PaperLane(p,limits,**friction) for p in POLICIES}
+            self.lanes={p:PaperLane(p,limits,**friction) for p in self.policies}
         else:
             if "slippage_bps" in friction or not isinstance(slippage_scenarios,list) or not slippage_scenarios:
                 raise ValueError("specify either one slippage rate or explicit scenarios")
             if any(type(v) not in (int,float) or not 0<=v<=100 for v in slippage_scenarios) or len(set(slippage_scenarios))!=len(slippage_scenarios):
                 raise ValueError("invalid or duplicate slippage scenarios")
             self.lanes={f"{p}@{bps:g}bps":PaperLane(p,limits,slippage_bps=bps,**friction)
-                        for bps in sorted(slippage_scenarios) for p in POLICIES}
+                        for bps in sorted(slippage_scenarios) for p in self.policies}
         self.pending_frame=None
         self.last_option_receipt=-1
         self.finished=False
@@ -51,7 +63,51 @@ class UnifiedPaperSession:
         self.first_receipt=None
         self.last_receipt=None
 
-    def observe_underlyings(self, quotes, receipt):
+    def _consume_ticks(self, events, receipt, connected):
+        if self.original is None:
+            if events is not None or connected is not None:
+                raise ValueError("ticker events supplied to snapshot-only session")
+            return
+        if not isinstance(events,list) or type(connected) is not bool:
+            raise ValueError("explicit ticker evidence required")
+        self.ticker_connected=connected
+        for event in events:
+            if not isinstance(event,dict) or set(event)!={"token","received_ms","tick","opening"}:
+                raise ValueError("invalid recorded ticker event")
+            token, received=event["token"],event["received_ms"]
+            if (type(token) is not int or token not in self.original.token_to_key or
+                    type(received) is not int or not self.last_ticker_receipt<=received<=ms(receipt)
+                    or not isinstance(event["tick"],dict)):
+                raise ValueError("noncausal or foreign ticker event")
+            self.last_ticker_receipt=received
+            self.ticker_observations+=1
+            try:
+                observe_record(self.original,token,event["tick"],event["opening"],received)
+            except (ValueError,TypeError,KeyError,OverflowError):
+                self.ticker_rejected+=1
+
+    def _evaluation(self, rows, market, sectors, receipt, *, at):
+        if self.original is None:
+            return rows,evaluate(rows,self.plan,self.sectors,market,sectors,
+                                 trackers=self.trackers,at=at,top_n=None)
+        tick=self.original.snapshot(receipt,market_open=time(9,15)<=receipt.time()<time(15,30),
+                                    feed_blocked=not self.ticker_connected)
+        signals=tick["rows"]
+        result=select_original(signals,rows,self.plan,self.sectors,market,trackers=self.trackers,at=at)
+        result["lanes"]["unified"]=result["unified"]
+        result["lanes"]["market"]=result["lanes"]["market"][:5]
+        result["lanes"]["sectoral"]=result["sectoral"]
+        sector_keys={r["key"] for r in result["sectoral"]}
+        for row in result["raw_watches"]:
+            row["decisions"]["sectoral"]={"qualified":row["key"] in sector_keys,"reason":"SECTORAL_TOP_TWO"}
+        for policy in ("market","unified"):
+            keys={r["key"] for r in result["lanes"][policy]}
+            for row in result["raw_watches"]:
+                if row["key"] not in keys:
+                    row["decisions"][policy]={"qualified":False,"reason":"MODE_RANK_LIMIT"}
+        return signals,result
+
+    def observe_underlyings(self, quotes, receipt, *, ticker_events=None, ticker_connected=None):
         if self.finished or self.pending_frame is not None:
             raise ValueError("previous frame incomplete or session finalized")
         if receipt.tzinfo is None or receipt.date()!=self.day or ms(receipt)<=self.last_option_receipt:
@@ -60,6 +116,7 @@ class UnifiedPaperSession:
             raise ValueError("outside regular equity session")
         filtered={k:v for k,v in quotes.items() if k in self.catalog and isinstance(v,dict)
                   and v.get("instrument_token")==self.catalog[k]["instrument_token"]}
+        self._consume_ticks(ticker_events,receipt,ticker_connected)
         self.book.observe(filtered,receipt)
         rows=self.book.rows(receipt)
         breadth=summarize_breadth(rows,self.plan["references"])
@@ -71,7 +128,7 @@ class UnifiedPaperSession:
         self.reference_coverage_low_frames+=int((breadth['coverage'] or 0)<.80)
         market=self.market.update(breadth,ms(receipt))
         sectors=sector_watches(rows,self.sectors,market,self.sector_regimes,ms(receipt))
-        evaluated=evaluate(rows,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(receipt),top_n=None)
+        signal_rows,evaluated=self._evaluation(rows,market,sectors,receipt,at=ms(receipt))
         selected={}
         required={}
         def add(c):
@@ -84,6 +141,7 @@ class UnifiedPaperSession:
         self.candidate_observations+=len(self.plan["candidates"])
         for identity,key in sorted(self.plan["candidates"].items()):
             row=rows.get(key,{})
+            signal=signal_rows.get(key,{})
             if not row.get("data_eligible"):
                 continue
             self.fresh_candidate_observations+=1
@@ -91,7 +149,7 @@ class UnifiedPaperSession:
             self.paired_candidate_observations+=int(set(pair)=={"CE","PE"})
             for contract in pair.values():
                 add(contract)
-            side="CE" if row.get("direction")=="BUY" else "PE" if row.get("direction")=="SELL" else None
+            side="CE" if signal.get("direction")=="BUY" else "PE" if signal.get("direction")=="SELL" else None
             if side in pair:
                 selected[key]=pair[side]
         for lane in self.lanes.values():
@@ -100,7 +158,7 @@ class UnifiedPaperSession:
         self.pending_frame=(receipt,rows,evaluated,selected,required)
         return sorted(required)
 
-    def receive_options(self, quotes, started, receipt):
+    def receive_options(self, quotes, started, receipt, *, ticker_events=None, ticker_connected=None):
         if self.pending_frame is None or self.finished:
             raise ValueError("missing underlying frame")
         if started.tzinfo is None or receipt.tzinfo is None:
@@ -109,6 +167,8 @@ class UnifiedPaperSession:
         if not (observed<=started<=receipt and receipt.date()==started.date()==self.day
                 and ms(started)>self.last_option_receipt):
             raise ValueError("noncausal option frame")
+        self._consume_ticks(ticker_events,receipt,ticker_connected)
+        self.ticker_blocked_frames+=int(self.original is not None and not self.ticker_connected)
         self.requested_option_keys+=len(required)
         for k,contract in sorted(required.items()):
             coverage=self.option_side_counts[contract["side"]]
@@ -129,23 +189,23 @@ class UnifiedPaperSession:
             breadth.update(candidate=None,coverage=0,reason="ECONOMIC_IDENTITY_COVERAGE_LOW")
         market=self.market.update(breadth,ms(observed))
         sectors=sector_watches(current,self.sectors,market,self.sector_regimes,ms(observed))
-        checked=evaluate(current,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(observed),top_n=None)
+        execution_rows,checked=self._evaluation(current,market,sectors,receipt,at=ms(observed))
         # Receipt checks are veto-only. A newly admitted candidate cannot
         # exploit a quote that was requested before it qualified.
         by_key={r["symbol"]:r for r in checked["raw_watches"]}
         admitted=[]
         for r in evaluated["raw_watches"]:
             latest=by_key.get(r["symbol"])
-            if not latest or latest["transitions"]!=r["transitions"]:
+            if not latest or latest["transitions"]!=r["transitions"] or latest["direction"]!=r["direction"]:
                 continue
             decisions={p:{"qualified":r["decisions"][p]["qualified"] and latest["decisions"][p]["qualified"],
-                          "reason":latest["decisions"][p]["reason"]} for p in POLICIES}
+                          "reason":latest["decisions"][p]["reason"]} for p in self.policies}
             admitted.append({**latest,"decisions":decisions})
         kept={r["symbol"]:r for r in admitted}
         checked["raw_watches"]=admitted
         checked["lanes"]={p:[kept[r["symbol"]] for r in evaluated["lanes"][p]
                              if r["symbol"] in kept and kept[r["symbol"]]["decisions"][p]["qualified"]]
-                          for p in POLICIES}
+                          for p in self.policies}
         cache={}
         def correlation(a,b):
             pair=tuple(sorted((a,b)))
@@ -154,7 +214,7 @@ class UnifiedPaperSession:
                     self.correlation_keys.get(b),ms(receipt),self.limits.min_paired_returns)
             return cache[pair]
         for lane in self.lanes.values():
-            lane.step(current,checked,selected,quotes,observed,started,receipt,correlation=correlation)
+            lane.step(execution_rows,checked,selected,quotes,observed,started,receipt,correlation=correlation)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
         self.frames+=1
@@ -167,6 +227,10 @@ class UnifiedPaperSession:
             raise ValueError("cannot finalize missing or incomplete session")
         self.finished=True
         return {"day":self.day.isoformat(),"frames":self.frames,
+                **({"signal_source":"original","ticker_observations":self.ticker_observations,
+                    "ticker_rejected":self.ticker_rejected,"ticker_blocked_frames":self.ticker_blocked_frames,
+                    "ticker_supported":len(self.original.books),"ticker_seeded":sum(bool(b.symbols) for _,b in self.original.books.values()),
+                    "ticker_unsupported":dict(self.original.unsupported)} if self.original is not None else {}),
                 "missing_required_option_quotes":self.missing_option_keys,
                 "requested_option_quotes":self.requested_option_keys,
                 "coverage":{"candidate_observations":self.candidate_observations,
