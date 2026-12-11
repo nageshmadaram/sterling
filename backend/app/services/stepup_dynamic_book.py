@@ -8,6 +8,7 @@ Not a validated profitable strategy.
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from statistics import median
 from zoneinfo import ZoneInfo
 from app.services.strategy_universe import positive
 
@@ -163,6 +164,21 @@ class DynamicSnapshotBook:
                    "trigger_time": None, "transitions": s.sequence, "reward_risk": None}
             row["breadth_direction"] = ("BUY" if s.breadth_sign > 0 else "SELL" if s.breadth_sign < 0 else None) if fresh else None
             row["breadth_change"] = (s.price/s.breadth_anchor-1) if fresh and s.breadth_anchor else None
+            # Directional participation is independent of breakout watches.
+            # Compare robust early/late price medians over a common rolling
+            # receipt window; require enough actual observations after gaps.
+            samples = [(t,p) for t,p in s.history if 0 <= at-t <= WINDOW_MS]
+            ready = fresh and len(samples)>=MIN_SAMPLES and samples[-1][0]-samples[0][0]>=240_000
+            row.update(trend_ready=ready,trend_direction=None,trend_return=None,trend_strength=None)
+            if ready:
+                start=median(p for _,p in samples[:3])
+                end=median(p for _,p in samples[-3:])
+                change=end/start-1
+                step=median(abs(b[1]/a[1]-1) for a,b in zip(samples,samples[1:]))
+                threshold=max(BREAKOUT_FRACTION,2*step)
+                direction="BUY" if change>threshold else "SELL" if change < -threshold else None
+                row.update(trend_return=change,trend_direction=direction,
+                           trend_strength=abs(change)/threshold)
             sig = s.signal
             if fresh and sig and 0 <= at-sig.stamp <= SIGNAL_LIFETIME_MS:
                 risk = sig.sign*(s.price-sig.stop)
