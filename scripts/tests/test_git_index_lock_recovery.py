@@ -55,3 +55,12 @@ def test_unsafe_or_active_lock_is_preserved(abandoned, monkeypatch, kind):
     assert m.recover(p) == m.RETRY
     assert p.exists() or p.is_symlink()
     assert not list(p.parent.glob("sterling-lock-recovery-*"))
+
+
+def test_only_explicit_deployment_blob_readers_are_excluded():
+    assert m.canonical_blob_reader(["git", "show", "origin/main:scripts/deploy.sh"])
+    assert m.canonical_blob_reader(["/usr/bin/git", "show", "a"*40+":scripts/recover_git_index_lock.py"])
+    assert not m.canonical_blob_reader(["git", "status"])
+    assert not m.canonical_blob_reader(["git", "merge", "--ff-only"])
+    assert not m.canonical_blob_reader(["git", "show", "HEAD"])
+    assert not m.canonical_blob_reader(["git", "show", "--ext-diff", "origin/main:scripts/deploy.sh"])

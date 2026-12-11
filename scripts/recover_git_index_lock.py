@@ -25,6 +25,14 @@ def fingerprint(st):
             st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
+def canonical_blob_reader(argv):
+    """Only the deployment worker's explicit blob reads are known nonwriters."""
+    return (len(argv) == 3 and Path(argv[0]).name == "git"
+            and argv[1] == "show"
+            and (argv[2] == "origin/main:scripts/deploy.sh"
+                 or re.fullmatch(r"[0-9a-f]{40}:scripts/recover_git_index_lock\.py", argv[2]) is not None))
+
+
 def git_process_present():
     """Check same-user Git processes, including Git helper subprocesses."""
     for proc in Path("/proc").iterdir():
@@ -37,8 +45,13 @@ def git_process_present():
             if not re.fullmatch(r"git(?:-.*)?", comm):
                 continue
             status = (proc / "stat").read_text().rsplit(")", 1)[1].strip()
-            if status.split()[0] not in ("Z", "X"):
-                return True
+            if status.split()[0] in ("Z", "X"):
+                continue
+            if comm == "git":
+                argv = [os.fsdecode(x) for x in (proc / "cmdline").read_bytes().split(b"\0") if x]
+                if canonical_blob_reader(argv):
+                    continue
+            return True
         except (FileNotFoundError, ProcessLookupError):
             continue
         except (PermissionError, OSError, IndexError):
