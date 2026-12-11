@@ -16,10 +16,17 @@ def positive(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v) and v > 0
 
 
-def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, neighbors: int = 0) -> dict[str, dict]:
+def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, neighbors: int = 0, symbols=None, option_exchanges=None) -> dict[str, dict]:
     """Freeze ATM and optionally one adjacent listed pair on each side, same expiry."""
     if type(neighbors) is not int or neighbors not in (0, 1):
         raise ValueError("neighbors must be 0 or 1")
+    allowed = tuple(STEPUP_UNIVERSE_42 if symbols is None else symbols)
+    if not allowed or len(set(allowed)) != len(allowed):
+        raise ValueError('invalid option selection universe')
+    explicit = option_exchanges is not None
+    exchanges = dict(option_exchanges) if explicit else {s: ('BFO' if s == 'SENSEX' else 'NFO') for s in allowed}
+    if set(exchanges) != set(allowed) or any(e not in ('NFO','BFO') for e in exchanges.values()):
+        raise ValueError('missing or invalid option exchange mapping')
     current = date.fromisoformat(day)
     by_symbol = {}
     for exchange, rows in masters.items():
@@ -29,8 +36,8 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, n
             if not isinstance(r, dict):
                 continue
             sym, kind = str(r.get("name", "")).upper(), r.get("instrument_type")
-            if (sym not in STEPUP_UNIVERSE_42 or kind not in ("CE", "PE")
-                    or exchange != ("BFO" if sym == "SENSEX" else "NFO")
+            if (sym not in exchanges or kind not in ("CE", "PE")
+                    or exchange != exchanges[sym]
                     or r.get("exchange") != exchange or r.get("segment") != exchange + "-OPT"):
                 continue
             try:
@@ -41,7 +48,7 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, n
             except (ValueError, TypeError, KeyError, OverflowError):
                 continue
             tsym = str(r.get("tradingsymbol") or "")
-            if expiry <= current or not positive(strike) or lot <= 0 or token <= 0 or not tsym:
+            if (expiry < current if explicit else expiry <= current) or not positive(strike) or lot <= 0 or token <= 0 or not tsym:
                 continue
             key = (expiry, strike)
             group = by_symbol.setdefault(sym, {}).setdefault(key, {})
@@ -52,12 +59,12 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, n
                            "expiry": expiry.isoformat(), "strike": strike,
                            "lot_size": lot, "instrument_token": token}
     selected = {}
-    for sym in STEPUP_UNIVERSE_42:
+    for sym in allowed:
         spot = underlyings.get(sym, {}).get("last_price")
         if not positive(spot):
             continue
         candidates = [(key, pair) for key, pair in by_symbol.get(sym, {}).items()
-                      if pair.get("CE") and pair.get("PE")]
+                      if pair.get("CE") and pair.get("PE") and pair['CE']['lot_size'] == pair['PE']['lot_size']]
         if not candidates:
             continue
         primary, _ = min(candidates, key=lambda item: (item[0][0], abs(item[0][1] - spot), item[0][1]))
@@ -70,7 +77,7 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, n
                 if contract["key"] in selected:
                     raise ValueError("ambiguous option key")
                 selected[contract["key"]] = {**contract, "selection_spot": spot, **extra}
-    if len(selected)+len(STEPUP_UNIVERSE_42)>500:
+    if not explicit and len(selected)+len(allowed)>500:
         raise ValueError("quote batch exceeds research request bound")
     return selected
 
