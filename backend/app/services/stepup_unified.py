@@ -62,7 +62,7 @@ def evaluate(rows, plan, sectors, market, sector_results, *, top_n=5):
     No missing sector is substituted with a guessed label.
     """
     sector_by_id = {i: s for s, refs in sectors["references"].items() for i in refs}
-    sector_regimes = {s["sector"]: s for s in sector_results}
+    sector_regimes = {s["sector"]: {**s, "admitted_side": s.get("observed_admitted_side")} for s in sector_results}
     lanes = {p: [] for p in POLICIES}
     raw = []
     mapping_ok = (sectors["coverage"] or 0) >= FRESH_FRACTION
