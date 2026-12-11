@@ -8,7 +8,8 @@ const SEGMENTS = ['NSE','NFO','BSE','BFO'];
 type Config = {mode:'auto'|'custom';segments:string[];include:string[];exclude:string[]};
 type Instrument = {key:string;symbol:string;name:string;segments:string[];kind:string;default_selected:boolean;option_eligible:boolean;quote_supported:boolean;selected:boolean;scanner_exclusion:string|null};
 type Universe = {config:Config;revision:string;selected_count:number;catalog_count:number;option_eligible_count:number;match_count:number;coverage:Record<string,{available:boolean;master_rows:number}>;items:Instrument[];unavailable_saved_keys:string[]};
-type Watch = {key:string;symbol:string;watch_side:string;ltp:number;stop:number;target:number;reward_risk:number;sector?:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;decisions?:Record<string,{qualified:boolean;reason:string}>};
+type OptionPreview = {status:string;reason:string;contract:{key:string;strike:number;expiry:string;lot_size:number}|null;bid?:number;ask?:number;one_lot_cash_inr?:number;round_trip_friction_inr?:number};
+type Watch = {option_preview?:OptionPreview;key:string;symbol:string;watch_side:string;ltp:number;stop:number;target:number;reward_risk:number;sector?:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;decisions?:Record<string,{qualified:boolean;reason:string}>};
 type Breadth = {expected:number;fresh:number;buy:number;sell:number;neutral:number;missing:number;coverage:number|null;majority:number|null;admitted_side:'BUY'|'SELL'|null;reason:string;persistence_seconds:number};
 type Sector = Breadth & {sector:string;watches:Watch[]};
 type Unified = {raw_watches:Watch[];lanes:Record<string,Watch[]>;qualified_counts:Record<string,number>};
@@ -119,7 +120,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <button type="button" className="stepup-btn" aria-pressed={mode==='market'} onClick={()=>setMode('market')}>V1 · Market top 5</button>
       <button type="button" className="stepup-btn" aria-pressed={mode==='sector'} onClick={()=>setMode('sector')}>V2 · Sector top 2</button>
     </div>
-    <p className="stepup-next-message">NSE/BSE equity sessions only. One vote per economic identity; indices are context/candidates, not duplicate stock votes. Sector mode requires dated membership and blocks strong opposing market direction. No executable option signals.</p>
+    <p className="stepup-next-message">NSE/BSE equity sessions only. One vote per economic identity; indices are context/candidates, not duplicate stock votes. Sector mode requires dated membership and blocks strong opposing market direction. Option quotes are research previews, not executable signals.</p>
     <details><summary>Import security and sector classification</summary>
       <p>JSON document: source, known_at, valid_until, rows (key, isin, sector). Use an authoritative dated listing; no guessed sectors.</p>
       <textarea aria-label="Classification JSON" value={classification} onChange={e=>setClassification(e.target.value)} rows={5}/>
@@ -135,7 +136,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <div><span>Research watches</span><strong>{scan.data.watch_count}</strong></div>
     </div>
     <div className="stepup-next-metrics">
-      <div><span>Market direction</span><strong>{sideLabel(scan.data.market_breadth.admitted_side)}</strong></div>
+      <div><span>Market breadth</span><strong>{scan.data.market_breadth.admitted_side==='BUY'?'Bullish':scan.data.market_breadth.admitted_side==='SELL'?'Bearish':'No confirmed trend'}</strong></div>
       <div><span>Majority</span><strong>{percentage(scan.data.market_breadth.majority)}</strong></div>
       <div><span>Neutral / missing</span><strong>{scan.data.market_breadth.neutral} / {scan.data.market_breadth.missing}</strong></div>
       <div><span>NSE / BSE candidates</span><strong>{scan.data.candidate_venues.NSE} / {scan.data.candidate_venues.BSE}</strong></div>
@@ -154,7 +155,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <tbody>{scan.data.sector_results.map(s=><tr key={s.sector}><td>{s.sector}</td><td>{s.buy}</td><td>{s.sell}</td><td>{s.fresh}/{s.expected}</td><td title={s.reason}>{sideLabel(s.admitted_side)}</td><td>{s.watches.map(w=>w.symbol).join(', ')||'—'}</td></tr>)}</tbody></table></div>
     </>}
     <p role="status">{scan.data.reason??(scan.data.market_open?'Observing rolling price structure; warm-up required.':'Equity session closed.')}</p>
-    <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Instrument</th><th>Sector</th><th>Watch</th><th>LTP</th><th>Stop</th><th>Target</th><th>R/R</th></tr></thead>
-      <tbody>{scan.data.watches.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.sector??"—"}</td><td>{r.watch_side}</td><td>{r.ltp.toFixed(2)}</td><td>{r.stop.toFixed(2)}</td><td>{r.target.toFixed(2)}</td><td>{r.reward_risk.toFixed(2)}</td></tr>)}</tbody></table></div></>}
+    <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Instrument</th><th>Sector</th><th>Watch</th><th>LTP</th><th>Stop</th><th>Target</th><th>R/R</th>{mode==='unified'&&<th>Observed option / costs</th>}</tr></thead>
+      <tbody>{scan.data.watches.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.sector??"—"}</td><td>{r.watch_side}</td><td>{r.ltp.toFixed(2)}</td><td>{r.stop.toFixed(2)}</td><td>{r.target.toFixed(2)}</td><td>{r.reward_risk.toFixed(2)}</td>{mode==='unified'&&<td>{r.option_preview?.contract?.key??'—'}<span className="stepup-sub">{r.option_preview?.status==='OBSERVED_DEPTH'?`Bid ${r.option_preview.bid?.toFixed(2)} · Ask ${r.option_preview.ask?.toFixed(2)} · Lot ${r.option_preview.contract?.lot_size}`:r.option_preview?.reason??'Awaiting option evidence'}</span>{r.option_preview?.status==='OBSERVED_DEPTH'&&<span className="stepup-sub">One-lot cash ₹{r.option_preview.one_lot_cash_inr?.toFixed(2)} · modeled friction ₹{r.option_preview.round_trip_friction_inr?.toFixed(2)}</span>}</td>}</tr>)}</tbody></table></div></>}
   </div>;
 }
