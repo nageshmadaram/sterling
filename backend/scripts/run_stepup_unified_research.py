@@ -19,6 +19,7 @@ from app.services.strategy_universe import discover, default_config, validate_co
 from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
+from app.services import stepup_unified_quote_gate
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
 
@@ -198,7 +199,7 @@ async def capture(args):
                     started=before
                 previous_request=monotonic_time.monotonic()
                 try:
-                    result=await asyncio.wait_for(client.get_quote(chunk),timeout=10)
+                    result=await stepup_unified_quote_gate.quote(client,account_scope(account),chunk)
                     if not isinstance(result,dict):
                         raise ValueError("invalid quote mapping")
                     error=None
