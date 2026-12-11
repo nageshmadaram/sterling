@@ -68,7 +68,7 @@ def prepare(source, output):
              "research_only":True,"actionable":False,"live_execution":False,"promotion_eligible":False,
              "qualification":"Reproduced paper quote proxies, not actual fills or validated returns."}
     if result.get("signal_source")=="original":
-        summary.update({k:result[k] for k in ("signal_source","ticker_supported","ticker_seeded",
+        summary.update({k:result[k] for k in ("signal_source","underlying_exit_model","option_risk_model","ticker_supported","ticker_seeded",
             "ticker_observations","ticker_rejected","ticker_blocked_frames","ticker_unsupported")})
     else:
         summary["signal_source"]="experimental"
