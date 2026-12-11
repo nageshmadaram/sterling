@@ -151,7 +151,7 @@ def scanner_plan(catalog, selected):
             "scan_keys":scan_keys,"quarantine":quarantine,"identity_quality":quality}
 
 
-def summarize_breadth(rows, references):
+def summarize_breadth(rows, references, *, min_members=2):
     expected=len(references)
     fresh=buy=sell=neutral=0
     moves=[]
@@ -170,7 +170,7 @@ def summarize_breadth(rows, references):
     directional=buy+sell
     candidate=None
     reason="BREADTH_COVERAGE_LOW"
-    if expected>=2 and fresh>=FRESH_FRACTION*expected:
+    if expected>=min_members and fresh>=FRESH_FRACTION*expected:
         reason="BREADTH_PARTICIPATION_LOW"
         if directional>=DIRECTIONAL_FRACTION*fresh and directional:
             reason="BREADTH_NO_MAJORITY"
@@ -214,7 +214,7 @@ class Regime:
         return result
 
 
-def gate_watches(rows, candidates, regime):
+def gate_watches(rows, candidates, regime, *, top_n=TOP_N):
     side=regime.get("admitted_side")
     if side not in ("BUY","SELL"):
         return []
@@ -227,4 +227,52 @@ def gate_watches(rows, candidates, regime):
     ranked.sort(key=lambda v:(-(v[1].get("trend_strength") or 0),
                               -(v[1].get("reward_risk") or 0),v[0]))
     return [{**r,"economic_id":identity,"rank":i+1}
-            for i,(identity,r) in enumerate(ranked[:TOP_N])]
+            for i,(identity,r) in enumerate(ranked[:top_n])]
+
+
+def sector_plan(catalog, plan):
+    mapping, _, _, _ = equity_identities(catalog)
+    sectors_by_identity=defaultdict(set)
+    for key, identity in mapping.items():
+        sector=catalog[key].get("sector")
+        if sector:
+            sectors_by_identity[identity].add(sector)
+    references=defaultdict(dict)
+    candidates=defaultdict(dict)
+    for identity,key in plan["references"].items():
+        sectors=sectors_by_identity[identity]
+        if len(sectors)==1:
+            sector=next(iter(sectors))
+            references[sector][identity]=key
+            if identity in plan["candidates"]:
+                candidates[sector][identity]=plan["candidates"][identity]
+    count=sum(len(v) for v in references.values())
+    total=len(plan["references"])
+    return {"references":dict(references),"candidates":dict(candidates),
+            "mapped":count,"expected":total,
+            "coverage":count/total if total else None}
+
+
+def sector_watches(rows, plan, market, regimes, at):
+    """Top two per sector. A strong opposite broad equity regime vetoes entries.
+
+    A mixed broad market is allowed only when its coverage is sufficient.
+    The watchlist cannot alter the reference breadth denominator.
+    """
+    result=[]
+    for sector, refs in sorted(plan["references"].items()):
+        state=regimes.setdefault(sector,Regime())
+        breadth=state.update(summarize_breadth(rows,refs,min_members=3),at)
+        side=breadth["admitted_side"]
+        reason=breadth["reason"]
+        if (plan["coverage"] or 0)<.80:
+            side,reason=None,"SECTOR_MAPPING_COVERAGE_LOW"
+        elif (market["coverage"] or 0)<FRESH_FRACTION:
+            side,reason=None,"BROAD_MARKET_DATA_INCOMPLETE"
+        elif market.get("candidate") in ("BUY","SELL") and side and market["candidate"]!=side:
+            side,reason=None,"OPPOSITE_BROAD_MARKET"
+        watches=gate_watches(rows,plan["candidates"].get(sector,{}),
+                             {"admitted_side":side},top_n=2)
+        result.append({"sector":sector,**breadth,"admitted_side":side,"reason":reason,
+                       "watches":[{**w,"sector":sector} for w in watches]})
+    return result
