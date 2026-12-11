@@ -144,10 +144,15 @@ class UnifiedPaperSession:
         for identity,key in sorted(self.plan["candidates"].items()):
             row=rows.get(key,{})
             signal=signal_rows.get(key,{})
-            if not row.get("data_eligible"):
+            original_ready=self.original is not None and signal.get("data_eligible") is True
+            if not row.get("data_eligible") and not original_ready:
                 continue
             self.fresh_candidate_observations+=1
-            pair=select_pair(self.catalog[key],row.get("ltp"),self.master,self.day,self.segments)
+            # Every lane uses the same pair, selected from the original ticker
+            # spot when eligible. A missing context quote must not silently
+            # disable the independent stock-only control.
+            spot=signal.get("ltp") if original_ready else row.get("ltp")
+            pair=select_pair(self.catalog[key],spot,self.master,self.day,self.segments)
             self.paired_candidate_observations+=int(set(pair)=={"CE","PE"})
             for contract in pair.values():
                 add(contract)
@@ -215,8 +220,10 @@ class UnifiedPaperSession:
                 cache[pair]=aligned_correlation(self.book,self.correlation_keys.get(a),
                     self.correlation_keys.get(b),ms(receipt),self.limits.min_paired_returns)
             return cache[pair]
+        original_outcomes=self.original.observed_outcomes() if self.original is not None else None
         for lane in self.lanes.values():
-            lane.step(execution_rows,checked,selected,quotes,observed,started,receipt,correlation=correlation)
+            lane.step(execution_rows,checked,selected,quotes,observed,started,receipt,correlation=correlation,
+                      original_outcomes=original_outcomes)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
         self.frames+=1
@@ -229,7 +236,9 @@ class UnifiedPaperSession:
             raise ValueError("cannot finalize missing or incomplete session")
         self.finished=True
         return {"day":self.day.isoformat(),"frames":self.frames,
-                **({"signal_source":"original","ticker_observations":self.ticker_observations,
+                **({"signal_source":"original","underlying_exit_model":"original_observed_stop_target_v1",
+                    "option_risk_model":"common_premium_and_portfolio_overlay",
+                    "ticker_observations":self.ticker_observations,
                     "ticker_rejected":self.ticker_rejected,"ticker_blocked_frames":self.ticker_blocked_frames,
                     "ticker_supported":len(self.original.books),"ticker_seeded":sum(bool(b.symbols) for _,b in self.original.books.values()),
                     "ticker_unsupported":dict(self.original.unsupported)} if self.original is not None else {}),
