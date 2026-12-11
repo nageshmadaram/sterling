@@ -232,3 +232,80 @@ class SupervisorEnrollment(unittest.TestCase):
         with patch.object(db,"is_available",return_value=False), patch.object(accounts,"live_accounts") as get:
             self.assertEqual(scan.active_accounts(datetime(2026,12,11,9,10,tzinfo=IST)),set())
             get.assert_not_called()
+
+
+class ScannerRequestPath(unittest.IsolatedAsyncioTestCase):
+    """Exercise the real scanner control flow, with absent market observations.
+
+    The only substitutes are account identity, catalog metadata, clock/session,
+    and transport availability. No market price or outcome is fabricated.
+    """
+    async def test_original_request_path_with_no_market_observations(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.strategy_universe import default_config
+        from app.services.exchanges.kite import ticker_manager
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="structural-owner",view="real")
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        item={"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",
+              "symbol":"RELIANCE","name":"Reliance Industries",
+              "kind":"stock","exchange":"NSE","segments":["NSE","NFO"],
+              "instrument_token":1,"fno":True,"option_eligible":True,
+              "option_families":[{"exchange":"NFO","name":"RELIANCE","paired_options":True}],
+              "default_selected":True,"quote_supported":True}
+        catalog={item["key"]:item}
+        client=Mock()
+        client.get_quote=AsyncMock(return_value={})
+        with patch.dict(scan._states,{},clear=True), patch.dict(ticker._collectors,{},clear=True), \
+             patch.object(scan,"_lock",__import__("asyncio").Lock()), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(scan.universe,"context",AsyncMock(return_value=("scope",catalog,{},client,1))), \
+             patch.object(scan.universe,"load_config",return_value=default_config()), \
+             patch.object(scan.universe,"load_classification",return_value=(None,"CLASSIFICATION_NOT_IMPORTED")), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account","subscribed":[1]}), \
+             patch.object(ticker_manager,"subscribe",AsyncMock(return_value={"ok":True})), \
+             patch.object(scan,"paced_quote",AsyncMock(return_value={})) as quote:
+            for mode in ("unified","sector","market"):
+                result=await scan.scan(user,"account",mode,source="original")
+                self.assertEqual(result["mode"],mode)
+                self.assertEqual(result["signal_source"],"original")
+                self.assertEqual(result["scanner_count"],1)
+                self.assertEqual(result["requested_listing_count"],1)
+                self.assertEqual(result["observed_listing_count"],0)
+                self.assertEqual(result["fresh_count"],0)
+                self.assertEqual(result["watches"],[])
+                self.assertEqual(result["original_ticker"]["observed"],0)
+                self.assertEqual(result["unified"]["source"],"original_stepup_next_ticker")
+                self.assertTrue(all(not r for r in result["unified"]["lanes"].values()))
+                self.assertFalse(result["live_execution"])
+                self.assertFalse(result["profitability_verified"])
+            quote.assert_awaited_once()
+
+    async def test_changed_account_fails_before_publication(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.strategy_universe import default_config
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        user=SimpleNamespace(user_id="structural-owner",view="real")
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        with patch.dict(scan._states,{},clear=True), patch.dict(ticker._collectors,{},clear=True), \
+             patch.object(scan,"_lock",__import__("asyncio").Lock()), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(scan.universe,"context",AsyncMock(return_value=("scope",{}, {},Mock(),1))), \
+             patch.object(scan.universe,"load_config",return_value=default_config()), \
+             patch.object(scan.universe,"load_classification",return_value=(None,None)), \
+             patch.object(ticker,"prepare",AsyncMock(return_value={})), \
+             patch.object(ticker,"snapshot",return_value={"rows":{},"feed_blocked":True}), \
+             patch.object(scan.stepup_signals,"_account_matches",side_effect=[True,False]):
+            with self.assertRaises(HTTPException) as failure:
+                await scan.scan(user,"account",source="original",include_previews=False)
+            self.assertEqual(failure.exception.detail,"ACCOUNT_CHANGED")
