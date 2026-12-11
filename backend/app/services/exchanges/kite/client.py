@@ -571,6 +571,19 @@ class KiteClient(TradingExchangeAdapter):
             raise ValueError("empty Apex instrument master")
         return rows
 
+    async def get_strategy_instrument_catalog(self) -> tuple[list[dict], list[dict], bool]:
+        """Account-scoped cached complete trading dump plus separate MF master."""
+        self._require_session()
+        master = await self._instruments.load("")
+        if not master:
+            raise ValueError("Trading instrument master unavailable")
+        try:
+            mf = await self._mf_instruments.load("")
+        except Exception:
+            # MF coverage is explicitly reported; never mark absent data complete.
+            return master, [], False
+        return master, mf, bool(mf)
+
     async def get_pcr_instrument_master(self, exchange: str) -> list[dict]:
         """Fresh authenticated Indian cash/derivative master for PCR discovery."""
         from .instruments import _parse_instruments_csv_async
