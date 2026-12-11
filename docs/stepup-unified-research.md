@@ -55,6 +55,10 @@ authorized credential-decryption environment securely; do not copy credentials
 into repository files or reports. The broker must already be logged in at capture
 start; the scheduler never performs login or bypasses broker authorization.
 
+Use `python -m scripts.run_stepup_unified_daily --config /absolute/config.json --check` with the pinned research environment and `STERLING_LIVE_EXECUTION=0` to validate setup without broker requests or DB writes. `bash scripts/install-stepup-unified-timer.sh --install-disabled` installs disabled user units after local permission and systemd syntax checks. It never enables the timer or starts capture. Configuration and authorized credential access must be supplied locally.
+
+Coverage summaries now separate expected candidate observations, fresh underlyings, paired option contracts, ready market breadth, missing/invalid CE and PE depth, unresolved identities and sector mapping. Coverage thresholds remain research hypotheses. A low-coverage session is not evidence of zero opportunity.
+
 Templates are under `ops/systemd/sterling-unified-research.{service,timer}`.
 The timer schedules 09:10 IST on weekdays; the launcher rejects unverified calendar
 years, skips holidays and nonregular sessions, and refuses late starts. Copying
