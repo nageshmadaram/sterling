@@ -56,14 +56,27 @@ UNIT
   systemctl --user daemon-reload
   systemctl --user enable --now sterling-routine-deploy.timer
 fi
-# Manual and timer invocations use one oneshot service. systemd coalesces
-# start requests; there is no separate deployment lock or lock-failure gate.
+# Manual and timer invocations use one oneshot service. Direct poll calls
+# also serialize against the service via the same worktree-scoped advisory lock.
 if [[ "$mode" != --poll ]]; then
   result=0
   systemctl --user start sterling-routine-deploy.service || result=$?
   journalctl --user -u sterling-routine-deploy.service -n 25 --no-pager -o cat || true
   exit "$result"
 fi
+phase=concurrency
+# The systemd oneshot alone does not serialize direct --poll invocations.
+# Keep the lock outside the Git index and leave any native Git lock untouched.
+git_dir="$(git rev-parse --absolute-git-dir)"
+exec 9>"$git_dir/sterling-deploy.flock"
+flock -n 9 || fail 'DEPLOY_BUSY: another Sterling poll owns the deployment lock'
+check_index_lock() {
+  local index_lock
+  index_lock="$(git rev-parse --path-format=absolute --git-path index.lock)"
+  if [[ -e "$index_lock" || -L "$index_lock" ]]; then
+    fail "GIT_INDEX_LOCK_PRESENT: $index_lock; inspect owner/age; never remove automatically"
+  fi
+}
 phase=fetch
 report running 'Following canonical main (private-development; certification deferred)'
 timeout 60s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
@@ -71,6 +84,7 @@ target="$(git rev-parse 'origin/main^{commit}')"
 # Select the intended checkout. Ordinary Git conflict errors still apply;
 # no hard reset, forced checkout, automatic stash or deletion of local work.
 if [[ "$(git branch --show-current)" != main ]]; then
+  check_index_lock
   git switch main
 fi
 head="$(git rev-parse HEAD)"
@@ -102,6 +116,7 @@ if ! systemctl --user is-active --quiet sterling-backend.service; then
 fi
 phase=checkout
 if [[ "$head" != "$target" ]]; then
+  check_index_lock
   git merge --ff-only "$target"
 fi
 # No pre-deployment storage probe, clean-tree audit, dependency/migration
@@ -115,7 +130,7 @@ if [[ "$restart" == true ]]; then
 fi
 # Cleanup is independent of release completion and runs in a separate unit.
 # Throttle scheduling on healthy polls; leases and exact-public checks remain
-# enforced by cleanup_merged_branches.py. Never hold the deploy lock for Git push.
+# enforced by cleanup_merged_branches.py. Cleanup is launched as a separate unit.
 schedule_cleanup() {
   local stamp="$XDG_RUNTIME_DIR/sterling-branch-cleanup-last" now last=0
   now="$(date +%s)"

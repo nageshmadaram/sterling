@@ -127,8 +127,14 @@ def timestamp_covered(windows: list[tuple[int, int]], ts_s: int) -> bool:
 
 def load_session_tape(session_date: str, user_id: str, account_id: str) -> LoadedSessionTape:
     """Load and index today's persisted real ticks cleanly for fast startup/resync replay."""
-    path = tape_file_path(session_date, user_id, account_id)
+    return read_session_tape(tape_file_path(session_date, user_id, account_id), session_date)
+
+
+def read_session_tape(path: Path, session_date: str, *, strict_io: bool = False) -> LoadedSessionTape:
+    """Read an explicit tape path without creating a writer or touching broker state."""
     if not path.is_file():
+        if strict_io:
+            raise FileNotFoundError(path)
         return LoadedSessionTape(by_symbol={}, online_windows=[], tick_count=0)
 
     by_symbol: dict[str, SymbolTape] = {}
@@ -223,6 +229,8 @@ def load_session_tape(session_date: str, user_id: str, account_id: str) -> Loade
                     all_ts.append(ts_s)
                     tick_count += 1
     except OSError as exc:
+        if strict_io:
+            raise
         _log.warning("StepUp tick tape read failed (%s): %s", path.name, exc)
 
     for bucket in by_symbol.values():

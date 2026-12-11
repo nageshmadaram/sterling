@@ -110,6 +110,7 @@ vi.mock('../../../../hooks/useKite', () => ({
   useKiteStatus: () => ({ isSuccess: true, data: { connected: true, account_id: 'acc-1' } }),
 }));
 vi.mock('../../../../hooks/useStepUp', () => ({
+  useStepUpPaperHistory: () => ({isFetching:false,isError:false,data:undefined,refetch:vi.fn()}),
   useStepUpHistory: () => ({ isFetching: false, isError: false, data: undefined, refetch: vi.fn() }),
   useStepUpSignals: () => ({ isSuccess: true, isLoading: false, isError: false, data: sampleResponse }),
   resyncStepUpSignals: (...args: unknown[]) => mockResync(...args),
@@ -226,4 +227,24 @@ describe('StepUp Next date navigation', () => {
     fireEvent.click(screen.getByRole('button',{name:'Current session'}));
     expect(dateInput.value).toBe('2026-12-09');
   });
+});
+
+
+it('keeps historical dates selectable without a live quote session date', () => {
+  render(<StepUpNextPane loading={false} marketOpen={false} blocked="Reconnect Kite" />);
+  const input = screen.getByLabelText('History session date') as HTMLInputElement;
+  expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  const current = input.value;
+  fireEvent.click(screen.getByRole('button', {name: 'Previous date'}));
+  expect(input.value < current).toBe(true);
+  fireEvent.click(screen.getByRole('button', {name: 'Current session'}));
+  expect(input.value).toBe(current);
+});
+
+it('keeps paper evidence separate from actionable watches and ordinary history', () => {
+  render(<StepUpNextPane data={sampleResponse.next_strategy} sessionDate="2026-12-09" loading={false} marketOpen={false}/>);
+  fireEvent.click(screen.getByRole('tab', {name: 'Paper history'}));
+  expect(screen.getByRole('button', {name: 'Load paper history'})).toBeTruthy();
+  expect(screen.queryByRole('table', {name: 'StepUp Next research signals'})).toBeNull();
+  expect(screen.queryByText('WATCH CE')).toBeNull();
 });

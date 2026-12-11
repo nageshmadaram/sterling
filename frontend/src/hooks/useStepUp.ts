@@ -166,9 +166,43 @@ export function useStepUpHistory(sessionDate: string, enabled: boolean) {
     gcTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     queryFn: ({signal}) => {
+      // Manual refetch bypasses React Query's enabled flag.
+      if (isSim || !accountId || !sessionDate) {
+        throw new Error('StepUp history requires an active real broker account');
+      }
       const qs = new URLSearchParams({history_date: sessionDate});
       if (accountId) qs.set('account_id', accountId);
       return api.get<StepUpHistoryResponse>(`/api/v1/stepup/signals?${qs}`, {signal});
+    },
+  });
+}
+
+
+export interface StepUpPaperCard {
+  symbol: string; contract: string; side: 'CE' | 'PE'; strike: number; expiry: string;
+  quantity: number; entry_at: string; entry_premium_proxy: number; entry_fee: number;
+  underlying_entry: number; underlying_stop: number; underlying_target: number;
+  modeled_premium_risk_inr: number; status: 'PAPER_CLOSED' | 'PAPER_UNRESOLVED';
+  net_pnl?: number; exit_premium_proxy?: number; exit_at?: string; exit_reason?: string;
+  actual_fill: false; actionable: false; option_target: null; option_stop_price: null;
+}
+export interface StepUpPaperHistoryResponse {
+  session_date: string; reason: string | null; live_execution: false; actionable: false;
+  report: null | {session_date: string; research_only: true; live_execution: false;
+    actionable: false; capture_issues: string[]; cards: StepUpPaperCard[]; slippage_bps_per_side: number};
+}
+export function useStepUpPaperHistory(sessionDate: string, enabled: boolean) {
+  const isSim=useIsSimulation();
+  const broker=useKiteStatus();
+  const accountId=(broker.data as {account_id?: string | null} | undefined)?.account_id ?? null;
+  return useQuery<StepUpPaperHistoryResponse>({
+    queryKey:['stepup-paper-history',accountId,sessionDate,isSim],
+    enabled:enabled && !isSim && !!accountId && !!sessionDate,
+    retry:false,gcTime:0,staleTime:0,refetchOnWindowFocus:false,
+    queryFn:({signal}) => {
+      if (isSim || !accountId || !sessionDate) throw new Error('StepUp paper history requires an active real broker account');
+      return api.get<StepUpPaperHistoryResponse>(
+        '/api/v1/stepup/paper-history?'+new URLSearchParams({session_date:sessionDate,account_id:accountId}),{signal});
     },
   });
 }

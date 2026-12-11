@@ -16,8 +16,10 @@ def positive(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v) and v > 0
 
 
-def choose_contracts(masters: dict[str, list], underlyings: dict, day: str) -> dict[str, dict]:
-    """Freeze one CE/PE pair per eligible symbol at the same ATM strike/expiry."""
+def choose_contracts(masters: dict[str, list], underlyings: dict, day: str, *, neighbors: int = 0) -> dict[str, dict]:
+    """Freeze ATM and optionally one adjacent listed pair on each side, same expiry."""
+    if type(neighbors) is not int or neighbors not in (0, 1):
+        raise ValueError("neighbors must be 0 or 1")
     current = date.fromisoformat(day)
     by_symbol = {}
     for exchange, rows in masters.items():
@@ -58,9 +60,18 @@ def choose_contracts(masters: dict[str, list], underlyings: dict, day: str) -> d
                       if pair.get("CE") and pair.get("PE")]
         if not candidates:
             continue
-        _, pair = min(candidates, key=lambda item: (item[0][0], abs(item[0][1] - spot), item[0][1]))
-        for contract in pair.values():
-            selected[contract["key"]] = {**contract, "selection_spot": spot}
+        primary, _ = min(candidates, key=lambda item: (item[0][0], abs(item[0][1] - spot), item[0][1]))
+        same_expiry = sorted((k,pair) for k,pair in candidates if k[0]==primary[0])
+        index = next(i for i,(k,_) in enumerate(same_expiry) if k==primary)
+        for j in range(max(0,index-neighbors),min(len(same_expiry),index+neighbors+1)):
+            _, pair = same_expiry[j]
+            for contract in pair.values():
+                extra = {"strike_offset": j-index} if neighbors else {}
+                if contract["key"] in selected:
+                    raise ValueError("ambiguous option key")
+                selected[contract["key"]] = {**contract, "selection_spot": spot, **extra}
+    if len(selected)+len(STEPUP_UNIVERSE_42)>500:
+        raise ValueError("quote batch exceeds research request bound")
     return selected
 
 

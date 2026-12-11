@@ -181,16 +181,32 @@ def test_opening_blocker_is_distinct_from_no_qualified_signal():
     assert result["live_execution"] is False
 
 
+def minute_candidate_book(received_at):
+    """Use the production replay schema, including its stable signal identity."""
+    from app.services.stepup_next import replay_completed_minutes
+    start = int(dt("09:15:00").timestamp())
+    closes = (1000.1, 1009.1, 1009.3)
+    bars = [(start + 60*i, "", 1000., max(1000., px), min(1000., px), px)
+            for i, px in enumerate(closes)]
+    records = replay_completed_minutes("INFY", DAY, bars, as_of=dt(received_at))
+    assert records is not None and len(records) == 1
+    assert records[0]["signal_id"].startswith(DAY + ":INFY:minute:")
+    assert records[0]["outcome"] == "PENDING"
+    book = StepUpNextBook(DAY)
+    book.minute_proxy["INFY"] = records
+    book.minute_proxy_as_of["INFY"] = DAY + "T09:18:00+05:30"
+    book.minute_proxy_received_at["INFY"] = dt(received_at).isoformat()
+    return book
+
+
 def test_current_minute_candidate_expires_and_remains_non_actionable():
-    book=StepUpNextBook(DAY)
-    book.minute_proxy["INFY"]=[{"outcome":"PENDING","qualified_at":DAY+"T12:32:00+05:30"}]
-    book.minute_proxy_as_of["INFY"]=DAY+"T12:32:00+05:30"
-    book.minute_proxy_received_at["INFY"]=DAY+"T12:32:05+05:30"
-    r=book.snapshot(dt("12:32:10"),market_open=True)
-    assert len(r["minute_candidates"])==1
+    book = minute_candidate_book("09:18:05")
+    r = book.snapshot(dt("09:18:10"), market_open=True)
+    assert len(r["minute_candidates"]) == 1
     assert r["minute_candidates"][0]["data_eligible"] is False
-    assert r["watch_count"]==0
-    assert book.snapshot(dt("12:33:00"),market_open=True)["minute_candidates"]==[]
+    assert r["minute_candidates"][0]["signal_id"] == r["minute_proxy_signals"][0]["signal_id"]
+    assert r["watch_count"] == 0
+    assert book.snapshot(dt("09:19:00"), market_open=True)["minute_candidates"] == []
 
 
 def test_intraday_replay_can_generate_a_real_qualified_close_without_opening_ticks():
@@ -210,10 +226,10 @@ def test_intraday_replay_can_generate_a_real_qualified_close_without_opening_tic
 
 
 def test_fresh_minute_candidate_excluded_after_replay_failure():
-    book=StepUpNextBook(DAY)
-    book.minute_proxy["INFY"]=[{"outcome":"PENDING","qualified_at":DAY+"T12:32:00+05:30"}]
-    book.minute_proxy_as_of["INFY"]=DAY+"T12:32:00+05:30"
-    book.minute_proxy_received_at["INFY"]=DAY+"T12:32:40+05:30"
-    assert len(book.snapshot(dt("12:32:45"),market_open=True)["minute_candidates"])==1
-    book.minute_proxy_errors["INFY"]="Incomplete completed-minute grid"
-    assert book.snapshot(dt("12:32:45"),market_open=True)["minute_candidates"]==[]
+    book = minute_candidate_book("09:18:40")
+    assert len(book.snapshot(dt("09:18:45"), market_open=True)["minute_candidates"]) == 1
+    book.minute_proxy_errors["INFY"] = "Incomplete completed-minute grid"
+    result = book.snapshot(dt("09:18:45"), market_open=True)
+    assert result["minute_candidates"] == []
+    assert len(result["minute_proxy_signals"]) == 1
+    assert result["watch_count"] == 0
