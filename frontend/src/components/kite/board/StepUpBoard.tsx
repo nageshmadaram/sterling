@@ -223,7 +223,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
         <button type="button" role="tab" id="stepup-classic-tab" aria-selected={version === 'classic'}
           aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp PHP</button>
         <button type="button" role="tab" id="stepup-next-tab" aria-selected={version === 'next'}
-          aria-controls="stepup-next-panel" onClick={() => { if (version !== 'next') { setLegacyNext(true); setVersion('next'); } }}>StepUp Next <span className="stepup-new-tag">New</span></button>
+          aria-controls="stepup-next-panel" onClick={() => { if (version !== 'next') { setLegacyNext(false); setVersion('next'); } }}>StepUp Next <span className="stepup-new-tag">New</span></button>
       </div>
       {version === 'next' ? (
         <div className="stepup-version-panel" id="stepup-next-panel" role="tabpanel" aria-labelledby="stepup-next-tab">
