@@ -1,0 +1,247 @@
+"""Causal research-only multi-lane paper lifecycle for Unified.
+
+Feed observed underlying rows, qualification output, and actual option depth
+from separately timestamped requests. A later quote is needed for each
+simulated entry or exit. No broker writes, invented premiums, or order routes.
+"""
+from dataclasses import dataclass
+from datetime import time
+from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
+from app.services.stepup_dynamic_book import ms, clock
+from app.services.stepup_unified import POLICIES
+from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS
+from app.services.stepup_unified_portfolio import Commitment, admission, number
+from app.services.snapback_costs_v2 import statutory_charges_v2
+from app.services.strategy_universe import positive
+
+
+def fees(contract, side, price):
+    return statutory_charges_v2(exchange=contract["exchange"],segment="OPTIONS",
+                                side=side,price=price,quantity=contract["lot_size"])["total"]
+
+
+def bid_observation(contract, quote, receipt, after):
+    """A genuine executable-size bid can support exit even without an ask."""
+    if not isinstance(quote,dict) or quote.get("instrument_token")!=contract["instrument_token"]:
+        return None
+    try:
+        stamp=clock(quote.get("exchange_timestamp") or quote.get("timestamp"))
+        level=quote["depth"]["buy"][0]
+        price,qty=level["price"],level["quantity"]
+        if (stamp.date()!=receipt.date() or not 0<=ms(receipt)-ms(stamp)<=MAX_QUOTE_AGE_MS
+                or ms(stamp)<=after or not positive(price) or type(qty) is not int
+                or qty<contract["lot_size"]):
+            return None
+        return price,ms(stamp)
+    except (ValueError,TypeError,AttributeError,KeyError,IndexError,OverflowError):
+        return None
+
+
+def key_of(row):
+    return row.get("key") or row["symbol"]
+
+
+@dataclass
+class Intent:
+    key: str
+    ident: tuple
+    contract: dict
+    commitment: Commitment
+    decided: int
+
+
+@dataclass
+class Position:
+    intent: Intent
+    commitment: Commitment
+    premium: float
+    entry_fee: float
+    entry_at: int
+    underlying: UnderlyingProtection
+    premium_guard: LongPremiumProtection
+    last_quote: int
+    exit_reason: str | None = None
+    exit_at: int | None = None
+
+
+class PaperLane:
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction):
+        if policy not in POLICIES:
+            raise ValueError("unknown Unified policy")
+        if not number(slippage_bps) or not 0<=slippage_bps<=100:
+            raise ValueError("invalid slippage scenario")
+        if not number(premium_risk_fraction) or not 0<premium_risk_fraction<1:
+            raise ValueError("explicit premium stop required")
+        if not number(max_spread_fraction) or not 0<max_spread_fraction<1:
+            raise ValueError("explicit spread limit required")
+        self.policy,self.limits=policy,limits
+        self.slippage_bps=slippage_bps
+        self.risk_fraction=premium_risk_fraction
+        self.max_spread=max_spread_fraction
+        self.slip=slippage_bps/10000
+        self.pending={}
+        self.positions={}
+        self.used=set()
+        self.trades=[]
+        self.events=[]
+        self.net=0.
+        self.last_at=-1
+        self.day=None
+        self.finished=False
+
+    def required_contracts(self):
+        return {x.contract["key"]:x.contract for x in self.pending.values()} | {
+            x.intent.contract["key"]:x.intent.contract for x in self.positions.values()}
+
+    def emit(self, kind, at, ident, **details):
+        self.events.append({"policy":self.policy,"kind":kind,"receipt_ms":at,
+                            "signal_id":list(ident),"live_execution":False,**details})
+
+    def commitments(self, exclude=None):
+        return [p.commitment for k,p in self.positions.items() if k!=exclude]+[
+            p.commitment for k,p in self.pending.items() if k!=exclude]
+
+    def entry_preview(self, contract, quote, receipt):
+        p=preview(contract,quote,receipt,slippage_bps=self.slippage_bps)
+        if p["status"]!="OBSERVED_DEPTH" or p["spread_fraction"]>self.max_spread:
+            return None
+        # Do not open a position whose immediate modeled liquidation already
+        # consumes the entire planned premium stop.
+        if p["round_trip_friction_inr"] >= p["ask"]*(1+self.slip)*contract["lot_size"]*self.risk_fraction:
+            return None
+        return p
+
+    def exit(self, p, reason, at):
+        if p.exit_reason is None:
+            p.exit_reason,p.exit_at=reason,at
+            self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
+
+    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt):
+        """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
+
+        The caller must capture all selected and required held/pending contract
+        quotes, not only the latest ATM. No fill can precede its own intent.
+        Rows/evaluation must be produced before the option request starts.
+        """
+        if self.finished or not all(x.tzinfo is not None for x in (underlying_at,started,receipt)):
+            raise ValueError("invalid or finished research session")
+        at,request,underlying_ms=ms(receipt),ms(started),ms(underlying_at)
+        if not (self.last_at < request <= at and underlying_ms<=request
+                and underlying_at.date()==started.date()==receipt.date()
+                and (self.day is None or self.day==receipt.date())):
+            raise ValueError("noncausal research frame")
+        self.last_at,self.day=at,receipt.date()
+        fresh=0<=at-underlying_ms<=30_000
+        current={key_of(r):r for r in evaluation["raw_watches"]} if fresh else {}
+        def qualifies(k, ident, side):
+            r=current.get(k,{})
+            return (r.get("economic_id")==ident[0] and r.get("transitions")==ident[1]
+                    and r.get("direction")==side and r.get("decisions",{}).get(self.policy,{}).get("qualified") is True)
+        # Existing positions remain independent of rank. No entry can spend
+        # proceeds from an exit observed in this same option response.
+        before_net=self.net
+        open_before=list(self.positions.items())
+        for k,intent in list(self.pending.items()):
+            c=intent.contract
+            row=rows.get(intent.key,{})
+            side="BUY" if c["side"]=="CE" else "SELL"
+            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
+            fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
+            del self.pending[k]
+            reason=None
+            if (not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
+                    or not time(9,15)<=receipt.time()<time(15,30)):
+                reason="SIGNAL_INVALIDATED"
+            elif not fresh_quote or request<=intent.decided:
+                reason="NO_LATER_EXECUTABLE_DEPTH"
+            else:
+                commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
+                reason=admission(self.limits,self.commitments(),commitment,before_net)
+            if reason:
+                self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
+                continue
+            try:
+                guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
+                premium=p["ask"]*(1+self.slip)
+                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+            except (ValueError,TypeError,KeyError):
+                self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
+                continue
+            self.positions[k]=Position(intent,commitment,premium,fees(c,"BUY",premium),at,
+                                      guard,premium_guard,ms(clock(p["quote_time"])))
+            self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
+                      cash_committed=commitment.cash)
+        for k,p in open_before:
+            c=p.intent.contract
+            row=rows.get(p.intent.key,{})
+            q=bid_observation(c,quotes.get(c["key"]),receipt,
+                              max(p.last_quote,p.exit_at or -1))
+            if p.exit_reason is not None and request>p.exit_at and q and receipt.time()<time(15,30):
+                sell=q[0]*(1-self.slip)
+                gross=(sell-p.premium)*c["lot_size"]
+                net=gross-p.entry_fee-fees(c,"SELL",sell)
+                self.net+=net
+                trade={"contract":c["key"],"side":c["side"],"quantity":c["lot_size"],
+                       "entry_at":p.entry_at,"exit_at":at,"buy_price_proxy":p.premium,
+                       "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason}
+                self.trades.append(trade)
+                del self.positions[k]
+                self.emit("PAPER_CLOSED",at,p.intent.ident,trade=trade)
+                continue
+            if p.exit_reason is not None:
+                continue
+            if receipt.time()>=time(15,20):
+                self.exit(p,"SESSION_TIME_EXIT",at)
+            elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
+                self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
+            else:
+                reason=p.underlying.observe(row["ltp"])
+                if reason:
+                    self.exit(p,reason,at)
+            if q:
+                p.last_quote=q[1]
+                sell=q[0]*(1-self.slip)
+                liquidation=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
+                reason=p.premium_guard.observe(liquidation)
+                if reason:
+                    self.exit(p,reason,at)
+            elif at-p.last_quote>30_000:
+                self.exit(p,"OPTION_DEPTH_STALE",at)
+        if not fresh or not time(9,15)<=receipt.time()<time(15,0):
+            return
+        for r in evaluation["lanes"][self.policy]:
+            key=key_of(r)
+            ident=(r["economic_id"],r["transitions"])
+            k=ident[0]
+            if ident in self.used or k in self.positions or k in self.pending:
+                continue
+            c=contracts.get(key)
+            side="CE" if r["direction"]=="BUY" else "PE"
+            if not c or c["side"]!=side:
+                continue
+            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
+            if not p:
+                continue
+            commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
+            reason=admission(self.limits,self.commitments(),commitment,self.net)
+            if reason:
+                self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
+                continue
+            self.used.add(ident)
+            self.pending[k]=Intent(key,ident,c,commitment,at)
+            self.emit("ENTRY_INTENT",at,ident,contract=c,reserved_cash=commitment.cash)
+
+    def finish(self):
+        if self.finished:
+            raise ValueError("already finalized")
+        self.finished=True
+        for intent in self.pending.values():
+            self.emit("ENTRY_CANCELLED",self.last_at,intent.ident,reason="CAPTURE_ENDED")
+        self.pending.clear()
+        for p in self.positions.values():
+            self.emit("PAPER_UNRESOLVED",self.last_at,p.intent.ident,reason=p.exit_reason or "CAPTURE_ENDED")
+        return {"policy":self.policy,"closed_trades":len(self.trades),
+                "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
+                "complete_net_pnl":self.net if not self.positions else None,
+                "trades":self.trades,"events":self.events,"live_execution":False,
+                "promotion_eligible":False,"qualification":"Observed depth paper proxies, not actual fills."}
