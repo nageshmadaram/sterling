@@ -92,3 +92,53 @@ Daily capital is reset by design, so aggregated P&L is not compounding evidence.
 ## Acceptance and remaining verification
 
 Run import/compile checks, focused backend tests, TypeScript checks, frontend build and a browser/API integration check before declaring the application ready. Verify real broker timestamp semantics, rate limits and coverage, data entitlement, identity/sector completeness, disk usage and cost schedule. Collect complete actual quote sessions; compare all policies on matched evidence and report unresolved positions and incomplete liquidation marks. Snapshot bid/ask paper fills are proxies, and intra-frame price excursions and actual queue/slippage cannot be observed. No claim that the selected thresholds are optimal, that correlation measures option covariance, or that losses are capped by stops. Real-data validation and independent approval remain separate from implementation.
+
+
+## Original signal integration — 11 December 2026
+
+The implementation baseline is the ZIP handover checkpoint
+`9de9278a13cc53e7797a15400115ae63b52f67ec`. The earlier rejected branch
+reconciliation and its capture changes are excluded. The default StepUp Next
+Signals view requests `source=original` with Unified (up to five) or Sectoral
+(up to two per sector). It uses the existing StepUp Next opening-seeded ticker
+book with explicit broker-derived instrument types, separate books per
+exchange-qualified listing, and a bounded passive account-scoped ticker queue.
+The rolling snapshot book supplies independent context only; its experimental
+signal generator is retained under Research tools. Existing historical
+fixed-universe views and their semantics remain unchanged.
+
+The original scanner requires genuine opening observations and full-mode
+ticker entitlement. Open its Signals view before the regular session;
+browser-driven context collection and ticker queue draining are not an
+independent headless service. A missing opening, overflow, stale observation,
+unknown sector or uncalibrated index is not replaced by inferred data.
+Option bid/ask previews are read-only; underlying levels are not option prices.
+Universe configuration writes now serialize revision comparison and update in
+one SQLite transaction. Actual account/identity metadata must still be verified.
+
+New capture defaults to `--signal-source original`, uses
+`stepup-unified-original-ticker-v1`, and requires explicit authorization,
+pre-open enrollment and the original isolated DB/state configuration. The
+collector additionally opens a read-only market-data ticker connection
+(no order callback); verify entitlement, socket capacity and rate budgets before
+enabling. It records original tick events at the underlying and option receipt
+boundaries with the existing REST snapshots, including missing observations.
+The experimental V4 schema remains available via
+`--signal-source experimental`; replay uses the original pinned revision.
+Daily config accepts `signal_source` (default original). Original paper
+comparison uses seven independent lanes, with matching Unified/market top-five
+and Sectoral top-two limits; all lanes retain identical explicit budget,
+friction and protection settings. Stock is the original watch control.
+Report coverage and schema are explicit; cross-source comparisons are rejected.
+A disconnected ticker or missed opening is incomplete evidence, not proof of
+zero opportunity. Paper fills remain observed bid/ask proxies.
+
+Verification: use `scripts/verify-stepup-unified.sh` on the exact clean source
+revision. The added focused structural checks use no market price fixtures.
+Do not infer success from the baseline CI result. Host build, authenticated
+browser acceptance, capture cadence, cross-process write contention, ticker
+opening/connection behavior, socket capacity, and actual CE/PE depth are
+unverified until executed. No scheduler activation, live execution or
+deployment is authorized by these changes. Historical reconciliation and
+profitability tuning remain deferred. Research reports stay in Research tools.
+
