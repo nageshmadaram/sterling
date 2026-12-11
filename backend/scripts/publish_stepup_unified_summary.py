@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from scripts.run_stepup_unified_research import replay, read, write, clock, digest
 from app.services.stepup_unified_history import validate_summary, COUNTS, METRICS
+from app.services.stepup_unified_coverage import issues_for_coverage
 
 
 def prepare(source, output):
@@ -40,7 +41,7 @@ def prepare(source, output):
             prior=last=stamp
     if first is None or digest(frames)!=result["frames_sha256"]:
         raise ValueError("capture frames changed or empty")
-    issues=[]
+    issues=issues_for_coverage(result)
     if first.time()>time(9,16):
         issues.append("LATE_CAPTURE_START")
     if last.time()<time(15,20):
@@ -55,10 +56,11 @@ def prepare(source, output):
         issues.append("UNRESOLVED_PAPER_POSITIONS")
     if any(p["missing_mark_frames"] for p in result["policies"].values()):
         issues.append("MISSING_LIQUIDATION_MARKS")
-    summary={"schema":"stepup-unified-summary-v1","day":result["day"],
+    summary={"schema":"stepup-unified-summary-v2","day":result["day"],
              "account_scope":manifest["account_scope"],"source_commit":manifest["source_commit"],
              "frames_sha256":result["frames_sha256"],"frames":result["frames"],
              "missing_required_option_quotes":result["missing_required_option_quotes"],
+             "requested_option_quotes":result["requested_option_quotes"],"coverage":result["coverage"],
              "first_observation":first.isoformat(),"last_observation":last.isoformat(),
              "max_observation_gap_seconds":max_gap,"capture_issues":issues,
              "policies":{name:{k:p[k] for k in (*COUNTS,*METRICS,"slippage_bps")}
