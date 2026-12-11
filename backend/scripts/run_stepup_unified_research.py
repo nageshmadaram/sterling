@@ -24,6 +24,7 @@ from app.core.exchange_calendar import special_session
 
 IST=ZoneInfo("Asia/Kolkata")
 VERSION="stepup-unified-observations-v4"
+ORIGINAL_VERSION="stepup-unified-original-ticker-v1"
 
 
 def read(path):
@@ -63,7 +64,7 @@ def source_commit():
 
 
 def make_session(doc,master):
-    if doc["schema"]!=VERSION or doc["live_execution"] is not False:
+    if doc["schema"] not in (VERSION,ORIGINAL_VERSION) or doc["live_execution"] is not False:
         raise ValueError("wrong capture schema")
     day=date.fromisoformat(doc["day"])
     known=clock(doc["master_received"])
@@ -75,7 +76,8 @@ def make_session(doc,master):
     config=validate_config(doc["config"])
     settings=doc["settings"]
     session=UnifiedPaperSession(doc["day"],catalog,master,selected_keys(catalog,config),
-                config["segments"],Limits(**settings["limits"]),**settings["friction"])
+                config["segments"],Limits(**settings["limits"]),
+                signal_source="original" if doc["schema"]==ORIGINAL_VERSION else "experimental",**settings["friction"])
     return session,catalog
 
 
@@ -108,12 +110,13 @@ async def capture(args):
     account=select_account(accounts.live_accounts(),args.account_scope)
     client=await accounts.acquire_client(account)
     output=args.output.resolve()
+    ticker=None
     try:
         master,_,_=await client.get_strategy_instrument_catalog()
         # Serialize once; replay reconstructs from precisely the persisted master.
         master=json.loads(json.dumps(master,default=str,allow_nan=False))
         master_received=datetime.now(IST)
-        manifest={"schema":VERSION,"day":now.date().isoformat(),
+        manifest={"schema":ORIGINAL_VERSION if args.signal_source=="original" else VERSION,"day":now.date().isoformat(),
                   "master_received":master_received.isoformat(),"account_scope":account_scope(account),
                   "config":config,"classification":classification,"settings":settings,
                   "source_commit":commit,"scheduled_end":end.isoformat(),"interval_seconds":args.interval,
@@ -128,6 +131,43 @@ async def capture(args):
         manifest["master_sha256"]=digest(output/"master.json")
         write(output/"manifest.json",manifest)
         previous_request=-1e9
+        tick_buffer=[]
+        tick_overflow=False
+        if session.original is not None:
+            from app.services.exchanges.kite.ticker import KiteTicker
+            tokens=set(session.original.token_to_key)
+            if not tokens:
+                raise ValueError("no supported original ladder instruments")
+            if datetime.now(IST).time()>=time(9,15,20):
+                raise ValueError("original ticker capture requires pre-open enrollment")
+            async def on_ticks(ticks):
+                nonlocal tick_overflow
+                stamp=monotonic_time.time_ns()//1_000_000
+                for tick in ticks:
+                    token=tick.get("instrument_token")
+                    if token not in tokens:
+                        continue
+                    if len(tick_buffer)>=100000:
+                        tick_overflow=True
+                        return
+                    ohlc=tick.get("ohlc")
+                    tick_buffer.append({"token":token,"received_ms":stamp,
+                        "tick":{k:tick.get(k) for k in ("last_price","last_trade_time","exchange_timestamp","timestamp")},
+                        "opening":ohlc.get("open") if isinstance(ohlc,dict) else None})
+            ticker=KiteTicker(account.api_key,account.access_token,on_ticks=on_ticks)
+            await ticker.subscribe(sorted(tokens),mode="full")
+            await ticker.start()
+
+        def take_ticks(receipt):
+            if ticker is None:
+                return {}
+            if tick_overflow:
+                raise ValueError("ticker capture buffer overflow; capture incomplete")
+            # No await between receipt and buffer drain; only events already observed.
+            boundary=int(receipt.timestamp()*1000)
+            events=[e for e in tick_buffer if e["received_ms"]<=boundary]
+            tick_buffer[:]=[e for e in tick_buffer if e["received_ms"]>boundary]
+            return {"ticker_events":events,"ticker_connected":bool(ticker.connected)}
 
         async def batches(keys):
             nonlocal previous_request
@@ -178,8 +218,10 @@ async def capture(args):
                 # synchronous underlying observation; preserve the raw data.
                 raw_by_key={k:raw.get(v) for k,v in qmap.items()}
                 usable=(u_receipt-u_start).total_seconds()<=10
-                requested=session.observe_underlyings(raw_by_key if usable else {},u_receipt)
+                underlying_ticks=take_ticks(u_receipt)
+                requested=session.observe_underlyings(raw_by_key if usable else {},u_receipt,**underlying_ticks)
                 options,o_start,o_receipt,o_batches=await batches(requested)
+                option_ticks=take_ticks(o_receipt)
                 # Record the final response even if it crosses session close;
                 # the paper engine refuses new fills outside its session.
                 record={"sequence":session.frames+1,"underlying_started":u_start.isoformat(),
@@ -187,10 +229,12 @@ async def capture(args):
                         "underlying_usable":usable,"underlyings":raw_by_key,
                         "option_started":o_start.isoformat(),"option_received":o_receipt.isoformat(),
                         "option_batches":o_batches,"requested_options":requested,"options":options}
+                if session.original is not None:
+                    record.update(underlying_ticker=underlying_ticks,option_ticker=option_ticks)
                 log.write(json.dumps(record,default=str,allow_nan=False)+"\n")
                 log.flush()
                 os.fsync(log.fileno())
-                session.receive_options(options,o_start,o_receipt)
+                session.receive_options(options,o_start,o_receipt,**option_ticks)
                 remaining=min(args.interval-(monotonic_time.monotonic()-tic),
                               (end-datetime.now(IST)).total_seconds())
                 if remaining>0:
@@ -206,7 +250,11 @@ async def capture(args):
         print(json.dumps({"frames":session.frames,"missing_required_option_quotes":session.missing_option_keys,
                           "report":str(output/"report.json"),"live_execution":False}))
     finally:
-        await accounts.release_client(str(account.id))
+        try:
+            if ticker is not None:
+                await ticker.stop()
+        finally:
+            await accounts.release_client(str(account.id))
 
 
 def reproduce(source, *, completed, alternative_settings=None):
@@ -238,7 +286,9 @@ def reproduce(source, *, completed, alternative_settings=None):
             usable=(u_receipt-u_start).total_seconds()<=10
             if rec["underlying_usable"] is not usable:
                 raise ValueError("capture usability mismatch")
-            requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt)
+            underlying_ticks=rec["underlying_ticker"] if session.original is not None else {}
+            option_ticks=rec["option_ticker"] if session.original is not None else {}
+            requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt,**underlying_ticks)
             recorded=rec["requested_options"]
             if not alternate and requested!=recorded:
                 raise ValueError("recorded contract requests differ from frozen replay")
@@ -247,7 +297,7 @@ def reproduce(source, *, completed, alternative_settings=None):
             unavailable_alternate_requests+=len(set(requested)-set(recorded))
             # Only recorded/requested quotes can support a paper fill.
             quotes={k:v for k,v in rec["options"].items() if k in recorded}
-            session.receive_options(quotes,o_start,o_receipt)
+            session.receive_options(quotes,o_start,o_receipt,**option_ticks)
     if (digest(frames)!=before or digest(source/"manifest.json")!=manifest_hash
             or digest(master_path)!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]):
         raise ValueError("capture or source changed during replay")
@@ -318,6 +368,7 @@ def main():
     c.add_argument("--interval",type=int,default=15)
     c.add_argument("--minimum-free-bytes",type=int,required=True)
     c.add_argument("--authorized",action="store_true")
+    c.add_argument("--signal-source",choices=("original","experimental"),default="original")
     r=sub.add_parser("replay")
     r.add_argument("--capture",type=Path,required=True)
     r.add_argument("--output",type=Path,required=True)
