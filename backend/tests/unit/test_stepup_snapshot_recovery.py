@@ -71,3 +71,24 @@ def test_nonmonotonic_receipt_refused():
     observe(book, 15, 1000)
     with pytest.raises(ValueError, match="noncausal"):
         observe(book, 0, 1000)
+
+
+def test_missing_frame_clears_pending_signal_and_requires_warmup():
+    book = SnapshotBook(DAY)
+    warm(book)
+    observe(book, 180, 1003)
+    generation = book.states["INFY"].generation
+    book.missing_frame()
+    assert book.states["INFY"].generation == generation+1
+    assert observe(book, 195, 1003.05)["status"] == "WAIT"
+    assert not book.states["INFY"].signal
+
+
+def test_trade_time_expiry_even_when_exchange_snapshot_is_fresh():
+    book = SnapshotBook(DAY)
+    t = START+timedelta(seconds=30)
+    book.observe({"INFY": {"last_price":1000,
+                          "exchange_timestamp":t.isoformat(),
+                          "last_trade_time":START.isoformat()}}, t)
+    assert book.rows(t)["INFY"]["data_eligible"]
+    assert not book.rows(t+timedelta(seconds=1))["INFY"]["data_eligible"]
