@@ -23,7 +23,7 @@ from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
 
 IST=ZoneInfo("Asia/Kolkata")
-VERSION="stepup-unified-observations-v3"
+VERSION="stepup-unified-observations-v4"
 
 
 def read(path):
@@ -117,6 +117,7 @@ async def capture(args):
                   "master_received":master_received.isoformat(),"account_scope":account_scope(account),
                   "config":config,"classification":classification,"settings":settings,
                   "source_commit":commit,"scheduled_end":end.isoformat(),"interval_seconds":args.interval,
+                  "option_coverage_policy":"both sides at current near-ATM for every fresh dynamic candidate plus held and pending",
                   "source":"authenticated Kite instrument and quote observations",
                   "live_execution":False}
         session,catalog=make_session(manifest,master)
@@ -208,7 +209,7 @@ async def capture(args):
         await accounts.release_client(str(account.id))
 
 
-def reproduce(source, *, completed):
+def reproduce(source, *, completed, alternative_settings=None):
     manifest=read(source/"manifest.json")
     master_path=source/"master.json"
     frames=source/"frames.jsonl"
@@ -218,7 +219,9 @@ def reproduce(source, *, completed):
         raise ValueError("replay requires original clean source commit")
     if digest(master_path)!=manifest["master_sha256"]:
         raise ValueError("capture instrument master fingerprint mismatch")
-    session,_=make_session(manifest,read(master_path))
+    alternate=alternative_settings is not None
+    session,_=make_session({**manifest,"settings":alternative_settings} if alternate else manifest,read(master_path))
+    unavailable_alternate_requests=0
     known=clock(manifest["master_received"])
     with frames.open(encoding="utf-8") as log:
         for i,line in enumerate(log,1):
@@ -236,9 +239,15 @@ def reproduce(source, *, completed):
             if rec["underlying_usable"] is not usable:
                 raise ValueError("capture usability mismatch")
             requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt)
-            if requested!=rec["requested_options"]:
+            recorded=rec["requested_options"]
+            if not alternate and requested!=recorded:
                 raise ValueError("recorded contract requests differ from frozen replay")
-            session.receive_options(rec["options"],o_start,o_receipt)
+            if not isinstance(recorded,list) or len(recorded)!=len(set(recorded)):
+                raise ValueError("invalid recorded contract request identity")
+            unavailable_alternate_requests+=len(set(requested)-set(recorded))
+            # Only recorded/requested quotes can support a paper fill.
+            quotes={k:v for k,v in rec["options"].items() if k in recorded}
+            session.receive_options(quotes,o_start,o_receipt)
     if (digest(frames)!=before or digest(source/"manifest.json")!=manifest_hash
             or digest(master_path)!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]):
         raise ValueError("capture or source changed during replay")
@@ -246,6 +255,10 @@ def reproduce(source, *, completed):
     result["capture_completed"]=completed
     result["frames_sha256"]=before
     result["manifest_sha256"]=manifest_hash
+    if alternate:
+        result["alternative_settings"]=alternative_settings
+        result["unobserved_alternative_contract_requests"]=unavailable_alternate_requests
+        result["alternative_replay_only"]=True
     return result
 
 
@@ -275,6 +288,21 @@ def recover(args):
                       "live_execution":False,"promotion_eligible":False}))
 
 
+def sensitivity(args):
+    source=args.capture.resolve()
+    original=read(source/"report.json")
+    if original.get("capture_completed") is not True or reproduce(source,completed=True)!=original:
+        raise ValueError("original capture must reproduce before alternative replay")
+    settings=read(args.settings)
+    alternative=reproduce(source,completed=True,alternative_settings=settings)
+    alternative["original_report_sha256"]=digest(source/"report.json")
+    alternative["qualification"]="Alternative paper settings on recorded quotes only; absent contracts remain missing. Not independent out-of-sample proof."
+    write(args.output,alternative)
+    print(json.dumps({"alternative_replay":"COMPLETE","frames":alternative["frames"],
+                      "unobserved_contract_requests":alternative["unobserved_alternative_contract_requests"],
+                      "live_execution":False,"promotion_eligible":False}))
+
+
 def main():
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
         raise SystemExit("STERLING_LIVE_EXECUTION=0 required")
@@ -296,6 +324,10 @@ def main():
     partial=sub.add_parser("recover")
     partial.add_argument("--capture",type=Path,required=True)
     partial.add_argument("--output",type=Path,required=True)
+    alt=sub.add_parser("sensitivity")
+    alt.add_argument("--capture",type=Path,required=True)
+    alt.add_argument("--settings",type=Path,required=True)
+    alt.add_argument("--output",type=Path,required=True)
     args=p.parse_args()
     if args.command=="capture":
         if args.minimum_free_bytes<=0:
@@ -303,8 +335,10 @@ def main():
         asyncio.run(capture(args))
     elif args.command=="replay":
         replay(args)
-    else:
+    elif args.command=="recover":
         recover(args)
+    else:
+        sensitivity(args)
 
 
 if __name__=="__main__":
