@@ -1,0 +1,251 @@
+"""Capture real Kite observations and replay the exact Unified research session.
+
+No order endpoints. Capture requires explicit data authorization, an isolated
+research DB and explicit research limits. Replay never connects to a broker.
+"""
+import argparse
+import asyncio
+from datetime import datetime, time, date
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import time as monotonic_time
+from zoneinfo import ZoneInfo
+
+from app.services.strategy_universe import discover, default_config, validate_config, selected_keys
+from app.services.stepup_classification import validate_document, enrich
+from app.services.stepup_unified_portfolio import Limits
+from app.services.stepup_unified_session import UnifiedPaperSession
+
+IST=ZoneInfo("Asia/Kolkata")
+VERSION="stepup-unified-observations-v1"
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(path,doc):
+    with path.open("x",encoding="utf-8") as f:
+        json.dump(doc,f,allow_nan=False,sort_keys=True,default=str)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def digest(path):
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def clock(s):
+    dt=datetime.fromisoformat(s)
+    if dt.tzinfo is None:
+        raise ValueError("missing observation timezone")
+    return dt.astimezone(IST)
+
+
+def make_session(doc,master):
+    if doc["schema"]!=VERSION or doc["live_execution"] is not False:
+        raise ValueError("wrong capture schema")
+    day=date.fromisoformat(doc["day"])
+    known=clock(doc["master_received"])
+    if known.date()!=day:
+        raise ValueError("master date mismatch")
+    catalog=discover(master,[],day)
+    if doc["classification"] is not None:
+        catalog=enrich(catalog,validate_document(doc["classification"],known))
+    config=validate_config(doc["config"])
+    settings=doc["settings"]
+    session=UnifiedPaperSession(doc["day"],catalog,master,selected_keys(catalog,config),
+                config["segments"],Limits(**settings["limits"]),**settings["friction"])
+    return session,catalog
+
+
+async def capture(args):
+    from app.services.exchanges.kite import accounts
+    from app.services.kite_engine.market_hours import session_phase
+    from scripts.stepup_capture_scope import select_account, account_scope
+    if not args.authorized:
+        raise ValueError("explicit permission for Kite market-data capture required")
+    root=Path(os.environ["STERLING_STATE_ROOT"]).resolve()
+    db=Path(os.environ["STERLING_DB_PATH"]).resolve()
+    if not db.is_relative_to(root) or not db.is_file():
+        raise ValueError("isolated research DB required")
+    end=clock(args.end)
+    now=datetime.now(IST)
+    if end.date()!=now.date() or not now<end or end.time()>time(15,30):
+        raise ValueError("end must be today, later than now and no later than 15:30 IST")
+    if not 15<=args.interval<=60:
+        raise ValueError("capture interval must be 15–60 seconds")
+    settings=read(args.settings)
+    config=validate_config(read(args.universe_config)) if args.universe_config else default_config()
+    classification=read(args.classification) if args.classification else None
+    accounts.bootstrap()
+    account=select_account(accounts.live_accounts(),args.account_scope)
+    client=await accounts.acquire_client(account)
+    output=args.output.resolve()
+    try:
+        master,_,_=await client.get_strategy_instrument_catalog()
+        # Serialize once; replay reconstructs from precisely the persisted master.
+        master=json.loads(json.dumps(master,default=str,allow_nan=False))
+        master_received=datetime.now(IST)
+        manifest={"schema":VERSION,"day":now.date().isoformat(),
+                  "master_received":master_received.isoformat(),"account_scope":account_scope(account),
+                  "config":config,"classification":classification,"settings":settings,
+                  "source":"authenticated Kite instrument and quote observations",
+                  "live_execution":False}
+        session,catalog=make_session(manifest,master)
+        if not session.plan["candidates"]:
+            raise ValueError("no broker-derived candidates")
+        output.mkdir(parents=True,mode=0o700,exist_ok=False)
+        write(output/"master.json",master)
+        manifest["master_sha256"]=digest(output/"master.json")
+        write(output/"manifest.json",manifest)
+        previous_request=-1e9
+
+        async def batches(keys):
+            nonlocal previous_request
+            if not keys:
+                t=datetime.now(IST)
+                return {},t,t,[]
+            started=None
+            quotes={}
+            evidence=[]
+            for i in range(0,len(keys),500):
+                await asyncio.sleep(max(0,1.1-(monotonic_time.monotonic()-previous_request)))
+                chunk=keys[i:i+500]
+                before=datetime.now(IST)
+                if started is None:
+                    started=before
+                previous_request=monotonic_time.monotonic()
+                try:
+                    result=await asyncio.wait_for(client.get_quote(chunk),timeout=10)
+                    if not isinstance(result,dict):
+                        raise ValueError("invalid quote mapping")
+                    error=None
+                except Exception as exc:
+                    if type(exc).__name__ in ("KiteTokenError","KitePermissionError","TokenException","PermissionException"):
+                        raise
+                    result={}
+                    error=type(exc).__name__
+                after=datetime.now(IST)
+                quotes.update({k:result[k] for k in chunk if k in result})
+                evidence.append({"started":before.isoformat(),"received":after.isoformat(),
+                                 "requested":len(chunk),"returned":len(result),"error":error})
+            return quotes,started,after,evidence
+
+        with (output/"frames.jsonl").open("x",encoding="utf-8") as log:
+            while datetime.now(IST)<end:
+                now=datetime.now(IST)
+                if session_phase(now,exchange="NSE")!="continuous":
+                    await asyncio.sleep(min(10,max(0,(end-now).total_seconds())))
+                    continue
+                if shutil.disk_usage(output).free < args.minimum_free_bytes:
+                    raise ValueError("capture storage reserve exhausted")
+                tic=monotonic_time.monotonic()
+                keys=session.plan["scan_keys"]
+                qmap={k:catalog[k]["quote_key"] for k in keys}
+                raw,u_start,u_receipt,u_batches=await batches(sorted(set(qmap.values())))
+                if u_receipt.time()>=time(15,30) or u_receipt>=end:
+                    break
+                # Do not treat excessively skewed multi-batch data as one
+                # synchronous underlying observation; preserve the raw data.
+                raw_by_key={k:raw.get(v) for k,v in qmap.items()}
+                usable=(u_receipt-u_start).total_seconds()<=10
+                requested=session.observe_underlyings(raw_by_key if usable else {},u_receipt)
+                options,o_start,o_receipt,o_batches=await batches(requested)
+                record={"sequence":session.frames+1,"underlying_started":u_start.isoformat(),
+                        "underlying_received":u_receipt.isoformat(),"underlying_batches":u_batches,
+                        "underlying_usable":usable,"underlyings":raw_by_key,
+                        "option_started":o_start.isoformat(),"option_received":o_receipt.isoformat(),
+                        "option_batches":o_batches,"requested_options":requested,"options":options}
+                log.write(json.dumps(record,default=str,allow_nan=False)+"\n")
+                log.flush()
+                session.receive_options(options,o_start,o_receipt)
+                remaining=min(args.interval-(monotonic_time.monotonic()-tic),
+                              (end-datetime.now(IST)).total_seconds())
+                if remaining>0:
+                    await asyncio.sleep(remaining)
+            os.fsync(log.fileno())
+        result=session.finish()
+        result["frames_sha256"]=digest(output/"frames.jsonl")
+        write(output/"report.json",result)
+        print(json.dumps({"frames":session.frames,"missing_required_option_quotes":session.missing_option_keys,
+                          "report":str(output/"report.json"),"live_execution":False}))
+    finally:
+        await accounts.release_client(str(account.id))
+
+
+def replay(args):
+    source=args.capture.resolve()
+    manifest=read(source/"manifest.json")
+    master_path=source/"master.json"
+    frames=source/"frames.jsonl"
+    capture_report=read(source/"report.json")
+    before=digest(frames)
+    if digest(master_path)!=manifest["master_sha256"] or before!=capture_report["frames_sha256"]:
+        raise ValueError("capture fingerprint mismatch")
+    session,_=make_session(manifest,read(master_path))
+    known=clock(manifest["master_received"])
+    with frames.open(encoding="utf-8") as log:
+        for i,line in enumerate(log,1):
+            rec=json.loads(line)
+            if rec["sequence"]!=i:
+                raise ValueError("capture sequence mismatch")
+            u_start,u_receipt=clock(rec["underlying_started"]),clock(rec["underlying_received"])
+            o_start,o_receipt=clock(rec["option_started"]),clock(rec["option_received"])
+            if not known<=u_start<=u_receipt<=o_start<=o_receipt:
+                raise ValueError("capture clock mismatch")
+            usable=(u_receipt-u_start).total_seconds()<=10
+            if rec["underlying_usable"] is not usable:
+                raise ValueError("capture usability mismatch")
+            requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt)
+            if requested!=rec["requested_options"]:
+                raise ValueError("recorded contract requests differ from frozen replay")
+            session.receive_options(rec["options"],o_start,o_receipt)
+    if digest(frames)!=before or session.frames!=capture_report["frames"]:
+        raise ValueError("capture changed or incomplete")
+    result=session.finish()
+    result["frames_sha256"]=before
+    if result!=capture_report:
+        raise ValueError("replay does not reproduce frozen capture report")
+    write(args.output,result)
+    print(json.dumps({"replay":"REPRODUCED","frames":session.frames,
+                      "live_execution":False,"promotion_eligible":False}))
+
+
+def main():
+    if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
+        raise SystemExit("STERLING_LIVE_EXECUTION=0 required")
+    p=argparse.ArgumentParser(description=__doc__)
+    sub=p.add_subparsers(dest="command",required=True)
+    c=sub.add_parser("capture")
+    c.add_argument("--output",type=Path,required=True)
+    c.add_argument("--settings",type=Path,required=True)
+    c.add_argument("--classification",type=Path)
+    c.add_argument("--universe-config",type=Path)
+    c.add_argument("--account-scope")
+    c.add_argument("--end",required=True)
+    c.add_argument("--interval",type=int,default=15)
+    c.add_argument("--minimum-free-bytes",type=int,required=True)
+    c.add_argument("--authorized",action="store_true")
+    r=sub.add_parser("replay")
+    r.add_argument("--capture",type=Path,required=True)
+    r.add_argument("--output",type=Path,required=True)
+    args=p.parse_args()
+    if args.command=="capture":
+        if args.minimum_free_bytes<=0:
+            p.error("positive storage reserve required")
+        asyncio.run(capture(args))
+    else:
+        replay(args)
+
+
+if __name__=="__main__":
+    main()
