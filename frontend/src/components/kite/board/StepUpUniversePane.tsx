@@ -8,10 +8,11 @@ const SEGMENTS = ['NSE','NFO','BSE','BFO'];
 type Config = {mode:'auto'|'custom';segments:string[];include:string[];exclude:string[]};
 type Instrument = {key:string;symbol:string;name:string;segments:string[];kind:string;default_selected:boolean;option_eligible:boolean;quote_supported:boolean;selected:boolean;scanner_exclusion:string|null};
 type Universe = {config:Config;revision:string;selected_count:number;catalog_count:number;option_eligible_count:number;match_count:number;coverage:Record<string,{available:boolean;master_rows:number}>;items:Instrument[];unavailable_saved_keys:string[]};
-type Watch = {key:string;symbol:string;watch_side:string;ltp:number;stop:number;target:number;reward_risk:number;sector?:string};
+type Watch = {key:string;symbol:string;watch_side:string;ltp:number;stop:number;target:number;reward_risk:number;sector?:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;decisions?:Record<string,{qualified:boolean;reason:string}>};
 type Breadth = {expected:number;fresh:number;buy:number;sell:number;neutral:number;missing:number;coverage:number|null;majority:number|null;admitted_side:'BUY'|'SELL'|null;reason:string;persistence_seconds:number};
 type Sector = Breadth & {sector:string;watches:Watch[]};
-type Scan = {selected_count:number;scanner_count:number;reference_count:number;fresh_count:number;buy_count:number;sell_count:number;watch_count:number;market_open:boolean;reason:string|null;watches:Watch[];market_breadth:Breadth;sector_results:Sector[];sector_mapping_coverage:number|null;classification_issue:string|null;identity_quarantined:number;candidate_venues:Record<string,number>};
+type Unified = {raw_watches:Watch[];lanes:Record<string,Watch[]>;qualified_counts:Record<string,number>};
+type Scan = {unified:Unified;selected_count:number;scanner_count:number;reference_count:number;fresh_count:number;buy_count:number;sell_count:number;watch_count:number;market_open:boolean;reason:string|null;watches:Watch[];market_breadth:Breadth;sector_results:Sector[];sector_mapping_coverage:number|null;classification_issue:string|null;identity_quarantined:number;candidate_venues:Record<string,number>};
 const sideLabel = (side: Breadth['admitted_side'])=>side==='BUY'?'CE only':side==='SELL'?'PE only':'Wait';
 const percentage=(v:number|null)=>v==null?'—':(v*100).toFixed(1)+'%';
 
@@ -33,7 +34,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [scanEnabled,setScanEnabled]=useState(false);
-  const [mode,setMode]=useState<'market'|'sector'>('market');
+  const [mode,setMode]=useState<'market'|'sector'|'unified'>('unified');
   const [classification,setClassification]=useState('');
   const [importing,setImporting]=useState(false);
   const [importStatus,setImportStatus]=useState('');
@@ -114,6 +115,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
     <div className="stepup-panel-head"><span className="stepup-panel-title">DYNAMIC NEXT RESEARCH SCANNER</span>
       <button type="button" className="stepup-btn" onClick={()=>setScanEnabled(!scanEnabled)}>{scanEnabled?'Stop scan':'Start scan'}</button></div>
     <div className="stepup-controls" aria-label="Breadth policy">
+      <button type="button" className="stepup-btn" aria-pressed={mode==='unified'} onClick={()=>setMode('unified')}>Unified · Adaptive</button>
       <button type="button" className="stepup-btn" aria-pressed={mode==='market'} onClick={()=>setMode('market')}>V1 · Market top 5</button>
       <button type="button" className="stepup-btn" aria-pressed={mode==='sector'} onClick={()=>setMode('sector')}>V2 · Sector top 2</button>
     </div>
@@ -125,7 +127,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <p role="status">{importStatus}</p>
     </details>
     {scanEnabled&&scan.isError&&<p role="alert">Dynamic scan unavailable.</p>}
-    {scanEnabled&&scan.data&&<><div className="stepup-next-metrics">
+    {scanEnabled&&!scan.isError&&scan.data&&<><div className="stepup-next-metrics">
       <div><span>Scanner universe</span><strong>{scan.data.scanner_count} unique</strong></div>
       <div><span>Market breadth coverage</span><strong>{scan.data.fresh_count}/{scan.data.reference_count}</strong></div>
       <div><span>BUY states</span><strong>{scan.data.buy_count}</strong></div>
@@ -139,6 +141,13 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <div><span>NSE / BSE candidates</span><strong>{scan.data.candidate_venues.NSE} / {scan.data.candidate_venues.BSE}</strong></div>
     </div>
     {!!scan.data.identity_quarantined&&<p role="status">{scan.data.identity_quarantined} ambiguous F&amp;O listings quarantined pending identity reconciliation.</p>}
+    {mode==='unified'&&<>
+      <div className="stepup-next-metrics"><div><span>Raw CE/PE watches</span><strong>{scan.data.unified.raw_watches.length}</strong></div><div><span>Adaptive qualified</span><strong>{scan.data.unified.qualified_counts.unified}</strong></div><div><span>Sector mapping</span><strong>{percentage(scan.data.sector_mapping_coverage)}</strong></div></div>
+      <p className="stepup-next-message">Adaptive qualification is a research hypothesis. Raw watches are not trade recommendations; missing context blocks adaptive qualification. No executable option signals.</p>
+      {scan.data.classification_issue&&<p role="alert">{scan.data.classification_issue}</p>}
+      <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Research policy</th><th>Qualified watches</th></tr></thead><tbody>{Object.entries(scan.data.unified.qualified_counts).map(([p,n])=><tr key={p}><td>{p}</td><td>{n}</td></tr>)}</tbody></table></div>
+      <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Raw watch</th><th>Side</th><th>Market</th><th>Sector</th><th>Adaptive decision</th></tr></thead><tbody>{scan.data.unified.raw_watches.map(w=><tr key={w.key}><td>{w.key}</td><td>{w.watch_side}</td><td>{w.market_state}</td><td>{w.sector_state}</td><td>{w.decisions?.unified.qualified?'Qualified':'Wait'} · {w.decisions?.unified.reason}</td></tr>)}</tbody></table></div>
+    </>}
     {mode==='sector'&&<><p>Sector mapping coverage: {percentage(scan.data.sector_mapping_coverage)}</p>
       {scan.data.classification_issue&&<p role="alert">{scan.data.classification_issue}</p>}
       <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Sector</th><th>Buy</th><th>Sell</th><th>Coverage</th><th>Direction</th><th>Top 2</th></tr></thead>
