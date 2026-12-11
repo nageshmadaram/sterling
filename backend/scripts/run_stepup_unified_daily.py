@@ -36,6 +36,45 @@ def require_private_directory(path):
     return path
 
 
+def snapshot_bytes(source):
+    """Estimate the logical database size including committed WAL pages."""
+    with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=5)) as src:
+        src.execute("PRAGMA query_only=ON")
+        pages=src.execute("PRAGMA page_count").fetchone()[0]
+        size=src.execute("PRAGMA page_size").fetchone()[0]
+        return max(source.stat().st_size,pages*size)
+
+
+def allocate_attempt(day_dir, now):
+    """Allow one bounded pre-open retry only before any observation was written.
+
+    Caller holds the daily lock. Preserve the original attempt in its original
+    location, including its snapshot and any manifest. Never silently resume
+    or replace an intraday path or completed report.
+    """
+    if not time(8,45)<=now.time()<time(9,15):
+        raise ValueError("attempt allocation requires pre-open start")
+    if day_dir.is_symlink():
+        raise ValueError("unsafe attempt directory")
+    if not day_dir.exists():
+        return require_private_directory(day_dir)
+    require_private_directory(day_dir)
+    retry=day_dir/"preopen-retry"
+    if retry.exists() or retry.is_symlink():
+        raise ValueError("pre-open retry already allocated")
+    capture=day_dir/"capture"
+    if capture.is_symlink() or (capture.exists() and not capture.is_dir()):
+        raise ValueError("unsafe existing capture directory")
+    for p in (day_dir/"summary.json",capture/"report.json"):
+        if p.exists() or p.is_symlink():
+            raise ValueError("existing report; preserve and review instead of recapture")
+    frames=capture/"frames.jsonl"
+    if frames.is_symlink() or (frames.exists() and
+            (not frames.is_file() or frames.stat().st_size>0)):
+        raise ValueError("existing observed frames; recovery only, no same-day restart")
+    return require_private_directory(retry)
+
+
 def snapshot(source,dest):
     if not source.is_file() or dest.exists():
         raise ValueError("existing source database and unused snapshot destination required")
@@ -80,7 +119,7 @@ def preflight(config):
     parent=base
     while not parent.exists():
         parent=parent.parent
-    if shutil.disk_usage(parent).free<reserve+source.stat().st_size:
+    if shutil.disk_usage(parent).free<reserve+snapshot_bytes(source):
         raise ValueError("insufficient storage reserve")
     interval=config.get("interval",15)
     if type(interval) is not int or not 15<=interval<=25:
@@ -134,7 +173,7 @@ def run(config):
         raise ValueError("daily launcher requires pre-open start; late partial captures use manual command")
     day=now.date().isoformat()
     reserve=config["minimum_free_bytes"]
-    if type(reserve) is not int or reserve<=0 or shutil.disk_usage(base).free<reserve+source.stat().st_size:
+    if type(reserve) is not int or reserve<=0 or shutil.disk_usage(base).free<reserve+snapshot_bytes(source):
         raise ValueError("insufficient storage reserve for isolated snapshot")
     settings=Path(config["settings"]).expanduser().resolve(strict=True)
     Limits(**read(settings)["limits"])
@@ -149,12 +188,22 @@ def run(config):
     lock_fd=os.open(base/".daily.flock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(lock_fd,"a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        run_dir=base/scope/day
-        require_private_directory(run_dir.parent)
-        run_dir.mkdir(mode=0o700,exist_ok=False)
+        day_dir=base/scope/day
+        require_private_directory(day_dir.parent)
+        # Recheck after lock acquisition; do not allocate after the opening.
+        now=datetime.now(IST)
+        if now.date().isoformat()!=day:
+            raise ValueError("daily allocation date changed")
+        if shutil.disk_usage(base).free<reserve+snapshot_bytes(source):
+            raise ValueError("insufficient storage reserve before attempt")
+        run_dir=allocate_attempt(day_dir,now)
         state=require_private_directory(run_dir/"state")
         db=state/"research.sqlite3"
         snapshot(source,db)
+        if shutil.disk_usage(base).free<reserve:
+            raise ValueError("storage reserve exhausted during snapshot")
+        if datetime.now(IST).time()>=time(9,15):
+            raise ValueError("snapshot preparation exceeded pre-open window; preserve attempt")
         env["STERLING_STATE_ROOT"]=str(state)
         env["STERLING_DB_PATH"]=str(db)
         capture=run_dir/"capture"
