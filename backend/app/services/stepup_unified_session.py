@@ -85,6 +85,8 @@ class UnifiedPaperSession:
                 observe_record(self.original,token,event["tick"],event["opening"],received)
             except (ValueError,TypeError,KeyError,OverflowError):
                 self.ticker_rejected+=1
+        if not connected:
+            self.original.invalidate_seeded("Ticker continuity unavailable in recorded frame",ms(receipt))
 
     def _evaluation(self, rows, market, sectors, receipt, *, at):
         if self.original is None:
