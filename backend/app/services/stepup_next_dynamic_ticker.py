@@ -64,13 +64,26 @@ class DynamicNextTickerBook:
                 book._settle_signals(symbol,evidence.price,received_ms,gap=True)
                 book.invalid[symbol]=reason
 
+    def observed_outcomes(self):
+        """Original underlying outcome ledger, keyed by broker listing/transition."""
+        outcomes={}
+        for key,(symbol,book) in self.books.items():
+            for record in book.signal_ledger.values():
+                outcomes[(key,record["transitions"])]={
+                    "outcome":record["outcome"],"outcome_at":record.get("outcome_at"),
+                    "outcome_price":record.get("outcome_price")}
+        return outcomes
+
     def snapshot(self, now, *, market_open, feed_blocked=False):
         rows = {}
         for key, (symbol, book) in self.books.items():
             result = book.snapshot(now, market_open=market_open,
                                    feed_blocked=feed_blocked or self.overflow,
                                    only_symbol=symbol)
-            rows[key] = {**result["rows"][0], "symbol": key, "display_symbol": symbol}
+            row=result["rows"][0]
+            recorded=book.signal_ledger.get(f"{self.day}:{symbol}:{row['transitions']}")
+            rows[key] = {**row, "symbol": key, "display_symbol": symbol,
+                         "original_outcome":recorded.get("outcome") if recorded else None}
         return {"rows": rows, "expected": len(self.books)+len(self.unsupported),
                 "supported": len(self.books), "observed": sum(bool(b.symbols) for _, b in self.books.values()),
                 "unsupported": dict(self.unsupported),
