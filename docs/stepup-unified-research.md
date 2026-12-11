@@ -257,3 +257,39 @@ opening coverage, no order authority, account scope, genuine depth and
 observed request cadence. Check both modes and History/Universe on the actual
 browser. Check scheduler state and local private configuration independently.
 Do not enable capture or live orders merely to pass a source check.
+
+
+### Integrated scanner and original exit boundary
+
+The final original scanner response now recomputes breadth coverage from
+current eligible context observations, without advancing the underlying
+receipt clock. Quote preview selection is indexed once per refresh. If the
+current genuine underlying spot would select a different option contract,
+the previous contract depth is withheld as OPTION_SELECTION_CHANGED.
+Requested listing count is separate from actual observed listing count.
+The focused structural checks exercise the nonempty original scanner path
+in all three modes with no market observations, and a changed-account veto.
+These are not market backtests.
+
+Original-source qualification now requires a pending original recorded
+transition. A previously resolved or unrecorded transition cannot be
+presented as a fresh opportunity. Paper comparison lanes use the original
+ticker spot for contract selection when eligible; the independent stock
+control does not require a fresh context snapshot merely to select a pair.
+The original transition's recorded stop/target/gap outcome drives the
+underlying exit intent, instead of the experimental adaptive underlying
+trailing rule. Original outcomes are not option fills: a later observed
+executable-size bid is still required. Common premium protection, portfolio
+constraints and session risk/time exits remain explicit research overlays
+applied identically across lanes. The report and comparison signature label
+these models. The completed PHP strategy and experimental adaptive model
+are unchanged. Interrupted ticker batches are retained as evidence but not
+processed as a continuous ladder path. No historical comparison has been
+rerun or promoted. Actual market verification remains required.
+
+Before writing a capture frame, the collector now checks remaining disk
+space against the actual encoded frame size plus the configured reserve,
+rather than checking the reserve only before broker requests. This reduces
+the risk of a large observation batch consuming the reserved storage; it
+does not guarantee storage availability against unrelated concurrent
+writers. No incomplete capture is relabelled as a completed session.
