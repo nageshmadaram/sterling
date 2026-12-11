@@ -78,6 +78,7 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
   };
   const parseClassification=(text:string)=>{
     const clean=text.replace(/^\uFEFF/,'');
+    if(new TextEncoder().encode(clean).byteLength>8*1024*1024)throw new Error('Classification exceeds 8 MiB.');
     let document:unknown;
     try { document=JSON.parse(clean); }
     catch(e){throw new Error('Invalid JSON: '+(e instanceof Error?e.message:'Unable to parse document'));}
@@ -167,7 +168,7 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
       <div className="stepup-controls" style={{border:'1px dashed currentColor',padding:12,borderRadius:8,outline:draggingClassification?'2px solid currentColor':undefined}}
         onDragOver={e=>{e.preventDefault();if(!loadingClassification&&!importing){e.dataTransfer.dropEffect='copy';setDraggingClassification(true);}}}
         onDragLeave={()=>setDraggingClassification(false)}
-        onDrop={e=>{e.preventDefault();setDraggingClassification(false);if(loadingClassification||importing)return;if(e.dataTransfer.files.length===1)loadClassificationFile(e.dataTransfer.files[0]);else setImportStatus('Drop exactly one JSON file.');}}>
+        onDrop={e=>{e.preventDefault();setDraggingClassification(false);if(loadingClassification||importing)return;if(e.dataTransfer.files.length===1)loadClassificationFile(e.dataTransfer.files[0]);else {setClassification('');setClassificationName('');setImportStatus('Drop exactly one JSON file.');}}}>
         <input ref={classificationInput} type="file" accept=".json,application/json" aria-label="Choose classification JSON file" hidden
           disabled={loadingClassification||importing} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)loadClassificationFile(file);}}/>
         <button type="button" className="stepup-btn" disabled={loadingClassification||importing} onClick={()=>classificationInput.current?.click()}>Upload JSON file</button>
