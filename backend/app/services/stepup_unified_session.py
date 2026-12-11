@@ -17,7 +17,7 @@ class UnifiedPaperSession:
     def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,index_master(master),segments
-        self.plan=scanner_plan(catalog,selected)
+        self.plan=scanner_plan(catalog,selected,segments=segments)
         self.sectors=sector_plan(catalog,self.plan)
         self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
         self.market=Regime()
