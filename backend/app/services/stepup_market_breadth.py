@@ -277,6 +277,6 @@ def sector_watches(rows, plan, market, regimes, at):
             side,reason=None,"OPPOSITE_BROAD_MARKET"
         watches=gate_watches(rows,plan["candidates"].get(sector,{}),
                              {"admitted_side":side},top_n=2)
-        result.append({"sector":sector,**breadth,"admitted_side":side,"reason":reason,
+        result.append({"sector":sector,**breadth,"observed_admitted_side":breadth["admitted_side"],"admitted_side":side,"reason":reason,
                        "watches":[{**w,"sector":sector} for w in watches]})
     return result
