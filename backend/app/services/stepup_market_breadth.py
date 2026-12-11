@@ -106,8 +106,8 @@ def equity_identities(catalog):
             # Fixed reference venue for the snapshot universe, not a
             # tick-by-tick switch to whichever price moves in our favor.
             reference[identity]=min(members,key=lambda k:(
-                not stocks[k]["fno"], not stocks[k]["option_eligible"],
-                stocks[k]["exchange"]!="NSE", k))
+                stocks[k]["exchange"]!="NSE", not stocks[k]["fno"],
+                not stocks[k]["option_eligible"], k))
     return mapping,reference,sorted(quarantined),identity_quality
 
 
@@ -143,12 +143,16 @@ def scanner_plan(catalog, selected):
             candidate_groups["INDEX:"+normalized(item["symbol"])].append(key)
     candidates={identity:min(keys,key=lambda k:(catalog[k]["exchange"]!="NSE",k))
                 for identity,keys in sorted(candidate_groups.items())}
+    venue_counts={"NSE":0,"BSE":0}
+    for key in candidates.values():
+        venue_counts[catalog[key]["exchange"]]+=1
     # Full broker F&O equity reference universe is intentionally independent
     # of the account's editable candidate watchlist. Index rows are context.
     indices=sorted(k for k,v in catalog.items() if market_group(v)=="equity_index" and v["quote_supported"])
     scan_keys=sorted(set(reference.values())|set(candidates.values())|set(indices))
     return {"references":reference,"candidates":candidates,"indices":indices,
-            "scan_keys":scan_keys,"quarantine":quarantine,"identity_quality":quality}
+            "scan_keys":scan_keys,"quarantine":quarantine,"identity_quality":quality,
+            "candidate_venues":venue_counts}
 
 
 def summarize_breadth(rows, references, *, min_members=2):
@@ -157,7 +161,7 @@ def summarize_breadth(rows, references, *, min_members=2):
     moves=[]
     for key in references.values():
         r=rows.get(key,{})
-        if not r.get("data_eligible") or not r.get("trend_ready"):
+        if not r.get("data_eligible") or not r.get("trend_ready") or not isinstance(r.get("trend_return"),(int,float)) or not isfinite(r["trend_return"]):
             continue
         fresh+=1
         sign=r.get("trend_direction")
