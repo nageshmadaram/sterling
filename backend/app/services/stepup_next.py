@@ -13,6 +13,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from app.engines.stepup import STEPUP_UNIVERSE_42, StepUpLadderEngine
+from app.engines.stepup.engine import normalize_symbol, resolve_instrument_type
 
 IST = ZoneInfo("Asia/Kolkata")
 POLICY = "stepup-next-v1"
@@ -50,8 +51,20 @@ class SymbolEvidence:
 
 
 class StepUpNextBook:
-    def __init__(self, session_date: str):
+    def __init__(self, session_date: str, *, instrument_types=None):
         self.session_date = session_date
+        # Existing callers keep the frozen original universe. Dynamic callers
+        # must supply explicitly classified, canonical broker instruments.
+        self.instrument_types = None if instrument_types is None else dict(instrument_types)
+        if self.instrument_types is not None:
+            if not self.instrument_types:
+                raise ValueError("empty dynamic signal universe")
+            for symbol, kind in self.instrument_types.items():
+                if normalize_symbol(symbol) != symbol or kind not in ("stock", "index"):
+                    raise ValueError("explicit canonical instrument classification required")
+                resolve_instrument_type(symbol, kind)
+        self.universe = STEPUP_UNIVERSE_42 if self.instrument_types is None else tuple(self.instrument_types)
+        self.allowed_symbols = frozenset(self.universe)
         self.engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
         self.symbols: dict[str, SymbolEvidence] = {}
         self.invalid: dict[str, str] = {}
@@ -102,7 +115,7 @@ class StepUpNextBook:
 
     def observe(self, symbol: str, sample: Any) -> None:
         """Use timestamped ticker observations only, never candle extrema."""
-        if self.overflow or symbol not in STEPUP_UNIVERSE_42 or symbol in self.invalid:
+        if self.overflow or symbol not in self.allowed_symbols or symbol in self.invalid:
             return
         if sample.source != "ticker" or sample.from_post_close_feed:
             return
@@ -130,7 +143,8 @@ class StepUpNextBook:
                 return
             self.engine.seed_from_open_bar(
                 symbol=symbol, session_date=self.session_date,
-                session_open=opening, bar0_close=price, ts=sample.hms)
+                session_open=opening, bar0_close=price, ts=sample.hms,
+                explicit_type=self.instrument_types[symbol] if self.instrument_types is not None else None)
             evidence = SymbolEvidence(float(opening), float(price), sample.hms, epoch, receipt)
             evidence.path.append((epoch, float(price)))
             self.symbols[symbol] = evidence
@@ -181,7 +195,7 @@ class StepUpNextBook:
 
     def restore_history(self, loaded: Any) -> None:
         """Restore historical evidence only, never re-enable live admission after a gap."""
-        replay = StepUpNextBook(self.session_date)
+        replay = StepUpNextBook(self.session_date, instrument_types=self.instrument_types)
         recorded_symbols = set()
         recorded_count = 0
         for sym, bucket in loaded.by_symbol.items():
@@ -226,7 +240,7 @@ class StepUpNextBook:
         rows = []
         now_ms = int(now.timestamp() * 1000)
         open_now = market_open and now.date().isoformat() == self.session_date
-        for sym in ((only_symbol,) if only_symbol is not None else STEPUP_UNIVERSE_42):
+        for sym in ((only_symbol,) if only_symbol is not None else self.universe):
             evidence = self.symbols.get(sym)
             state = self.engine.get_state(sym)
             row: dict[str, Any] = {"symbol": sym, "status": "WAIT", "data_eligible": False, "direction": None,
