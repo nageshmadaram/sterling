@@ -141,3 +141,81 @@ def test_legacy_mode_cannot_override_wrong_session_or_live_flag():
     universe["selected_at"] = "2026-12-09T11:32:00+05:30"
     with pytest.raises(ValueError, match="CAPTURE_SESSION_DATE_MISMATCH"):
         capture_provenance(summary, universe, START.date(), allow_unverified_legacy=True)
+
+
+def test_breadth_majority_and_tie_rules():
+    from scripts.research_stepup_snapshot_recovery import majority_shortlist
+    buys = list("ABCDEFG")
+    sells = list("XYZ")
+    assert majority_shortlist(buys, sells) == ("BUY", tuple("ABCDE"))
+    assert majority_shortlist(sells, buys) == ("SELL", tuple("ABCDE"))
+    assert majority_shortlist(["A"], ["B"]) == (None, ())
+    assert majority_shortlist([], []) == (None, ())
+
+
+def watch(sym, direction, rr=2):
+    return {"symbol": sym, "direction": direction, "status": "WATCH",
+            "data_eligible": True, "reward_risk": rr}
+
+
+def test_next_top5_only_winning_direction_and_preserves_protection_data():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    book = BreadthFilter("next_top5", START.date())
+    rows = {str(i): watch(str(i), "BUY", i+1) for i in range(7)}
+    rows["PE"] = watch("PE", "SELL", 99)
+    filtered = book.entry_rows(rows, int(START.timestamp()*1000))
+    assert {s for s, r in filtered.items() if r["status"] == "WATCH"} == set("23456")
+    assert filtered["PE"]["data_eligible"] is True
+    assert rows["PE"]["status"] == "WATCH"
+
+
+def test_next_tie_blocks_new_entries():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    book = BreadthFilter("next_top5", START.date())
+    rows = {"A": watch("A", "BUY"), "B": watch("B", "SELL")}
+    assert all(r["status"] == "WAIT" for r in
+               book.entry_rows(rows, int(START.timestamp()*1000)).values())
+
+
+def reference(receipt, *, complete=True):
+    from app.engines.stepup import STEPUP_UNIVERSE_42
+    syms = list(STEPUP_UNIVERSE_42)
+    rows = {}
+    for i, sym in enumerate(syms):
+        direction = "BUY" if i < 25 else "SELL"
+        rank = 25-i if i < 25 else i-24
+        rows[sym] = {"direction": direction, "raw_cells": [f"{rank}.{sym}"]}
+    return {"response_received": receipt.isoformat(), "complete": complete, "rows": rows}, syms
+
+
+def test_reference_top5_respects_capture_clock_and_display_rank():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    book = BreadthFilter("php_top5", START.date())
+    source, syms = reference(START+timedelta(seconds=2))
+    book.queue_source(source)
+    assert book.shortlist({}, int(START.timestamp()*1000)) == (None, ())
+    assert book.shortlist({}, int((START+timedelta(seconds=2)).timestamp()*1000)) == (
+        "BUY", tuple(reversed(syms[20:25])))
+    assert book.shortlist({}, int((START+timedelta(seconds=33)).timestamp()*1000)) == (None, ())
+
+
+def test_reference_incomplete_supersedes_previous_complete_frame():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    book = BreadthFilter("php_top5", START.date())
+    source, _ = reference(START)
+    incomplete, _ = reference(START+timedelta(seconds=1), complete=False)
+    book.queue_source(source)
+    book.queue_source(incomplete)
+    assert book.shortlist({}, int(START.timestamp()*1000))[0] == "BUY"
+    assert book.shortlist({}, int((START+timedelta(seconds=1)).timestamp()*1000)) == (None, ())
+
+
+def test_reference_filter_excludes_opposite_direction_even_if_ranked():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    book = BreadthFilter("php_top5", START.date())
+    source, syms = reference(START)
+    book.queue_source(source)
+    rows = {s: watch(s, "BUY") for s in syms}
+    rows[syms[24]] = watch(syms[24], "SELL")
+    filtered = book.entry_rows(rows, int(START.timestamp()*1000))
+    assert {s for s, r in filtered.items() if r["status"] == "WATCH"} == set(syms[20:24])
