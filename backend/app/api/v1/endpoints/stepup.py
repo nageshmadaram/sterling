@@ -142,3 +142,13 @@ async def get_next_observed_history(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
     return await stepup_next_observed_history.get_history(user,session_date,account_id)
+
+
+@router.get("/next-runtime-status")
+async def get_next_runtime_status(
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return stepup_dynamic_scan.runtime_status(user,account_id)
