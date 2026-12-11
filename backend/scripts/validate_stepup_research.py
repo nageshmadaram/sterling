@@ -32,6 +32,7 @@ TESTS=(
     "test_stepup_next_utilization_quotes.py","test_stepup_next_utilization.py",
     "test_stepup_standalone_options.py","test_stepup_research_book.py",
     "test_stepup_paper_cards.py","test_stepup_paper_history.py",
+    "test_stepup_next_followthrough.py","test_stepup_dec9_entries.py",
 )
 
 

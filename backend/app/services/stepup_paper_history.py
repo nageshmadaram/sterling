@@ -16,6 +16,7 @@ def validate_report(doc,day,scope):
     if (doc.get("schema")!=1 or doc.get("session_date")!=day or doc.get("account_scope")!=scope
             or doc.get("policy")!=PRIMARY or doc.get("research_only") is not True
             or doc.get("actionable") is not False or doc.get("live_execution") is not False
+            or doc.get("profitability_verified") is not False
             or doc.get("slippage_bps_per_side")!=25
             or not isinstance(doc.get("capture_issues"),list)
             or not all(isinstance(x,str) for x in doc["capture_issues"])
@@ -23,6 +24,8 @@ def validate_report(doc,day,scope):
             or not isinstance(doc.get("cards"),list) or len(doc["cards"])>2000):
         raise ValueError("invalid paper artifact")
     for c in doc["cards"]:
+        if not isinstance(c,dict):
+            raise ValueError("invalid paper card object")
         if (c.get("actionable") is not False or c.get("actual_fill") is not False
                 or c.get("option_target") is not None or c.get("option_stop_price") is not None
                 or c.get("status") not in ("PAPER_CLOSED","PAPER_UNRESOLVED")
@@ -35,8 +38,21 @@ def validate_report(doc,day,scope):
         dt=datetime.fromisoformat(c["entry_at"])
         if dt.tzinfo is None or dt.astimezone(IST).date().isoformat()!=day:
             raise ValueError("invalid paper entry date")
-        if c["status"]=="PAPER_CLOSED" and any(type(c.get(k)) not in (int,float) or not isfinite(c[k]) for k in ("net_pnl","exit_premium_proxy","transaction_charges")):
-            raise ValueError("invalid closed card")
+        for key in ("symbol","contract","expiry"):
+            if not isinstance(c.get(key),str) or not c[key] or len(c[key])>128:
+                raise ValueError("invalid paper contract identity")
+        if date.fromisoformat(c["expiry"]).isoformat()!=c["expiry"] or c["expiry"]<day:
+            raise ValueError("invalid paper expiry")
+        if c["status"]=="PAPER_CLOSED":
+            if (any(type(c.get(k)) not in (int,float) or not isfinite(c[k]) for k in ("net_pnl","exit_premium_proxy","transaction_charges"))
+                    or c["exit_premium_proxy"]<=0 or c["transaction_charges"]<0):
+                raise ValueError("invalid closed card")
+            exit_at=datetime.fromisoformat(c["exit_at"])
+            if (exit_at.tzinfo is None or exit_at.astimezone(IST).date().isoformat()!=day
+                    or exit_at<dt):
+                raise ValueError("invalid paper exit chronology")
+        elif any(c.get(k) is not None for k in ("exit_at","exit_premium_proxy","net_pnl","transaction_charges")):
+            raise ValueError("unresolved card cannot report realized economics")
     return doc
 
 
@@ -57,7 +73,9 @@ def load_report(day,scope):
             raw=fh.read(MAX_BYTES+1)
             if len(raw)>MAX_BYTES:
                 raise ValueError("report too large")
-        doc=json.loads(raw)
+        def reject_nonfinite(value):
+            raise ValueError("nonfinite JSON value")
+        doc=json.loads(raw,parse_constant=reject_nonfinite)
     finally:
         os.close(fd)
     return validate_report(doc,day,scope)
