@@ -45,6 +45,8 @@ def admit(policy, side, broad, sector, is_index, relative, accelerating):
         return broad == side, "INDEX_MARKET_ALIGNMENT"
     if broad == side and sector == side:
         return True, "MARKET_SECTOR_ALIGNMENT"
+    if broad == side and sector in ("MIXED", "SIDEWAYS"):
+        return relative and accelerating, "MARKET_LED_STOCK_ACCELERATION"
     if broad in ("MIXED", "SIDEWAYS") and sector == side:
         return True, "SECTOR_LEADERSHIP"
     if broad in ("MIXED", "SIDEWAYS") and sector in ("MIXED", "SIDEWAYS"):
