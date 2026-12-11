@@ -17,7 +17,7 @@ from app.services.stepup_unified import evaluate as evaluate_unified
 from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services import stepup_next_observed_history as observed_history
 from app.services.stepup_next_qualification import select_original
-from app.services.stepup_unified_options import select_contract, preview, MAX_QUOTE_AGE_MS
+from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -157,7 +157,9 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 state["option_previews"]={}
                 try:
                     master,_,_=await client.get_strategy_instrument_catalog()
-                    contracts={r["key"]:select_contract(catalog[r["key"]],r,master,date.fromisoformat(day),config["segments"]) for r in watches}
+                    option_index=index_master(master)
+                    state["option_index"]=option_index
+                    contracts={r["key"]:select_contract(catalog[r["key"]],r,option_index,date.fromisoformat(day),config["segments"]) for r in watches}
                     keys=sorted({c["key"] for c in contracts.values() if c})
                     if keys:
                         if len(keys)>500:
@@ -209,7 +211,12 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                   and special_session(now.date()) is None and now.hour*60+now.minute<930)
         if ticker_state is not None:
             latest=ticker_book.snapshot(user.user_id,ticker_state,now,market_open=open_now)
-            checked=select_original(latest["rows"],book.rows(now) if open_now else {},plan,sectors,market,
+            final_rows=book.rows(now) if open_now else {}
+            final_breadth=summarize_breadth(final_rows,plan["references"])
+            if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
+                final_breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
+            market=state["market"].update(final_breadth,evaluation_at)
+            checked=select_original(latest["rows"],final_rows,plan,sectors,market,
                 trackers=state["original_trackers"],at=evaluation_at)
             valid=checked["unified"] if mode=="unified" else checked["sectoral"] if mode=="sector" else checked["lanes"]["market"][:5]
             valid_by_key={r["key"]:r for r in valid}
@@ -227,14 +234,20 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         quote_age=ms(now)-ms(clock(p["quote_time"]))
                     except (ValueError,TypeError,KeyError,OverflowError):
                         quote_age=-1
-                    if p.get("status")=="OBSERVED_DEPTH" and not 0<=quote_age<=MAX_QUOTE_AGE_MS:
-                        p={"status":"WAIT","reason":"OPTION_DEPTH_STALE","contract":p.get("contract"),"live_execution":False}
+                    if p.get("status")=="OBSERVED_DEPTH":
+                        current_contract=select_contract(catalog[row["key"]],row,state.get("option_index",{}),date.fromisoformat(day),config["segments"])
+                        prior_contract=p.get("contract") or {}
+                        if not 0<=quote_age<=MAX_QUOTE_AGE_MS:
+                            p={"status":"WAIT","reason":"OPTION_DEPTH_STALE","contract":prior_contract,"live_execution":False}
+                        elif not current_contract or current_contract["instrument_token"]!=prior_contract.get("instrument_token") or current_contract["key"]!=prior_contract.get("key"):
+                            p={"status":"WAIT","reason":"OPTION_SELECTION_CHANGED","contract":current_contract,"live_execution":False}
                     item["option_preview"]=p
                 confirmed.append(item)
             watches=confirmed if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
             latest["qualified_counts"]=checked["qualified_counts"]
             latest["raw_watch_count"]=len(checked["raw_watches"])
             original=latest
+            sector_results=sector_watches(final_rows,sectors,market,state["sectors"],evaluation_at) if doc else []
             # The original endpoint must never expose experimental watches
             # under a generic "unified" or sector-results response field.
             unified={**checked,"raw_watches":[display(r) for r in checked["raw_watches"]],
@@ -251,7 +264,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "context_batch_span_seconds":state.get("context_batch_span_seconds"),
                 "supervisor_last_cycle_at":state.get("supervisor_last_cycle_at"),"universe_fingerprint":universe_id,
                 "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
-                "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
+                "reference_count":len(plan["references"]),"observed_listing_count":sum(r.get("data_eligible") is True for r in (final_rows if ticker_state is not None else rows).values()),
+                "requested_listing_count":len(eligible),
                 "fresh_count":market["fresh"],"buy_count":market["buy"],"sell_count":market["sell"],
                 "watch_count":len(watches),"watches":watches,"market_breadth":market,
                 "unified":unified,"sector_results":sector_results,"sector_mapping_coverage":sectors["coverage"] if doc else None,
