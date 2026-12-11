@@ -71,6 +71,10 @@ class UnifiedPaperSession:
         if not isinstance(events,list) or type(connected) is not bool:
             raise ValueError("explicit ticker evidence required")
         self.ticker_connected=connected
+        if not connected:
+            # An interrupted batch has no provable contiguous path. Do not
+            # settle a stop/target from an observation after an unknown gap.
+            self.original.invalidate_seeded("Ticker continuity unavailable in recorded frame",ms(receipt))
         for event in events:
             if not isinstance(event,dict) or set(event)!={"token","received_ms","tick","opening"}:
                 raise ValueError("invalid recorded ticker event")
@@ -81,12 +85,12 @@ class UnifiedPaperSession:
                 raise ValueError("noncausal or foreign ticker event")
             self.last_ticker_receipt=received
             self.ticker_observations+=1
+            if not connected:
+                continue
             try:
                 observe_record(self.original,token,event["tick"],event["opening"],received)
             except (ValueError,TypeError,KeyError,OverflowError):
                 self.ticker_rejected+=1
-        if not connected:
-            self.original.invalidate_seeded("Ticker continuity unavailable in recorded frame",ms(receipt))
 
     def _evaluation(self, rows, market, sectors, receipt, *, at):
         if self.original is None:
