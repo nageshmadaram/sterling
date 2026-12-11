@@ -20,6 +20,8 @@ from pathlib import Path
 paths=sorted(Path("backend/app/services").glob("stepup_unified*.py"))
 paths+=list(map(Path,("backend/app/services/stepup_dynamic_scan.py",
     "backend/app/services/stepup_dynamic_book.py","backend/app/services/stepup_market_breadth.py",
+    "backend/app/services/stepup_next.py","backend/app/services/stepup_next_dynamic_ticker.py",
+    "backend/app/services/stepup_next_qualification.py",
     "backend/app/services/strategy_universe.py","backend/app/services/strategy_universe_config.py",
     "backend/app/api/v1/endpoints/stepup.py","backend/scripts/run_stepup_unified_research.py",
     "backend/scripts/run_stepup_unified_daily.py","backend/scripts/publish_stepup_unified_summary.py",
@@ -36,6 +38,7 @@ assert routes["/stepup/unified-history"]=={"GET"}
 assert routes["/stepup/dynamic-scan"]=={"GET"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
+"$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
 (cd frontend && npm run build)
 echo "UNIFIED_BUILD=PASS"
 echo "SOURCE_REVISION=$(git rev-parse HEAD)"
