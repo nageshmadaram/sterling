@@ -13,7 +13,7 @@ from app.engines.stepup import (
     STEPUP_UNIVERSE_42,
     V4_FACTORS,
 )
-from app.services import stepup_signals, stepup_paper_history, strategy_universe_config
+from app.services import stepup_signals, stepup_paper_history, strategy_universe_config, stepup_dynamic_scan
 
 router = APIRouter(prefix="/stepup", tags=["stepup"])
 
@@ -97,3 +97,13 @@ async def put_stepup_universe(
     response.headers["Cache-Control"] = "no-store, private"
     return await strategy_universe_config.save_universe(
         user, account_id, update.config, update.expected_revision)
+
+
+@router.get("/dynamic-scan")
+async def get_dynamic_stepup_scan(
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await stepup_dynamic_scan.scan(user, account_id)
