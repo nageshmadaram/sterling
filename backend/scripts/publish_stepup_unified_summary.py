@@ -67,6 +67,11 @@ def prepare(source, output):
                          for name,p in result["policies"].items()},
              "research_only":True,"actionable":False,"live_execution":False,"promotion_eligible":False,
              "qualification":"Reproduced paper quote proxies, not actual fills or validated returns."}
+    if result.get("signal_source")=="original":
+        summary.update({k:result[k] for k in ("signal_source","ticker_supported","ticker_seeded",
+            "ticker_observations","ticker_rejected","ticker_blocked_frames","ticker_unsupported")})
+    else:
+        summary["signal_source"]="experimental"
     validate_summary(summary,summary["day"],summary["account_scope"])
     write(output,summary)
     print(json.dumps({"summary":str(output),"day":summary["day"],
