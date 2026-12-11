@@ -37,7 +37,19 @@ def read_spec(path: Path, day: date):
         raise ValueError("index cannot be classified as stock")
     unsupported = sorted(s for s in indices if s not in INDEX_STOP_DISTANCES)
     tradable = {s:t for s,t in kinds.items() if s not in unsupported}
+    quote_keys = doc.get('quote_keys')
+    option_exchanges = doc.get('option_exchanges')
+    if quote_keys is not None:
+        if (not isinstance(quote_keys,dict) or set(quote_keys)!=set(symbols)
+                or any(not isinstance(k,str) or ':' not in k or k.split(':',1)[0] not in ('NSE','BSE') or not k.split(':',1)[1] for k in quote_keys.values())
+                or len(set(quote_keys.values()))!=len(symbols)):
+            raise ValueError('invalid dated underlying quote mapping')
+    if option_exchanges is not None:
+        if (not isinstance(option_exchanges,dict) or set(option_exchanges)!=set(tradable)
+                or any(e not in ('NFO','BFO') for e in option_exchanges.values())):
+            raise ValueError('invalid dated option exchange mapping')
     return {"symbols":tuple(symbols), "instrument_types":kinds,
             "tradable_types":tradable, "sector_by_symbol":sectors,
             "index_symbols":tuple(indices), "unsupported_index_policies":unsupported,
-            "source":doc["source"]}
+            "source":doc["source"], "quote_keys":quote_keys,
+            "option_exchanges":option_exchanges}
