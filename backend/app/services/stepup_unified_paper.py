@@ -149,6 +149,23 @@ class PaperLane:
         # proceeds from an exit observed in this same option response.
         before_net=self.net
         open_before=list(self.positions.items())
+        # Reconcile existing liquidation evidence before any pending fill.
+        # Do not admit additional risk on a missing mark or breached loss limit.
+        prior_equity=before_net
+        prior_mark_complete=True
+        for _,pos in open_before:
+            contract=pos.intent.contract
+            mark=bid_observation(contract,quotes.get(contract["key"]),receipt,-1)
+            if mark is None or mark[1]<pos.last_quote:
+                prior_mark_complete=False
+                continue
+            sell=mark[0]*(1-self.slip)
+            prior_equity+=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
+        if before_net<=-self.limits.capital*self.limits.max_session_loss_fraction or (
+                prior_mark_complete and prior_equity<=-self.limits.capital*self.limits.max_session_loss_fraction):
+            self.session_halted=True
+            for _,pos in open_before:
+                self.exit(pos,"SESSION_LOSS_LIMIT",at)
         for k,intent in list(self.pending.items()):
             c=intent.contract
             row=rows.get(intent.key,{})
@@ -157,7 +174,7 @@ class PaperLane:
             fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
             del self.pending[k]
             reason=None
-            if (self.session_halted or not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
+            if (self.session_halted or not prior_mark_complete or not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
                     or not time(9,15)<=receipt.time()<time(15,30)):
                 reason="SIGNAL_INVALIDATED"
             elif not fresh_quote or request<=intent.decided:
@@ -291,7 +308,7 @@ class PaperLane:
         for side in ("CE","PE"):
             trades=[t for t in self.trades if t["side"]==side]
             side_metrics[side]={"closed_trades":len(trades),"net_closed_pnl":sum(t["net"] for t in trades)}
-        return {"policy":self.policy,"closed_trades":len(self.trades),
+        return {"policy":self.policy,"slippage_bps":self.slippage_bps,"closed_trades":len(self.trades),
                 "gross_closed_pnl":sum(t["gross"] for t in self.trades),
                 "modeled_charges":sum(t["gross"]-t["net"] for t in self.trades),
                 "net_expectancy":self.net/len(self.trades) if self.trades else None,
