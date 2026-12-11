@@ -91,6 +91,11 @@ class PaperLane:
         self.finished=False
         self.peak_committed=0.
         self.peak_positions=0
+        self.mark_peak=0.
+        self.mark_drawdown=0.
+        self.mark_frames=0
+        self.missing_mark_frames=0
+        self.session_halted=False
 
     def required_contracts(self):
         return {x.contract["key"]:x.contract for x in self.pending.values()} | {
@@ -119,7 +124,7 @@ class PaperLane:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
-    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt):
+    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
 
         The caller must capture all selected and required held/pending contract
@@ -152,14 +157,14 @@ class PaperLane:
             fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
             del self.pending[k]
             reason=None
-            if (not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
+            if (self.session_halted or not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
                     or not time(9,15)<=receipt.time()<time(15,30)):
                 reason="SIGNAL_INVALIDATED"
             elif not fresh_quote or request<=intent.decided:
                 reason="NO_LATER_EXECUTABLE_DEPTH"
             else:
                 commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
-                reason=admission(self.limits,self.commitments(),commitment,before_net)
+                reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 continue
@@ -212,7 +217,34 @@ class PaperLane:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
                 self.exit(p,"OPTION_DEPTH_STALE",at)
-        if not fresh or not time(9,15)<=receipt.time()<time(15,0):
+        # Mark every open long option at the available real bid, net of
+        # modeled liquidation costs. Never forward-fill an absent mark.
+        equity=self.net
+        complete=True
+        for p in self.positions.values():
+            c=p.intent.contract
+            q=bid_observation(c,quotes.get(c["key"]),receipt,-1)
+            if q is None or q[1]<p.last_quote:
+                complete=False
+                continue
+            sell=q[0]*(1-self.slip)
+            equity+=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
+        if complete:
+            self.mark_frames+=1
+            self.mark_peak=max(self.mark_peak,equity)
+            self.mark_drawdown=max(self.mark_drawdown,self.mark_peak-equity)
+        else:
+            self.missing_mark_frames+=1
+        if self.net<=-self.limits.capital*self.limits.max_session_loss_fraction or (
+                complete and equity<=-self.limits.capital*self.limits.max_session_loss_fraction):
+            self.session_halted=True
+        if self.session_halted:
+            for k,intent in list(self.pending.items()):
+                self.emit("ENTRY_CANCELLED",at,intent.ident,reason="SESSION_LOSS_LIMIT")
+                del self.pending[k]
+            for p in self.positions.values():
+                self.exit(p,"SESSION_LOSS_LIMIT",at)
+        if self.session_halted or not complete or not fresh or not time(9,15)<=receipt.time()<time(15,0):
             return
         for r in evaluation["lanes"][self.policy]:
             key=key_of(r)
@@ -228,7 +260,7 @@ class PaperLane:
             if not p:
                 continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
-            reason=admission(self.limits,self.commitments(),commitment,self.net)
+            reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
             if reason:
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
@@ -265,7 +297,11 @@ class PaperLane:
                 "net_expectancy":self.net/len(self.trades) if self.trades else None,
                 "profit_factor":wins/losses if losses else None,
                 "win_rate":sum(t["net"]>0 for t in self.trades)/len(self.trades) if self.trades else None,
-                "closed_trade_drawdown":drawdown,"peak_cash_committed":self.peak_committed,
+                "closed_trade_drawdown":drawdown,
+                "observed_mark_drawdown":self.mark_drawdown if self.mark_frames else None,
+                "complete_mark_drawdown":self.mark_drawdown if self.mark_frames and not self.missing_mark_frames else None,
+                "mark_frames":self.mark_frames,"missing_mark_frames":self.missing_mark_frames,
+                "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
