@@ -42,6 +42,17 @@ def key_of(row):
     return row.get("key") or row["symbol"]
 
 
+def original_exit_reason(outcomes, listing, transition):
+    """Use the original recorded transition, not the latest ladder geometry."""
+    record=outcomes.get((listing,transition))
+    if not record:
+        return "ORIGINAL_OUTCOME_UNAVAILABLE"
+    return {"PENDING":None,"STOP_OBSERVED":"ORIGINAL_STOP_OBSERVED",
+            "TARGET_OBSERVED":"ORIGINAL_TARGET_OBSERVED",
+            "UNRESOLVED_GAP":"ORIGINAL_UNRESOLVED_GAP",
+            "UNRESOLVED_CLOSE":"ORIGINAL_UNRESOLVED_CLOSE"}.get(record.get("outcome"),"ORIGINAL_OUTCOME_UNAVAILABLE")
+
+
 @dataclass
 class Intent:
     key: str
@@ -124,7 +135,7 @@ class PaperLane:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
-    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None):
+    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
 
         The caller must capture all selected and required held/pending contract
@@ -174,7 +185,9 @@ class PaperLane:
             fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
             del self.pending[k]
             reason=None
-            if (self.session_halted or not prior_mark_complete or not fresh or not qualifies(intent.key,intent.ident,side) or receipt.time()>=time(15,0)
+            if (self.session_halted or not prior_mark_complete or not fresh or not qualifies(intent.key,intent.ident,side)
+                    or (original_outcomes is not None and original_exit_reason(original_outcomes,intent.key,intent.ident[1]) is not None)
+                    or receipt.time()>=time(15,0)
                     or not time(9,15)<=receipt.time()<time(15,30)):
                 reason="SIGNAL_INVALIDATED"
             elif not fresh_quote or request<=intent.decided:
@@ -219,6 +232,12 @@ class PaperLane:
                 continue
             if receipt.time()>=time(15,20):
                 self.exit(p,"SESSION_TIME_EXIT",at)
+            elif original_outcomes is not None:
+                reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
+                if reason:
+                    self.exit(p,reason,at)
+                elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
+                    self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
             elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
                 self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
             else:
