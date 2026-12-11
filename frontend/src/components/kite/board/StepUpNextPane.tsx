@@ -35,15 +35,20 @@ function HistoryTable({ title, rows }: { title: string; rows: StepUpHistoricalWa
   </div>;
 }
 
-export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen }: {
+export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen, onLegacyLiveChange }: {
   data?: StepUpNextResponse | null;
   sessionDate?: string;
   blocked?: string | null;
   loading: boolean;
   marketOpen: boolean;
+  onLegacyLiveChange?: (enabled: boolean) => void;
 }) {
-  const [viewOverride, setView] = useState<'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
+  const [viewOverride, setViewOverride] = useState<'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
   const view = viewOverride ?? 'universe';
+  const setView = (next: NonNullable<typeof viewOverride>) => {
+    setViewOverride(next);
+    onLegacyLiveChange?.(next === 'live');
+  };
   const [selectedDate, setSelectedDate] = useState('');
   const [requestedDate, setRequestedDate] = useState('');
   const [search, setSearch] = useState('');
