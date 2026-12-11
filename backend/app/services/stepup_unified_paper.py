@@ -174,6 +174,8 @@ class PaperLane:
                                       guard,premium_guard,ms(clock(p["quote_time"])))
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
+        self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
+        self.peak_positions=max(self.peak_positions,len(self.positions))
         for k,p in open_before:
             c=p.intent.contract
             row=rows.get(p.intent.key,{})
@@ -210,8 +212,6 @@ class PaperLane:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
                 self.exit(p,"OPTION_DEPTH_STALE",at)
-        self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
-        self.peak_positions=max(self.peak_positions,len(self.positions))
         if not fresh or not time(9,15)<=receipt.time()<time(15,0):
             return
         for r in evaluation["lanes"][self.policy]:
