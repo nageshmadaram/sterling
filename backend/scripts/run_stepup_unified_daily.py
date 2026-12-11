@@ -22,6 +22,9 @@ from app.core.exchange_calendar import special_session
 from app.services.kite_engine.market_hours import is_trading_day
 from scripts.run_stepup_unified_research import source_commit, read
 from app.services.stepup_unified_portfolio import Limits
+from app.services.stepup_unified_paper import PaperLane
+from app.services.strategy_universe import validate_config
+from app.services.stepup_classification import validate_document
 
 IST=ZoneInfo("Asia/Kolkata")
 
@@ -45,7 +48,67 @@ def snapshot(source,dest):
     os.chmod(dest,0o600)
 
 
+def preflight(config):
+    """Validate local setup without database writes or broker requests."""
+    if not isinstance(config,dict):
+        raise ValueError("research config object required")
+    if config.get("authorized") is not True:
+        raise ValueError("explicit operator market data authorization required")
+    if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
+        raise ValueError("STERLING_LIVE_EXECUTION=0 required")
+    if config.get("source_commit")!=source_commit():
+        raise ValueError("configured source revision does not match checkout")
+    if not isinstance(config.get("account_scope"),str) or not re.fullmatch(r"[0-9a-f]{24}",config["account_scope"]):
+        raise ValueError("explicit account scope required")
+    for k in ("source_db","research_root","settings"):
+        if not isinstance(config.get(k),str) or not Path(config[k]).expanduser().is_absolute():
+            raise ValueError("absolute path required: "+k)
+    for k in ("source_db","settings"):
+        if not Path(config[k]).expanduser().is_file():
+            raise ValueError("required file unavailable: "+k)
+    source=Path(config["source_db"]).expanduser().resolve()
+    base=Path(config["research_root"]).expanduser()
+    if base.is_symlink() or source.is_relative_to(base.resolve()):
+        raise ValueError("research root must be separate from source database")
+    if base.exists() and (not base.is_dir() or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o077):
+        raise ValueError("existing research root must be private")
+    reserve=config.get("minimum_free_bytes")
+    if type(reserve) is not int or reserve<=0:
+        raise ValueError("positive storage reserve required")
+    parent=base
+    while not parent.exists():
+        parent=parent.parent
+    if shutil.disk_usage(parent).free<reserve+source.stat().st_size:
+        raise ValueError("insufficient storage reserve")
+    interval=config.get("interval",15)
+    if type(interval) is not int or not 15<=interval<=25:
+        raise ValueError("capture interval must be 15–25 seconds")
+    settings=read(Path(config["settings"]).expanduser())
+    limits=Limits(**settings["limits"])
+    friction=dict(settings["friction"])
+    if "slippage_scenarios" in friction:
+        scenarios=friction.pop("slippage_scenarios")
+        if ("slippage_bps" in friction or not isinstance(scenarios,list) or not scenarios
+                or any(type(v) not in (int,float) or not 0<=v<=100 for v in scenarios)
+                or len(set(scenarios))!=len(scenarios)):
+            raise ValueError("invalid slippage scenarios")
+        for bps in scenarios:
+            PaperLane("unified",limits,slippage_bps=bps,**friction)
+    else:
+        PaperLane("unified",limits,**friction)
+    if config.get("universe_config"):
+        validate_config(read(Path(config["universe_config"]).expanduser()))
+    if config.get("classification"):
+        validate_document(read(Path(config["classification"]).expanduser()),datetime.now(IST))
+    if config.get("publish_state_root"):
+        root=Path(config["publish_state_root"]).expanduser()
+        if not root.is_absolute() or not root.is_dir():
+            raise ValueError("publication state root must exist")
+    print("UNIFIED_PREFLIGHT=PASS LOCAL_CONFIG_ONLY LIVE_EXECUTION=FALSE")
+
+
 def run(config):
+    preflight(config)
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
         raise ValueError("STERLING_LIVE_EXECUTION=0 required")
     if config.get("authorized") is not True:
@@ -134,8 +197,13 @@ def main():
     os.umask(0o077)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config",type=Path,required=True)
+    p.add_argument("--check",action="store_true",help="validate setup without capture or database writes")
     args=p.parse_args()
-    run(read(args.config))
+    config=read(args.config)
+    if args.check:
+        preflight(config)
+    else:
+        run(config)
 
 
 if __name__=="__main__":
