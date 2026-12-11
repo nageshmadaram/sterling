@@ -7,6 +7,8 @@ This is an isolated paper-research workflow, not live execution. No claim of pos
 - StepUp Next → Unified scanner: dynamic broker catalog, editable selection, independent market and sector breadth, stock momentum/acceleration, six qualification policies, ranked watches and actual option-depth previews.
 - Unified capture/replay: `backend/scripts/run_stepup_unified_research.py`; one shared frame stream across independent policy/cost budgets, later-quote fills, intent cancellation, full-premium cash constraints, signed underlying-return correlation, observed liquidation marks, and adaptive exits.
 - Unified results: `backend/scripts/publish_stepup_unified_summary.py` prepares a read-only summary after exact replay; `/api/v1/stepup/unified-history` and the Unified results tab read operator-installed account-specific summaries.
+- Daily research launcher: `backend/scripts/run_stepup_unified_daily.py`; explicitly authorized, pre-open only, account-scoped, isolated SQLite snapshot, nonblocking lock, immutable daily output, and optional no-overwrite publication.
+- Multi-session comparison: `backend/scripts/compare_stepup_unified_sessions.py` reproduces each capture at the same source commit before comparing matched settings.
 - Historical candle reconciliation is deferred. The capture program does not backfill missing option depth from candles.
 
 ## Prerequisites for subsequent real-data validation
@@ -29,7 +31,50 @@ python -m scripts.publish_stepup_unified_summary --help
 
 Capture requires --output, --settings, --end, --minimum-free-bytes and --authorized; optional --classification, --universe-config, --account-scope and --interval. Replay requires --capture and --output. Summary preparation requires --capture and --output and reproduces the report first. Run replay and summary preparation at the original clean source revision.
 
-The operator installs the prepared summary into the server state directory at `data/stepup-unified/<account_scope>/<day>.json` only after verifying account identity. Do not replace existing evidence silently. The API never places orders or modifies history. No automatic publication or background capture service is installed by these commands.
+The operator installs the prepared summary into the server state directory at `data/stepup-unified/<account_scope>/<day>.json` only after verifying account identity. Do not replace existing evidence silently. The API never places orders or modifies history. The daily launcher implements optional publication; the units remain uninstalled until an operator enables them.
+
+## Unattended capture configuration
+
+Use a clean, pinned research worktree, not the updating runtime checkout. Configure
+`~/.config/sterling/unified-research.json` (private permissions) with these fields:
+
+- `authorized`: explicit true to authorize broker market-data access;
+- `source_commit`: exact pinned checkout commit;
+- `source_db`: absolute source SQLite path (read-only backup; outside research_root);
+- `research_root`: dedicated owner-only directory with adequate storage;
+- `account_scope`: exact 24-hex account scope; no ambiguous account selection;
+- `settings`: absolute path to explicit research settings JSON;
+- `minimum_free_bytes`: explicit positive storage reserve;
+- `interval`: 15–25 seconds (15 recommended for this experimental rolling-window implementation);
+- optional `classification`, `universe_config`, `publish_state_root` absolute paths.
+
+Use a private systemd environment file `~/.config/sterling/unified-research.env`
+with `STERLING_UNIFIED_PYTHON` pointing to the installed backend interpreter and
+`PYTHONPATH` containing the pinned worktree backend and root. Supply the existing
+authorized credential-decryption environment securely; do not copy credentials
+into repository files or reports. The broker must already be logged in at capture
+start; the scheduler never performs login or bypasses broker authorization.
+
+Templates are under `ops/systemd/sterling-unified-research.{service,timer}`.
+The timer schedules 09:10 IST on weekdays; the launcher rejects unverified calendar
+years, skips holidays and nonregular sessions, and refuses late starts. Copying
+and enabling units is an explicit local operator action, not part of deployment.
+Interrupted captures remain intact. The `recover` subcommand can reconstruct
+complete recorded frames into a partial-only report; it refuses truncated rows,
+and the normal publication path rejects recovery reports.
+
+Run `STERLING_PYTHON=/absolute/backend/python bash scripts/verify-stepup-unified.sh`
+from the pinned checkout after installing the existing dependencies. The branch
+CI performs source parsing, dependency install, imports, read-only route checks
+and frontend build without accessing real market data. No synthetic market data
+is used by these checks.
+
+For matched multi-session analysis, invoke
+`python -m scripts.compare_stepup_unified_sessions --capture /absolute/session1/capture --capture /absolute/session2/capture --output /new/report.json`.
+Every input is replayed before comparison; mismatched source, settings, account,
+universe-selection policy, or collection interval are rejected. The output
+explicitly labels coverage issues, unresolved positions and missing marks.
+Daily capital is reset by design, so aggregated P&L is not compounding evidence.
 
 ## Acceptance and remaining verification
 
