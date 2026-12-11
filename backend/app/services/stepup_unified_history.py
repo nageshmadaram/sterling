@@ -10,6 +10,7 @@ from app.core.state_paths import state_path
 from app.services import stepup_signals, stepup_tape
 from app.services.stepup_unified import POLICIES
 from app.services.stepup_unified_portfolio import number
+from app.services.stepup_unified_coverage import validate_coverage, issues_for_coverage
 
 IST=ZoneInfo("Asia/Kolkata")
 MAX_BYTES=1024*1024
@@ -19,7 +20,7 @@ METRICS=("net_closed_pnl","complete_net_pnl","net_expectancy","profit_factor","w
 
 
 def validate_summary(doc,day,scope):
-    if (not isinstance(doc,dict) or doc.get("schema")!="stepup-unified-summary-v1"
+    if (not isinstance(doc,dict) or doc.get("schema")!="stepup-unified-summary-v2"
             or doc.get("day")!=day or doc.get("account_scope")!=scope
             or doc.get("live_execution") is not False or doc.get("promotion_eligible") is not False
             or doc.get("research_only") is not True or doc.get("actionable") is not False
@@ -28,11 +29,14 @@ def validate_summary(doc,day,scope):
             or not re.fullmatch(r"[0-9a-f]{40}",doc.get("source_commit") or "")
             or not re.fullmatch(r"[0-9a-f]{64}",doc.get("frames_sha256") or "")):
         raise ValueError("invalid Unified artifact identity")
-    for k in ("frames","missing_required_option_quotes"):
+    for k in ("frames","requested_option_quotes","missing_required_option_quotes"):
         if type(doc.get(k)) is not int or doc[k]<0:
             raise ValueError("invalid coverage")
     if doc["frames"]==0:
         raise ValueError("empty report")
+    validate_coverage(doc.get("coverage"),doc["frames"],doc["requested_option_quotes"],doc["missing_required_option_quotes"])
+    if not set(issues_for_coverage(doc))<=set(doc["capture_issues"]):
+        raise ValueError("missing coverage warnings")
     if not isinstance(doc.get("policies"),dict) or not doc["policies"] or len(doc["policies"])>606:
         raise ValueError("invalid policy set")
     grouped={}
