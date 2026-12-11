@@ -66,7 +66,7 @@ def payload(catalog, coverage, config, *, search="", segment="", offset=0, limit
             "quote_supported_count":sum(catalog[k]["quote_supported"] for k in selected),
             "unavailable_saved_keys":sorted((set(config["include"])|set(config["exclude"]))-catalog.keys()),
             "match_count":len(rows),"offset":offset,"limit":limit,
-            "items":[{**v,"selected":v["key"] in selected,"scanner_exclusion":scanner_exclusion(v)} for v in rows[offset:offset+limit]],
+            "items":[{**v,"selected":v["key"] in selected,"scanner_exclusion":scanner_exclusion(v,config['segments'])} for v in rows[offset:offset+limit]],
             "live_execution":False,"strategy_eligibility_verified":False}
 
 
