@@ -5,6 +5,7 @@ A nonblocking OS lock protects the entire daily capture, replay and optional
 summary publication. Incomplete captures are preserved, not overwritten.
 """
 import argparse
+from contextlib import closing
 from datetime import datetime, time
 import fcntl
 import json
@@ -20,7 +21,7 @@ from zoneinfo import ZoneInfo
 from app.core.exchange_calendar import special_session
 from app.services.kite_engine.market_hours import is_trading_day
 from scripts.run_stepup_unified_research import source_commit, read
-from scripts.stepup_unified_portfolio import Limits
+from app.services.stepup_unified_portfolio import Limits
 
 IST=ZoneInfo("Asia/Kolkata")
 
@@ -35,9 +36,9 @@ def require_private_directory(path):
 def snapshot(source,dest):
     if not source.is_file() or dest.exists():
         raise ValueError("existing source database and unused snapshot destination required")
-    with sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=30) as src:
+    with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=30)) as src:
         src.execute("PRAGMA query_only=ON")
-        with sqlite3.connect(dest) as out:
+        with closing(sqlite3.connect(dest)) as out:
             src.backup(out,pages=256,sleep=.1)
             if out.execute("PRAGMA quick_check").fetchone()!=("ok",):
                 raise ValueError("isolated database snapshot failed quick check")
@@ -77,10 +78,11 @@ def run(config):
     env=os.environ.copy()
     env["STERLING_LIVE_EXECUTION"]="0"
     env["STERLING_ROOT"]=str(Path(__file__).resolve().parents[2])
-    env["PYTHONPATH"]=str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"]=str(Path(__file__).resolve().parents[1])+os.pathsep+env["STERLING_ROOT"]
     env["PYTHONDONTWRITEBYTECODE"]="1"
     env["GIT_OPTIONAL_LOCKS"]="0"
-    with (base/".daily.flock").open("a") as lock:
+    lock_fd=os.open(base/".daily.flock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(lock_fd,"a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         run_dir=base/scope/day
         require_private_directory(run_dir.parent)
