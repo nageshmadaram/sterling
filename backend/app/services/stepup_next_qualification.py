@@ -36,7 +36,8 @@ def select_original(signal_rows, context_rows, plan, sectors, market, *, tracker
         signal = signal_rows.get(key, {})
         side = signal.get("direction")
         if not (signal.get("symbol") == key and signal.get("data_eligible") is True
-                and signal.get("status") == "WATCH" and side in ("BUY", "SELL")
+                and signal.get("status") == "WATCH" and signal.get("original_outcome") == "PENDING"
+                and side in ("BUY", "SELL")
                 and signal.get("watch_side") == ("CE" if side == "BUY" else "PE")):
             continue
         sign = 1 if side == "BUY" else -1
