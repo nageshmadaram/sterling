@@ -79,6 +79,7 @@ def discover(master, mf_master, day):
             cash[key] = {"key":key, "quote_key":key, "symbol":ts,
                          "name":str(row.get("name") or ts), "exchange":ex,
                          "segments":[ex], "kind":kind, "instrument_token":token_of(row),
+                         "isin":str(row.get("isin") or "").strip().upper() or None,
                          "fno":False, "option_eligible":False, "option_families":[],
                          "default_selected":kind=="index", "quote_supported":True}
     by_name = defaultdict(set)
