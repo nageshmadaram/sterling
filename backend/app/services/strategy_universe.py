@@ -169,3 +169,18 @@ def revision(config):
 def fingerprint(catalog, selected):
     evidence = [catalog[k] for k in sorted(selected)]
     return hashlib.sha256(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
+
+def scanner_exclusion(item):
+    """Explain admission to the current equity-session research adapter.
+
+    All catalog items remain editable; this only describes the current
+    strategy's data/session capability, not execution authorization.
+    """
+    if not item["quote_supported"]:
+        return "NO_SUPPORTED_INTRADAY_QUOTE_REFERENCE"
+    if not item["option_eligible"]:
+        return "NO_PAIRED_NON_EXPIRING_OPTIONS"
+    if item["exchange"] not in ("NSE", "BSE"):
+        return "SEGMENT_SESSION_NOT_VALIDATED"
+    return None
