@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 
 from app.services import strategy_universe_config as universe, stepup_signals
-from app.services.strategy_universe import selected_keys, fingerprint
+from app.services.strategy_universe import selected_keys, fingerprint, scanner_exclusion
 from app.services.stepup_dynamic_book import DynamicSnapshotBook
 from app.services.kite_engine.market_hours import session_phase
 
@@ -29,8 +29,7 @@ async def scan(user, account_id):
         config = universe.load_config(key)
         selected = selected_keys(catalog, config)
         universe_id = fingerprint(catalog, selected)
-        eligible = sorted(k for k in selected if catalog[k]["option_eligible"]
-                          and catalog[k]["quote_supported"] and catalog[k]["exchange"] in ("NSE","BSE"))
+        eligible = sorted(k for k in selected if scanner_exclusion(catalog[k]) is None)
         now = datetime.now(IST)
         day = now.date().isoformat()
         identity = (day, stamp, universe_id)
