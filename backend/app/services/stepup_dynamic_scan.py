@@ -14,6 +14,7 @@ from app.services.kite_engine.market_hours import session_phase, is_trading_day
 from app.core.exchange_calendar import special_session
 from app.services.stepup_unified import evaluate as evaluate_unified
 from app.services import stepup_next_dynamic_ticker as ticker_book
+from app.services import stepup_next_observed_history as observed_history
 from app.services.stepup_next_qualification import select_original
 from app.services.stepup_unified_options import select_contract, preview, MAX_QUOTE_AGE_MS
 
@@ -238,7 +239,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "sectoral":[display(r) for r in checked["sectoral"]]}
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
-        return {"session_date":day,"market_open":open_now,"universe_fingerprint":universe_id,
+        return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+                "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),"universe_fingerprint":universe_id,
                 "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
                 "fresh_count":market["fresh"],"buy_count":market["buy"],"sell_count":market["sell"],
@@ -284,8 +286,20 @@ async def supervise():
                 try:
                     # Same shared book, interval and lock as authenticated UI requests.
                     # The background path does not request option previews.
-                    await scan(SimpleNamespace(user_id=uid,view="real"),aid,
+                    result=await scan(SimpleNamespace(user_id=uid,view="real"),aid,
                                source="original",include_previews=False)
+                    if not stepup_signals._account_matches(uid,aid,stamp):
+                        continue
+                    observations=observed_history.observation_rows(result,stamp)
+                    if observations:
+                        try:
+                            status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
+                                result["session_date"],observations)
+                        except (OSError,ValueError,TypeError,KeyError):
+                            status="HISTORY_WRITE_UNAVAILABLE"
+                        state=_states.get(universe.config_key(uid,aid))
+                        if state and state["identity"][:2]==(result["session_date"],stamp):
+                            state["observed_history_status"]=status
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
