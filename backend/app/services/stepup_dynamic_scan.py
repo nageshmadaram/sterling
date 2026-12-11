@@ -12,6 +12,7 @@ from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms, clock
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
 from app.services.kite_engine.market_hours import session_phase, is_trading_day
 from app.core.exchange_calendar import special_session
+from app.core.runtime_identity import running_sha
 from app.services.stepup_unified import evaluate as evaluate_unified
 from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services import stepup_next_observed_history as observed_history
@@ -243,6 +244,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+                "runtime_source_commit":running_sha(),
                 "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),
                 "context_last_receipt_at":state.get("last_context_receipt_at"),
                 "context_last_attempt_at":state.get("last_context_attempt_at"),
