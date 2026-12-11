@@ -271,10 +271,12 @@ class BreadthFilter:
             # Confirmed directional states survive entry-watch expiry/target
             # until a stop, opposite confirmation or data gap.
             fresh = [r for r in rows.values() if r.get("data_eligible")]
+            self.audit["persistent_max_fresh"] = max(self.audit["persistent_max_fresh"], len(fresh))
             if len(fresh) < 34:
                 self.audit["persistent_fresh_coverage_low"] += 1
                 return None, None
             valid = [r for r in fresh if r.get("breadth_direction") in ("BUY", "SELL")]
+            self.audit["persistent_max_directional"] = max(self.audit["persistent_max_directional"], len(valid))
             if len(valid) < 21:
                 self.audit["persistent_direction_coverage_low"] += 1
                 return None, None
