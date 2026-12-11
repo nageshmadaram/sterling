@@ -97,7 +97,10 @@ def premium_confirmation(previous, current, contract, receipt):
             and new[0] > old[1])
 
 
-def ticks(path, day, audit):
+def ticks(path, day, audit, *, symbols=STEPUP_UNIVERSE_42):
+    allowed = frozenset(symbols)
+    if not allowed:
+        raise ValueError("empty replay universe")
     prior_receipt = -1
     ids = set()
     with path.open(encoding="utf-8") as fh:
@@ -109,7 +112,7 @@ def ticks(path, day, audit):
                 receipt, epoch = rec["received_ms"], rec["ts_s"]
                 sym, ident = rec["sym"], rec["observation_id"]
                 if (type(receipt) is not int or type(epoch) is not int or receipt < epoch * 1000
-                        or sym not in STEPUP_UNIVERSE_42 or not isinstance(ident, str)
+                        or sym not in allowed or not isinstance(ident, str)
                         or not ident or not positive(rec["ltp"])):
                     raise ValueError("Invalid tick")
                 observed = datetime.fromtimestamp(receipt / 1000, IST)
