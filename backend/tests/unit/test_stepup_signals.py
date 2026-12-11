@@ -192,7 +192,7 @@ def test_stepup_signal_endpoints_are_read_only_with_explicit_universe_preference
     grant_kite("default")
     app = create_app()
     stepup_routes = routes_under(app, "/api/v1/stepup")
-    assert {path for path, _ in stepup_routes} == {"/api/v1/stepup/"+name for name in ("signals","contract","paper-history","universe","dynamic-scan","classification")}
+    assert {path for path, _ in stepup_routes} == {"/api/v1/stepup/"+name for name in ("signals","contract","paper-history","universe","dynamic-scan","classification","unified-history")}
     for path, methods in stepup_routes:
         allowed = {"GET", "HEAD", "OPTIONS", "PUT"} if path.endswith(("/universe","/classification")) else {"GET", "HEAD", "OPTIONS"}
         assert methods <= allowed, path
