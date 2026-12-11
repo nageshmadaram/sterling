@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
+import { StepUpUnifiedHistory } from './StepUpUnifiedHistory';
 import { useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
 
 const fmt = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
@@ -41,7 +42,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   loading: boolean;
   marketOpen: boolean;
 }) {
-  const [viewOverride, setView] = useState<'universe' | 'live' | 'history' | 'paper' | null>(null);
+  const [viewOverride, setView] = useState<'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
   const view = viewOverride ?? 'universe';
   const [selectedDate, setSelectedDate] = useState('');
   const [requestedDate, setRequestedDate] = useState('');
@@ -95,16 +96,17 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <p>Qualified underlying signals, recorded history and replay outcomes.</p>
       <span className="stepup-abstain">Research only · no order execution</span></header>
     <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
-      <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Universe &amp; scanner</button>
+      <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Unified scanner</button>
+      <button type="button" role="tab" aria-selected={view === 'unified-history'} className="stepup-btn" onClick={() => setView('unified-history')}>Unified results</button>
       <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Legacy live</button>
       <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
       <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
     </div>
-    {view !== 'universe' && <div className="stepup-controls">
+    {view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
       {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
     </div>}
-    {view === 'universe' ? <StepUpUniversePane/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
+    {view === 'universe' ? <StepUpUniversePane/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
       <div className="stepup-next-metrics">
         <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
         <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
