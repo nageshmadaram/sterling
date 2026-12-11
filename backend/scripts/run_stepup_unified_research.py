@@ -101,14 +101,22 @@ async def capture(args):
         raise ValueError("capture interval must be 15–25 seconds for rolling evidence")
     commit=source_commit()
     settings=read(args.settings)
-    config=validate_config(read(args.universe_config)) if args.universe_config else default_config()
-    classification=read(args.classification) if args.classification else None
-    if classification is not None:
-        classification=validate_document(classification,now)
-        if clock(classification["valid_until"])<end:
-            raise ValueError("classification expires before capture end")
+    from app.services import db as research_db, strategy_universe_config as saved_config
+    # Initialize only the already-validated isolated database copy; no live
+    # database is opened by the collector. Confirm the resolved module path.
+    if Path(research_db._DB_PATH).resolve()!=db or not research_db.init():
+        raise ValueError("isolated research database initialization failed")
     accounts.bootstrap()
     account=select_account(accounts.live_accounts(),args.account_scope)
+    scope_key=saved_config.config_key(account.user_id,str(account.id))
+    config=validate_config(read(args.universe_config)) if args.universe_config else saved_config.load_config(scope_key)
+    if args.classification:
+        classification=validate_document(read(args.classification),now)
+        classification_issue=None
+    else:
+        classification,classification_issue=saved_config.load_classification(scope_key,now)
+    if classification is not None and clock(classification["valid_until"])<end:
+        raise ValueError("classification expires before capture end")
     client=await accounts.acquire_client(account)
     output=args.output.resolve()
     ticker=None
@@ -120,6 +128,9 @@ async def capture(args):
         manifest={"schema":ORIGINAL_VERSION if args.signal_source=="original" else VERSION,"day":now.date().isoformat(),
                   "master_received":master_received.isoformat(),"account_scope":account_scope(account),
                   "config":config,"classification":classification,"settings":settings,
+                  "config_origin":"operator_override" if args.universe_config else "isolated_account_snapshot",
+                  "classification_origin":"operator_override" if args.classification else "isolated_account_snapshot",
+                  "classification_issue":classification_issue,
                   "source_commit":commit,"scheduled_end":end.isoformat(),"interval_seconds":args.interval,
                   "option_coverage_policy":"both sides at current near-ATM for every fresh dynamic candidate plus held and pending",
                   "source":"authenticated Kite instrument and quote observations",
@@ -141,6 +152,8 @@ async def capture(args):
             tokens=set(session.original.token_to_key)
             if not tokens:
                 raise ValueError("no supported original ladder instruments")
+            if len(tokens)>3000:
+                raise ValueError("original ticker capture exceeds configured socket capacity")
             if datetime.now(IST).time()>=time(9,15,20):
                 raise ValueError("original ticker capture requires pre-open enrollment")
             async def on_ticks(ticks):
@@ -207,7 +220,8 @@ async def capture(args):
                     if type(exc).__name__ in ("KiteTokenError","KitePermissionError","TokenException","PermissionException"):
                         raise
                     result={}
-                    error=type(exc).__name__
+                    message=str(exc)
+                    error=message if message.startswith("STEPUP_") and len(message)<100 else type(exc).__name__
                 after=datetime.now(IST)
                 quotes.update({k:result[k] for k in chunk if k in result})
                 evidence.append({"started":before.isoformat(),"received":after.isoformat(),
