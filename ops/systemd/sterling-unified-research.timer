@@ -1,0 +1,11 @@
+[Unit]
+Description=Start Unified research before regular Indian equity sessions
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:10:00 Asia/Kolkata
+AccuracySec=1s
+Persistent=false
+Unit=sterling-unified-research.service
+
+[Install]
+WantedBy=timers.target

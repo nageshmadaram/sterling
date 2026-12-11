@@ -1,0 +1,443 @@
+"""Structural checks only. No market prices or trading outcomes are fabricated."""
+import unittest
+from unittest.mock import Mock, patch, AsyncMock
+from collections import deque
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record, drain, on_stream_status, _collectors
+from app.services.stepup_next_qualification import select_original
+from app.services.stepup_next import StepUpNextBook
+from app.services.stepup_unified_coverage import issues_for_coverage
+
+IST=ZoneInfo("Asia/Kolkata")
+
+
+class OriginalIntegration(unittest.TestCase):
+    def test_original_no_observation_is_not_a_signal(self):
+        book=StepUpNextBook("2026-12-11",instrument_types={"RELIANCE":"stock"})
+        result=book.snapshot(datetime(2026,12,11,10,0,tzinfo=IST),market_open=True)
+        self.assertEqual(result["watch_count"],0)
+        self.assertEqual(len(result["rows"]),1)
+        self.assertFalse(result["rows"][0]["data_eligible"])
+        self.assertFalse(result["live_execution"])
+
+    def test_exchange_identity_and_unsupported_index(self):
+        catalog={
+            "NSE:RELIANCE":{"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",
+                            "symbol":"RELIANCE","kind":"stock","instrument_token":1},
+            "BSE:RELIANCE":{"key":"BSE:RELIANCE","quote_key":"BSE:RELIANCE",
+                            "symbol":"RELIANCE","kind":"stock","instrument_token":2},
+            "NSE:OTHER INDEX":{"key":"NSE:OTHER INDEX","quote_key":"NSE:OTHER INDEX",
+                            "symbol":"OTHER INDEX","kind":"index","instrument_token":3},
+        }
+        plan={"candidates":{"one":"NSE:RELIANCE","two":"BSE:RELIANCE","three":"NSE:OTHER INDEX"}}
+        book=DynamicNextTickerBook("2026-12-11",catalog,plan)
+        self.assertEqual(book.token_to_key,{1:"NSE:RELIANCE",2:"BSE:RELIANCE"})
+        self.assertIsNot(book.books["NSE:RELIANCE"][1],book.books["BSE:RELIANCE"][1])
+        self.assertEqual(book.unsupported["NSE:OTHER INDEX"],"NO_ORIGINAL_LADDER_POLICY")
+        result=book.snapshot(datetime(2026,12,11,10,0,tzinfo=IST),market_open=True)
+        self.assertEqual(result["observed"],0)
+        self.assertFalse(any(r["data_eligible"] for r in result["rows"].values()))
+
+    def test_no_context_or_watches_cannot_create_opportunities(self):
+        result=select_original({}, {}, {"candidates":{},"references":{}},
+                               {"references":{},"coverage":None},{"coverage":None},
+                               trackers={},at=0)
+        self.assertEqual(result["raw_watches"],[])
+        self.assertEqual(result["unified"],[])
+        self.assertEqual(result["sectoral"],[])
+        self.assertTrue(all(not rows for rows in result["lanes"].values()))
+        self.assertFalse(result["live_execution"])
+
+    def test_absent_original_ticker_evidence_is_flagged(self):
+        report={"signal_source":"original","coverage":{
+            "candidate_observations":0,"fresh_candidate_observations":0,
+            "paired_candidate_observations":0,"reference_observations":0,
+            "ready_reference_observations":0,"sector_mapping_coverage":None,
+            "identity_quarantined":0,"invalid_option_depth":0,
+            "option_sides":{"CE":{"requested":0},"PE":{"requested":0}}
+        },"ticker_supported":0,"ticker_seeded":0,"ticker_observations":0}
+        issues=issues_for_coverage(report)
+        self.assertIn("ORIGINAL_TICKER_EVIDENCE_ABSENT",issues)
+        self.assertIn("ORIGINAL_TICKER_OPENING_COVERAGE_LOW",issues)
+
+
+    def test_binary_epoch_clock_conversion_without_market_price(self):
+        # This exercises the wire-clock parser, not a price or signal outcome.
+        book=Mock(day="2026-12-11")
+        stamp=int(datetime(2026,12,11,9,15,25,tzinfo=IST).timestamp())
+        observe_record(book,1,{"last_trade_time":stamp,"exchange_timestamp":stamp,
+                               "last_price":None},None,stamp*1000+10)
+        book.observe.assert_called_once()
+        token,sample=book.observe.call_args.args
+        self.assertEqual(token,1)
+        self.assertEqual(sample.ts_s,stamp)
+        self.assertEqual(sample.received_ms,stamp*1000+10)
+        self.assertIsNone(sample.ltp)
+        self.assertIsNone(sample.session_open)
+
+    def test_stream_disconnect_does_not_resume_unknown_path(self):
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque(),"ever_connected":True,"disconnect_pending":False}
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        with patch.dict(_collectors,{"owner":state},clear=True):
+            on_stream_status("owner","other",False)
+            self.assertFalse(state["disconnect_pending"])
+            on_stream_status("owner","account",False)
+            on_stream_status("owner","account",True)
+            self.assertTrue(state["disconnect_pending"])
+            with patch("app.services.exchanges.kite.ticker_manager.status",
+                       return_value={"connected":True,"account_id":"account"}):
+                drain("owner",state,now)
+        book.invalidate_seeded.assert_called_once_with(
+            "Ticker disconnected; observed ladder path interrupted",int(now.timestamp()*1000))
+
+    def test_ticker_queue_does_not_process_future_receipt(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        future=int(now.timestamp()*1000)+1
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(1,{},None,future)]),
+               "ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account"}):
+            self.assertFalse(drain("owner",state,now))
+        self.assertEqual(len(state["queue"]),1)
+        book.observe.assert_not_called()
+
+
+    def test_membership_edit_retains_only_unchanged_listing_identity(self):
+        item={"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",
+              "symbol":"RELIANCE","kind":"stock","instrument_token":1}
+        catalog={"NSE:RELIANCE":item}
+        plan={"candidates":{"identity":"NSE:RELIANCE"}}
+        old=DynamicNextTickerBook("2026-12-11",catalog,plan)
+        same=DynamicNextTickerBook("2026-12-11",catalog,plan)
+        self.assertEqual(same.retain_continuous(old),{1})
+        self.assertIs(same.books["NSE:RELIANCE"][1],old.books["NSE:RELIANCE"][1])
+        changed=DynamicNextTickerBook("2026-12-11",
+            {"NSE:RELIANCE":{**item,"instrument_token":2}},plan)
+        self.assertEqual(changed.retain_continuous(old),set())
+        self.assertIsNot(changed.books["NSE:RELIANCE"][1],old.books["NSE:RELIANCE"][1])
+        tomorrow=DynamicNextTickerBook("2026-12-14",catalog,plan)
+        self.assertEqual(tomorrow.retain_continuous(old),set())
+
+
+class ScannerPacing(unittest.IsolatedAsyncioTestCase):
+    async def test_quote_rate_failure_enters_shared_cooldown(self):
+        from app.services import stepup_unified_quote_gate as gate
+        from tempfile import TemporaryDirectory
+        import os
+        client=Mock()
+        client.get_quote=AsyncMock(side_effect=RuntimeError("429"))
+        with TemporaryDirectory() as directory:
+            path=os.path.join(directory,"scope.lock")
+            with patch.object(gate,"_open",side_effect=lambda scope:os.open(path,os.O_CREAT|os.O_RDWR,0o600)):
+                with self.assertRaisesRegex(RuntimeError,"429"):
+                    await gate.quote(client,"scope",["NSE:RELIANCE"])
+                with self.assertRaisesRegex(RuntimeError,"STEPUP_QUOTE_COOLDOWN"):
+                    await gate.quote(client,"scope",["NSE:RELIANCE"])
+                client.get_quote.assert_awaited_once()
+
+    async def test_invalid_quote_batch_never_calls_broker(self):
+        from app.services import stepup_unified_quote_gate as gate
+        client=Mock()
+        client.get_quote=AsyncMock()
+        with self.assertRaisesRegex(ValueError,"invalid StepUp quote batch"):
+            await gate.quote(client,"scope",[])
+        client.get_quote.assert_not_awaited()
+
+    async def test_shared_lock_contention_never_calls_broker(self):
+        from app.services import stepup_unified_quote_gate as gate
+        from tempfile import TemporaryDirectory
+        import os,fcntl
+        client=Mock()
+        client.get_quote=AsyncMock()
+        with TemporaryDirectory() as directory:
+            path=os.path.join(directory,"scope.lock")
+            fd=os.open(path,os.O_CREAT|os.O_RDWR,0o600)
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                with patch.object(gate,"LOCK_TIMEOUT",0), patch.object(gate,"_open",side_effect=lambda scope:os.open(path,os.O_RDWR)):
+                    with self.assertRaisesRegex(RuntimeError,"STEPUP_SHARED_QUOTE_BUSY"):
+                        await gate.quote(client,"scope",["NSE:RELIANCE"])
+                client.get_quote.assert_not_awaited()
+            finally:
+                os.close(fd)
+
+
+class ObservedHistoryStructure(unittest.TestCase):
+    def test_no_observations_do_not_create_history_files(self):
+        from app.services import stepup_next_observed_history as h
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as d:
+            root=Path(d)/"data"
+            with patch.object(h,"state_path",return_value=root):
+                self.assertEqual(h.save("a"*24,"2026-12-11",[]),"NO_QUALIFIED_OBSERVATIONS")
+                self.assertFalse(root.exists())
+                result=h.load("a"*24,"2026-12-11")
+                self.assertEqual(result["rows"],[])
+                self.assertFalse(result["active_state_restorable"])
+
+    def test_history_scope_and_no_actionable_restore(self):
+        from app.services import stepup_next_observed_history as h
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+        with TemporaryDirectory() as d:
+            with patch.object(h,"state_path",return_value=Path(d)/"data"):
+                path=h._directory("a"*24,create=True)/"2026-12-11.json"
+                doc=h._empty("2026-12-11","a"*24)
+                doc["active_state_restorable"]=True
+                path.write_text(json.dumps(doc))
+                path.chmod(0o600)
+                with self.assertRaisesRegex(ValueError,"invalid observed history identity"):
+                    h.load("a"*24,"2026-12-11")
+                self.assertEqual(h.load("b"*24,"2026-12-11")["rows"],[])
+                with self.assertRaises(ValueError):
+                    h.load("../unsafe","2026-12-11")
+
+    def test_blocked_or_experimental_snapshots_never_become_history(self):
+        from app.services import stepup_next_observed_history as h
+        for snapshot in (
+            {"signal_source":"experimental","market_open":True,"live_execution":False},
+            {"signal_source":"original","market_open":False,"live_execution":False},
+            {"signal_source":"original","market_open":True,"live_execution":False,
+             "original_ticker":{"feed_blocked":True}},
+        ):
+            self.assertEqual(h.observation_rows(snapshot,1),[])
+
+
+class SupervisorEnrollment(unittest.TestCase):
+    def test_regular_preopen_enrolls_only_current_real_account(self):
+        from app.services import db, stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import accounts
+        from types import SimpleNamespace
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        candidates=[SimpleNamespace(user_id="owner",id="account",last_login_at_ms=1),
+                    SimpleNamespace(user_id="other",id="old",last_login_at_ms=2)]
+        with patch.object(db,"is_available",return_value=True), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(accounts,"live_accounts",return_value=candidates), \
+             patch.object(scan.stepup_signals,"_account_matches",side_effect=lambda uid,aid,stamp:uid=="owner"):
+            self.assertEqual(scan.active_accounts(now),{("owner","account",1)})
+            self.assertEqual(scan.active_accounts(now.replace(hour=16)),set())
+
+    def test_unavailable_database_blocks_enrollment(self):
+        from app.services import db, stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import accounts
+        with patch.object(db,"is_available",return_value=False), patch.object(accounts,"live_accounts") as get:
+            self.assertEqual(scan.active_accounts(datetime(2026,12,11,9,10,tzinfo=IST)),set())
+            get.assert_not_called()
+
+
+class ScannerRequestPath(unittest.IsolatedAsyncioTestCase):
+    """Exercise the real scanner control flow, with absent market observations.
+
+    The only substitutes are account identity, catalog metadata, clock/session,
+    and transport availability. No market price or outcome is fabricated.
+    """
+    async def test_original_request_path_with_no_market_observations(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.strategy_universe import default_config
+        from app.services.exchanges.kite import ticker_manager
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="structural-owner",view="real")
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        item={"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",
+              "symbol":"RELIANCE","name":"Reliance Industries",
+              "kind":"stock","exchange":"NSE","segments":["NSE","NFO"],
+              "instrument_token":1,"fno":True,"option_eligible":True,
+              "option_families":[{"exchange":"NFO","name":"RELIANCE","paired_options":True}],
+              "default_selected":True,"quote_supported":True}
+        catalog={item["key"]:item}
+        client=Mock()
+        client.get_quote=AsyncMock(return_value={})
+        with patch.dict(scan._states,{},clear=True), patch.dict(ticker._collectors,{},clear=True), \
+             patch.object(scan,"_lock",__import__("asyncio").Lock()), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(scan.universe,"context",AsyncMock(return_value=("scope",catalog,{},client,1))), \
+             patch.object(scan.universe,"load_config",return_value=default_config()), \
+             patch.object(scan.universe,"load_classification",return_value=(None,"CLASSIFICATION_NOT_IMPORTED")), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account","subscribed":[1]}), \
+             patch.object(ticker_manager,"subscribe",AsyncMock(return_value={"ok":True})), \
+             patch.object(scan,"paced_quote",AsyncMock(return_value={})) as quote:
+            for mode in ("unified","sector","market"):
+                result=await scan.scan(user,"account",mode,source="original")
+                self.assertEqual(result["mode"],mode)
+                self.assertEqual(result["signal_source"],"original")
+                self.assertEqual(result["scanner_count"],1)
+                self.assertEqual(result["requested_listing_count"],1)
+                self.assertEqual(result["observed_listing_count"],0)
+                self.assertEqual(result["fresh_count"],0)
+                self.assertEqual(result["watches"],[])
+                self.assertEqual(result["original_ticker"]["observed"],0)
+                self.assertEqual(result["unified"]["source"],"original_stepup_next_ticker")
+                self.assertTrue(all(not r for r in result["unified"]["lanes"].values()))
+                self.assertFalse(result["live_execution"])
+                self.assertFalse(result["profitability_verified"])
+            quote.assert_awaited_once()
+
+    async def test_changed_account_fails_before_publication(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.strategy_universe import default_config
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        user=SimpleNamespace(user_id="structural-owner",view="real")
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        with patch.dict(scan._states,{},clear=True), patch.dict(ticker._collectors,{},clear=True), \
+             patch.object(scan,"_lock",__import__("asyncio").Lock()), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(scan.universe,"context",AsyncMock(return_value=("scope",{}, {},Mock(),1))), \
+             patch.object(scan.universe,"load_config",return_value=default_config()), \
+             patch.object(scan.universe,"load_classification",return_value=(None,None)), \
+             patch.object(ticker,"prepare",AsyncMock(return_value={})), \
+             patch.object(ticker,"snapshot",return_value={"rows":{},"feed_blocked":True}), \
+             patch.object(scan.stepup_signals,"_account_matches",side_effect=[True,False]):
+            with self.assertRaises(HTTPException) as failure:
+                await scan.scan(user,"account",source="original",include_previews=False)
+            self.assertEqual(failure.exception.detail,"ACCOUNT_CHANGED")
+
+
+class OriginalOutcomeBoundary(unittest.TestCase):
+    def test_original_outcome_mapping_does_not_use_current_geometry(self):
+        from app.services.stepup_unified_paper import original_exit_reason
+        # Enumerated control-flow states, not simulated prices or returns.
+        for outcome,reason in (("PENDING",None),
+                ("STOP_OBSERVED","ORIGINAL_STOP_OBSERVED"),
+                ("TARGET_OBSERVED","ORIGINAL_TARGET_OBSERVED"),
+                ("UNRESOLVED_GAP","ORIGINAL_UNRESOLVED_GAP")):
+            records={("NSE:RELIANCE",1):{"outcome":outcome}}
+            self.assertEqual(original_exit_reason(records,"NSE:RELIANCE",1),reason)
+            self.assertEqual(original_exit_reason(records,"NSE:RELIANCE",2),"ORIGINAL_OUTCOME_UNAVAILABLE")
+            self.assertEqual(original_exit_reason(records,"BSE:RELIANCE",1),"ORIGINAL_OUTCOME_UNAVAILABLE")
+
+    def test_empty_original_book_has_no_recoverable_outcome(self):
+        book=DynamicNextTickerBook("2026-12-11",{},{"candidates":{}})
+        self.assertEqual(book.observed_outcomes(),{})
+
+
+class PassiveRuntimeEvidence(unittest.TestCase):
+    def test_account_mismatch_does_not_expose_worker_or_request_market_data(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import ticker_manager
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="other",last_login_at_ms=1)
+        with patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.universe,"context",AsyncMock()) as context, \
+             patch.object(scan,"paced_quote",AsyncMock()) as quote, \
+             patch.object(ticker_manager,"status") as status:
+            result=scan.runtime_status(user,"account")
+        self.assertEqual(result["reason"],"ACCOUNT_CHANGED")
+        self.assertFalse(result["account_ready"])
+        self.assertFalse(result["worker_enrolled"])
+        self.assertFalse(result["live_execution"])
+        context.assert_not_called()
+        quote.assert_not_called()
+        status.assert_not_called()
+
+    def test_current_worker_status_is_passive_and_excludes_account_identifiers(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from app.services.exchanges.kite import ticker_manager
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="account",last_login_at_ms=1)
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        identity=("2026-12-11",1,"universe","revision",None)
+        state={"identity":identity,"supervisor_last_cycle_at":now.isoformat()}
+        collector={"identity":identity,"account":"account","stamp":1,
+                   "book":DynamicNextTickerBook("2026-12-11",{},{"candidates":{}}),
+                   "subscribed":True,"queue":deque()}
+        with patch.dict(scan._states,{"scope":state},clear=True), \
+             patch.dict(ticker._collectors,{"owner":collector},clear=True), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan.universe,"config_key",return_value="scope"), \
+             patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account"}), \
+             patch.object(ticker,"drain") as drain, \
+             patch.object(scan,"paced_quote",AsyncMock()) as quote:
+            result=scan.runtime_status(user,"account")
+        self.assertTrue(result["worker_enrolled"])
+        self.assertTrue(result["ticker_connected"])
+        self.assertEqual(result["supervisor_last_cycle_at"],now.isoformat())
+        self.assertNotIn("account_id",result)
+        self.assertNotIn("user_id",result)
+        self.assertFalse(result["profitability_verified"])
+        drain.assert_not_called()
+        quote.assert_not_called()
+
+
+class DailyCaptureRecovery(unittest.TestCase):
+    def test_single_preopen_retry_preserves_original_attempt(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            self.assertEqual(allocate_attempt(day,now),day)
+            (day/"capture").mkdir()
+            marker=day/"capture"/"manifest.json"
+            marker.write_text("retained control metadata")
+            (day/"capture"/"frames.jsonl").touch()
+            self.assertEqual(allocate_attempt(day,now),day/"preopen-retry")
+            self.assertEqual(marker.read_text(),"retained control metadata")
+            with self.assertRaisesRegex(ValueError,"retry already allocated"):
+                allocate_attempt(day,now)
+
+    def test_attempt_with_observed_bytes_cannot_be_restarted(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            allocate_attempt(day,now)
+            (day/"capture").mkdir()
+            # Non-market file sentinel only: not a price, quote or trade fixture.
+            (day/"capture"/"frames.jsonl").write_bytes(b"nonempty")
+            with self.assertRaisesRegex(ValueError,"existing observed frames"):
+                allocate_attempt(day,now)
+            self.assertFalse((day/"preopen-retry").exists())
+
+    def test_late_attempt_refused_without_allocating_directory(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.run_stepup_unified_daily import allocate_attempt
+        with TemporaryDirectory() as tmp:
+            day=Path(tmp)/"2026-12-11"
+            with self.assertRaisesRegex(ValueError,"pre-open"):
+                allocate_attempt(day,datetime(2026,12,11,9,15,tzinfo=IST))
+            self.assertFalse(day.exists())
+
+    def test_snapshot_budget_includes_committed_wal_pages(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from contextlib import closing
+        import sqlite3
+        from scripts.run_stepup_unified_daily import snapshot_bytes
+        with TemporaryDirectory() as tmp:
+            db=Path(tmp)/"storage-only.sqlite"
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA wal_autocheckpoint=0")
+                conn.execute("CREATE TABLE control (payload BLOB)")
+                conn.execute("INSERT INTO control VALUES (zeroblob(131072))")
+                conn.commit()
+                self.assertGreater(snapshot_bytes(db),db.stat().st_size)

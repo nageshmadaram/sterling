@@ -173,6 +173,8 @@ def _make_status_broadcaster(user_id: str, *, account_id: Optional[str] = None):
         _apex_transition(user_id, account_id, bool(_status.get("connected")))
         _pcr_stream.transition(user_id, account_id, bool(_status.get("connected")))
         _vector_transition(user_id, account_id, bool(_status.get("connected")))
+        from app.services import stepup_next_dynamic_ticker
+        stepup_next_dynamic_ticker.on_stream_status(user_id,account_id,bool(_status.get("connected")))
         await publish_stream_status(user_id)
     return _publish
 
@@ -310,6 +312,11 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             _stepup_signals.on_ticker_ticks(user_id, account_id, ticks, unix_ms=unix_ms)
         except Exception:
             pass
+        try:
+            from app.services import stepup_next_dynamic_ticker
+            stepup_next_dynamic_ticker.on_ticker_ticks(user_id, account_id, ticks, unix_ms=unix_ms)
+        except Exception:
+            log.exception("Dynamic StepUp Next ticker ingress failed")
         # Feed the tick-driven exit monitor FIRST (C/D) — a trail breach must
         # trigger a server-side exit regardless of whether any UI is listening.
         try:

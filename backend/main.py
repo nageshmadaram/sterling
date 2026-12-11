@@ -429,6 +429,9 @@ async def _application_lifespan(app: FastAPI):
     # Read-only StepUp real-data supervisor keeps 42 tokens streaming via KiteTicker + session tick tape.
     from app.services import stepup_signals as _stepup_signals
     stepup_supervisor_task = asyncio.create_task(_stepup_signals.supervise(), name="stepup-signal-supervisor")
+    from app.services import stepup_dynamic_scan
+    stepup_next_task = asyncio.create_task(stepup_dynamic_scan.supervise(), name="stepup-next-context-supervisor")
+    stepup_next_drain_task = asyncio.create_task(stepup_dynamic_scan.drain_supervise(), name="stepup-next-ticker-drain")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -459,6 +462,10 @@ async def _application_lifespan(app: FastAPI):
     vector_supervisor_task.cancel()
     await asyncio.gather(vector_supervisor_task, return_exceptions=True)
     await vector_runtime.stop_all()
+    stepup_next_task.cancel()
+    stepup_next_drain_task.cancel()
+    await asyncio.gather(stepup_next_task, stepup_next_drain_task, return_exceptions=True)
+    await stepup_dynamic_scan.stop()
     stepup_supervisor_task.cancel()
     await asyncio.gather(stepup_supervisor_task, return_exceptions=True)
     await _stepup_signals.stop()

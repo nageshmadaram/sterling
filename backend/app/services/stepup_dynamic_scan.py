@@ -1,0 +1,410 @@
+"""Account-scoped equity breadth research scanner, no order execution."""
+import asyncio
+import logging
+from datetime import datetime, date
+import time
+from zoneinfo import ZoneInfo
+from fastapi import HTTPException
+from app.services import strategy_universe_config as universe, stepup_signals, stepup_classification, stepup_unified_quote_gate
+from app.services.stepup_tape import scope_digest
+from app.services.strategy_universe import selected_keys, fingerprint
+from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms, clock
+from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
+from app.services.kite_engine.market_hours import session_phase, is_trading_day
+from app.core.exchange_calendar import special_session
+from app.core.runtime_identity import running_sha
+from app.services.stepup_unified import evaluate as evaluate_unified
+from app.services import stepup_next_dynamic_ticker as ticker_book
+from app.services import stepup_next_observed_history as observed_history
+from app.services.stepup_next_qualification import select_original
+from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS
+
+IST=ZoneInfo("Asia/Kolkata")
+_states={}
+_lock=asyncio.Lock()
+INTERVAL=15
+_log=logging.getLogger(__name__)
+
+
+
+async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
+    if source not in ("experimental", "original"):
+        raise HTTPException(422,"INVALID_SIGNAL_SOURCE")
+    if mode not in ("market","sector","unified"):
+        raise HTTPException(422,"INVALID_BREADTH_MODE")
+    async with _lock:
+        key,catalog,coverage,client,stamp=await universe.context(user,account_id)
+        quote_scope=scope_digest(user.user_id,account_id)
+        config=universe.load_config(key)
+        now=datetime.now(IST)
+        day=now.date().isoformat()
+        doc,classification_issue=universe.load_classification(key,now)
+        if doc:
+            try:
+                catalog=stepup_classification.enrich(catalog,doc)
+            except ValueError:
+                doc=None
+                classification_issue="CLASSIFICATION_IDENTITY_CONFLICT"
+        selected=selected_keys(catalog,config)
+        plan=scanner_plan(catalog,selected,segments=config['segments'])
+        sectors=sector_plan(catalog,plan)
+        eligible=plan["scan_keys"]
+        universe_id=fingerprint(catalog,set(eligible)|selected)
+        identity=(day,stamp,universe_id,universe.revision(config),stepup_classification.digest(doc) if doc else None)
+        for old_key in list(_states):
+            if _states[old_key]["identity"][0]!=day:
+                _states.pop(old_key)
+        state=_states.get(key)
+        if state is None or state["identity"]!=identity:
+            state={"identity":identity,"book":DynamicSnapshotBook(day,eligible),
+                   "at":-1e9,"error":None,"market":Regime(),"sectors":{}}
+            _states[key]=state
+        book=state["book"]
+        ticker_state=None
+        if source=="original":
+            clock_minutes=now.hour*60+now.minute
+            ticker_state=await ticker_book.prepare(user.user_id,account_id,stamp,day,catalog,plan,identity,
+                subscribe=9*60<=clock_minutes<15*60+30 and is_trading_day(now.date(),exchange="NSE") and special_session(now.date()) is None)
+            if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                raise HTTPException(409,"ACCOUNT_CHANGED")
+        open_now=session_phase(now,exchange="NSE")=="continuous" and special_session(now.date()) is None and now.hour*60+now.minute<930
+        new_frame=False
+        if open_now and eligible and time.monotonic()-state["at"]>=INTERVAL:
+            state["at"]=time.monotonic()
+            quotes={}
+            frame_started=time.monotonic()
+            try:
+                for i in range(0,len(eligible),500):
+                    chunk=eligible[i:i+500]
+                    response=await paced_quote(client,quote_scope,[catalog[k]["quote_key"] for k in chunk])
+                    if not isinstance(response,dict):
+                        raise ValueError("quote mapping invalid")
+                    shard_received=datetime.now(IST)
+                    for k in chunk:
+                        q=response.get(catalog[k]["quote_key"])
+                        if isinstance(q,dict) and q.get("instrument_token")==catalog[k]["instrument_token"]:
+                            try:
+                                if clock(q.get("exchange_timestamp") or q.get("timestamp")) > shard_received:
+                                    continue
+                            except (ValueError, TypeError, OverflowError):
+                                continue
+                            quotes[k]=q
+                if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                    raise HTTPException(409,"ACCOUNT_CHANGED")
+                receipt=datetime.now(IST)
+                state["last_context_attempt_at"]=receipt.isoformat()
+                state["context_batch_span_seconds"]=round(time.monotonic()-frame_started,3)
+                if receipt.date().isoformat()!=day or session_phase(receipt,exchange="NSE")!="continuous" or receipt.hour*60+receipt.minute>=930:
+                    book.missing_frame()
+                elif time.monotonic()-frame_started>10:
+                    raise ValueError("underlying snapshot batch skew too large")
+                else:
+                    book.observe(quotes,receipt)
+                    state["last_context_receipt_at"]=receipt.isoformat()
+                    new_frame=True
+                state["error"]=None
+            except HTTPException:
+                book.missing_frame()
+                raise
+            except Exception as exc:
+                book.missing_frame()
+                message=str(exc)
+                state["error"]=message if message.startswith("STEPUP_") and len(message)<100 else "BROKER_QUOTE_UNAVAILABLE"
+        now=datetime.now(IST)
+        open_now=session_phase(now,exchange="NSE")=="continuous" and special_session(now.date()) is None and now.hour*60+now.minute<930
+        rows=book.rows(now) if open_now else {}
+        breadth=summarize_breadth(rows,plan["references"])
+        # Do not hide materially unresolved identities in the denominator.
+        unresolved=len(plan["quarantine"])
+        if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
+            breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
+        # Both global and sector persistence advance only on new quote
+        # receipts, even if the broad market itself is mixed.
+        evaluation_at=max(0,book.last_receipt)
+        market=state["market"].update(breadth,evaluation_at)
+        # Both policies update on identical observations, regardless of UI toggle.
+        sector_results=sector_watches(rows,sectors,market,state["sectors"],evaluation_at) if doc else []
+        unified=evaluate_unified(rows,plan,sectors,market,sector_results,trackers=state.setdefault("unified_trackers",{}),at=evaluation_at)
+        def display(r):
+            key=r["symbol"]
+            return {**r,"key":key,"symbol":catalog[key]["symbol"],"broker_token":catalog[key]["instrument_token"],
+                    "watch_side":"CE" if r["direction"]=="BUY" else "PE"}
+        market_watches=[display(r) for r in gate_watches(rows,plan["candidates"],market)]
+        for sector in sector_results:
+            sector["watches"]=[display(r) for r in sector["watches"]]
+        unified["raw_watches"]=[display(r) for r in unified["raw_watches"]]
+        unified["lanes"]={p:[display(r) for r in v] for p,v in unified["lanes"].items()}
+        watches=(market_watches if mode=="market" else unified["lanes"]["unified"] if mode=="unified" else [r for s in sector_results for r in s["watches"]])
+        original=None
+        if ticker_state is not None:
+            original=ticker_book.snapshot(user.user_id,ticker_state,now,market_open=open_now)
+            original_eval=select_original(original["rows"],rows,plan,sectors,market,
+                trackers=state.setdefault("original_trackers",{}),at=evaluation_at)
+            choices=original_eval["unified"] if mode=="unified" else original_eval["sectoral"] if mode=="sector" else original_eval["lanes"]["market"][:5]
+            watches=[display(r) for r in choices]
+            if not open_now or now.hour*60+now.minute>=900:
+                watches=[]
+            original["qualified_counts"]=original_eval["qualified_counts"]
+            original["raw_watch_count"]=len(original_eval["raw_watches"])
+        # Read-only option economics are deliberately separate from the raw
+        # directional qualification. Cache only within a single observed frame.
+        option_previews={}
+        if include_previews and (mode=="unified" or source=="original") and watches and open_now:
+            preview_identity=(source,mode,book.last_receipt,tuple((r["key"],r["transitions"]) for r in watches))
+            if new_frame or state.get("preview_identity")!=preview_identity:
+                state["preview_identity"]=preview_identity
+                state["option_frame"]=book.last_receipt
+                state["option_previews"]={}
+                try:
+                    master,_,_=await client.get_strategy_instrument_catalog()
+                    option_index=index_master(master)
+                    state["option_index"]=option_index
+                    contracts={r["key"]:select_contract(catalog[r["key"]],r,option_index,date.fromisoformat(day),config["segments"]) for r in watches}
+                    keys=sorted({c["key"] for c in contracts.values() if c})
+                    if keys:
+                        if len(keys)>500:
+                            raise ValueError("option preview batch too large")
+                        option_quotes=await paced_quote(client,quote_scope,keys)
+                    else:
+                        option_quotes={}
+                    receipt=datetime.now(IST)
+                    if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                        raise HTTPException(409,"ACCOUNT_CHANGED")
+                    if not isinstance(option_quotes,dict):
+                        raise ValueError("invalid option mapping")
+                    current=book.rows(receipt)
+                    if ticker_state is not None:
+                        checked=ticker_book.snapshot(user.user_id,ticker_state,receipt,
+                            market_open=session_phase(receipt,exchange="NSE")=="continuous")
+                        refreshed=select_original(checked["rows"],current,plan,sectors,market,
+                            trackers=state["original_trackers"],at=evaluation_at)
+                        valid=refreshed["unified"] if mode=="unified" else refreshed["sectoral"] if mode=="sector" else refreshed["lanes"]["market"][:5]
+                        current={r["key"]:r for r in valid}
+                    for r in watches:
+                        k=r["key"]
+                        contract=contracts[k]
+                        p=preview(contract,option_quotes.get(contract["key"]) if contract else None,receipt)
+                        row=current.get(k,{})
+                        if (row.get("status")!="WATCH" or row.get("transitions")!=r["transitions"]
+                                or row.get("direction")!=r["direction"]
+                                or session_phase(receipt,exchange="NSE")!="continuous"):
+                            p={"contract":contract,"status":"WAIT","reason":"UNDERLYING_NO_LONGER_CURRENT","live_execution":False}
+                        state["option_previews"][k]=p
+                    if ticker_state is not None:
+                        watches=[display(current[r["key"]]) for r in watches if r["key"] in current and current[r["key"]]["transitions"]==r["transitions"] and current[r["key"]]["direction"]==r["direction"] and receipt.hour*60+receipt.minute<900]
+                    state["option_receipt"]=ms(receipt)
+                except HTTPException:
+                    raise
+                except Exception:
+                    state["option_previews"]={}
+            if (state.get("preview_identity")==preview_identity and state.get("option_frame")==book.last_receipt
+                    and 0<=ms(datetime.now(IST))-state.get("option_receipt",-1)<=MAX_QUOTE_AGE_MS):
+                option_previews={k:v for k,v in state.get("option_previews",{}).items() if k in {r["key"] for r in watches}}
+            for r in watches:
+                r["option_preview"]=option_previews.get(r["key"],{"status":"WAIT","reason":"OPTION_EVIDENCE_UNAVAILABLE","contract":None,"live_execution":False})
+        # Final account, session and ticker recheck also applies when an
+        # option request times out or a stream disconnects during an await.
+        if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+            raise HTTPException(409,"ACCOUNT_CHANGED")
+        now=datetime.now(IST)
+        open_now=(now.date().isoformat()==day and session_phase(now,exchange="NSE")=="continuous"
+                  and special_session(now.date()) is None and now.hour*60+now.minute<930)
+        if ticker_state is not None:
+            latest=ticker_book.snapshot(user.user_id,ticker_state,now,market_open=open_now)
+            final_rows=book.rows(now) if open_now else {}
+            final_breadth=summarize_breadth(final_rows,plan["references"])
+            if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
+                final_breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
+            market=state["market"].update(final_breadth,evaluation_at)
+            checked=select_original(latest["rows"],final_rows,plan,sectors,market,
+                trackers=state["original_trackers"],at=evaluation_at)
+            valid=checked["unified"] if mode=="unified" else checked["sectoral"] if mode=="sector" else checked["lanes"]["market"][:5]
+            valid_by_key={r["key"]:r for r in valid}
+            # Revalidation can veto, but cannot introduce a newly ranked watch
+            # whose contract was not requested in this response.
+            confirmed=[]
+            for prior in watches:
+                row=valid_by_key.get(prior["key"])
+                if not row or row["direction"]!=prior["direction"] or row["transitions"]!=prior["transitions"]:
+                    continue
+                item=display(row)
+                p=prior.get("option_preview")
+                if p:
+                    try:
+                        quote_age=ms(now)-ms(clock(p["quote_time"]))
+                    except (ValueError,TypeError,KeyError,OverflowError):
+                        quote_age=-1
+                    if p.get("status")=="OBSERVED_DEPTH":
+                        current_contract=select_contract(catalog[row["key"]],row,state.get("option_index",{}),date.fromisoformat(day),config["segments"])
+                        prior_contract=p.get("contract") or {}
+                        if not 0<=quote_age<=MAX_QUOTE_AGE_MS:
+                            p={"status":"WAIT","reason":"OPTION_DEPTH_STALE","contract":prior_contract,"live_execution":False}
+                        elif not current_contract or current_contract["instrument_token"]!=prior_contract.get("instrument_token") or current_contract["key"]!=prior_contract.get("key"):
+                            p={"status":"WAIT","reason":"OPTION_SELECTION_CHANGED","contract":current_contract,"live_execution":False}
+                    item["option_preview"]=p
+                confirmed.append(item)
+            watches=confirmed if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
+            latest["qualified_counts"]=checked["qualified_counts"]
+            latest["raw_watch_count"]=len(checked["raw_watches"])
+            original=latest
+            sector_results=sector_watches(final_rows,sectors,market,state["sectors"],evaluation_at) if doc else []
+            # The original endpoint must never expose experimental watches
+            # under a generic "unified" or sector-results response field.
+            unified={**checked,"raw_watches":[display(r) for r in checked["raw_watches"]],
+                "lanes":{p:[display(r) for r in v] for p,v in checked["lanes"].items()},
+                "unified":[display(r) for r in checked["unified"]],
+                "sectoral":[display(r) for r in checked["sectoral"]]}
+            for sector in sector_results:
+                sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
+        return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+                "runtime_source_commit":running_sha(),
+                "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),
+                "context_last_receipt_at":state.get("last_context_receipt_at"),
+                "context_last_attempt_at":state.get("last_context_attempt_at"),
+                "context_batch_span_seconds":state.get("context_batch_span_seconds"),
+                "supervisor_last_cycle_at":state.get("supervisor_last_cycle_at"),"universe_fingerprint":universe_id,
+                "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
+                "reference_count":len(plan["references"]),"observed_listing_count":sum(r.get("data_eligible") is True for r in (final_rows if ticker_state is not None else rows).values()),
+                "requested_listing_count":len(eligible),
+                "fresh_count":market["fresh"],"buy_count":market["buy"],"sell_count":market["sell"],
+                "watch_count":len(watches),"watches":watches,"market_breadth":market,
+                "unified":unified,"sector_results":sector_results,"sector_mapping_coverage":sectors["coverage"] if doc else None,
+                "classification_issue":classification_issue,"identity_quarantined":unresolved,
+                "candidate_venues":plan["candidate_venues"],
+                "identity_quality_counts":{q:sum(plan["identity_quality"].get(i)==q for i in plan["references"]) for q in ("VERIFIED_ISIN","PROVISIONAL_LINK","SINGLE_LISTING_UNVERIFIED")},
+                "reason":state["error"] or (classification_issue if mode in ("sector","unified") else None),
+                "research_only":True,"live_execution":False,"profitability_verified":False,
+                "qualification":("Original StepUp Next ticker watches with independent market/sector qualification; read-only." if source=="original" else "Experimental rolling-breakout research watches; not executable option signals. No new entries after 15:00.")}
+
+
+def runtime_status(user, account_id):
+    """Observe the account-scoped worker without refreshing quotes or changing state."""
+    from app.services.exchanges.kite import ticker_manager
+    now=datetime.now(IST)
+    day=now.date().isoformat()
+    result={"schema":"stepup-next-runtime-evidence-v1","runtime_source_commit":running_sha(),
+            "checked_at":now.isoformat(),"session_date":day,
+            "market_phase":session_phase(now,exchange="NSE"),
+            "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
+            "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
+            "context_batch_span_seconds":None,"observed_history_status":None,
+            "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
+            "queue_depth":0,"overflow":False,"reason":None,
+            "live_execution":False,"profitability_verified":False}
+    acct,reason=stepup_signals._connection_reason(user)
+    if acct is None or str(acct.id)!=account_id:
+        return {**result,"reason":reason or "ACCOUNT_CHANGED"}
+    if reason:
+        return {**result,"reason":reason}
+    stamp=acct.last_login_at_ms
+    if not stepup_signals._account_matches(user.user_id,account_id,stamp):
+        return {**result,"reason":"ACCOUNT_CHANGED"}
+    result["account_ready"]=True
+    state=_states.get(universe.config_key(user.user_id,account_id))
+    collector=ticker_book._collectors.get(user.user_id)
+    if (not state or state["identity"][:2]!=(day,stamp) or not collector
+            or collector["account"]!=account_id or collector["stamp"]!=stamp
+            or collector["identity"]!=state["identity"]):
+        return {**result,"reason":"WORKER_NOT_ENROLLED"}
+    book=collector["book"]
+    status=ticker_manager.status(user.user_id)
+    heartbeat=state.get("supervisor_last_cycle_at")
+    result.update(worker_enrolled=True,supervisor_last_cycle_at=heartbeat,
+        context_last_receipt_at=state.get("last_context_receipt_at"),
+        context_batch_span_seconds=state.get("context_batch_span_seconds"),
+        observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
+        expected_tokens=len(book.token_to_key),
+        opening_observed=sum(bool(b.symbols) for _,b in book.books.values()),
+        invalid_openings=sum(len(b.invalid) for _,b in book.books.values()),
+        queue_depth=len(collector["queue"]),overflow=book.overflow,
+        ticker_connected=bool(collector["subscribed"] and status.get("connected") is True
+                              and status.get("account_id")==account_id),
+        reason=collector.get("subscription_issue") or state.get("error"))
+    if not heartbeat and not result["reason"]:
+        result["reason"]="HEADLESS_HEARTBEAT_UNAVAILABLE"
+    return result
+
+
+async def paced_quote(client, scope, keys):
+    return await stepup_unified_quote_gate.quote(client,scope,keys)
+
+
+def active_accounts(now):
+    """Account enrollment has no network or order access."""
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+    active=set()
+    if (db.is_available() and is_trading_day(now.date(),exchange="NSE")
+            and special_session(now.date()) is None
+            and 9*60<=now.hour*60+now.minute<15*60+30):
+        for acct in accounts.live_accounts():
+            uid,aid,stamp=acct.user_id,str(acct.id),acct.last_login_at_ms
+            if stepup_signals._account_matches(uid,aid,stamp):
+                active.add((uid,aid,stamp))
+    return active
+
+
+async def supervise():
+    """Read-only pre-open enrollment and shared context refresh without a browser."""
+    from types import SimpleNamespace
+    while True:
+        active=set()
+        try:
+            now=datetime.now(IST)
+            active=active_accounts(now)
+            async with _lock:
+                await ticker_book.prune(active)
+                live_keys={universe.config_key(uid,aid) for uid,aid,_ in active}
+                for key in list(_states):
+                    if key not in live_keys:
+                        _states.pop(key,None)
+            for uid,aid,stamp in sorted(active):
+                if not stepup_signals._account_matches(uid,aid,stamp):
+                    continue
+                try:
+                    # Same shared book, interval and lock as authenticated UI requests.
+                    # The background path does not request option previews.
+                    result=await scan(SimpleNamespace(user_id=uid,view="real"),aid,
+                               source="original",include_previews=False)
+                    if not stepup_signals._account_matches(uid,aid,stamp):
+                        continue
+                    current=_states.get(universe.config_key(uid,aid))
+                    if current and current["identity"][:2]==(result["session_date"],stamp):
+                        current["supervisor_last_cycle_at"]=result["evaluated_at"]
+                    observations=observed_history.observation_rows(result,stamp)
+                    if observations:
+                        try:
+                            status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
+                                result["session_date"],observations)
+                        except (OSError,ValueError,TypeError,KeyError):
+                            status="HISTORY_WRITE_UNAVAILABLE"
+                        state=_states.get(universe.config_key(uid,aid))
+                        if state and state["identity"][:2]==(result["session_date"],stamp):
+                            state["observed_history_status"]=status
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    _log.warning("StepUp Next observation refresh failed: %s",type(exc).__name__)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.warning("StepUp Next supervision failed: %s",type(exc).__name__)
+        await asyncio.sleep(5 if active else 15)
+
+
+async def drain_supervise():
+    """Drain passive tick ingress even while a REST context request is in flight."""
+    while True:
+        try:
+            ticker_book.drain_active(datetime.now(IST))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.warning("StepUp Next ticker drain failed: %s",type(exc).__name__)
+        await asyncio.sleep(1)
+
+
+async def stop():
+    async with _lock:
+        await ticker_book.prune(set())
+        _states.clear()

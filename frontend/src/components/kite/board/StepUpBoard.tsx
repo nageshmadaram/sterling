@@ -155,9 +155,9 @@ export function StepUpBoard({ onOpenChart }: Props) {
   const qc = useQueryClient();
   const isSim = useIsSimulation();
   const broker = useKiteStatus();
-  const query = useStepUpSignals(true);
-
   const [version, setVersion] = useState<'classic' | 'next'>('classic');
+  const [legacyNext, setLegacyNext] = useState(false);
+  const query = useStepUpSignals(version === 'classic' || legacyNext);
   const [search, setSearch] = useState('');
   const [sideFilter, setSideFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL');
   const [phpTheme, setPhpTheme] = useState<boolean>(() => {
@@ -223,11 +223,11 @@ export function StepUpBoard({ onOpenChart }: Props) {
         <button type="button" role="tab" id="stepup-classic-tab" aria-selected={version === 'classic'}
           aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp PHP</button>
         <button type="button" role="tab" id="stepup-next-tab" aria-selected={version === 'next'}
-          aria-controls="stepup-next-panel" onClick={() => setVersion('next')}>StepUp Next <span className="stepup-new-tag">New</span></button>
+          aria-controls="stepup-next-panel" onClick={() => { if (version !== 'next') { setLegacyNext(false); setVersion('next'); } }}>StepUp Next <span className="stepup-new-tag">New</span></button>
       </div>
       {version === 'next' ? (
         <div className="stepup-version-panel" id="stepup-next-panel" role="tabpanel" aria-labelledby="stepup-next-tab">
-          <StepUpNextPane data={data?.next_strategy} sessionDate={data?.session_date}
+          <StepUpNextPane onLegacyLiveChange={setLegacyNext} data={data?.next_strategy} sessionDate={data?.session_date}
             blocked={blockerMessage || (query.isError ? 'Market data unavailable' : resyncError)}
             loading={query.isLoading} marketOpen={data?.market_open === true} />
         </div>
