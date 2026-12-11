@@ -26,6 +26,19 @@ def issues_for_coverage(report):
     for side,row in coverage["option_sides"].items():
         if not row["requested"]:
             issues.append(side+"_OPTION_COVERAGE_ABSENT")
+    if report.get("signal_source")=="original":
+        supported=report.get("ticker_supported",0)
+        seeded=report.get("ticker_seeded",0)
+        if not supported or seeded/supported<.80:
+            issues.append("ORIGINAL_TICKER_OPENING_COVERAGE_LOW")
+        if report.get("ticker_blocked_frames",0):
+            issues.append("ORIGINAL_TICKER_FEED_GAPS")
+        if report.get("ticker_rejected",0):
+            issues.append("INVALID_ORIGINAL_TICKER_OBSERVATIONS")
+        if report.get("ticker_unsupported"):
+            issues.append("ORIGINAL_LADDER_POLICY_UNSUPPORTED")
+        if not report.get("ticker_observations"):
+            issues.append("ORIGINAL_TICKER_EVIDENCE_ABSENT")
     return issues
 
 
