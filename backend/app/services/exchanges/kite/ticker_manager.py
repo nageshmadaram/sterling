@@ -173,6 +173,8 @@ def _make_status_broadcaster(user_id: str, *, account_id: Optional[str] = None):
         _apex_transition(user_id, account_id, bool(_status.get("connected")))
         _pcr_stream.transition(user_id, account_id, bool(_status.get("connected")))
         _vector_transition(user_id, account_id, bool(_status.get("connected")))
+        from app.services import stepup_next_dynamic_ticker
+        stepup_next_dynamic_ticker.on_stream_status(user_id,account_id,bool(_status.get("connected")))
         await publish_stream_status(user_id)
     return _publish
 
