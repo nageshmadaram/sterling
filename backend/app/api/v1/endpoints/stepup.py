@@ -102,8 +102,20 @@ async def put_stepup_universe(
 @router.get("/dynamic-scan")
 async def get_dynamic_stepup_scan(
     response: Response,
+    mode: str = Query("market", pattern="^(market|sector)$"),
     account_id: str = Query(..., min_length=1, max_length=128),
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
-    return await stepup_dynamic_scan.scan(user, account_id)
+    return await stepup_dynamic_scan.scan(user, account_id, mode=mode)
+
+
+@router.put("/classification")
+async def put_stepup_classification(
+    document: dict[str, Any],
+    response: Response,
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await strategy_universe_config.save_classification(user, account_id, document)
