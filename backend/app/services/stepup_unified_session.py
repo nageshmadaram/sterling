@@ -8,7 +8,7 @@ from datetime import date, time
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
-from app.services.stepup_unified_options import select_pair, index_master
+from app.services.stepup_unified_options import select_pair, index_master, preview
 from app.services.stepup_unified_paper import PaperLane
 from app.services.stepup_unified_correlation import aligned_correlation
 
@@ -40,6 +40,14 @@ class UnifiedPaperSession:
         self.frames=0
         self.missing_option_keys=0
         self.requested_option_keys=0
+        self.candidate_observations=0
+        self.fresh_candidate_observations=0
+        self.paired_candidate_observations=0
+        self.invalid_option_depth=0
+        self.reference_observations=0
+        self.ready_reference_observations=0
+        self.reference_coverage_low_frames=0
+        self.option_side_counts={s:{'requested':0,'missing':0,'invalid_depth':0} for s in ('CE','PE')}
         self.first_receipt=None
         self.last_receipt=None
 
@@ -58,6 +66,9 @@ class UnifiedPaperSession:
         unresolved=len(self.plan["quarantine"])
         if unresolved and len(self.plan["references"])/(len(self.plan["references"])+unresolved)<.80:
             breadth.update(candidate=None,coverage=0,reason="ECONOMIC_IDENTITY_COVERAGE_LOW")
+        self.reference_observations+=breadth['expected']
+        self.ready_reference_observations+=breadth['fresh']
+        self.reference_coverage_low_frames+=int((breadth['coverage'] or 0)<.80)
         market=self.market.update(breadth,ms(receipt))
         sectors=sector_watches(rows,self.sectors,market,self.sector_regimes,ms(receipt))
         evaluated=evaluate(rows,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(receipt),top_n=None)
@@ -70,11 +81,14 @@ class UnifiedPaperSession:
             required[k]=c
         # Policy-independent baseline: both sides for each fresh candidate.
         # The policy lanes may request additional held/pending contracts.
+        self.candidate_observations+=len(self.plan["candidates"])
         for identity,key in sorted(self.plan["candidates"].items()):
             row=rows.get(key,{})
             if not row.get("data_eligible"):
                 continue
+            self.fresh_candidate_observations+=1
             pair=select_pair(self.catalog[key],row.get("ltp"),self.master,self.day,self.segments)
+            self.paired_candidate_observations+=int(set(pair)=={"CE","PE"})
             for contract in pair.values():
                 add(contract)
             side="CE" if row.get("direction")=="BUY" else "PE" if row.get("direction")=="SELL" else None
@@ -96,7 +110,16 @@ class UnifiedPaperSession:
                 and ms(started)>self.last_option_receipt):
             raise ValueError("noncausal option frame")
         self.requested_option_keys+=len(required)
-        self.missing_option_keys+=sum(not isinstance(quotes.get(k),dict) for k in required)
+        for k,contract in sorted(required.items()):
+            coverage=self.option_side_counts[contract["side"]]
+            coverage["requested"]+=1
+            quote=quotes.get(k)
+            if not isinstance(quote,dict):
+                self.missing_option_keys+=1
+                coverage["missing"]+=1
+            elif preview(contract,quote,receipt)["status"]!="OBSERVED_DEPTH":
+                self.invalid_option_depth+=1
+                coverage["invalid_depth"]+=1
         # Recheck age and geometry at the later receipt. Do not advance
         # persistence clocks merely because an option request completed.
         current=self.book.rows(receipt)
@@ -146,6 +169,16 @@ class UnifiedPaperSession:
         return {"day":self.day.isoformat(),"frames":self.frames,
                 "missing_required_option_quotes":self.missing_option_keys,
                 "requested_option_quotes":self.requested_option_keys,
+                "coverage":{"candidate_observations":self.candidate_observations,
+                    "fresh_candidate_observations":self.fresh_candidate_observations,
+                    "paired_candidate_observations":self.paired_candidate_observations,
+                    "reference_observations":self.reference_observations,
+                    "ready_reference_observations":self.ready_reference_observations,
+                    "reference_coverage_low_frames":self.reference_coverage_low_frames,
+                    "invalid_option_depth":self.invalid_option_depth,
+                    "option_sides":self.option_side_counts,
+                    "sector_mapping_coverage":self.sectors["coverage"],
+                    "identity_quarantined":len(self.plan["quarantine"])},
                 "first_receipt":self.first_receipt,"last_receipt":self.last_receipt,
                 "underlying_audit":dict(self.book.audit),
                 "policies":{name:lane.finish() for name,lane in self.lanes.items()},
