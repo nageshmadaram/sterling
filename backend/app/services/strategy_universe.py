@@ -172,7 +172,7 @@ def fingerprint(catalog, selected):
     return hashlib.sha256(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 
 
-def scanner_exclusion(item):
+def scanner_exclusion(item, segments=None):
     """Explain admission to the current equity-session research adapter.
 
     All catalog items remain editable; this only describes the current
@@ -184,4 +184,10 @@ def scanner_exclusion(item):
         return "NO_PAIRED_NON_EXPIRING_OPTIONS"
     if item["exchange"] not in ("NSE", "BSE"):
         return "SEGMENT_SESSION_NOT_VALIDATED"
+    if segments is not None:
+        enabled=set(segments)
+        if item["exchange"] not in enabled or not any(
+            f["paired_options"] and f["exchange"] in enabled for f in item["option_families"]
+        ):
+            return "EQUITY_OR_DERIVATIVE_SEGMENT_DISABLED"
     return None
