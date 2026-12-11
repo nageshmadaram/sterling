@@ -102,7 +102,7 @@ async def put_stepup_universe(
 @router.get("/dynamic-scan")
 async def get_dynamic_stepup_scan(
     response: Response,
-    mode: str = Query("market", pattern="^(market|sector)$"),
+    mode: str = Query("unified", pattern="^(market|sector|unified)$"),
     account_id: str = Query(..., min_length=1, max_length=128),
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
