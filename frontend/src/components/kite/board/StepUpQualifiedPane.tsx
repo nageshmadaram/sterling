@@ -9,6 +9,7 @@ type Mode='unified'|'sector';
 type Preview={status:string;reason:string;contract:{key:string;expiry:string;strike:number;lot_size:number}|null;bid?:number;ask?:number;quote_time?:string;one_lot_cash_inr?:number;round_trip_friction_inr?:number};
 type Watch={key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;received_at:string;trigger_time:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;option_preview?:Preview};
 type Scan={signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
+type RuntimeEvidence={schema:string;runtime_source_commit:string|null;checked_at:string;session_date:string;market_phase:string;account_ready:boolean;worker_enrolled:boolean;ticker_connected:boolean;supervisor_last_cycle_at:string|null;context_last_receipt_at:string|null;context_batch_span_seconds:number|null;observed_history_status:string|null;expected_tokens:number;opening_observed:number;invalid_openings:number;queue_depth:number;overflow:boolean;reason:string|null;live_execution:false;profitability_verified:false};
 const px=(v:number|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
 
 export function StepUpQualifiedPane(){
@@ -19,6 +20,13 @@ export function StepUpQualifiedPane(){
   const [mode,setMode]=useState<Mode>('unified');
   const [side,setSide]=useState<'ALL'|'CE'|'PE'>('ALL');
   const [now,setNow]=useState(Date.now);
+  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
+  const [copyState,setCopyState]=useState('');
+  const evidenceQuery=useQuery<RuntimeEvidence>({queryKey:['stepup-next-runtime-evidence',account],
+    queryFn:({signal})=>api.get<RuntimeEvidence>('/api/v1/stepup/next-runtime-status?'+new URLSearchParams({account_id:account}),{signal}),
+    enabled:!sim&&!!account&&diagnosticsOpen,retry:false,gcTime:0,refetchInterval:diagnosticsOpen?10000:false});
+  const evidence=!sim&&!!account&&diagnosticsOpen&&!evidenceQuery.isError&&evidenceQuery.data?.schema==='stepup-next-runtime-evidence-v1'&&evidenceQuery.data.live_execution===false&&evidenceQuery.data.profitability_verified===false?evidenceQuery.data:undefined;
+  useEffect(()=>setCopyState(''),[account,diagnosticsOpen,evidence?.checked_at]);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
   const q=useQuery<Scan>({
     queryKey:['stepup-original-scan',account,mode],
@@ -61,5 +69,24 @@ export function StepUpQualifiedPane(){
         </article>;
       }):<p className="stepup-empty">No current qualified watches.</p>}
     </div>
+    <details open={diagnosticsOpen} onToggle={e=>setDiagnosticsOpen(e.currentTarget.open)}>
+      <summary>Runtime verification</summary>
+      <p className="stepup-sub">Read-only worker status. Does not request market quotes or activate orders.</p>
+      {evidence?<><div className="stepup-qualified-detail">
+        <span>Backend release: {evidence.runtime_source_commit??'UNKNOWN'}</span>
+        <span>Session: {evidence.session_date} · {evidence.market_phase}</span>
+        <span>Worker: {evidence.worker_enrolled?'Enrolled':'Not enrolled'} · Ticker: {evidence.ticker_connected?'Connected':'Not connected'}</span>
+        <span>Opening observations: {evidence.opening_observed}/{evidence.expected_tokens} · Invalid: {evidence.invalid_openings}</span>
+        <span>Last worker cycle: {evidence.supervisor_last_cycle_at??'Unavailable'}</span>
+        <span>Last context receipt: {evidence.context_last_receipt_at??'Unavailable'} · Batch span: {evidence.context_batch_span_seconds??'—'} s</span>
+        <span>History: {evidence.observed_history_status??'Unavailable'} · Queue: {evidence.queue_depth}{evidence.overflow?' · Overflow':''}</span>
+        {evidence.reason&&<span>{evidence.reason}</span>}
+      </div><button type="button" className="stepup-btn" onClick={async()=>{
+        try{await navigator.clipboard.writeText(JSON.stringify(evidence,null,2));setCopyState('Copied.');}
+        catch{setCopyState('Clipboard unavailable; select the evidence below.');}
+      }}>Copy runtime evidence</button>
+      <span role="status">{copyState}</span>
+      {copyState.startsWith('Clipboard unavailable')&&<textarea readOnly aria-label="Runtime evidence JSON" value={JSON.stringify(evidence,null,2)}/>}</>:<p role="status">{evidenceQuery.isError?'Runtime endpoint unavailable. Verify the deployed release.':'No current authenticated runtime evidence.'}</p>}
+    </details>
   </div>;
 }
