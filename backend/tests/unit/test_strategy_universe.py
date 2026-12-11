@@ -29,9 +29,9 @@ def test_discovery_is_dynamic_and_does_not_conflate_exchange_keys():
     assert catalog["MCX:FAMILY:METAL"]["quote_key"]=="MCX:METAL FUT"
     assert catalog["MCX:FAMILY:METAL"]["option_eligible"]
     assert not catalog["MF:INTEST"]["option_eligible"]
-    assert selected_keys(catalog,default_config())=={"NSE:NEWCO","NSE:NEW INDEX","MCX:FAMILY:METAL"}
+    assert selected_keys(catalog,default_config())=={"NSE:NEWCO","NSE:NEW INDEX"}
     cfg=default_config()
-    cfg.update(include=["MF:INTEST"],exclude=["NSE:NEWCO"])
+    cfg.update(segments=["NSE","NFO","BSE","BFO","MF","MCX"],include=["MF:INTEST"],exclude=["NSE:NEWCO"])
     assert selected_keys(catalog,cfg)=={"MF:INTEST","NSE:NEW INDEX","MCX:FAMILY:METAL"}
     assert fingerprint(catalog,selected_keys(catalog,cfg))!=fingerprint(catalog,selected_keys(catalog,default_config()))
     cfg.update(mode="custom",segments=["MF"])
