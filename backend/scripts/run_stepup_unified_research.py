@@ -19,6 +19,8 @@ from app.services.strategy_universe import discover, default_config, validate_co
 from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
+from app.services.kite_engine.market_hours import is_trading_day, session_phase
+from app.core.exchange_calendar import special_session
 
 IST=ZoneInfo("Asia/Kolkata")
 VERSION="stepup-unified-observations-v2"
@@ -55,7 +57,7 @@ def source_commit():
     root=Path(__file__).resolve().parents[2]
     def git(*args):
         return subprocess.check_output(["git","-C",str(root),*args],text=True).strip()
-    if git("status","--porcelain","--untracked-files=no"):
+    if git("--no-optional-locks","status","--porcelain","--untracked-files=no"):
         raise ValueError("tracked research source checkout is dirty")
     return git("rev-parse","HEAD")
 
@@ -79,7 +81,6 @@ def make_session(doc,master):
 
 async def capture(args):
     from app.services.exchanges.kite import accounts
-    from app.services.kite_engine.market_hours import session_phase
     from scripts.stepup_capture_scope import select_account, account_scope
     if not args.authorized:
         raise ValueError("explicit permission for Kite market-data capture required")
@@ -91,12 +92,18 @@ async def capture(args):
     now=datetime.now(IST)
     if end.date()!=now.date() or not now<end or end.time()>time(15,30):
         raise ValueError("end must be today, later than now and no later than 15:30 IST")
-    if not 15<=args.interval<=60:
-        raise ValueError("capture interval must be 15–60 seconds")
+    if not is_trading_day(now.date(),exchange="NSE") or special_session(now.date()) is not None:
+        raise ValueError("regular verified equity session required")
+    if not 15<=args.interval<=25:
+        raise ValueError("capture interval must be 15–25 seconds for rolling evidence")
     commit=source_commit()
     settings=read(args.settings)
     config=validate_config(read(args.universe_config)) if args.universe_config else default_config()
     classification=read(args.classification) if args.classification else None
+    if classification is not None:
+        classification=validate_document(classification,now)
+        if clock(classification["valid_until"])<end:
+            raise ValueError("classification expires before capture end")
     accounts.bootstrap()
     account=select_account(accounts.live_accounts(),args.account_scope)
     client=await accounts.acquire_client(account)
@@ -109,7 +116,7 @@ async def capture(args):
         manifest={"schema":VERSION,"day":now.date().isoformat(),
                   "master_received":master_received.isoformat(),"account_scope":account_scope(account),
                   "config":config,"classification":classification,"settings":settings,
-                  "source_commit":commit,
+                  "source_commit":commit,"scheduled_end":end.isoformat(),"interval_seconds":args.interval,
                   "source":"authenticated Kite instrument and quote observations",
                   "live_execution":False}
         session,catalog=make_session(manifest,master)
@@ -172,6 +179,8 @@ async def capture(args):
                 usable=(u_receipt-u_start).total_seconds()<=10
                 requested=session.observe_underlyings(raw_by_key if usable else {},u_receipt)
                 options,o_start,o_receipt,o_batches=await batches(requested)
+                # Record the final response even if it crosses session close;
+                # the paper engine refuses new fills outside its session.
                 record={"sequence":session.frames+1,"underlying_started":u_start.isoformat(),
                         "underlying_received":u_receipt.isoformat(),"underlying_batches":u_batches,
                         "underlying_usable":usable,"underlyings":raw_by_key,
@@ -189,6 +198,7 @@ async def capture(args):
         if source_commit()!=commit:
             raise ValueError("research source changed during capture")
         result=session.finish()
+        result["capture_completed"]=True
         result["manifest_sha256"]=digest(output/"manifest.json")
         result["frames_sha256"]=digest(output/"frames.jsonl")
         write(output/"report.json",result)
@@ -232,6 +242,7 @@ def replay(args):
     if digest(frames)!=before or session.frames!=capture_report["frames"]:
         raise ValueError("capture changed or incomplete")
     result=session.finish()
+    result["capture_completed"]=True
     result["frames_sha256"]=before
     result["manifest_sha256"]=digest(source/"manifest.json")
     if result!=capture_report:
