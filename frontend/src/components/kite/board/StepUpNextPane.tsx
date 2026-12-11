@@ -44,7 +44,8 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   onLegacyLiveChange?: (enabled: boolean) => void;
 }) {
   const [viewOverride, setViewOverride] = useState<'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
-  const view = viewOverride ?? 'universe';
+  const view = viewOverride ?? 'live';
+  const [researchOpen, setResearchOpen] = useState(false);
   const setView = (next: NonNullable<typeof viewOverride>) => {
     setViewOverride(next);
     onLegacyLiveChange?.(next === 'live');
@@ -98,14 +99,20 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
 
   return <div className="stepup-scroll stepup-next">
     <header className="stepup-next-intro"><h3>StepUp Next</h3>
-      <p>Qualified underlying signals, recorded history and replay outcomes.</p>
+      <p>Original StepUp Next ticker watches. Underlying levels only; option execution is not authorized.</p>
       <span className="stepup-abstain">Research only · no order execution</span></header>
     <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
-      <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Unified scanner</button>
-      <button type="button" role="tab" aria-selected={view === 'unified-history'} className="stepup-btn" onClick={() => setView('unified-history')}>Unified results</button>
-      <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Legacy live</button>
+      <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Signals</button>
       <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
-      <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
+      <button type="button" className="stepup-btn" aria-expanded={researchOpen} onClick={() => {
+        if (researchOpen && (view === 'universe' || view === 'unified-history' || view === 'paper')) setView('live');
+        setResearchOpen(!researchOpen);
+      }}>Research tools</button>
+      {researchOpen && <>
+        <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Experimental scanner</button>
+        <button type="button" role="tab" aria-selected={view === 'unified-history'} className="stepup-btn" onClick={() => setView('unified-history')}>Research results</button>
+        <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
+      </>}
     </div>
     {view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
@@ -126,10 +133,10 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
           <tbody>{liveRows.length ? liveRows.map(r => <tr key={r.symbol}><td><strong>{r.symbol}</strong></td><td className={r.watch_side === 'CE' ? 'stepup-cell-buy' : 'stepup-cell-sell'}>WATCH {r.watch_side}</td>
             <td>{fmt(r.ltp)}</td><td>{fmt(r.entry)}</td><td>{fmt(r.target)}</td><td>{fmt(r.stop)}</td><td>{fmt(r.reward_risk)}</td><td>{r.trigger_time ?? '—'}</td></tr>) : <tr><td colSpan={8} className="stepup-empty">No live qualified watches.</td></tr>}</tbody>
         </table></div></div>
-      <HistoryTable title="FRESH COMPLETED-MINUTE CANDIDATES · RESEARCH" rows={freshMinutes}/>
+      {researchOpen && <><HistoryTable title="FRESH COMPLETED-MINUTE CANDIDATES · RESEARCH" rows={freshMinutes}/>
       <HistoryTable title="SESSION SIGNALS GENERATED" rows={!blocked && valid(data) ? (data?.signal_ledger ?? []).filter(matches) : []}/>
       <div className="stepup-next-message">Completed-minute research: {data?.minute_proxy_symbols ?? 0}/42 covered{asOf.length ? ' · latest coverage '+asOf[asOf.length-1].slice(11,19)+' IST' : ''}{Object.keys(data?.minute_proxy_errors ?? {}).length ? ' · incomplete symbols '+Object.keys(data?.minute_proxy_errors ?? {}).length : ''}. These are reconstructed underlying signals, not live option entries.</div>
-      <HistoryTable title="TODAY · COMPLETED-MINUTE RESEARCH" rows={intradayRows}/>
+      <HistoryTable title="TODAY · COMPLETED-MINUTE RESEARCH" rows={intradayRows}/></>}
     </> : <>
       <div className="stepup-controls">
         <label>Session <input type="date" min={historyMin} max={currentDate} aria-label="History session date" className="stepup-input" value={selectedDate || currentDate} onChange={e => setSelectedDate(e.target.value)}/></label>
