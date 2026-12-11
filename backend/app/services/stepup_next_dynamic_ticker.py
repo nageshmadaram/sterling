@@ -128,17 +128,17 @@ def snapshot(user_id, state, now, *, market_open):
                 receipt = datetime.fromtimestamp(received / 1000, IST)
                 hms, epoch, _, post = stepup_signals._extract_quote_timing(
                     tick, book.day, receipt.strftime("%H:%M:%S"))
-                # A transport timestamp must not masquerade as an observed trade.
-                if tick.get("last_trade_time") is None or post:
+                # Retain the original generator’s observed ticker-clock policy,
+                # including index ticks whose exchange clock is the observation.
+                if post:
                     continue
                 sample = SimpleNamespace(source="ticker", from_post_close_feed=False,
                     received_ms=received, ts_s=epoch, hms=hms,
                     ltp=tick["last_price"], session_open=opening)
                 book.observe(token, sample)
             except (ValueError, TypeError, OverflowError, KeyError):
-                book.overflow = True
-                queue.clear()
-                break
+                # Invalid individual broker observations do not invalidate all peers.
+                continue
     result = book.snapshot(now, market_open=market_open, feed_blocked=blocked)
     result["feed_blocked"] = blocked or book.overflow
     return result
