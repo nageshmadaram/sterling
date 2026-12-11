@@ -248,7 +248,42 @@ def replay(day, capture, output, capital, bps, commit):
             "source_commit": commit, "live_execution": False, "promotion_eligible": False}
 
 
-def run(day, capture, output, capital, commit):
+def capture_provenance(summary, universe, session, *, allow_unverified_legacy=False):
+    """Distinguish missing legacy metadata from contradictory identity.
+
+    Missing scope may be evaluated only as explicitly opted-in descriptive
+    offline evidence. Conflicting or malformed scopes are never accepted.
+    """
+    if summary.get("live_execution") is not False:
+        raise ValueError("CAPTURE_LIVE_EXECUTION_NOT_DISABLED")
+    if summary.get("probe"):
+        raise ValueError("CAPTURE_IS_PROBE")
+    if summary.get("option_capture_requested") is not True:
+        raise ValueError("CAPTURE_OPTIONS_NOT_REQUESTED")
+    try:
+        start, end = clock(summary["started"]), clock(summary["ended"])
+        selection = clock(universe["selected_at"])
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        raise ValueError("CAPTURE_TIMESTAMP_INVALID") from None
+    if any(t.date() != session for t in (start, end, selection)):
+        raise ValueError("CAPTURE_SESSION_DATE_MISMATCH")
+    if end < start or not start <= selection <= end:
+        raise ValueError("CAPTURE_TIMESTAMP_ORDER_INVALID")
+    scopes = (summary.get("account_scope"), universe.get("account_scope"))
+    for value in scopes:
+        if value is not None and (not isinstance(value, str)
+                                  or not re.fullmatch(r"[0-9a-f]{24}", value)):
+            raise ValueError("CAPTURE_ACCOUNT_SCOPE_MALFORMED")
+    if all(v is not None for v in scopes):
+        if scopes[0] != scopes[1]:
+            raise ValueError("CAPTURE_ACCOUNT_SCOPE_CONFLICT")
+        return "MATCHED_CAPTURE_METADATA"
+    if not allow_unverified_legacy:
+        raise ValueError("CAPTURE_ACCOUNT_SCOPE_MISSING: explicit legacy descriptive mode required")
+    return "UNVERIFIED_LEGACY_CAPTURE"
+
+
+def run(day, capture, output, capital, commit, *, allow_unverified_legacy=False):
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         raise ValueError("offline execution guard required")
     if not positive(capital):
@@ -266,14 +301,9 @@ def run(day, capture, output, capital, commit):
     before = {p.name: digest(p) for p in paths}
     summary = json.loads(paths[2].read_text())
     universe = json.loads(paths[1].read_text())
-    scope = summary.get("account_scope")
-    if (summary.get("live_execution") is not False or summary.get("probe")
-            or summary.get("option_capture_requested") is not True
-            or clock(summary["started"]).date() != session or clock(summary["ended"]).date() != session
-            or clock(summary["ended"]) < clock(summary["started"])
-            or not isinstance(scope, str) or not re.fullmatch(r"[0-9a-f]{24}", scope)
-            or scope != universe.get("account_scope")):
-        raise ValueError("capture provenance mismatch")
+    provenance = capture_provenance(summary, universe, session,
+                                    allow_unverified_legacy=allow_unverified_legacy)
+    print("CAPTURE_PROVENANCE="+provenance, flush=True)
     output.mkdir(mode=0o700)
     results = {}
     for bps in BPS:
@@ -284,6 +314,10 @@ def run(day, capture, output, capital, commit):
         raise ValueError("capture changed during replay")
     report = {"version": VERSION, "day": day, "source_commit": commit, "capital": capital,
               "evidence_sha256": before, "results": results, "live_execution": False,
+              "capture_provenance": provenance,
+              "account_scope_verified": False,
+              "capture_issues": (["ACCOUNT_SCOPE_NOT_RECONCILED"]
+                                 if provenance == "UNVERIFIED_LEGACY_CAPTURE" else []),
               "promotion_eligible": False, "php_comparison_qualified": False,
               "qualification": "Snapshot-only partial-session hypothesis; not tick parity or PHP comparison. No actual fills or outperformance established."}
     with (output/"snapshot-results.json").open("x") as fh:
@@ -299,5 +333,8 @@ if __name__ == "__main__":
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--capital", type=float, default=20000)
     ap.add_argument("--commit", required=True)
+    ap.add_argument("--allow-unverified-legacy", action="store_true",
+                    help="Allow missing (never conflicting) scope metadata for descriptive offline replay only")
     a = ap.parse_args()
-    run(a.day, a.capture.resolve(), a.output.resolve(), a.capital, a.commit)
+    run(a.day, a.capture.resolve(), a.output.resolve(), a.capital, a.commit,
+        allow_unverified_legacy=a.allow_unverified_legacy)
