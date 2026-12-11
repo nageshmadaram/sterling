@@ -1,8 +1,10 @@
 """Structural checks only. No market prices or trading outcomes are fabricated."""
 import unittest
+from unittest.mock import Mock, patch, AsyncMock
+from collections import deque
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook
+from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record, drain, on_stream_status, _collectors
 from app.services.stepup_next_qualification import select_original
 from app.services.stepup_next import StepUpNextBook
 from app.services.stepup_unified_coverage import issues_for_coverage
@@ -58,3 +60,61 @@ class OriginalIntegration(unittest.TestCase):
         issues=issues_for_coverage(report)
         self.assertIn("ORIGINAL_TICKER_EVIDENCE_ABSENT",issues)
         self.assertIn("ORIGINAL_TICKER_OPENING_COVERAGE_LOW",issues)
+
+
+    def test_binary_epoch_clock_conversion_without_market_price(self):
+        # This exercises the wire-clock parser, not a price or signal outcome.
+        book=Mock(day="2026-12-11")
+        stamp=int(datetime(2026,12,11,9,15,25,tzinfo=IST).timestamp())
+        observe_record(book,1,{"last_trade_time":stamp,"exchange_timestamp":stamp,
+                               "last_price":None},None,stamp*1000+10)
+        book.observe.assert_called_once()
+        token,sample=book.observe.call_args.args
+        self.assertEqual(token,1)
+        self.assertEqual(sample.ts_s,stamp)
+        self.assertEqual(sample.received_ms,stamp*1000+10)
+        self.assertIsNone(sample.ltp)
+        self.assertIsNone(sample.session_open)
+
+    def test_stream_disconnect_does_not_resume_unknown_path(self):
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque(),"ever_connected":True,"disconnect_pending":False}
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        with patch.dict(_collectors,{"owner":state},clear=True):
+            on_stream_status("owner","other",False)
+            self.assertFalse(state["disconnect_pending"])
+            on_stream_status("owner","account",False)
+            on_stream_status("owner","account",True)
+            self.assertTrue(state["disconnect_pending"])
+            with patch("app.services.exchanges.kite.ticker_manager.status",
+                       return_value={"connected":True,"account_id":"account"}):
+                drain("owner",state,now)
+        book.invalidate_seeded.assert_called_once_with(
+            "Ticker disconnected; observed ladder path interrupted",int(now.timestamp()*1000))
+
+    def test_ticker_queue_does_not_process_future_receipt(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        future=int(now.timestamp()*1000)+1
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(1,{},None,future)]),
+               "ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account"}):
+            self.assertFalse(drain("owner",state,now))
+        self.assertEqual(len(state["queue"]),1)
+        book.observe.assert_not_called()
+
+
+class ScannerPacing(unittest.IsolatedAsyncioTestCase):
+    async def test_quote_rate_failure_enters_cooldown(self):
+        from app.services import stepup_dynamic_scan as scan
+        client=Mock()
+        client.get_quote=AsyncMock(side_effect=RuntimeError("429"))
+        with patch.dict(scan._last_quote_start,{},clear=True), patch.dict(scan._quote_pause_until,{},clear=True):
+            with self.assertRaisesRegex(RuntimeError,"429"):
+                await scan.paced_quote(client,"scope",["NSE:RELIANCE"])
+            with self.assertRaisesRegex(RuntimeError,"STEPUP_QUOTE_COOLDOWN"):
+                await scan.paced_quote(client,"scope",["NSE:RELIANCE"])
+            client.get_quote.assert_awaited_once()
