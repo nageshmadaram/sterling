@@ -22,6 +22,7 @@ _lock=asyncio.Lock()
 INTERVAL=15
 _log=logging.getLogger(__name__)
 _last_quote_start={}
+_quote_pause_until={}
 
 
 async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
@@ -211,9 +212,16 @@ async def paced_quote(client, scope, keys):
 
     Called under the scanner lock. Not a global broker budget guarantee.
     """
+    if time.monotonic()<_quote_pause_until.get(scope,0):
+        raise RuntimeError("STEPUP_QUOTE_COOLDOWN")
     await asyncio.sleep(max(0,1.1-(time.monotonic()-_last_quote_start.get(scope,-1e9))))
     _last_quote_start[scope]=time.monotonic()
-    return await asyncio.wait_for(client.get_quote(keys),timeout=10)
+    try:
+        return await asyncio.wait_for(client.get_quote(keys),timeout=10)
+    except Exception as exc:
+        if getattr(exc,"status_code",None)==429 or "429" in str(exc) or "rate limit" in str(exc).lower():
+            _quote_pause_until[scope]=time.monotonic()+60
+        raise
 
 
 async def supervise():
@@ -234,12 +242,12 @@ async def supervise():
                         active.add((uid,aid,stamp))
             async with _lock:
                 await ticker_book.prune(active)
-                ticker_book.drain_active(now)
                 live_keys={universe.config_key(uid,aid) for uid,aid,_ in active}
                 for key in list(_states):
                     if key not in live_keys:
                         _states.pop(key,None)
                         _last_quote_start.pop(key,None)
+                        _quote_pause_until.pop(key,None)
             for uid,aid,stamp in sorted(active):
                 if not stepup_signals._account_matches(uid,aid,stamp):
                     continue
@@ -256,7 +264,19 @@ async def supervise():
             raise
         except Exception as exc:
             _log.warning("StepUp Next supervision failed: %s",type(exc).__name__)
-        await asyncio.sleep(2 if active else 15)
+        await asyncio.sleep(5 if active else 15)
+
+
+async def drain_supervise():
+    """Drain passive tick ingress even while a REST context request is in flight."""
+    while True:
+        try:
+            ticker_book.drain_active(datetime.now(IST))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.warning("StepUp Next ticker drain failed: %s",type(exc).__name__)
+        await asyncio.sleep(1)
 
 
 async def stop():
@@ -264,3 +284,4 @@ async def stop():
         await ticker_book.prune(set())
         _states.clear()
         _last_quote_start.clear()
+        _quote_pause_until.clear()
