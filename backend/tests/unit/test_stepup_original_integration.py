@@ -208,3 +208,27 @@ class ObservedHistoryStructure(unittest.TestCase):
              "original_ticker":{"feed_blocked":True}},
         ):
             self.assertEqual(h.observation_rows(snapshot,1),[])
+
+
+class SupervisorEnrollment(unittest.TestCase):
+    def test_regular_preopen_enrolls_only_current_real_account(self):
+        from app.services import db, stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import accounts
+        from types import SimpleNamespace
+        now=datetime(2026,12,11,9,10,tzinfo=IST)
+        candidates=[SimpleNamespace(user_id="owner",id="account",last_login_at_ms=1),
+                    SimpleNamespace(user_id="other",id="old",last_login_at_ms=2)]
+        with patch.object(db,"is_available",return_value=True), \
+             patch.object(scan,"is_trading_day",return_value=True), \
+             patch.object(scan,"special_session",return_value=None), \
+             patch.object(accounts,"live_accounts",return_value=candidates), \
+             patch.object(scan.stepup_signals,"_account_matches",side_effect=lambda uid,aid,stamp:uid=="owner"):
+            self.assertEqual(scan.active_accounts(now),{("owner","account",1)})
+            self.assertEqual(scan.active_accounts(now.replace(hour=16)),set())
+
+    def test_unavailable_database_blocks_enrollment(self):
+        from app.services import db, stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import accounts
+        with patch.object(db,"is_available",return_value=False), patch.object(accounts,"live_accounts") as get:
+            self.assertEqual(scan.active_accounts(datetime(2026,12,11,9,10,tzinfo=IST)),set())
+            get.assert_not_called()
