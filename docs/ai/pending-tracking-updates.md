@@ -1156,7 +1156,7 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "branch": "engineering/dynamic-instrument-universe-20261211",
   "goal": "Reconcile the latest ZIP handover's original signal behavior with the dynamic Unified and Sectoral implementation.",
   "scope": "Dynamic original ticker adapter, authenticated read-only scanner, qualification caps, research separation, original-ticker capture/replay, independent comparison lanes, source-specific coverage, and atomic account universe configuration.",
-  "blocker": "Local Sterling To-do and Ubuntu runtime unavailable through GitHub connector; authenticated broker, live browser, data collection, and actual socket/rate entitlement checks not performed.",
+  "blocker": "Local root storage reported 99% full, 1.9 GiB free; candidate prepared in existing verification worktree but deployment not performed. Authenticated runtime and real market coverage remain unverified.",
   "plan": [
     "Preserve original signal mathematics and dynamically classify broker candidates.",
     "Integrate original ticker watches into independent context qualification and show Unified/Sectoral in the default Signals view.",
@@ -1171,7 +1171,10 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "validation": [
     "Original checkpoint 9de9278a CI run 48806524357 verified successful.",
     "New integration source committed through 0014224d7519c5c8ecf83c07f4ebe99d0108dcef; four non-market structural checks added. Earlier iteration CI parse step passed but run 48814014184 was cancelled by newer pushes. Current exact-head CI completion not verified.",
-    "No synthetic market prices, historical reconciliation, market replay, local runtime acceptance, deployment, or live execution performed."
+    "No synthetic market prices, historical reconciliation, market replay, local runtime acceptance, deployment, or live execution performed.",
+    "Exact release 52a1e9e7328c0da98f96ad256b6e2b5cb6d0b57f: GitHub CI 48824666815 completed successfully; operator fetched exact revision and reused existing detached verification worktree. Existing backend/web active, health HTTP 200 on existing main, not evidence of candidate runtime.",
+    "Operator removed two clean detached worktrees retaining commit references; root free space unchanged. No backup or market data deletion authorized.",
+    "Pre-open bounded recovery and logical SQLite snapshot sizing implemented in 8353c9ac8c36bc54a82d0841a39a010d400f4f93; four storage/control-plane tests added. New exact-head CI pending. No capture activation, merge, deployment or market tuning."
   ],
   "reconciliation": "Create or update the Sterling To-do item when local runtime access is restored; attach exact-head CI and operator verification evidence."
 }
