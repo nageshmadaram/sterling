@@ -13,6 +13,18 @@ from app.services.snapback_costs_v2 import statutory_charges_v2, COST_SCHEDULE_V
 MAX_QUOTE_AGE_MS = 15_000
 
 
+def index_master(master):
+    """Index the actual session master once; no fixed instrument membership."""
+    indexed=defaultdict(list)
+    for r in master:
+        if not isinstance(r,dict):
+            continue
+        ex,name,typ=r.get("exchange"),r.get("name"),r.get("instrument_type")
+        if ex in ("NFO","BFO") and isinstance(name,str) and typ in ("CE","PE"):
+            indexed[(ex,name)].append(r)
+    return dict(indexed)
+
+
 def select_contract(item, watch, master, day, segments):
     side = "CE" if watch.get("direction") == "BUY" else "PE" if watch.get("direction") == "SELL" else None
     spot = watch.get("ltp")
@@ -21,7 +33,8 @@ def select_contract(item, watch, master, day, segments):
     families = {(f["exchange"], f["name"]) for f in item["option_families"]
                 if f["paired_options"] and f["exchange"] in ("NFO", "BFO") and f["exchange"] in segments}
     pairs = defaultdict(lambda: defaultdict(list))
-    for r in master:
+    indexed=master if isinstance(master,dict) else index_master(master)
+    for r in (r for family in sorted(families) for r in indexed.get(family,())):
         if not isinstance(r, dict):
             continue
         ex, name, typ = r.get("exchange"), r.get("name"), r.get("instrument_type")
