@@ -125,12 +125,12 @@ def market_group(item):
     return "unresolved"
 
 
-def scanner_plan(catalog, selected):
+def scanner_plan(catalog, selected, *, segments=None):
     mapping,reference,quarantine,quality=equity_identities(catalog)
     candidate_groups=defaultdict(list)
     for key in sorted(selected):
         item=catalog[key]
-        if scanner_exclusion(item) is not None:
+        if scanner_exclusion(item,segments) is not None:
             continue
         group=market_group(item)
         if group=="equity_stock":
