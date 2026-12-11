@@ -81,12 +81,9 @@ async def scan(user, account_id, mode="market"):
         unresolved=len(plan["quarantine"])
         if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
             breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
-        evaluation_at=book.last_receipt if breadth["candidate"] and book.last_receipt>=0 else ms(now)
-        # Duplicate browser polls cannot advance persistence. If a prior
-        # invalidation occurred after the last quote, require a new frame.
-        if state["market"].last_at is not None and evaluation_at<state["market"].last_at:
-            breadth.update(candidate=None,reason="WAITING_FOR_NEW_FRAME")
-            evaluation_at=ms(now)
+        # Both global and sector persistence advance only on new quote
+        # receipts, even if the broad market itself is mixed.
+        evaluation_at=max(0,book.last_receipt)
         market=state["market"].update(breadth,evaluation_at)
         # Both policies update on identical observations, regardless of UI toggle.
         sector_results=sector_watches(rows,sectors,market,state["sectors"],evaluation_at) if doc else []
