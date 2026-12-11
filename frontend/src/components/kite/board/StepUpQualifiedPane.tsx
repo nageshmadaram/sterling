@@ -3,10 +3,11 @@ import {useQuery} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
+import './StepUpQualifiedPane.css';
 
 type Mode='unified'|'sector';
-type Preview={status:string;reason:string;contract:{key:string;expiry:string;strike:number;lot_size:number}|null;bid?:number;ask?:number;quote_time?:string};
-type Watch={key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;received_at:string;trigger_time:string|null;option_preview?:Preview};
+type Preview={status:string;reason:string;contract:{key:string;expiry:string;strike:number;lot_size:number}|null;bid?:number;ask?:number;quote_time?:string;one_lot_cash_inr?:number;round_trip_friction_inr?:number};
+type Watch={key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;received_at:string;trigger_time:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;option_preview?:Preview};
 type Scan={signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
 const px=(v:number|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
 
@@ -22,7 +23,7 @@ export function StepUpQualifiedPane(){
   const q=useQuery<Scan>({
     queryKey:['stepup-original-scan',account,mode],
     queryFn:({signal})=>api.get<Scan>('/api/v1/stepup/dynamic-scan?'+new URLSearchParams({account_id:account,source:'original',mode}),{signal}),
-    enabled,retry:false,refetchInterval:15000,gcTime:0,refetchOnWindowFocus:true
+    enabled,retry:false,refetchInterval:5000,gcTime:0,refetchOnWindowFocus:true
   });
   const data=enabled&&!q.isError&&q.data?.signal_source==='original'&&q.data.mode===mode&&q.data.live_execution===false&&now-q.dataUpdatedAt<=20000?q.data:undefined;
   const coverage=data?.original_ticker;
@@ -39,19 +40,26 @@ export function StepUpQualifiedPane(){
     {coverage&&<p className="stepup-next-message">Opening observations {coverage.observed}/{coverage.supported} · Unsupported {Object.keys(coverage.unsupported).length} · Market context {data?.fresh_count}/{data?.reference_count} · Missing opening {coverage.opening_missing??0} · Interrupted/invalid {Object.keys(coverage.invalid??{}).length}</p>}
     {coverage?.subscription_issue&&<p role="status">{coverage.subscription_issue}</p>}
     {data?.classification_issue&&<p role="status">Sector classification unavailable or invalid. Context-dependent watches may be withheld.</p>}
-    <div className="stepup-table-wrap"><table className="stepup-table" aria-label="Qualified StepUp Next signals">
-      <thead><tr><th>Instrument / sector</th><th>Watch</th><th>Underlying LTP</th><th>Underlying entry</th><th>Stop</th><th>Target</th><th>R/R</th><th>Observed option</th><th>Signal time (IST)</th></tr></thead>
-      <tbody>{watches.length?watches.map(r=>{
+    <div className="stepup-qualified-grid" aria-label="Qualified StepUp Next watches">
+      {watches.length?watches.map(r=>{
         const p=r.option_preview, contract=p?.contract;
         const age=p?.quote_time?now-Date.parse(p.quote_time):Infinity;
         const observed=p?.status==='OBSERVED_DEPTH'&&age>=0&&age<=15000;
-        return <tr key={r.key}><td><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'—'}</span></td>
-          <td className={r.watch_side==='CE'?'stepup-cell-buy':'stepup-cell-sell'}>WATCH {r.watch_side}</td>
-          <td>{px(r.ltp)}</td><td>{px(r.entry)}</td><td>{px(r.stop)}</td><td>{px(r.target)}</td><td>{px(r.reward_risk)}</td>
-          <td>{contract?contract.key:'—'}{contract&&<span className="stepup-sub">{contract.expiry} · {contract.strike} · Lot {contract.lot_size}</span>}
-            <span className="stepup-sub">{observed?'Bid '+px(p?.bid)+' · Ask '+px(p?.ask):'Option depth unavailable or stale'}</span></td>
-          <td>{r.trigger_time??'—'}</td></tr>;
-      }):<tr><td colSpan={9} className="stepup-empty">No current qualified watches.</td></tr>}</tbody>
-    </table></div>
+        const low=Math.min(r.stop,r.target),high=Math.max(r.stop,r.target);
+        const pos=(value:number)=>high>low?Math.max(0,Math.min(100,100*(value-low)/(high-low))):50;
+        return <article key={r.key} className="stepup-qualified-card" aria-label={r.symbol+' '+r.watch_side+' underlying watch'}>
+          <div className="stepup-qualified-head"><div><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'Unclassified'}</span></div><strong className={r.watch_side==='CE'?'stepup-cell-buy':'stepup-cell-sell'}>WATCH {r.watch_side}</strong></div>
+          <div className="stepup-qualified-contract">{contract?<><strong>{contract.strike} {r.watch_side}</strong><span>{contract.expiry} · Lot {contract.lot_size}</span></>:<span>Option contract unavailable</span>}</div>
+          <div className="stepup-qualified-levels"><span>Underlying LTP <strong>{px(r.ltp)}</strong></span><span>R/R <strong>{px(r.reward_risk)}</strong></span></div>
+          <div className="stepup-qualified-scale" aria-label={'Underlying stop '+px(r.stop)+', entry '+px(r.entry)+', target '+px(r.target)}>
+            <span className="stepup-qualified-marker" style={{left:pos(r.entry)+'%'}} title="Original ladder entry"/>
+            <span className="stepup-qualified-spot" style={{left:pos(r.ltp)+'%'}} title="Observed underlying LTP"/>
+          </div>
+          <div className="stepup-qualified-levels"><span>{r.watch_side==='CE'?'Stop':'Target'} <strong>{px(low)}</strong></span><span>Entry <strong>{px(r.entry)}</strong></span><span>{r.watch_side==='CE'?'Target':'Stop'} <strong>{px(high)}</strong></span></div>
+          <div className="stepup-qualified-detail"><span>Market {r.market_state??'UNKNOWN'} · Sector {r.sector_state??'UNKNOWN'}</span><span>Signal {r.trigger_time??'—'} IST</span></div>
+          <div className="stepup-qualified-detail">{observed?<><span>Observed bid {px(p?.bid)} · Ask {px(p?.ask)}</span><span>One-lot cash ₹{px(p?.one_lot_cash_inr)} · modeled friction ₹{px(p?.round_trip_friction_inr)}</span></>:<span>Option depth unavailable or stale — no executable option entry</span>}</div>
+        </article>;
+      }):<p className="stepup-empty">No current qualified watches.</p>}
+    </div>
   </div>;
 }
