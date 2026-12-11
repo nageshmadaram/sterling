@@ -92,3 +92,52 @@ def test_trade_time_expiry_even_when_exchange_snapshot_is_fresh():
                           "last_trade_time":START.isoformat()}}, t)
     assert book.rows(t)["INFY"]["data_eligible"]
     assert not book.rows(t+timedelta(seconds=1))["INFY"]["data_eligible"]
+
+
+def capture_metadata():
+    summary = {"live_execution": False, "probe": False,
+               "option_capture_requested": True, "started": DAY+"T11:30:00+05:30",
+               "ended": DAY+"T15:30:00+05:30", "account_scope": "a"*24}
+    universe = {"selected_at": DAY+"T11:32:00+05:30", "account_scope": "a"*24}
+    return summary, universe
+
+
+def test_matching_capture_metadata():
+    from scripts.research_stepup_snapshot_recovery import capture_provenance
+    summary, universe = capture_metadata()
+    assert capture_provenance(summary, universe, START.date()) == "MATCHED_CAPTURE_METADATA"
+
+
+@pytest.mark.parametrize("missing", ["summary", "universe", "both"])
+def test_missing_legacy_scope_requires_explicit_opt_in(missing):
+    from scripts.research_stepup_snapshot_recovery import capture_provenance
+    summary, universe = capture_metadata()
+    if missing in ("summary", "both"):
+        summary.pop("account_scope")
+    if missing in ("universe", "both"):
+        universe.pop("account_scope")
+    with pytest.raises(ValueError, match="CAPTURE_ACCOUNT_SCOPE_MISSING"):
+        capture_provenance(summary, universe, START.date())
+    assert capture_provenance(summary, universe, START.date(),
+                              allow_unverified_legacy=True) == "UNVERIFIED_LEGACY_CAPTURE"
+
+
+@pytest.mark.parametrize("scope,reason", [("b"*24, "CONFLICT"), ("bad", "MALFORMED")])
+def test_legacy_mode_cannot_override_bad_identity(scope, reason):
+    from scripts.research_stepup_snapshot_recovery import capture_provenance
+    summary, universe = capture_metadata()
+    universe["account_scope"] = scope
+    with pytest.raises(ValueError, match="CAPTURE_ACCOUNT_SCOPE_"+reason):
+        capture_provenance(summary, universe, START.date(), allow_unverified_legacy=True)
+
+
+def test_legacy_mode_cannot_override_wrong_session_or_live_flag():
+    from scripts.research_stepup_snapshot_recovery import capture_provenance
+    summary, universe = capture_metadata()
+    summary["live_execution"] = True
+    with pytest.raises(ValueError, match="CAPTURE_LIVE_EXECUTION"):
+        capture_provenance(summary, universe, START.date(), allow_unverified_legacy=True)
+    summary["live_execution"] = False
+    universe["selected_at"] = "2026-12-09T11:32:00+05:30"
+    with pytest.raises(ValueError, match="CAPTURE_SESSION_DATE_MISMATCH"):
+        capture_provenance(summary, universe, START.date(), allow_unverified_legacy=True)
