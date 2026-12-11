@@ -267,7 +267,7 @@ async def supervise():
         active=set()
         try:
             now=datetime.now(IST)
-            if (db.is_initialized() and is_trading_day(now.date(),exchange="NSE")
+            if (db.is_available() and is_trading_day(now.date(),exchange="NSE")
                     and special_session(now.date()) is None
                     and 9*60<=now.hour*60+now.minute<15*60+30):
                 for acct in accounts.live_accounts():
