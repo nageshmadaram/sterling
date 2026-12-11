@@ -143,6 +143,8 @@ async def capture(args):
             async def on_ticks(ticks):
                 nonlocal tick_overflow
                 stamp=monotonic_time.time_ns()//1_000_000
+                if not time(9,15)<=datetime.fromtimestamp(stamp/1000,IST).time()<time(15,30):
+                    return
                 for tick in ticks:
                     token=tick.get("instrument_token")
                     if token not in tokens:
