@@ -88,7 +88,7 @@ def read_universe(path,day):
     return selected,primary
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None, minimum_free_bytes=0, universe_spec=None):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None, minimum_free_bytes=0, universe_spec=None, context_config=None):
     if expected_commit is not None:
         import re
         import subprocess
@@ -106,6 +106,9 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
         spec = read_spec(universe_spec, day_value)
         if paired_benchmark:
             raise ValueError("expanded universe requires independent comparison lanes")
+    if context_config is not None and spec is None:
+        raise ValueError('context research requires dated universe spec')
+    settings = json.loads(context_config.read_text()) if context_config is not None else None
     allowed = spec['tradable_types'] if spec is not None else STEPUP_UNIVERSE_42
     selected, contracts, alternatives = read_expanded_universe(universe, day_value, symbols=allowed)
     if spec is not None:
@@ -123,6 +126,8 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     inputs = {"kite": kite, "universe": universe, "tape": tape}
     if universe_spec is not None:
         inputs["universe_spec"] = universe_spec
+    if context_config is not None:
+        inputs["context_config"] = context_config
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     def require_output_space():
@@ -137,6 +142,8 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
     if spec is not None:
         manifest.update(expected_tradable_symbols=len(allowed), universe_source=spec["source"],
                         unsupported_index_policies=spec["unsupported_index_policies"])
+    if settings is not None:
+        manifest["context_settings"] = settings
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
     full_lot = Counter()
@@ -153,7 +160,8 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
             ledger.flush()
 
         session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research, pullback_research=pullback_research, strike_research=strike_research, account_risk_research=account_risk_research, portfolio_research=portfolio_research, alternatives=alternatives,
-                                   instrument_types=spec['tradable_types'] if spec is not None else None)
+                                   instrument_types=spec['tradable_types'] if spec is not None else None,
+                                   context_spec=spec if settings is not None else None, context_settings=settings)
         benchmark = None
         sources = []
         if paired_benchmark:
@@ -281,11 +289,12 @@ def main():
     ap.add_argument("--portfolio-research", action="store_true", help="Compare independent shared-budget two-slot portfolios")
     ap.add_argument("--expected-commit",help="Require clean checkout of full frozen research commit")
     ap.add_argument("--universe-spec",type=Path,help="Independently dated instrument and sector listing for expanded replay")
+    ap.add_argument("--context-config",type=Path,help="Predeclared context settings JSON for matched selection lanes")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research, expected_commit=args.expected_commit, universe_spec=args.universe_spec)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research, expected_commit=args.expected_commit, universe_spec=args.universe_spec, context_config=args.context_config)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 
