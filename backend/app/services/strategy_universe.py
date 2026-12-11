@@ -136,7 +136,7 @@ def discover(master, mf_master, day):
 
 
 def default_config():
-    return {"mode":"auto","segments":list(SEGMENTS),"include":[],"exclude":[]}
+    return {"mode":"auto","segments":["NSE","BSE","NFO","BFO"],"include":[],"exclude":[]}
 
 
 def validate_config(config):
