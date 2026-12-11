@@ -28,7 +28,8 @@ def digest(path):
     return h.hexdigest()
 
 
-def read_expanded_universe(path, day):
+def read_expanded_universe(path, day, *, symbols=STEPUP_UNIVERSE_42):
+    allowed = frozenset(symbols)
     doc = json.loads(path.read_text(encoding="utf-8"))
     selected = clock(doc["selected_at"])
     if selected.date() != day:
@@ -39,7 +40,7 @@ def read_expanded_universe(path, day):
     tokens = set()
     for key, c in doc["contracts"].items():
         if (not isinstance(c, dict) or key != c.get("key") or key.split(":")[0] not in ("NFO", "BFO")
-                or c.get("symbol") not in STEPUP_UNIVERSE_42 or c.get("side") not in ("CE", "PE")
+                or c.get("symbol") not in allowed or c.get("side") not in ("CE", "PE")
                 or type(c.get("lot_size")) is not int or c["lot_size"] <= 0
                 or type(c.get("instrument_token")) is not int or c["instrument_token"] <= 0
                 or not positive(c.get("strike")) or date.fromisoformat(c["expiry"]) <= day):
@@ -87,7 +88,7 @@ def read_universe(path,day):
     return selected,primary
 
 
-def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None, minimum_free_bytes=0):
+def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=False, quality_research=False, exhaustion_research=False, utilization_research=False, paired_benchmark=False, pullback_research=False, strike_research=False, account_risk_research=False, portfolio_research=False, expected_commit=None, minimum_free_bytes=0, universe_spec=None):
     if expected_commit is not None:
         import re
         import subprocess
@@ -99,7 +100,18 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
         if git("rev-parse","HEAD")!=expected_commit or git("status","--porcelain","--untracked-files=normal"):
             raise ValueError("frozen source checkout mismatch or dirty worktree")
     day_value = date.fromisoformat(day)
-    selected, contracts, alternatives = read_expanded_universe(universe, day_value)
+    spec = None
+    if universe_spec is not None:
+        from scripts.stepup_unified_universe import read_spec
+        spec = read_spec(universe_spec, day_value)
+        if paired_benchmark:
+            raise ValueError("expanded universe requires independent comparison lanes")
+    allowed = spec['tradable_types'] if spec is not None else STEPUP_UNIVERSE_42
+    selected, contracts, alternatives = read_expanded_universe(universe, day_value, symbols=allowed)
+    if spec is not None:
+        missing = sorted(set(allowed) - {s for s, side in contracts})
+        if missing:
+            raise ValueError('missing paired contracts for dated universe: ' + ', '.join(missing))
     all_contracts = [c for group in alternatives.values() for c in group]
     universe_doc=json.loads(universe.read_text())
     scope=universe_doc.get("account_scope")
@@ -109,6 +121,8 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
         if not isinstance(scope,str) or not re.fullmatch(r"[0-9a-f]{24}",scope) or tape.name!=expected_name:
             raise ValueError("capture and ticker filename scope mismatch")
     inputs = {"kite": kite, "universe": universe, "tape": tape}
+    if universe_spec is not None:
+        inputs["universe_spec"] = universe_spec
     fingerprints = {name: digest(path) for name, path in inputs.items()}
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     def require_output_space():
@@ -120,6 +134,9 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
                 "slippage_bps_per_side": slippage_bps, "live_execution": False,
                 "economic_challengers": economic, "quality_research": quality_research, "exhaustion_research": exhaustion_research, "utilization_research": utilization_research, "pullback_research": pullback_research, "strike_research": strike_research, "account_risk_research": account_risk_research, "portfolio_research": portfolio_research,
                 "account_scope": scope, "account_scope_status": "MATCHED_CAPTURE_METADATA_AND_TAPE_FILENAME" if scope else "UNVERIFIED_LEGACY_CAPTURE"}
+    if spec is not None:
+        manifest.update(expected_tradable_symbols=len(allowed), universe_source=spec["source"],
+                        unsupported_index_policies=spec["unsupported_index_policies"])
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n")
     stats = Counter()
     full_lot = Counter()
@@ -135,13 +152,14 @@ def run(day, kite, universe, tape, output, capital, slippage_bps, *, economic=Fa
             ledger.write(json.dumps(event, allow_nan=False, sort_keys=True) + "\n")
             ledger.flush()
 
-        session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research, pullback_research=pullback_research, strike_research=strike_research, account_risk_research=account_risk_research, portfolio_research=portfolio_research, alternatives=alternatives)
+        session = NextPaperSession(day, contracts, capital, slippage_bps, sink, economic=economic, quality_research=quality_research, exhaustion_research=exhaustion_research, utilization_research=utilization_research, pullback_research=pullback_research, strike_research=strike_research, account_risk_research=account_risk_research, portfolio_research=portfolio_research, alternatives=alternatives,
+                                   instrument_types=spec['tradable_types'] if spec is not None else None)
         benchmark = None
         sources = []
         if paired_benchmark:
             from scripts.stepup_next_reference_comparator import PairedReferenceSession
             benchmark = PairedReferenceSession(day_value, contracts, capital, slippage_bps, session.emit)
-        stream = iter(ticks(tape, day, stats))
+        stream = iter(ticks(tape, day, stats, symbols=spec['symbols'] if spec is not None else allowed))
         next_tick = next(stream, None)
 
         def consume(stamp):
@@ -262,11 +280,12 @@ def main():
     ap.add_argument("--account-risk-research",action="store_true",help="Evaluate account risk qualification with primary contracts only")
     ap.add_argument("--portfolio-research", action="store_true", help="Compare independent shared-budget two-slot portfolios")
     ap.add_argument("--expected-commit",help="Require clean checkout of full frozen research commit")
+    ap.add_argument("--universe-spec",type=Path,help="Independently dated instrument and sector listing for expanded replay")
     args = ap.parse_args()
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0":
         ap.error("STERLING_LIVE_EXECUTION=0 required")
     result = run(args.day, args.kite, args.universe, args.tape,
-                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research, expected_commit=args.expected_commit)
+                 args.output, args.capital, args.slippage_bps, economic=args.economic, quality_research=args.quality_research, exhaustion_research=args.exhaustion_research, utilization_research=args.utilization_research, paired_benchmark=args.paired_benchmark, pullback_research=args.pullback_research, strike_research=args.strike_research, account_risk_research=args.account_risk_research, portfolio_research=args.portfolio_research, expected_commit=args.expected_commit, universe_spec=args.universe_spec)
     print(json.dumps({**result, "policies": {key: {k: v for k, v in value.items() if k != "trades"}
         for key, value in result["policies"].items()}}, indent=2, allow_nan=False))
 
