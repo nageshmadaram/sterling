@@ -277,6 +277,54 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "qualification":("Original StepUp Next ticker watches with independent market/sector qualification; read-only." if source=="original" else "Experimental rolling-breakout research watches; not executable option signals. No new entries after 15:00.")}
 
 
+def runtime_status(user, account_id):
+    """Observe the account-scoped worker without refreshing quotes or changing state."""
+    from app.services.exchanges.kite import ticker_manager
+    now=datetime.now(IST)
+    day=now.date().isoformat()
+    result={"schema":"stepup-next-runtime-evidence-v1","runtime_source_commit":running_sha(),
+            "checked_at":now.isoformat(),"session_date":day,
+            "market_phase":session_phase(now,exchange="NSE"),
+            "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
+            "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
+            "context_batch_span_seconds":None,"observed_history_status":None,
+            "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
+            "queue_depth":0,"overflow":False,"reason":None,
+            "live_execution":False,"profitability_verified":False}
+    acct,reason=stepup_signals._connection_reason(user)
+    if acct is None or str(acct.id)!=account_id:
+        return {**result,"reason":reason or "ACCOUNT_CHANGED"}
+    if reason:
+        return {**result,"reason":reason}
+    stamp=acct.last_login_at_ms
+    if not stepup_signals._account_matches(user.user_id,account_id,stamp):
+        return {**result,"reason":"ACCOUNT_CHANGED"}
+    result["account_ready"]=True
+    state=_states.get(universe.config_key(user.user_id,account_id))
+    collector=ticker_book._collectors.get(user.user_id)
+    if (not state or state["identity"][:2]!=(day,stamp) or not collector
+            or collector["account"]!=account_id or collector["stamp"]!=stamp
+            or collector["identity"]!=state["identity"]):
+        return {**result,"reason":"WORKER_NOT_ENROLLED"}
+    book=collector["book"]
+    status=ticker_manager.status(user.user_id)
+    heartbeat=state.get("supervisor_last_cycle_at")
+    result.update(worker_enrolled=True,supervisor_last_cycle_at=heartbeat,
+        context_last_receipt_at=state.get("last_context_receipt_at"),
+        context_batch_span_seconds=state.get("context_batch_span_seconds"),
+        observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
+        expected_tokens=len(book.token_to_key),
+        opening_observed=sum(bool(b.symbols) for _,b in book.books.values()),
+        invalid_openings=sum(len(b.invalid) for _,b in book.books.values()),
+        queue_depth=len(collector["queue"]),overflow=book.overflow,
+        ticker_connected=bool(collector["subscribed"] and status.get("connected") is True
+                              and status.get("account_id")==account_id),
+        reason=collector.get("subscription_issue") or state.get("error"))
+    if not heartbeat and not result["reason"]:
+        result["reason"]="HEADLESS_HEARTBEAT_UNAVAILABLE"
+    return result
+
+
 async def paced_quote(client, scope, keys):
     return await stepup_unified_quote_gate.quote(client,scope,keys)
 
