@@ -21,6 +21,8 @@ class Limits:
     sector_cash_fraction: float
     direction_cash_fraction: float
     max_session_loss_fraction: float
+    max_signed_correlation: float = .70
+    min_paired_returns: int = 12
 
     def __post_init__(self):
         if not number(self.capital) or self.capital <= 0:
@@ -31,6 +33,10 @@ class Limits:
                    self.sector_cash_fraction,self.direction_cash_fraction,self.max_session_loss_fraction)
         if any(not number(v) or not 0 < v <= 1 for v in fractions):
             raise ValueError("invalid explicit exposure limit")
+        if not number(self.max_signed_correlation) or not 0 < self.max_signed_correlation < 1:
+            raise ValueError("invalid correlation limit")
+        if type(self.min_paired_returns) is not int or self.min_paired_returns < 3:
+            raise ValueError("invalid paired return minimum")
         if self.per_position_cash_fraction > self.aggregate_cash_fraction:
             raise ValueError("inconsistent position/aggregate limit")
 
@@ -51,7 +57,7 @@ class Commitment:
             raise ValueError("invalid long premium commitment")
 
 
-def admission(limits, existing, candidate, realized_net):
+def admission(limits, existing, candidate, realized_net, *, correlation=None):
     """Include open positions AND reserved entry intents in existing.
 
     The caller must reconcile those commitments before calling. Missing
@@ -80,4 +86,11 @@ def admission(limits, existing, candidate, realized_net):
     direction_cash=sum(x.cash for x in existing if x.side==candidate.side)
     if direction_cash+candidate.cash>budget*limits.direction_cash_fraction:
         return "DIRECTION_CONCENTRATION_LIMIT"
+    for x in existing:
+        value = correlation(candidate.economic_id,x.economic_id) if correlation is not None else None
+        if not number(value) or not -1 <= value <= 1:
+            return "CORRELATION_EVIDENCE_UNAVAILABLE"
+        signed = value if candidate.side == x.side else -value
+        if signed >= limits.max_signed_correlation:
+            return "CORRELATED_EXPOSURE_LIMIT"
     return None
