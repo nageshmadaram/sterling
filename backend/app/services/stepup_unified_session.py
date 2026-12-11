@@ -8,7 +8,7 @@ from datetime import date, time
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
-from app.services.stepup_unified_options import select_contract, index_master
+from app.services.stepup_unified_options import select_pair, index_master
 from app.services.stepup_unified_paper import PaperLane
 from app.services.stepup_unified_correlation import aligned_correlation
 
@@ -62,21 +62,24 @@ class UnifiedPaperSession:
         sectors=sector_watches(rows,self.sectors,market,self.sector_regimes,ms(receipt))
         evaluated=evaluate(rows,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(receipt),top_n=None)
         selected={}
-        for lane in evaluated["lanes"].values():
-            for r in lane:
-                key=r["symbol"]
-                if key not in selected:
-                    c=select_contract(self.catalog[key],r,self.master,self.day,self.segments)
-                    if c:
-                        selected[key]=c
         required={}
         def add(c):
             k=c["key"]
             if k in required and required[k]["instrument_token"]!=c["instrument_token"]:
                 raise ValueError("contract key identity conflict")
             required[k]=c
-        for c in selected.values():
-            add(c)
+        # Policy-independent baseline: both sides for each fresh candidate.
+        # The policy lanes may request additional held/pending contracts.
+        for identity,key in sorted(self.plan["candidates"].items()):
+            row=rows.get(key,{})
+            if not row.get("data_eligible"):
+                continue
+            pair=select_pair(self.catalog[key],row.get("ltp"),self.master,self.day,self.segments)
+            for contract in pair.values():
+                add(contract)
+            side="CE" if row.get("direction")=="BUY" else "PE" if row.get("direction")=="SELL" else None
+            if side in pair:
+                selected[key]=pair[side]
         for lane in self.lanes.values():
             for c in lane.required_contracts().values():
                 add(c)
