@@ -125,13 +125,43 @@ class OriginalIntegration(unittest.TestCase):
 
 
 class ScannerPacing(unittest.IsolatedAsyncioTestCase):
-    async def test_quote_rate_failure_enters_cooldown(self):
-        from app.services import stepup_dynamic_scan as scan
+    async def test_quote_rate_failure_enters_shared_cooldown(self):
+        from app.services import stepup_unified_quote_gate as gate
+        from tempfile import TemporaryDirectory
+        import os
         client=Mock()
         client.get_quote=AsyncMock(side_effect=RuntimeError("429"))
-        with patch.dict(scan._last_quote_start,{},clear=True), patch.dict(scan._quote_pause_until,{},clear=True):
-            with self.assertRaisesRegex(RuntimeError,"429"):
-                await scan.paced_quote(client,"scope",["NSE:RELIANCE"])
-            with self.assertRaisesRegex(RuntimeError,"STEPUP_QUOTE_COOLDOWN"):
-                await scan.paced_quote(client,"scope",["NSE:RELIANCE"])
-            client.get_quote.assert_awaited_once()
+        with TemporaryDirectory() as directory:
+            path=os.path.join(directory,"scope.lock")
+            with patch.object(gate,"_open",side_effect=lambda scope:os.open(path,os.O_CREAT|os.O_RDWR,0o600)):
+                with self.assertRaisesRegex(RuntimeError,"429"):
+                    await gate.quote(client,"scope",["NSE:RELIANCE"])
+                with self.assertRaisesRegex(RuntimeError,"STEPUP_QUOTE_COOLDOWN"):
+                    await gate.quote(client,"scope",["NSE:RELIANCE"])
+                client.get_quote.assert_awaited_once()
+
+    async def test_invalid_quote_batch_never_calls_broker(self):
+        from app.services import stepup_unified_quote_gate as gate
+        client=Mock()
+        client.get_quote=AsyncMock()
+        with self.assertRaisesRegex(ValueError,"invalid StepUp quote batch"):
+            await gate.quote(client,"scope",[])
+        client.get_quote.assert_not_awaited()
+
+    async def test_shared_lock_contention_never_calls_broker(self):
+        from app.services import stepup_unified_quote_gate as gate
+        from tempfile import TemporaryDirectory
+        import os,fcntl
+        client=Mock()
+        client.get_quote=AsyncMock()
+        with TemporaryDirectory() as directory:
+            path=os.path.join(directory,"scope.lock")
+            fd=os.open(path,os.O_CREAT|os.O_RDWR,0o600)
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                with patch.object(gate,"LOCK_TIMEOUT",0), patch.object(gate,"_open",side_effect=lambda scope:os.open(path,os.O_RDWR)):
+                    with self.assertRaisesRegex(RuntimeError,"STEPUP_SHARED_QUOTE_BUSY"):
+                        await gate.quote(client,"scope",["NSE:RELIANCE"])
+                client.get_quote.assert_not_awaited()
+            finally:
+                os.close(fd)
