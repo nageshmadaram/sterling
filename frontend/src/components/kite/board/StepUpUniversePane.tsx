@@ -17,15 +17,15 @@ type Scan = {unified:Unified;selected_count:number;scanner_count:number;referenc
 const sideLabel = (side: Breadth['admitted_side'])=>side==='BUY'?'CE only':side==='SELL'?'PE only':'Wait';
 const percentage=(v:number|null)=>v==null?'—':(v*100).toFixed(1)+'%';
 
-export function StepUpUniversePane() {
+export function StepUpUniversePane({research=false}:{research?:boolean}={}) {
   const broker = useKiteStatus();
   const sim = useIsSimulation();
   const accountId = (broker.data as {account_id?:string|null}|undefined)?.account_id ?? '';
   const enabled = !sim && !!accountId && broker.data?.connected===true;
-  return enabled ? <AccountUniverse key={accountId} accountId={accountId}/> : <p className="stepup-next-message">Connect a real Kite account to discover and edit its universe.</p>;
+  return enabled ? <AccountUniverse key={accountId+String(research)} accountId={accountId} research={research}/> : <p className="stepup-next-message">Connect a real Kite account to discover and edit its universe.</p>;
 }
 
-function AccountUniverse({accountId}:{accountId:string}) {
+function AccountUniverse({accountId,research}:{accountId:string;research:boolean}) {
   const qc=useQueryClient();
   const [search,setSearch]=useState('');
   const [segment,setSegment]=useState('');
@@ -45,8 +45,8 @@ function AccountUniverse({accountId}:{accountId:string}) {
     retry:false,staleTime:30000});
   useEffect(()=>{if(q.data && !draft){setDraft(q.data.config);setRevision(q.data.revision);}},[q.data,draft]);
   const scan=useQuery<Scan>({queryKey:['stepup-dynamic-scan',accountId,mode],
-    queryFn:({signal})=>api.get<Scan>('/api/v1/stepup/dynamic-scan?'+new URLSearchParams({account_id:accountId,mode}),{signal}),
-    enabled:scanEnabled,retry:false,refetchInterval:15000,gcTime:0});
+    queryFn:({signal})=>api.get<Scan>('/api/v1/stepup/dynamic-scan?'+new URLSearchParams({account_id:accountId,mode,source:'experimental'}),{signal}),
+    enabled:research&&scanEnabled,retry:false,refetchInterval:15000,gcTime:0});
   const checked=(r:Instrument)=>!!draft && !draft.exclude.includes(r.key) &&
     r.segments.some(s=>draft.segments.includes(s)) &&
     (draft.include.includes(r.key)||(draft.mode==='auto'&&r.default_selected));
@@ -66,6 +66,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       setDraft(result.config);setRevision(result.revision);
       await qc.invalidateQueries({queryKey:['stepup-universe',accountId]});
       await qc.invalidateQueries({queryKey:['stepup-dynamic-scan',accountId]});
+      await qc.invalidateQueries({queryKey:['stepup-original-scan',accountId]});
     }catch(e){setError(e instanceof Error?e.message:'Universe save failed. Reload before retrying.');}
     finally{setSaving(false);}
   };
@@ -77,6 +78,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       setImportStatus('Classification saved. Source supplied by operator; not independently verified.');
       setClassification('');
       await qc.invalidateQueries({queryKey:['stepup-dynamic-scan',accountId]});
+      await qc.invalidateQueries({queryKey:['stepup-original-scan',accountId]});
     } catch(e){setImportStatus(e instanceof Error?e.message:'Classification import failed');}
     finally{setImporting(false);}
   };
@@ -113,6 +115,13 @@ function AccountUniverse({accountId}:{accountId:string}) {
     <div className="stepup-controls"><button className="stepup-btn" disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-100))}>Previous</button>
       <span>{offset+1}–{offset+(q.data?.items.length??0)} / {q.data?.match_count??0}</span>
       <button className="stepup-btn" disabled={!q.data||offset+100>=q.data.match_count} onClick={()=>setOffset(offset+100)}>Next</button></div>
+    <details><summary>Import security and sector classification</summary>
+      <p>JSON document: source, known_at, valid_until, rows (key, isin, sector). Use an authoritative dated listing; no guessed sectors.</p>
+      <textarea aria-label="Classification JSON" value={classification} onChange={e=>setClassification(e.target.value)} rows={5}/>
+      <button type="button" className="stepup-btn" disabled={!classification.trim()||importing} onClick={()=>void importClassification()}>{importing?'Importing…':'Import classification'}</button>
+      <p role="status">{importStatus}</p>
+    </details>
+    {research&&<>
     <div className="stepup-panel-head"><span className="stepup-panel-title">DYNAMIC NEXT RESEARCH SCANNER</span>
       <button type="button" className="stepup-btn" onClick={()=>setScanEnabled(!scanEnabled)}>{scanEnabled?'Stop scan':'Start scan'}</button></div>
     <div className="stepup-controls" aria-label="Breadth policy">
@@ -121,12 +130,6 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <button type="button" className="stepup-btn" aria-pressed={mode==='sector'} onClick={()=>setMode('sector')}>V2 · Sector top 2</button>
     </div>
     <p className="stepup-next-message">NSE/BSE equity sessions only. One vote per economic identity; indices are context/candidates, not duplicate stock votes. Sector mode requires dated membership and blocks strong opposing market direction. Option quotes are research previews, not executable signals.</p>
-    <details><summary>Import security and sector classification</summary>
-      <p>JSON document: source, known_at, valid_until, rows (key, isin, sector). Use an authoritative dated listing; no guessed sectors.</p>
-      <textarea aria-label="Classification JSON" value={classification} onChange={e=>setClassification(e.target.value)} rows={5}/>
-      <button type="button" className="stepup-btn" disabled={!classification.trim()||importing} onClick={()=>void importClassification()}>{importing?'Importing…':'Import classification'}</button>
-      <p role="status">{importStatus}</p>
-    </details>
     {scanEnabled&&scan.isError&&<p role="alert">Dynamic scan unavailable.</p>}
     {scanEnabled&&!scan.isError&&scan.data&&<><div className="stepup-next-metrics">
       <div><span>Scanner universe</span><strong>{scan.data.scanner_count} unique</strong></div>
@@ -157,5 +160,6 @@ function AccountUniverse({accountId}:{accountId:string}) {
     <p role="status">{scan.data.reason??(scan.data.market_open?'Observing rolling price structure; warm-up required.':'Equity session closed.')}</p>
     <div className="stepup-table-wrap"><table className="stepup-table"><thead><tr><th>Instrument</th><th>Sector</th><th>Watch</th><th>LTP</th><th>Stop</th><th>Target</th><th>R/R</th>{mode==='unified'&&<th>Observed option / costs</th>}</tr></thead>
       <tbody>{scan.data.watches.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.sector??"—"}</td><td>{r.watch_side}</td><td>{r.ltp.toFixed(2)}</td><td>{r.stop.toFixed(2)}</td><td>{r.target.toFixed(2)}</td><td>{r.reward_risk.toFixed(2)}</td>{mode==='unified'&&<td>{r.option_preview?.contract?.key??'—'}<span className="stepup-sub">{r.option_preview?.status==='OBSERVED_DEPTH'?`Bid ${r.option_preview.bid?.toFixed(2)} · Ask ${r.option_preview.ask?.toFixed(2)} · Lot ${r.option_preview.contract?.lot_size}`:r.option_preview?.reason??'Awaiting option evidence'}</span>{r.option_preview?.status==='OBSERVED_DEPTH'&&<span className="stepup-sub">One-lot cash ₹{r.option_preview.one_lot_cash_inr?.toFixed(2)} · modeled friction ₹{r.option_preview.round_trip_friction_inr?.toFixed(2)}</span>}</td>}</tr>)}</tbody></table></div></>}
+    </>}
   </div>;
 }
