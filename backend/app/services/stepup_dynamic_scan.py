@@ -193,6 +193,41 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 option_previews={k:v for k,v in state.get("option_previews",{}).items() if k in {r["key"] for r in watches}}
             for r in watches:
                 r["option_preview"]=option_previews.get(r["key"],{"status":"WAIT","reason":"OPTION_EVIDENCE_UNAVAILABLE","contract":None,"live_execution":False})
+        # Final account, session and ticker recheck also applies when an
+        # option request times out or a stream disconnects during an await.
+        if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+            raise HTTPException(409,"ACCOUNT_CHANGED")
+        now=datetime.now(IST)
+        open_now=(now.date().isoformat()==day and session_phase(now,exchange="NSE")=="continuous"
+                  and special_session(now.date()) is None and now.hour*60+now.minute<930)
+        if ticker_state is not None:
+            latest=ticker_book.snapshot(user.user_id,ticker_state,now,market_open=open_now)
+            checked=select_original(latest["rows"],book.rows(now) if open_now else {},plan,sectors,market,
+                trackers=state["original_trackers"],at=evaluation_at)
+            valid=checked["unified"] if mode=="unified" else checked["sectoral"] if mode=="sector" else checked["lanes"]["market"][:5]
+            valid_by_key={r["key"]:r for r in valid}
+            # Revalidation can veto, but cannot introduce a newly ranked watch
+            # whose contract was not requested in this response.
+            confirmed=[]
+            for prior in watches:
+                row=valid_by_key.get(prior["key"])
+                if not row or row["direction"]!=prior["direction"] or row["transitions"]!=prior["transitions"]:
+                    continue
+                item=display(row)
+                p=prior.get("option_preview")
+                if p:
+                    try:
+                        quote_age=ms(now)-ms(clock(p["quote_time"]))
+                    except (ValueError,TypeError,KeyError,OverflowError):
+                        quote_age=-1
+                    if p.get("status")=="OBSERVED_DEPTH" and not 0<=quote_age<=MAX_QUOTE_AGE_MS:
+                        p={"status":"WAIT","reason":"OPTION_DEPTH_STALE","contract":p.get("contract"),"live_execution":False}
+                    item["option_preview"]=p
+                confirmed.append(item)
+            watches=confirmed if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
+            latest["qualified_counts"]=checked["qualified_counts"]
+            latest["raw_watch_count"]=len(checked["raw_watches"])
+            original=latest
         return {"session_date":day,"market_open":open_now,"universe_fingerprint":universe_id,
                 "mode":mode,"signal_source":source,"original_ticker":({k:v for k,v in original.items() if k!="rows"} if original is not None else None),"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
