@@ -96,6 +96,8 @@ def _validate_row(row,day):
             raise ValueError("invalid listing identity")
     if not row["key"].startswith(("NSE:","BSE:")):
         raise ValueError("invalid listing venue")
+    if type(row.get("broker_token")) is not int or row["broker_token"]<=0:
+        raise ValueError("invalid broker token")
     if type(row.get("transitions")) is not int or row["transitions"]<=0:
         raise ValueError("invalid transition")
     for field in ("ltp","entry","stop","target","reward_risk"):
@@ -137,7 +139,7 @@ def observation_rows(result,stamp):
                 continue
             if source.get("watch_side") not in ("CE","PE"):
                 continue
-            row={k:source.get(k) for k in ("key","symbol","economic_id","sector","watch_side",
+            row={k:source.get(k) for k in ("key","symbol","economic_id","broker_token","sector","watch_side",
                  "ltp","entry","stop","target","reward_risk","received_at","transitions",
                  "trigger_time","market_state","sector_state","qualification_reason")}
             row.update(mode=mode,qualified_at=at,actionable=False,outcome="NOT_TRACKED")
@@ -147,7 +149,7 @@ def observation_rows(result,stamp):
                 continue
             # The login generation is used only in the deduplication digest.
             row["observation_id"]=hashlib.sha256(json.dumps([day,stamp,mode,row["key"],
-                row["economic_id"],row["transitions"],row["watch_side"]],separators=(",",":")).encode()).hexdigest()
+                row["economic_id"],row["broker_token"],row["transitions"],row["watch_side"]],separators=(",",":")).encode()).hexdigest()
             rows.append(row)
     return rows
 
