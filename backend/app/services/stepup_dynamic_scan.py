@@ -34,11 +34,11 @@ async def scan(user, account_id, mode="unified"):
                 doc=None
                 classification_issue="CLASSIFICATION_IDENTITY_CONFLICT"
         selected=selected_keys(catalog,config)
-        plan=scanner_plan(catalog,selected)
+        plan=scanner_plan(catalog,selected,segments=config['segments'])
         sectors=sector_plan(catalog,plan)
         eligible=plan["scan_keys"]
         universe_id=fingerprint(catalog,set(eligible)|selected)
-        identity=(day,stamp,universe_id,stepup_classification.digest(doc) if doc else None)
+        identity=(day,stamp,universe_id,universe.revision(config),stepup_classification.digest(doc) if doc else None)
         for old_key in list(_states):
             if _states[old_key]["identity"][0]!=day:
                 _states.pop(old_key)
@@ -59,7 +59,7 @@ async def scan(user, account_id, mode="unified"):
                     if i:
                         await asyncio.sleep(1.1)
                     chunk=eligible[i:i+500]
-                    response=await client.get_quote([catalog[k]["quote_key"] for k in chunk])
+                    response=await asyncio.wait_for(client.get_quote([catalog[k]["quote_key"] for k in chunk]),timeout=10)
                     if not isinstance(response,dict):
                         raise ValueError("quote mapping invalid")
                     for k in chunk:
