@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Source and dependency verification only. No market fixtures or broker requests.
+set -Eeuo pipefail
+export STERLING_LIVE_EXECUTION=0 PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$ROOT"
+: "${STERLING_PYTHON:?Set to the installed backend Python interpreter}"
+test -x "$STERLING_PYTHON"
+test -z "$(git --no-optional-locks status --porcelain --untracked-files=no)"
+export PYTHONPATH="$ROOT/backend:$ROOT"
+export STERLING_ROOT="$ROOT"
+OUT="$(mktemp -d)"
+trap 'rm -rf -- "$OUT"' EXIT
+export STERLING_STATE_ROOT="$OUT"
+export STERLING_DB_PATH="$OUT/research.sqlite3"
+"$STERLING_PYTHON" - <<'PY'
+import ast
+import importlib
+from pathlib import Path
+paths=sorted(Path("backend/app/services").glob("stepup_unified*.py"))
+paths+=list(map(Path,("backend/app/services/stepup_dynamic_scan.py",
+    "backend/app/services/stepup_dynamic_book.py","backend/app/services/stepup_market_breadth.py",
+    "backend/app/services/strategy_universe.py","backend/app/services/strategy_universe_config.py",
+    "backend/app/api/v1/endpoints/stepup.py","backend/scripts/run_stepup_unified_research.py",
+    "backend/scripts/run_stepup_unified_daily.py","backend/scripts/publish_stepup_unified_summary.py")))
+for p in paths:
+    ast.parse(p.read_text(encoding="utf-8"),filename=str(p))
+    compile(p.read_text(encoding="utf-8"),str(p),"exec")
+    mod=".".join(p.relative_to("backend").with_suffix("").parts)
+    importlib.import_module(mod)
+print("UNIFIED_SOURCE_IMPORTS=PASS",len(paths))
+from app.api.v1.endpoints.stepup import router
+routes={r.path:set(r.methods or ()) for r in router.routes}
+assert routes["/stepup/unified-history"]=={"GET"}
+assert routes["/stepup/dynamic-scan"]=={"GET"}
+print("UNIFIED_READ_ONLY_ROUTES=PASS")
+PY
+(cd frontend && npm run build)
+echo "UNIFIED_BUILD=PASS"
+echo "SOURCE_REVISION=$(git rev-parse HEAD)"
+echo "REAL_MARKET_TESTS=NOT_RUN"
+echo "LIVE_EXECUTION=FALSE"
