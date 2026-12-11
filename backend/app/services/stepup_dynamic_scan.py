@@ -1,6 +1,6 @@
 """Account-scoped equity breadth research scanner, no order execution."""
 import asyncio
-from datetime import datetime
+from datetime import datetime, date
 import time
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
@@ -10,6 +10,7 @@ from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
 from app.services.kite_engine.market_hours import session_phase
 from app.services.stepup_unified import evaluate as evaluate_unified
+from app.services.stepup_unified_options import select_contract, preview, MAX_QUOTE_AGE_MS
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -17,7 +18,7 @@ _lock=asyncio.Lock()
 INTERVAL=15
 
 
-async def scan(user, account_id, mode="market"):
+async def scan(user, account_id, mode="unified"):
     if mode not in ("market","sector","unified"):
         raise HTTPException(422,"INVALID_BREADTH_MODE")
     async with _lock:
@@ -48,9 +49,11 @@ async def scan(user, account_id, mode="market"):
             _states[key]=state
         book=state["book"]
         open_now=session_phase(now,exchange="NSE")=="continuous" and now.hour*60+now.minute<930
+        new_frame=False
         if open_now and eligible and time.monotonic()-state["at"]>=INTERVAL:
             state["at"]=time.monotonic()
             quotes={}
+            frame_started=time.monotonic()
             try:
                 for i in range(0,len(eligible),500):
                     if i:
@@ -59,14 +62,20 @@ async def scan(user, account_id, mode="market"):
                     response=await client.get_quote([catalog[k]["quote_key"] for k in chunk])
                     if not isinstance(response,dict):
                         raise ValueError("quote mapping invalid")
-                    quotes.update({k:response.get(catalog[k]["quote_key"]) for k in chunk})
+                    for k in chunk:
+                        q=response.get(catalog[k]["quote_key"])
+                        if isinstance(q,dict) and q.get("instrument_token")==catalog[k]["instrument_token"]:
+                            quotes[k]=q
                 if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                     raise HTTPException(409,"ACCOUNT_CHANGED")
                 receipt=datetime.now(IST)
                 if receipt.date().isoformat()!=day or session_phase(receipt,exchange="NSE")!="continuous" or receipt.hour*60+receipt.minute>=930:
                     book.missing_frame()
+                elif time.monotonic()-frame_started>10:
+                    raise ValueError("underlying snapshot batch skew too large")
                 else:
                     book.observe(quotes,receipt)
+                    new_frame=True
                 state["error"]=None
             except HTTPException:
                 book.missing_frame()
@@ -99,6 +108,48 @@ async def scan(user, account_id, mode="market"):
         unified["raw_watches"]=[display(r) for r in unified["raw_watches"]]
         unified["lanes"]={p:[display(r) for r in v] for p,v in unified["lanes"].items()}
         watches=(market_watches if mode=="market" else unified["lanes"]["unified"] if mode=="unified" else [r for s in sector_results for r in s["watches"]])
+        # Read-only option economics are deliberately separate from the raw
+        # directional qualification. Cache only within a single observed frame.
+        option_previews={}
+        if mode=="unified" and watches and open_now:
+            if new_frame:
+                state["option_frame"]=book.last_receipt
+                state["option_previews"]={}
+                try:
+                    master,_,_=await client.get_strategy_instrument_catalog()
+                    contracts={r["key"]:select_contract(catalog[r["key"]],r,master,date.fromisoformat(day),config["segments"]) for r in watches}
+                    keys=sorted({c["key"] for c in contracts.values() if c})
+                    if keys:
+                        await asyncio.sleep(1.1)
+                        option_quotes=await asyncio.wait_for(client.get_quote(keys),timeout=10)
+                    else:
+                        option_quotes={}
+                    receipt=datetime.now(IST)
+                    if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                        raise HTTPException(409,"ACCOUNT_CHANGED")
+                    if not isinstance(option_quotes,dict):
+                        raise ValueError("invalid option mapping")
+                    current=book.rows(receipt)
+                    for r in watches:
+                        k=r["key"]
+                        contract=contracts[k]
+                        p=preview(contract,option_quotes.get(contract["key"]) if contract else None,receipt)
+                        row=current.get(k,{})
+                        if (row.get("status")!="WATCH" or row.get("transitions")!=r["transitions"]
+                                or row.get("direction")!=r["direction"]
+                                or session_phase(receipt,exchange="NSE")!="continuous"):
+                            p={"contract":contract,"status":"WAIT","reason":"UNDERLYING_NO_LONGER_CURRENT","live_execution":False}
+                        state["option_previews"][k]=p
+                    state["option_receipt"]=ms(receipt)
+                except HTTPException:
+                    raise
+                except Exception:
+                    state["option_previews"]={}
+            if (state.get("option_frame")==book.last_receipt
+                    and 0<=ms(datetime.now(IST))-state.get("option_receipt",-1)<=MAX_QUOTE_AGE_MS):
+                option_previews={k:v for k,v in state.get("option_previews",{}).items() if k in {r["key"] for r in watches}}
+            for r in watches:
+                r["option_preview"]=option_previews.get(r["key"],{"status":"WAIT","reason":"OPTION_EVIDENCE_UNAVAILABLE","contract":None,"live_execution":False})
         return {"session_date":day,"market_open":open_now,"universe_fingerprint":universe_id,
                 "mode":mode,"selected_count":len(selected),"scanner_count":len(plan["candidates"]),
                 "reference_count":len(plan["references"]),"observed_listing_count":len(eligible),
