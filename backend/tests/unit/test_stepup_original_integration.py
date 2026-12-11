@@ -327,3 +327,57 @@ class OriginalOutcomeBoundary(unittest.TestCase):
     def test_empty_original_book_has_no_recoverable_outcome(self):
         book=DynamicNextTickerBook("2026-12-11",{},{"candidates":{}})
         self.assertEqual(book.observed_outcomes(),{})
+
+
+class PassiveRuntimeEvidence(unittest.TestCase):
+    def test_account_mismatch_does_not_expose_worker_or_request_market_data(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services.exchanges.kite import ticker_manager
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="other",last_login_at_ms=1)
+        with patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.universe,"context",AsyncMock()) as context, \
+             patch.object(scan,"paced_quote",AsyncMock()) as quote, \
+             patch.object(ticker_manager,"status") as status:
+            result=scan.runtime_status(user,"account")
+        self.assertEqual(result["reason"],"ACCOUNT_CHANGED")
+        self.assertFalse(result["account_ready"])
+        self.assertFalse(result["worker_enrolled"])
+        self.assertFalse(result["live_execution"])
+        context.assert_not_called()
+        quote.assert_not_called()
+        status.assert_not_called()
+
+    def test_current_worker_status_is_passive_and_excludes_account_identifiers(self):
+        from app.services import stepup_dynamic_scan as scan
+        from app.services import stepup_next_dynamic_ticker as ticker
+        from app.services.exchanges.kite import ticker_manager
+        from types import SimpleNamespace
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="account",last_login_at_ms=1)
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        identity=("2026-12-11",1,"universe","revision",None)
+        state={"identity":identity,"supervisor_last_cycle_at":now.isoformat()}
+        collector={"identity":identity,"account":"account","stamp":1,
+                   "book":DynamicNextTickerBook("2026-12-11",{},{"candidates":{}}),
+                   "subscribed":True,"queue":deque()}
+        with patch.dict(scan._states,{"scope":state},clear=True), \
+             patch.dict(ticker._collectors,{"owner":collector},clear=True), \
+             patch.object(scan,"datetime",Mock(now=Mock(return_value=now))), \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan.universe,"config_key",return_value="scope"), \
+             patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account"}), \
+             patch.object(ticker,"drain") as drain, \
+             patch.object(scan,"paced_quote",AsyncMock()) as quote:
+            result=scan.runtime_status(user,"account")
+        self.assertTrue(result["worker_enrolled"])
+        self.assertTrue(result["ticker_connected"])
+        self.assertEqual(result["supervisor_last_cycle_at"],now.isoformat())
+        self.assertNotIn("account_id",result)
+        self.assertNotIn("user_id",result)
+        self.assertFalse(result["profitability_verified"])
+        drain.assert_not_called()
+        quote.assert_not_called()
