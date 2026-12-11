@@ -6,7 +6,7 @@ import {api} from '../../../utils/api';
 
 const SEGMENTS = ['NSE','MF','MCX','BCD','NCO','NFO','BSE','CDS','BFO'];
 type Config = {mode:'auto'|'custom';segments:string[];include:string[];exclude:string[]};
-type Instrument = {key:string;symbol:string;name:string;segments:string[];kind:string;default_selected:boolean;option_eligible:boolean;quote_supported:boolean;selected:boolean};
+type Instrument = {key:string;symbol:string;name:string;segments:string[];kind:string;default_selected:boolean;option_eligible:boolean;quote_supported:boolean;selected:boolean;scanner_exclusion:string|null};
 type Universe = {config:Config;revision:string;selected_count:number;catalog_count:number;option_eligible_count:number;match_count:number;coverage:Record<string,{available:boolean;master_rows:number}>;items:Instrument[];unavailable_saved_keys:string[]};
 type Scan = {selected_count:number;scanner_count:number;fresh_count:number;buy_count:number;sell_count:number;watch_count:number;market_open:boolean;reason:string|null;watches:{key:string;symbol:string;watch_side:string;ltp:number;stop:number;target:number;reward_risk:number}[]};
 
@@ -66,7 +66,7 @@ function AccountUniverse({accountId}:{accountId:string}) {
       <button type="button" className="stepup-btn" disabled={!draft||saving} aria-pressed={draft?.mode==='auto'} onClick={()=>draft&&setDraft({...draft,mode:'auto'})}>Auto F&amp;O + indices</button>
       <button type="button" className="stepup-btn" disabled={!draft||saving} aria-pressed={draft?.mode==='custom'} onClick={()=>draft&&setDraft({...draft,mode:'custom'})}>Custom</button>
       <button type="button" className="stepup-btn" disabled={!draft||saving} onClick={()=>{setDraft({mode:'auto',segments:[...SEGMENTS],include:[],exclude:[]});}}>Reset to auto</button>
-      <button type="button" className="stepup-btn" disabled={!q.data||saving} onClick={()=>{if(q.data){setDraft(q.data.config);setRevision(q.data.revision);}void q.refetch();}}>Reload</button>
+      <button type="button" className="stepup-btn" disabled={!q.data||saving} onClick={()=>{void q.refetch().then(result=>{if(result.data){setDraft(result.data.config);setRevision(result.data.revision);setError('');}});}}>Reload</button>
       <button type="button" className="stepup-btn" disabled={!draft||saving} onClick={()=>void save()}>{saving?'Saving…':'Save universe'}</button>
     </div>
     <div className="stepup-controls" aria-label="Enabled segments">
@@ -84,9 +84,9 @@ function AccountUniverse({accountId}:{accountId:string}) {
     {error&&<p role="alert">{error}</p>}
     {!!q.data?.unavailable_saved_keys.length&&<p role="status">{q.data.unavailable_saved_keys.length} saved identities unavailable in the current master; not silently substituted.</p>}
     <div className="stepup-table-wrap"><table className="stepup-table">
-      <thead><tr><th>Include</th><th>Instrument</th><th>Segments</th><th>Type</th><th>Options</th></tr></thead>
+      <thead><tr><th>Include</th><th>Instrument</th><th>Segments</th><th>Type</th><th>Options</th><th>Next scanner</th></tr></thead>
       <tbody>{q.data?.items.map(r=><tr key={r.key}><td><input type="checkbox" aria-label={'Include '+r.key} checked={checked(r)} disabled={!draft||saving||!r.segments.some(s=>draft.segments.includes(s))} onChange={()=>toggle(r)}/></td>
-        <td><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.name}</span></td><td>{r.segments.join(', ')}</td><td>{r.kind}</td><td>{r.option_eligible?'Paired CE/PE':r.quote_supported?'Context only':'Catalog only'}</td></tr>)}</tbody>
+        <td><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.name}</span></td><td>{r.segments.join(', ')}</td><td>{r.kind}</td><td>{r.option_eligible?'Paired CE/PE':r.quote_supported?'Context only':'Catalog only'}</td><td>{r.scanner_exclusion==='SEGMENT_SESSION_NOT_VALIDATED'?'Session pending':r.scanner_exclusion?'Context only':'Eligible'}</td></tr>)}</tbody>
     </table></div>
     <div className="stepup-controls"><button className="stepup-btn" disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-100))}>Previous</button>
       <span>{offset+1}–{offset+(q.data?.items.length??0)} / {q.data?.match_count??0}</span>
