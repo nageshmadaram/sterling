@@ -212,3 +212,48 @@ shared lock using temporary files and no fabricated market prices. Updated
 CI and actual runtime are separate acceptance steps. No persistent market
 archive, full restart recovery, market performance, deployment or live
 execution is claimed.
+
+
+### Operational follow-up: observed history and runtime acceptance
+
+The normal History tab now reads the authenticated original Unified/Sectoral
+observation endpoint. The headless worker persists first observed qualified
+underlying watches, deduplicated by session, login generation, mode, economic
+identity, actual broker token and ladder transition. This is a historical
+qualification ledger, NOT a full tick tape, fill ledger or profitability
+record. Historical rows are never actionable or restored into the current
+ladder. The older fixed-universe ticker/minute history remains accessible under
+Research tools. A crash or missing opening still blocks active qualification
+until there is a complete new session; actual missed ticks cannot be recovered
+from a summary. Observations occurring between headless evaluation cycles may
+not be recorded. Disk errors and caps are explicit; absence is not evidence of
+zero opportunities.
+
+The private per-account observed-history directory is under the configured
+state root's data directory. Each session is limited to 2 MiB and 2,048 records;
+files older than seven calendar days are pruned on a successful write in that
+scope. Writes require a 512 MiB remaining-space reserve plus the file budget,
+use a kernel lock and atomic replacement, and never store credentials. This
+small history store does not authorize the full research capture archive.
+The authenticated API exposes the startup-frozen runtime revision, evaluation
+time, supervisor heartbeat, latest underlying context receipt, batch duration,
+and history-write status for operator acceptance. A fixed interval is not
+evidence that real full-universe capture meets that cadence.
+
+The isolated research collector now validates the resolved database module
+path and initializes only the designated isolated copy. In the absence of
+explicit overrides it freezes the account's saved universe and classification
+from that copy, not a different default universe. Origins and missing or
+expired classification are recorded in the manifest. It still requires actual
+broker authorization and verified pre-open login. The headless scanner now
+uses the existing database availability method; direct pre-open enrollment
+and unavailable-database behavior are covered by structural checks. No market
+prices or outcomes are synthesized by those checks.
+
+Runtime acceptance remains separate from CI. On the actual authorized running
+release, verify the authenticated original scanner response for the intended
+startup source revision, recent headless heartbeat and context timestamps,
+opening coverage, no order authority, account scope, genuine depth and
+observed request cadence. Check both modes and History/Universe on the actual
+browser. Check scheduler state and local private configuration independently.
+Do not enable capture or live orders merely to pass a source check.
