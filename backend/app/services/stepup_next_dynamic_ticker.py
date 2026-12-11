@@ -72,6 +72,8 @@ def on_ticker_ticks(user_id, account_id, ticks, *, unix_ms):
     state = _collectors.get(user_id)
     if state is None or state["account"] != str(account_id) or state["book"].overflow:
         return
+    if datetime.fromtimestamp(unix_ms/1000,IST).date().isoformat()!=state["book"].day:
+        return
     queue = state["queue"]
     for tick in ticks:
         token = tick.get("instrument_token")
@@ -110,7 +112,7 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     return state
 
 
-def snapshot(user_id, state, now, *, market_open):
+def drain(user_id, state, now):
     from app.services.exchanges.kite import ticker_manager
     book = state["book"]
     queue = state["queue"]
@@ -121,15 +123,26 @@ def snapshot(user_id, state, now, *, market_open):
         queue.clear()
     else:
         # Bound work to the ingress snapshot; late arrivals stay queued.
-        for _ in range(len(queue)):
+        boundary=int(now.timestamp()*1000)
+        for _ in range(min(len(queue),10000)):
+            if queue[0][3]>boundary:
+                break
             token, tick, opening, received = queue.popleft()
             try:
                 observe_record(book, token, tick, opening, received)
             except (ValueError, TypeError, OverflowError, KeyError):
                 # Invalid individual broker observations do not invalidate all peers.
                 continue
+    # A processing backlog is not fresh evidence. Never publish partially drained state.
+    return blocked or book.overflow or bool(queue and queue[0][3]<=int(now.timestamp()*1000))
+
+
+def snapshot(user_id,state,now,*,market_open):
+    blocked=drain(user_id,state,now)
+    book=state["book"]
     result = book.snapshot(now, market_open=market_open, feed_blocked=blocked)
-    result["feed_blocked"] = blocked or book.overflow
+    result["feed_blocked"] = blocked
+    result["queue_depth"] = len(state["queue"])
     return result
 
 
@@ -137,6 +150,16 @@ def observe_record(book, token, tick, opening, received):
     """Shared genuine ticker observation conversion for scanner and replay."""
     from app.services import stepup_signals
     receipt = datetime.fromtimestamp(received / 1000, IST)
+    # Kite binary FULL packets supply Unix epoch seconds, not ISO strings.
+    # Convert the actual source clocks; never substitute a receipt timestamp.
+    tick=dict(tick)
+    for field in ("last_trade_time","exchange_timestamp","timestamp"):
+        value=tick.get(field)
+        if type(value) is int:
+            if value<=0:
+                tick[field]=None
+            else:
+                tick[field]=datetime.fromtimestamp(value,IST).isoformat()
     hms, epoch, _, post = stepup_signals._extract_quote_timing(
         tick, book.day, receipt.strftime("%H:%M:%S"))
     if post:
@@ -145,3 +168,20 @@ def observe_record(book, token, tick, opening, received):
         received_ms=received, ts_s=epoch, hms=hms, ltp=tick["last_price"],
         session_open=opening)
     book.observe(token, sample)
+
+
+async def prune(active):
+    """Drop collectors outside the active account/session set."""
+    from app.services.exchanges.kite import ticker_manager
+    for user_id,state in list(_collectors.items()):
+        if (user_id,state["account"],state["stamp"]) in active:
+            continue
+        _collectors.pop(user_id,None)
+        status=ticker_manager.status(user_id)
+        if status.get("account_id")==state["account"]:
+            await ticker_manager.release(user_id,list(state["book"].token_to_key),owner=OWNER)
+
+
+def drain_active(now):
+    for user_id,state in list(_collectors.items()):
+        drain(user_id,state,now)
