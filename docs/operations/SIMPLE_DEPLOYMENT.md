@@ -14,7 +14,8 @@ bash -c "$(git show origin/main:scripts/deploy.sh)" -- --install
 
 The installed user systemd timer and manual `bash scripts/deploy.sh` call the
 same oneshot worker, which fetches and executes the current canonical script.
-No separate routine deployment lock is required. Do not run the internal
+The worker also serializes direct poll invocations with a worktree-scoped
+advisory lock; normal callers should use the oneshot service. Do not run the internal
 `--poll` worker directly. `bash scripts/deploy.sh --status` is observational.
 
 Use `bash scripts/publish.sh` from a development worktree to publish changes.
@@ -29,9 +30,16 @@ protection; these are not optional certification gates.
 
 ## Deferred development gates
 
+Do not add a time-of-day or market-hours cutoff. This applies equally to
+manual commands, agent-generated wrappers, publication and automated timers.
+Offline strategy evaluation and regression tests are independent activities:
+missing captures, unproven profitability or incomplete certification must not
+block routine private-development code delivery. Report their status separately.
+Use the canonical deployment command instead of generating new gated workflows.
+
 Routine delivery does not require broker inventory/authentication/flatness,
 local managed position or intent counts, SAFE MODE or HALT proof, a durable
-storage probe, a custom deployment lock, clean checkout/source parity audits,
+storage probe, an additional certification lock, clean checkout/source parity audits,
 dependency/schema manifest comparison gates, local/public health verification,
 CI, tests, independent review, full backup capture or restore drill.
 
