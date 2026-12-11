@@ -142,3 +142,40 @@ unverified until executed. No scheduler activation, live execution or
 deployment is authorized by these changes. Historical reconciliation and
 profitability tuning remain deferred. Research reports stay in Research tools.
 
+
+
+### Continuous original scanner follow-up
+
+The application lifespan now starts a read-only context supervisor and an
+independent bounded ticker-drain worker. Both share the authenticated scanner
+state; no browser is needed for pre-open enrollment or underlying observations.
+Option previews remain on demand. Regular calendar/session checks and account
+login identity gate enrollment; subscriptions are released on logout, session
+end and shutdown. Shared scanner calls are paced at least 1.1 seconds apart
+per scope, with a 60-second local cooldown on reported rate limits. This is
+not a cross-process or whole-broker rate-budget guarantee. A conservative
+3,000-token local socket budget prevents new scanner subscriptions from
+exceeding that configured bound; actual broker entitlement is unverified.
+
+Kite binary FULL ticks have integer epoch-second timestamps. The shared
+dynamic adapter converts the actual source clocks to ISO before invoking the
+original parser; it does not invent missing clocks or prices. Disconnection,
+overflow, missing opening and changed identity remain explicit blockers.
+Original ticker books survive candidate configuration edits only for unchanged
+listing identities in the same account/login/session, with the pending queue
+and interruption status retained. Restart without the genuine opening path
+remains fail-closed. No automatic restoration of active trading state from
+candle proxies, partial tape, or historical watch records is permitted.
+No new persistent raw tick archive was enabled (storage and capture
+authorization are separate). Full restart recovery needs genuinely complete,
+durable evidence and is not claimed.
+
+Final response validation rechecks the active account, current session,
+ticker path, ranking membership, and option quote age after asynchronous
+broker calls, including failure paths. The original paper capture tracks
+actual stream interruptions as incomplete evidence. Structural checks cover
+clock translation, no future receipt use, disconnect handling, unchanged
+listing identity retention and rate-limit cooldown. These are software tests,
+not market-performance tests. Previous local verification and CI pass apply
+to 9d8162c only; verify the current exact revision separately.
+
