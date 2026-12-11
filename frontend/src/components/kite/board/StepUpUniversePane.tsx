@@ -37,6 +37,7 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
   const [scanEnabled,setScanEnabled]=useState(false);
   const [mode,setMode]=useState<'market'|'sector'|'unified'>('unified');
   const [classification,setClassification]=useState('');
+  const [readingClassificationFile,setReadingClassificationFile]=useState(false);
   const [importing,setImporting]=useState(false);
   const [importStatus,setImportStatus]=useState('');
   const params=new URLSearchParams({account_id:accountId,search,segment,offset:String(offset),limit:'100'});
@@ -70,7 +71,23 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
     }catch(e){setError(e instanceof Error?e.message:'Universe save failed. Reload before retrying.');}
     finally{setSaving(false);}
   };
+  const loadClassificationFile=async(file:File)=>{
+    setReadingClassificationFile(true);
+    setClassification('');
+    setImportStatus('');
+    try {
+      if(file.size>32*1024*1024)throw new Error('Classification file exceeds 32 MiB.');
+      const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      const parsed:unknown=JSON.parse(raw);
+      if(!parsed||typeof parsed!=='object'||!('rows' in parsed)||!Array.isArray(parsed.rows)||parsed.rows.length===0)
+        throw new Error('Expected a classification JSON document with a nonempty rows array.');
+      setClassification(raw);
+      setImportStatus('File validated locally: '+parsed.rows.length+' records. Select Import classification to save.');
+    } catch(e){setImportStatus('File not loaded: '+(e instanceof Error?e.message:'Unable to read JSON file'));}
+    finally{setReadingClassificationFile(false);}
+  };
   const importClassification=async()=>{
+    if(readingClassificationFile||importing)return;
     setImporting(true);setImportStatus('');
     try {
       const document:unknown=JSON.parse(classification);
@@ -117,8 +134,15 @@ function AccountUniverse({accountId,research}:{accountId:string;research:boolean
       <button className="stepup-btn" disabled={!q.data||offset+100>=q.data.match_count} onClick={()=>setOffset(offset+100)}>Next</button></div>
     <details><summary>Import security and sector classification</summary>
       <p>JSON document: source, known_at, valid_until, rows (key, isin, sector). Use an authoritative dated listing; no guessed sectors.</p>
-      <textarea aria-label="Classification JSON" value={classification} onChange={e=>setClassification(e.target.value)} rows={5}/>
-      <button type="button" className="stepup-btn" disabled={!classification.trim()||importing} onClick={()=>void importClassification()}>{importing?'Importing…':'Import classification'}</button>
+      <label>Choose classification JSON file
+        <input type="file" accept=".json,application/json" aria-label="Choose classification JSON file"
+          disabled={readingClassificationFile||importing}
+          onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void loadClassificationFile(file);}}/>
+      </label>
+      <p>Extract ZIP archives first. Selecting a JSON file avoids clipboard corruption. Paste is still optional.</p>
+      <textarea aria-label="Classification JSON" value={classification} disabled={readingClassificationFile||importing}
+        onChange={e=>{setClassification(e.target.value);setImportStatus('');}} rows={5}/>
+      <button type="button" className="stepup-btn" disabled={!classification.trim()||readingClassificationFile||importing} onClick={()=>void importClassification()}>{readingClassificationFile?'Reading file…':importing?'Importing…':'Import classification'}</button>
       <p role="status">{importStatus}</p>
     </details>
     {research&&<>
