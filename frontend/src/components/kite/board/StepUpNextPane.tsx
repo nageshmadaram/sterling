@@ -44,7 +44,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   marketOpen: boolean;
   onLegacyLiveChange?: (enabled: boolean) => void;
 }) {
-  const [viewOverride, setViewOverride] = useState<'qualified' | 'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
+  const [viewOverride, setViewOverride] = useState<'qualified' | 'settings' | 'universe' | 'live' | 'history' | 'paper' | 'unified-history' | null>(null);
   const view = viewOverride ?? 'qualified';
   const [researchOpen, setResearchOpen] = useState(false);
   const setView = (next: NonNullable<typeof viewOverride>) => {
@@ -61,7 +61,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   const currentDate = sessionDate || todayIst;
   const historySession = requestedDate || currentDate;
   const sameSession = historySession === sessionDate;
-  const needsHistory = !sameSession || (!marketOpen && (!!blocked || !data || (data.minute_proxy_symbols ?? 0) < 42));
+  const needsHistory = !sameSession || !data || (!marketOpen && (!!blocked || (data.minute_proxy_symbols ?? 0) < 42));
   const historyQuery = useStepUpHistory(historySession, view === 'history' && needsHistory);
   const matchedHistory = historyQuery.data?.session_date === historySession ? historyQuery.data : undefined;
   const historicalData = needsHistory
@@ -104,6 +104,7 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <span className="stepup-abstain">Research only · no order execution</span></header>
     <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
       <button type="button" role="tab" aria-selected={view === 'qualified'} className="stepup-btn" onClick={() => setView('qualified')}>Signals</button>
+      <button type="button" role="tab" aria-selected={view === 'settings'} className="stepup-btn" onClick={() => setView('settings')}>Universe</button>
       <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
       <button type="button" className="stepup-btn" aria-expanded={researchOpen} onClick={() => {
         if (researchOpen && (view === 'universe' || view === 'unified-history' || view === 'paper' || view === 'live')) setView('qualified');
@@ -116,11 +117,11 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
         <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
       </>}
     </div>
-    {view !== 'qualified' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
+    {view !== 'qualified' && view !== 'settings' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
       {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
     </div>}
-    {view === 'qualified' ? <StepUpQualifiedPane/> : view === 'universe' ? <StepUpUniversePane/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
+    {view === 'qualified' ? <StepUpQualifiedPane/> : view === 'settings' ? <StepUpUniversePane/> : view === 'universe' ? <StepUpUniversePane research/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
       <div className="stepup-next-metrics">
         <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
         <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
