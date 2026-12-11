@@ -79,8 +79,34 @@ class UnifiedPaperSession:
                 and ms(started)>self.last_option_receipt):
             raise ValueError("noncausal option frame")
         self.missing_option_keys+=sum(not isinstance(quotes.get(k),dict) for k in required)
+        # Recheck age and geometry at the later receipt. Do not advance
+        # persistence clocks merely because an option request completed.
+        current=self.book.rows(receipt)
+        breadth=summarize_breadth(current,self.plan["references"])
+        unresolved=len(self.plan["quarantine"])
+        if unresolved and len(self.plan["references"])/(len(self.plan["references"])+unresolved)<.80:
+            breadth.update(candidate=None,coverage=0,reason="ECONOMIC_IDENTITY_COVERAGE_LOW")
+        market=self.market.update(breadth,ms(observed))
+        sectors=sector_watches(current,self.sectors,market,self.sector_regimes,ms(observed))
+        checked=evaluate(current,self.plan,self.sectors,market,sectors,trackers=self.trackers,at=ms(observed))
+        # Receipt checks are veto-only. A newly admitted candidate cannot
+        # exploit a quote that was requested before it qualified.
+        by_key={r["symbol"]:r for r in checked["raw_watches"]}
+        admitted=[]
+        for r in evaluated["raw_watches"]:
+            latest=by_key.get(r["symbol"])
+            if not latest or latest["transitions"]!=r["transitions"]:
+                continue
+            decisions={p:{"qualified":r["decisions"][p]["qualified"] and latest["decisions"][p]["qualified"],
+                          "reason":latest["decisions"][p]["reason"]} for p in POLICIES}
+            admitted.append({**latest,"decisions":decisions})
+        kept={r["symbol"]:r for r in admitted}
+        checked["raw_watches"]=admitted
+        checked["lanes"]={p:[kept[r["symbol"]] for r in evaluated["lanes"][p]
+                             if r["symbol"] in kept and kept[r["symbol"]]["decisions"][p]["qualified"]]
+                          for p in POLICIES}
         for lane in self.lanes.values():
-            lane.step(rows,evaluated,selected,quotes,observed,started,receipt)
+            lane.step(current,checked,selected,quotes,observed,started,receipt)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
         self.frames+=1
