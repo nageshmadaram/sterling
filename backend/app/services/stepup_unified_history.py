@@ -37,12 +37,25 @@ def validate_summary(doc,day,scope):
     validate_coverage(doc.get("coverage"),doc["frames"],doc["requested_option_quotes"],doc["missing_required_option_quotes"])
     if not set(issues_for_coverage(doc))<=set(doc["capture_issues"]):
         raise ValueError("missing coverage warnings")
-    if not isinstance(doc.get("policies"),dict) or not doc["policies"] or len(doc["policies"])>606:
+    source=doc.get("signal_source","experimental")
+    if source not in ("original","experimental"):
+        raise ValueError("invalid signal source")
+    policies=POLICIES+("sectoral",) if source=="original" else POLICIES
+    if source=="original":
+        for k in ("ticker_supported","ticker_seeded","ticker_observations","ticker_rejected","ticker_blocked_frames"):
+            if type(doc.get(k)) is not int or doc[k]<0:
+                raise ValueError("invalid ticker coverage")
+        if (doc["ticker_seeded"]>doc["ticker_supported"] or
+                doc["ticker_rejected"]>doc["ticker_observations"] or
+                doc["ticker_blocked_frames"]>doc["frames"] or
+                not isinstance(doc.get("ticker_unsupported"),dict)):
+            raise ValueError("inconsistent ticker coverage")
+    if not isinstance(doc.get("policies"),dict) or not doc["policies"] or len(doc["policies"])>707:
         raise ValueError("invalid policy set")
     grouped={}
     for name,row in doc["policies"].items():
         p,sep,suffix=name.partition("@")
-        if p not in POLICIES or not isinstance(row,dict):
+        if p not in policies or not isinstance(row,dict):
             raise ValueError("invalid policy identity")
         bps=row.get("slippage_bps")
         if not number(bps) or not 0<=bps<=100 or (sep and suffix!=f"{bps:g}bps"):
@@ -62,7 +75,7 @@ def validate_summary(doc,day,scope):
             raise ValueError("unresolved position mislabeled")
         if row["missing_mark_frames"] and row["complete_mark_drawdown"] is not None:
             raise ValueError("missing marks mislabeled")
-    if any(v!=set(POLICIES) for v in grouped.values()):
+    if any(v!=set(policies) for v in grouped.values()):
         raise ValueError("incomplete comparison lanes")
     return doc
 
