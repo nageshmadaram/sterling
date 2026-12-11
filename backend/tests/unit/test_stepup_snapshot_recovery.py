@@ -219,3 +219,67 @@ def test_reference_filter_excludes_opposite_direction_even_if_ranked():
     rows[syms[24]] = watch(syms[24], "SELL")
     filtered = book.entry_rows(rows, int(START.timestamp()*1000))
     assert {s for s, r in filtered.items() if r["status"] == "WATCH"} == set(syms[20:24])
+
+
+def test_breadth_threshold_boundary_and_top_n():
+    from scripts.research_stepup_snapshot_recovery import majority_shortlist
+    assert majority_shortlist(list("ABCDEF"), list("WXYZ"), threshold=60, top_n=3) == ("BUY", tuple("ABC"))
+    assert majority_shortlist(list("ABCDE"), list("WXYZ"), threshold=60, top_n=3) == (None, ())
+    assert majority_shortlist(list("AB"), list("WXYZ"), threshold=60, top_n=1) == ("SELL", ("W",))
+
+
+def test_persistent_breadth_survives_watch_expiry_but_not_gap():
+    book = SnapshotBook(DAY)
+    warm(book)
+    observe(book, 180, 1003)
+    assert observe(book, 195, 1003.05)["breadth_direction"] == "BUY"
+    for seconds in (210,225,240,255,270,285):
+        row = observe(book, seconds, 1003.05)
+    assert row["status"] == "WAIT" and row["breadth_direction"] == "BUY"
+    assert observe(book, 345, 1003)["breadth_direction"] is None
+
+
+def test_persistent_breadth_stop_invalidates_direction():
+    book = SnapshotBook(DAY)
+    warm(book)
+    observe(book, 180, 1003)
+    observe(book, 195, 1003.05)
+    assert observe(book, 210, 1001)["breadth_direction"] is None
+
+
+def test_persistent_breadth_requires_minimum_universe_coverage():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    from app.engines.stepup import STEPUP_UNIVERSE_42
+    b = BreadthFilter("persistent_top5", START.date())
+    rows = {s: {**watch(s,"BUY"), "status":"WAIT",
+               "breadth_direction":"BUY", "breadth_change":0.01}
+            for s in list(STEPUP_UNIVERSE_42)[:20]}
+    at = int(START.timestamp()*1000)
+    assert b.shortlist(rows, at) == (None, ())
+    rows = {s:{**watch(s,"BUY"), "status":"WAIT",
+              "breadth_direction":"BUY" if i<25 else "SELL", "breadth_change":0.01}
+            for i,s in enumerate(STEPUP_UNIVERSE_42)}
+    side, shortlist = b.shortlist(rows, at+1)
+    assert side=="BUY" and len(shortlist)==5
+    assert all(r["status"]=="WAIT" for r in b.entry_rows(rows,at+1).values())
+
+
+def test_breadth_persistence_restarts_after_tie_or_gap():
+    from scripts.research_stepup_snapshot_recovery import BreadthFilter
+    b = BreadthFilter("next_top5", START.date(), persistence_seconds=60)
+    rows = {"A":watch("A","BUY"),"B":watch("B","BUY")}
+    at = int(START.timestamp()*1000)
+    assert b.shortlist(rows,at)==(None,())
+    assert b.shortlist(rows,at+30000)==(None,())
+    assert b.shortlist(rows,at+60000)[0]=="BUY"
+    assert b.shortlist({},at+61000)==(None,())
+    assert b.shortlist(rows,at+62000)==(None,())
+    assert b.shortlist(rows,at+130000)==(None,())
+
+
+def test_matrix_plans_are_unique_and_frozen():
+    from scripts.research_stepup_breadth_matrix import plans
+    configs = list(plans())
+    assert len(configs)==32
+    assert len({n for n,_ in configs})==32
+    assert len({str(sorted(c.items())) for _,c in configs})==32
