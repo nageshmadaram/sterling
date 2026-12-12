@@ -1113,6 +1113,9 @@ class PreRequestExitTiming(unittest.TestCase):
         self.assertFalse(lane.positions)
         self.assertEqual(len(lane.trades),1)
         self.assertEqual(lane.trades[0]["exit_reason"],"ORIGINAL_TARGET_OBSERVED")
+        self.assertEqual(lane.trades[0]["exit_intent_at"],ms(base))
+        self.assertEqual(lane.trades[0]["exit_quote_at"],ms(receipt)-100)
+        self.assertEqual(lane.trades[0]["exit_latency_ms"],2000)
         p.premium_guard.observe.assert_not_called()
 
     def test_preparation_does_not_invent_outcome_or_advance_premium_stop(self):
