@@ -856,7 +856,7 @@ class OptionDepthAttribution(unittest.TestCase):
 
 class PaperEntryDepthRetry(unittest.TestCase):
     """Lifecycle controls only; no profitability or market-data claims."""
-    def _run_frames(self, invalidate=False):
+    def _run_frames(self, invalidate=False, gap=False, contract_change=False):
         from datetime import timedelta
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -891,11 +891,16 @@ class PaperEntryDepthRetry(unittest.TestCase):
             frame(2,0,qualified=not invalidate)
             self.assertFalse(lane.pending)
             self.assertEqual(ident in lane.used,invalidate)
-            frame(3,1) # Exchange timestamp precedes cancellation.
+            if contract_change:
+                contract["instrument_token"]=2
+            frame(3,1,qualified=not gap) # Exchange timestamp precedes cancellation.
             self.assertFalse(lane.pending)
+            if contract_change:
+                contract["instrument_token"]=1
             frame(4,3)
-            self.assertEqual(len(lane.pending),0 if invalidate else 1)
-            if not invalidate:
+            blocked=invalidate or gap or contract_change
+            self.assertEqual(len(lane.pending),0 if blocked else 1)
+            if not blocked:
                 frame(5,3)
                 self.assertFalse(lane.pending)
                 self.assertIn(ident,lane.used)
@@ -970,3 +975,51 @@ class PaperExitPriority(unittest.TestCase):
             self.assertEqual(len(lane.trades),1)
             frame(3,2)
             self.assertEqual(set(lane.pending),{"NEW"})
+
+
+class PaperEntryChallenger(unittest.TestCase):
+    """Synthetic unit controls, not market performance or fill evidence."""
+    def setUp(self):
+        from app.services.stepup_unified_paper import validate_entry_controls
+        self.controls=validate_entry_controls({"max_intent_age_ms":5000,
+            "min_bid_return":.01,"max_ask_return":.05,"min_remaining_rr":1.5})
+
+    def test_baseline_unchanged_and_invalid_settings_rejected(self):
+        from app.services.stepup_unified_paper import validate_entry_controls,entry_geometry_reason,entry_confirmation_reason
+        self.assertIsNone(validate_entry_controls(None))
+        self.assertIsNone(entry_geometry_reason({},None,None))
+        self.assertIsNone(entry_confirmation_reason(None,None,0,None))
+        for key,value in (("max_intent_age_ms",True),("min_bid_return",float("nan")),
+                          ("max_ask_return",-1),("min_remaining_rr",0)):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                validate_entry_controls({**self.controls,key:value})
+
+    def test_geometry_rejects_exhaustion_symmetrically(self):
+        from app.services.stepup_unified_paper import entry_geometry_reason
+        for side,stop,target,late in (("BUY",90,130,125),("SELL",110,70,75)):
+            row={"ltp":100,"stop":stop,"target":target}
+            self.assertIsNone(entry_geometry_reason(row,side,self.controls))
+            self.assertEqual(entry_geometry_reason({**row,"ltp":late},side,self.controls),"ENTRY_EXHAUSTED")
+        self.assertEqual(entry_geometry_reason({},"BUY",self.controls),"ENTRY_GEOMETRY_UNAVAILABLE")
+
+    def test_momentum_and_price_extension_and_age(self):
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import entry_confirmation_reason
+        intent=SimpleNamespace(decided=1000,reference_bid=100,reference_ask=102)
+        for quote,at,expected in (({"bid":102,"ask":104},2000,None),
+                                  ({"bid":99,"ask":104},2000,"PREMIUM_MOMENTUM_UNCONFIRMED"),
+                                  ({"bid":108,"ask":110},2000,"PREMIUM_ENTRY_EXHAUSTED"),
+                                  ({"bid":102,"ask":104},6001,"ENTRY_INTENT_EXPIRED"),
+                                  ({"ask":104},2000,"PREMIUM_MOMENTUM_UNAVAILABLE")):
+            with self.subTest(expected=expected):
+                self.assertEqual(entry_confirmation_reason(intent,quote,at,self.controls),expected)
+
+    def test_retry_cannot_bridge_a_qualification_gap(self):
+        lane=PaperEntryDepthRetry()._run_frames(gap=True)
+        self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
+        self.assertTrue(any(e["kind"]=="ENTRY_RETRY_INVALIDATED" for e in lane.events))
+
+    def test_retry_cannot_bridge_a_contract_change(self):
+        lane=PaperEntryDepthRetry()._run_frames(contract_change=True)
+        self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
+        self.assertTrue(any(e["kind"]=="ENTRY_RETRY_INVALIDATED" for e in lane.events))
