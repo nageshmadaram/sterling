@@ -1235,3 +1235,41 @@ Why it matters: Research entry results must reflect the actual selected contract
 Delivery status: Candidate branch only. Application tests, authenticated capture and deployment not verified.
 Verification: 1. Review candidate source. 2. Run isolated focused checks. 3. Verify actual host and market evidence.
 Validation: Source changes committed; real market tests not run.
+
+## StepUp capture storage and authorization — 12 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-capture-storage-20261212",
+  "status": "pending",
+  "title": "StepUp Next research capture storage and authorization safeguards",
+  "branch": "fix/stepup-history-status-20261212",
+  "goal": "Refuse capture and publication when configured storage is unavailable; preserve capture evidence and reserve.",
+  "scope": "Read-only research capture and scheduler source, control-flow regression definitions. No orders or host service changes.",
+  "blocker": "Authenticated host and live To-do runtime unavailable. Actual mount, scheduler, market data, and CI unverified.",
+  "plan": [
+    "Require disabled live flag before research capture.",
+    "Reuse configured card-path guard before isolated DB initialization, frame writes, snapshot and publication.",
+    "Reserve storage for final report.",
+    "Verify actual host and genuine market capture separately."
+  ],
+  "verification": [
+    "1. Inspect candidate capture and scheduler guard calls.",
+    "2. Run focused control-flow tests on isolated source.",
+    "3. Confirm host storage mount, reserve, config revision and disabled timer; perform authorized real-data validation on a regular session."
+  ],
+  "validation": [
+    "Committed ee9f8786d821, f191a62a1193, 99d601c3f1d6, 86e230e4527f.",
+    "Repository tests not executed. No authenticated market data, deployment or live-order activity."
+  ],
+  "reconciliation": "Create or update matching live operator To-do and read back its real ID when available."
+}
+```
+
+User summary: Protect research capture and snapshot writes against missing configured storage.
+User detail: Require disabled live execution flag and positive free-space reserve; guard frame and report writes.
+Why it matters: Avoid writing research data onto an unintended filesystem after a storage mount failure.
+
+Delivery status: Candidate source only; host and CI unverified.
+Verification: 1. Review source. 2. Run focused tests. 3. Check configured mount and scheduler on host.
+Validation: Source commits only; no market test or deployment.
