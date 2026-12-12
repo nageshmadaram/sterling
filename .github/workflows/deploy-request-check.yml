@@ -13,9 +13,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 16
       - name: Validate shell syntax
         run: bash -n scripts/deploy.sh
       - name: Run deployment regression tests
         run: |
           python3 -m pip install pytest
           python3 -m pytest -q scripts/tests/test_routine_deployment_recovery.py scripts/tests/test_frontend_only_promotion.py
+      - name: Verify immutable compatibility against observed running backend
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          import subprocess
+          from pathlib import Path
+          path=Path("scripts/sterling_stack.py").resolve()
+          spec=importlib.util.spec_from_file_location("candidate_manager",path)
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          target=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert module.frontend_only_release_compatible(target,"a027491a7056ccf0d8ee640474b7488d973b69f4"), "Observed backend compatibility proof failed"
+          PY
