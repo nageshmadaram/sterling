@@ -36,7 +36,7 @@ The operator installs the prepared summary into the server state directory at `d
 ## Unattended capture configuration
 
 Use a clean, pinned research worktree, not the updating runtime checkout. Configure
-`~/.config/sterling/unified-research.json` (private permissions) with these fields:
+`~/Sterling/.runtime/stepup-unified-config/unified-research.json` (private permissions) with these fields:
 
 - `authorized`: explicit true to authorize broker market-data access;
 - `source_commit`: exact pinned checkout commit;
@@ -48,14 +48,14 @@ Use a clean, pinned research worktree, not the updating runtime checkout. Config
 - `interval`: 15–25 seconds (15 recommended for this experimental rolling-window implementation);
 - optional `classification`, `universe_config`, `publish_state_root` absolute paths.
 
-Use a private systemd environment file `~/.config/sterling/unified-research.env`
+Use a private systemd environment file `~/Sterling/.runtime/stepup-unified-config/unified-research.env`
 with `STERLING_UNIFIED_PYTHON` pointing to the installed backend interpreter and
 `PYTHONPATH` containing the pinned worktree backend and root. Supply the existing
 authorized credential-decryption environment securely; do not copy credentials
 into repository files or reports. The broker must already be logged in at capture
 start; the scheduler never performs login or bypasses broker authorization.
 
-Use `python -m scripts.run_stepup_unified_daily --config /absolute/config.json --check` with the pinned research environment and `STERLING_LIVE_EXECUTION=0` to validate setup without broker requests or DB writes. `bash scripts/install-stepup-unified-timer.sh --install-disabled` installs disabled user units after local permission and systemd syntax checks. It never enables the timer or starts capture. Configuration and authorized credential access must be supplied locally.
+Use `python -m scripts.run_stepup_unified_daily --config /absolute/config.json --check` with the pinned research environment and `STERLING_LIVE_EXECUTION=0` to validate setup without broker requests or DB writes. `bash scripts/install-stepup-unified-timer.sh --install-disabled` installs disabled user units after local permission and systemd syntax checks. It never enables the timer or starts capture. Configuration and authorized credential access must be supplied locally. All research input/output paths must resolve onto the mounted Sterling card, including the source database, settings, optional classification and universe files, and publication root. The installer intentionally refuses to replace active, enabled, or differing existing units; migrate older units explicitly without enabling capture. The storage-card marker and systemd unit registrations remain OS control metadata.
 
 Coverage summaries now separate expected candidate observations, fresh underlyings, paired option contracts, ready market breadth, missing/invalid CE and PE depth, unresolved identities and sector mapping. Coverage thresholds remain research hypotheses. A low-coverage session is not evidence of zero opportunity.
 
