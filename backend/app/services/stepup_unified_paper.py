@@ -10,7 +10,7 @@ from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
-from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract, add_required_contract
+from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract, add_required_contract, quote_matches_contract
 from app.services.stepup_unified_portfolio import Commitment, admission, number
 from app.services.snapback_costs_v2 import statutory_charges_v2
 from app.services.strategy_universe import positive
@@ -23,7 +23,7 @@ def fees(contract, side, price):
 
 def bid_observation(contract, quote, receipt, after):
     """A genuine executable-size bid can support exit even without an ask."""
-    if not isinstance(quote,dict) or quote.get("instrument_token")!=contract["instrument_token"]:
+    if not quote_matches_contract(contract,quote):
         return None
     try:
         stamp=clock(quote.get("exchange_timestamp") or quote.get("timestamp"))
