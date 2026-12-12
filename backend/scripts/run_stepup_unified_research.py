@@ -41,6 +41,26 @@ def write(path,doc):
         os.fsync(f.fileno())
 
 
+def require_capture_card(path):
+    """Direct capture has the same mandatory card boundary as the scheduler."""
+    marker=Path.home()/".config/sterling/storage-card.json"
+    if not marker.exists() and not marker.is_symlink():
+        raise ValueError("Sterling card configuration required for capture")
+    _verify_card_path(path)
+
+
+def write_capture_document(path,doc,reserve):
+    """Check the full serialized payload before allocating storage."""
+    require_capture_card(path)
+    encoded=(json.dumps(doc,allow_nan=False,sort_keys=True,default=str)+"\n").encode("utf-8")
+    if shutil.disk_usage(path.parent).free<reserve+len(encoded):
+        raise ValueError("capture storage reserve insufficient for document")
+    with path.open("xb") as f:
+        f.write(encoded)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def digest(path):
     h=hashlib.sha256()
     with path.open("rb") as f:
@@ -96,9 +116,12 @@ async def capture(args):
     db=Path(os.environ["STERLING_DB_PATH"]).resolve()
     if not db.is_relative_to(root) or not db.is_file():
         raise ValueError("isolated research DB required")
-    _verify_card_path(root)
-    _verify_card_path(db)
-    _verify_card_path(args.output.resolve())
+    require_capture_card(root)
+    require_capture_card(db)
+    require_capture_card(args.output.resolve())
+    for path in (args.settings,args.universe_config,args.classification):
+        if path is not None:
+            require_capture_card(path.resolve(strict=True))
     end=clock(args.end)
     now=datetime.now(IST)
     if end.date()!=now.date() or not now<end or end.time()>time(15,30):
@@ -129,7 +152,7 @@ async def capture(args):
     output=args.output.resolve()
     ticker=None
     try:
-        _verify_card_path(output)
+        require_capture_card(output)
         parent=output.parent
         while not parent.exists():
             parent=parent.parent
@@ -152,11 +175,11 @@ async def capture(args):
         session,catalog=make_session(manifest,master)
         if not session.plan["candidates"]:
             raise ValueError("no broker-derived candidates")
-        _verify_card_path(output)
+        require_capture_card(output)
         output.mkdir(parents=True,mode=0o700,exist_ok=False)
-        write(output/"master.json",master)
+        write_capture_document(output/"master.json",master,args.minimum_free_bytes)
         manifest["master_sha256"]=digest(output/"master.json")
-        write(output/"manifest.json",manifest)
+        write_capture_document(output/"manifest.json",manifest,args.minimum_free_bytes)
         previous_request=-1e9
         tick_buffer=[]
         tick_overflow=False
@@ -249,7 +272,7 @@ async def capture(args):
                 if session_phase(now,exchange="NSE")!="continuous":
                     await asyncio.sleep(min(10,max(0,(end-now).total_seconds())))
                     continue
-                _verify_card_path(output)
+                require_capture_card(output)
                 if shutil.disk_usage(output).free < args.minimum_free_bytes:
                     raise ValueError("capture storage reserve exhausted")
                 tic=monotonic_time.monotonic()
@@ -278,7 +301,7 @@ async def capture(args):
                 encoded=json.dumps(record,default=str,allow_nan=False)+"\n"
                 # Preserve the reserve before committing a possibly large tick
                 # frame. No silent truncation or deletion of prior evidence.
-                _verify_card_path(output)
+                require_capture_card(output)
                 if shutil.disk_usage(output).free<args.minimum_free_bytes+len(encoded.encode("utf-8")):
                     raise ValueError("capture storage reserve insufficient for complete frame")
                 log.write(encoded)
@@ -296,11 +319,7 @@ async def capture(args):
         result["capture_completed"]=True
         result["manifest_sha256"]=digest(output/"manifest.json")
         result["frames_sha256"]=digest(output/"frames.jsonl")
-        _verify_card_path(output)
-        report_size=len(json.dumps(result,allow_nan=False,sort_keys=True,default=str).encode("utf-8"))+1
-        if shutil.disk_usage(output).free<args.minimum_free_bytes+report_size:
-            raise ValueError("capture storage reserve insufficient for report")
-        write(output/"report.json",result)
+        write_capture_document(output/"report.json",result,args.minimum_free_bytes)
         print(json.dumps({"frames":session.frames,"missing_required_option_quotes":session.missing_option_keys,
                           "report":str(output/"report.json"),"live_execution":False}))
     finally:
