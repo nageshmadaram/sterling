@@ -88,6 +88,14 @@ def snapshot(source,dest):
     os.chmod(dest,0o600)
 
 
+def require_card_path(path):
+    """Scheduled research requires an installed card, never an implicit fallback."""
+    marker=Path.home()/".config/sterling/storage-card.json"
+    if not marker.exists() and not marker.is_symlink():
+        raise ValueError("Sterling card configuration required for scheduled research")
+    _verify_card_path(path)
+
+
 def preflight(config):
     """Validate local setup without database writes or broker requests."""
     if not isinstance(config,dict):
@@ -110,7 +118,15 @@ def preflight(config):
             raise ValueError("required file unavailable: "+k)
     source=Path(config["source_db"]).expanduser().resolve()
     base=Path(config["research_root"]).expanduser()
-    _verify_card_path(base)
+    require_card_path(base)
+    require_card_path(source)
+    require_card_path(Path(config["settings"]).expanduser())
+    for k in ("universe_config","classification"):
+        if config.get(k):
+            path=Path(config[k]).expanduser()
+            if not path.is_absolute():
+                raise ValueError("absolute path required: "+k)
+            require_card_path(path)
     if base.is_symlink() or source.is_relative_to(base.resolve()):
         raise ValueError("research root must be separate from source database")
     if base.exists() and (not base.is_dir() or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o077):
@@ -147,6 +163,7 @@ def preflight(config):
         root=Path(config["publish_state_root"]).expanduser()
         if not root.is_absolute() or not root.is_dir():
             raise ValueError("publication state root must exist")
+        require_card_path(root)
     print("UNIFIED_PREFLIGHT=PASS LOCAL_CONFIG_ONLY LIVE_EXECUTION=FALSE")
 
 
@@ -260,7 +277,10 @@ def main():
     p.add_argument("--config",type=Path,required=True)
     p.add_argument("--check",action="store_true",help="validate setup without capture or database writes")
     args=p.parse_args()
-    config=read(args.config)
+    if not args.config.expanduser().is_absolute():
+        raise ValueError("absolute scheduler config path required")
+    require_card_path(args.config.expanduser())
+    config=read(args.config.expanduser())
     if args.check:
         preflight(config)
     else:
