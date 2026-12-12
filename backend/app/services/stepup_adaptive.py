@@ -121,11 +121,19 @@ class LongPremiumProtection:
             if len(self.observed_changes)<controls["window"]:
                 return None
             activation=controls["activation_r"]*self.risk_inr
+            if self.stage=="INITIAL":
+                if net_liquidation_inr<activation:
+                    return None
+                # A peak before warmup is not a currently lockable profit.
+                self.peak_net_inr=net_liquidation_inr
             distance=min(controls["max_distance_r"]*self.risk_inr,
                          max(controls["min_distance_r"]*self.risk_inr,
                              controls["volatility_multiplier"]*median(self.observed_changes)))
         # The old stop is never loosened, even if observed volatility expands.
         if self.peak_net_inr >= activation:
-            self.stop_net_inr = max(self.stop_net_inr, 0.0,self.peak_net_inr-distance)
+            proposed=self.peak_net_inr-distance
+            if controls is not None:
+                proposed=min(proposed,net_liquidation_inr)
+            self.stop_net_inr = max(self.stop_net_inr, 0.0,proposed)
             self.stage = "TRAILING"
         return None
