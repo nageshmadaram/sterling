@@ -1,7 +1,7 @@
 name: StepUp Unified source verification
 on:
   push:
-    branches: [engineering/dynamic-instrument-universe-20261211]
+    branches: [engineering/dynamic-instrument-universe-20261211, feature/stepup-qualification-audit-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,5 +47,7 @@ jobs:
         run: python -m pip install -r backend/requirements.txt
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend
+      - name: Verify qualification audit controls
+        run: npm test --prefix frontend -- --run src/components/kite/board/StepUpQualificationAudit.test.tsx
       - name: Verify backend imports and frontend build
         run: STERLING_PYTHON="$(command -v python)" bash scripts/verify-stepup-unified.sh

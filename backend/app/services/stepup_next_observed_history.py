@@ -22,11 +22,13 @@ from app.services.stepup_tape import scope_digest
 
 IST=ZoneInfo("Asia/Kolkata")
 SCHEMA="stepup-next-observed-history-v1"
-MAX_BYTES=2*1024*1024
-MAX_ROWS=2048
-RETENTION_DAYS=7
-MIN_FREE=512*1024*1024
+MAX_BYTES=4*1024*1024
+MAX_ROWS=4096
+RETENTION_DAYS=90
+MIN_FREE=2*1024*1024*1024
 MODES=("unified","sectoral")
+MAX_AUDIT=3000
+
 
 
 def _day(value):
@@ -35,16 +37,41 @@ def _day(value):
     return value
 
 
+def _verify_card_path(path):
+    # The installed card guard verifies the backing image and UUID at service
+    # startup. Refuse runtime history writes if its configured mount is lost
+    # or the state location resolves outside that filesystem.
+    marker=Path.home()/".config/sterling/storage-card.json"
+    if not marker.exists() and not marker.is_symlink():
+        return
+    st=marker.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("unsafe card configuration")
+    mount=Path(json.loads(marker.read_text())["mountpoint"])
+    if not mount.is_absolute() or not mount.is_mount() or mount.resolve()!=mount:
+        raise ValueError("Sterling card unavailable")
+    target=path.resolve()
+    if not target.is_relative_to(mount):
+        raise ValueError("history outside Sterling card")
+    parent=target
+    while not parent.exists():
+        parent=parent.parent
+    if parent.stat().st_dev!=mount.stat().st_dev:
+        raise ValueError("history on wrong filesystem")
+
+
 def _directory(scope, *, create=False):
     if not re.fullmatch(r"[0-9a-f]{24}",scope):
         raise ValueError("invalid history scope")
     root=state_path("data")
+    _verify_card_path(root)
     if create:
         root.mkdir(parents=True,exist_ok=True)
     for part in ("stepup-next-observed",scope):
         root=root/part
         if create:
             root.mkdir(mode=0o700,exist_ok=True)
+        _verify_card_path(root)
         st=root.lstat()
         if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
             raise ValueError("unsafe observed history directory")
@@ -53,7 +80,7 @@ def _directory(scope, *, create=False):
 
 def _empty(day,scope):
     return {"schema":SCHEMA,"session_date":day,"scope":scope,"rows":[],
-            "capacity_reached":False,"research_only":True,"live_execution":False,
+            "capacity_reached":False,"audit":[],"audit_capacity_reached":False,"research_only":True,"live_execution":False,
             "active_state_restorable":False}
 
 
@@ -87,10 +114,27 @@ def _read(path,day,scope):
         if row.get("actionable") is not False or row.get("outcome")!="NOT_TRACKED":
             raise ValueError("history cannot be actionable")
         _validate_row(row,day)
+    audit=doc.get("audit",[])
+    if not isinstance(audit,list) or len(audit)>MAX_AUDIT or type(doc.get("audit_capacity_reached",False)) is not bool:
+        raise ValueError("invalid audit ledger")
+    for row in audit:
+        _validate_audit(row,day)
+    if len({r["key"] for r in audit})!=len(audit):
+        raise ValueError("duplicate audit listing")
     return doc
 
 
 def _validate_row(row,day):
+    if "rank" in row:
+        rank=row["rank"]
+        if type(rank) is not int or not 1<=rank<=MAX_AUDIT or type(row.get("highlighted")) is not bool:
+            raise ValueError("invalid observed rank")
+        if row["mode"]=="unified" and row["highlighted"]!=(rank<=5):
+            raise ValueError("invalid unified highlight")
+        if row["mode"]=="sectoral":
+            sr=row.get("sector_rank")
+            if type(sr) is not int or not 1<=sr<=rank or row["highlighted"]!=(sr<=2):
+                raise ValueError("invalid sector highlight")
     for field in ("key","symbol","economic_id"):
         if not isinstance(row.get(field),str) or not row[field] or len(row[field])>256:
             raise ValueError("invalid listing identity")
@@ -134,7 +178,7 @@ def observation_rows(result,stamp):
         return []
     rows=[]
     for mode in MODES:
-        for source in result["unified"][mode]:
+        for source in result["unified"].get("qualified_all",result["unified"])[mode]:
             if source.get("data_eligible") is not True or source.get("status")!="WATCH":
                 continue
             if source.get("watch_side") not in ("CE","PE"):
@@ -143,6 +187,9 @@ def observation_rows(result,stamp):
                  "ltp","entry","stop","target","reward_risk","received_at","transitions",
                  "trigger_time","market_state","sector_state","qualification_reason")}
             row.update(mode=mode,qualified_at=at,actionable=False,outcome="NOT_TRACKED")
+            for field in ("rank","highlighted","sector_rank"):
+                if field in source:
+                    row[field]=source[field]
             try:
                 _validate_row(row,day)
             except (ValueError,TypeError,KeyError):
@@ -154,9 +201,69 @@ def observation_rows(result,stamp):
     return rows
 
 
-def save(scope,day,rows):
+def _validate_audit(row,day):
+    if not isinstance(row,dict) or not isinstance(row.get("key"),str) or not row["key"].startswith(("NSE:","BSE:")) or len(row["key"])>256:
+        raise ValueError("invalid audit identity")
+    if not isinstance(row.get("symbol"),str) or not row["symbol"] or len(row["symbol"])>256:
+        raise ValueError("invalid audit symbol")
+    if row.get("sector") is not None and (not isinstance(row["sector"],str) or len(row["sector"])>256):
+        raise ValueError("invalid audit sector")
+    for mode in MODES:
+        d=row.get(mode)
+        if not isinstance(d,dict) or d.get("state") not in ("WAIT","NOT_QUALIFIED","UNAVAILABLE","QUALIFIED") or d.get("stage") not in (None,0,1,2,3,4,5,6):
+            raise ValueError("invalid gate evidence")
+        if not isinstance(d.get("reason"),str) or len(d["reason"])>512:
+            raise ValueError("invalid audit reason")
+        at=datetime.fromisoformat(d["observed_at"])
+        if at.tzinfo is None or at.astimezone(IST).date().isoformat()!=day:
+            raise ValueError("invalid audit clock")
+        for field in ("rank","provisional_rank"):
+            v=d.get(field)
+            if v is not None and (type(v) is not int or not 1<=v<=MAX_AUDIT):
+                raise ValueError("invalid audit rank")
+        if d["state"]=="QUALIFIED":
+            if d["stage"] not in (5,6) or d.get("rank") is None:
+                raise ValueError("qualified audit lacks rank")
+        elif d.get("rank") is not None:
+            raise ValueError("unqualified audit has qualified rank")
+        if d.get("direction") not in (None,"BUY","SELL"):
+            raise ValueError("invalid audit direction")
+        rr=d.get("reward_risk")
+        if rr is not None and (type(rr) not in (int,float) or not isfinite(rr)):
+            raise ValueError("invalid audit reward/risk")
+
+
+def audit_rows(result):
+    """Best observed gate progress, not a fabricated final session verdict."""
+    if result.get("signal_source")!="original" or result.get("live_execution") is not False or not result.get("market_open"):
+        return []
+    at=result["evaluated_at"]
+    clock=datetime.fromisoformat(at).astimezone(IST)
+    if not datetime.strptime("09:15","%H:%M").time()<=clock.time()<datetime.strptime("15:00","%H:%M").time():
+        return []
+    rows=[]
+    for source in result.get("unified",{}).get("audit",[]):
+        row={k:source.get(k) for k in ("key","symbol","sector")}
+        for mode in MODES:
+            row[mode]={**source[mode],"observed_at":at,
+                       "rank":source.get(mode+"_rank"),"provisional_rank":source.get("provisional_rank"),
+                       "direction":source.get("direction"),"reward_risk":source.get("reward_risk"),
+                       "market_state":source.get("market_state"),"sector_state":source.get("sector_state")}
+        _validate_audit(row,result["session_date"])
+        rows.append(row)
+    return rows
+
+
+def _progress(d):
+    stage=d.get("stage")
+    return (d["state"]=="QUALIFIED", stage if stage is not None else -1,
+            d["state"]!="UNAVAILABLE",
+            -(d.get("rank") or d.get("provisional_rank") or MAX_AUDIT+1))
+
+
+def save(scope,day,rows,*,audit=None):
     _day(day)
-    if not rows:
+    if not rows and not audit:
         return "NO_QUALIFIED_OBSERVATIONS"
     directory=_directory(scope,create=True)
     fd=os.open(directory/".history.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
@@ -185,8 +292,37 @@ def save(scope,day,rows):
                 break
             seen.add(row["observation_id"])
             changed=True
+        existing={r["key"]:r for r in doc.get("audit",[])}
+        for row in audit or []:
+            _validate_audit(row,day)
+            previous=existing.get(row["key"])
+            if previous is None and len(existing)>=MAX_AUDIT:
+                if not doc.get("audit_capacity_reached"):
+                    doc["audit_capacity_reached"]=True
+                    changed=True
+                continue
+            candidate=dict(previous or row)
+            if previous is not None:
+                for mode in MODES:
+                    if _progress(row[mode])>_progress(previous[mode]):
+                        candidate[mode]=row[mode]
+            if previous!=candidate:
+                existing[row["key"]]=candidate
+                doc["audit"]=list(existing.values())
+                if len(json.dumps(doc,separators=(",",":"),allow_nan=False).encode())>MAX_BYTES-1024:
+                    if previous is None:
+                        existing.pop(row["key"])
+                    else:
+                        existing[row["key"]]=previous
+                    doc["audit"]=list(existing.values())
+                    if not doc.get("audit_capacity_reached"):
+                        doc["audit_capacity_reached"]=True
+                        changed=True
+                else:
+                    changed=True
         if not changed:
-            return "CAPACITY_REACHED" if doc["capacity_reached"] else "UNCHANGED"
+            return "CAPACITY_REACHED" if (doc["capacity_reached"] or doc.get("audit_capacity_reached")) else "UNCHANGED"
+        _verify_card_path(directory)
         if shutil.disk_usage(directory).free<MIN_FREE+MAX_BYTES:
             return "HISTORY_STORAGE_RESERVE"
         data=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
@@ -199,6 +335,7 @@ def save(scope,day,rows):
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
+            _verify_card_path(directory)
             os.replace(temp,target)
             dfd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
             try:
@@ -217,7 +354,7 @@ def save(scope,day,rows):
                     continue
                 if old<cutoff:
                     file.unlink()
-        return "CAPACITY_REACHED" if doc["capacity_reached"] else "SAVED"
+        return "CAPACITY_REACHED" if (doc["capacity_reached"] or doc.get("audit_capacity_reached")) else "SAVED"
     finally:
         os.close(fd)
 
@@ -251,4 +388,5 @@ async def get_history(user,day,account_id):
     if current is None or str(current.id)!=account_id:
         return {**empty,"reason":"ACCOUNT_CHANGED"}
     return {**empty,"rows":doc["rows"],"capacity_reached":doc["capacity_reached"],
-            "reason":None if doc["rows"] else "NO_RECORDED_QUALIFICATIONS"}
+            "audit":doc.get("audit",[]),"audit_capacity_reached":doc.get("audit_capacity_reached",False),
+            "reason":None if doc["rows"] else "NO_RECORDED_QUALIFICATIONS" if doc.get("audit") else "NO_RECORDED_EVIDENCE"}

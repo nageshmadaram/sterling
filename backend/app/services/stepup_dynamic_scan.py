@@ -253,7 +253,23 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             unified={**checked,"raw_watches":[display(r) for r in checked["raw_watches"]],
                 "lanes":{p:[display(r) for r in v] for p,v in checked["lanes"].items()},
                 "unified":[display(r) for r in checked["unified"]],
-                "sectoral":[display(r) for r in checked["sectoral"]]}
+                "sectoral":[display(r) for r in checked["sectoral"]],
+                "qualified_all": {m:[display(r) for r in v] if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
+                                  for m,v in checked["qualified_all"].items()}}
+            # Keep unresolved economic identities visible without counting
+            # them as evaluated candidates or inventing ladder evidence.
+            for key in sorted(set(plan["quarantine"]) & selected):
+                item=catalog[key]
+                blocked={"stage":None,"state":"UNAVAILABLE","reason":"Economic listing identity unresolved"}
+                unified["audit"].append({"key":key,"symbol":item["symbol"],"sector":item.get("sector"),
+                    "direction":None,"reward_risk":None,"momentum_r":None,"provisional_rank":None,
+                    "unified_rank":None,"sectoral_rank":None,"unified":blocked,"sectoral":blocked,
+                    "market_state":"UNKNOWN","sector_state":"UNKNOWN"})
+            for row in unified["audit"]:
+                if row["key"] in latest.get("unsupported",{}):
+                    blocked={"stage":None,"state":"UNAVAILABLE","reason":latest["unsupported"][row["key"]]}
+                    row["unified"]=row["sectoral"]=blocked
+                row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
@@ -372,10 +388,11 @@ async def supervise():
                     if current and current["identity"][:2]==(result["session_date"],stamp):
                         current["supervisor_last_cycle_at"]=result["evaluated_at"]
                     observations=observed_history.observation_rows(result,stamp)
-                    if observations:
+                    audit=observed_history.audit_rows(result)
+                    if observations or audit:
                         try:
                             status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
-                                result["session_date"],observations)
+                                result["session_date"],observations,audit=audit)
                         except (OSError,ValueError,TypeError,KeyError):
                             status="HISTORY_WRITE_UNAVAILABLE"
                         state=_states.get(universe.config_key(uid,aid))

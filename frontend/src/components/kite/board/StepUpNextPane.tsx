@@ -160,7 +160,7 @@ export function StepUpNextPane(){
   const [mode,setMode]=useState<'unified'|'sector'>('unified');
   const [day,setDay]=useState('');
   const today=todayIst();
-  const min=new Date(Date.parse(today+'T00:00:00Z')-6*86400000).toISOString().slice(0,10);
+  const min=new Date(Date.parse(today+'T00:00:00Z')-89*86400000).toISOString().slice(0,10);
   return <section className="stepup-scroll stepup-next stepup-signal-workspace" aria-label="StepUp Next signals">
     <div className="stepup-version-tabs" role="tablist" aria-label="StepUp Next modes">
       <button type="button" role="tab" id="stepup-mode-unified" aria-controls="stepup-mode-content" aria-selected={mode==='unified'} onClick={()=>setMode('unified')}>Unified</button>

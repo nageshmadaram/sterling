@@ -91,3 +91,17 @@
 .stepup-settings-surface textarea { width:100%; max-width:100%; box-sizing:border-box; background:var(--k-bg); color:var(--k-text); border:1px solid var(--k-border); border-radius:6px; }
 .stepup-settings-surface details { padding:10px 0; }
 .stepup-settings-surface details > summary { cursor:pointer; font-weight:650; }
+
+.stepup-audit-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;font-size:13px}
+.stepup-signal-content .stepup-ranked-highlight{border-color:var(--k-ink-4);border-inline-start:3px solid var(--k-ink-4);background:var(--k-surface-2,var(--k-bg))}
+.stepup-rank{font-variant-numeric:tabular-nums;font-size:.78em;color:var(--k-ink-4)}
+.stepup-audit{border:1px solid var(--k-border);border-radius:8px;margin-top:8px;min-width:0}
+.stepup-audit>summary{cursor:pointer;padding:12px;display:list-item;font-size:13px}
+.stepup-audit>summary .stepup-sub{margin-inline-start:10px;display:inline}
+.stepup-audit-content{padding:0 12px 12px;display:grid;gap:10px;min-width:0}
+.stepup-audit-toggle{display:flex;align-items:center;gap:6px;font-size:12px}
+.stepup-audit-table td{vertical-align:top;font-size:12px}
+.stepup-audit-table td .stepup-sub{display:block;white-space:normal}
+.stepup-audit-table td:last-child{min-width:180px}
+.stepup-audit-state[data-state="QUALIFIED"]{color:var(--k-green)}
+.stepup-audit-state[data-state="NOT_QUALIFIED"]{color:var(--k-red-strong,var(--k-red))}

@@ -1186,3 +1186,13 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 - Branch: `fix/stepup-classification-import-20261212`. Operator reported repeated browser JSON parse failures during manual paste; exact failed textarea bytes unavailable.
 - Implemented direct UTF-8 JSON file selection, drag/drop, parsed row count, explicit save, paste fallback, and restricted public HTTPS raw GitHub/Gist JSON URL preview. No arbitrary network fetches, redirects, credentials, automatic save or live execution changes. Existing account-scoped validation retained. URL transport regression checks added.
 - Live Arc tracker unavailable; reconcile this pending entry after authenticated access. Publication/runtime and authenticated import verification must be reported separately; no market performance assertion.
+
+
+## StepUp qualification visibility and historical audit — 12 December 2026
+
+- Todo ID: pending:stepup-qualification-audit-20261212. Live tracker inaccessible from repository connector; reconcile through authenticated Sterling runtime.
+- Branch: `feature/stepup-qualification-audit-20261212`.
+- Scope: all original context-qualified watches displayed in existing risk/reward and momentum rank order; Unified first five highlighted, Sectoral first two per sector highlighted. Existing capped selection lanes for option preview and research remain unchanged. No order or strategy-threshold changes.
+- Added a collapsed per-candidate stage audit (Core, 1–6, missing evidence), a qualified-row inclusion toggle, provisional versus qualified ranks, symbol and stage filters, and best observed daily gate progress with original timestamps. Qualified historical observations retain the rank and highlight at observation; no retrospective ranking or fabricated missing observations. Unresolved selected economic identities are visible as unavailable.
+- Increased new observed-history retention to 90 calendar days, bounded at 4 MiB/day and 4096 qualified observations plus at most 3000 audited listings subject to the byte cap. A 2 GiB free-space reserve and the configured Sterling-card mount/path check apply. The older ticker tape remains separately bounded. Existing historical files may have already expired or lack audit/rank evidence.
+- Regression definitions cover every gate, ranking, no-qualified-observation session recording, isolation, and collapsed/filtered audit rendering. Exact candidate verification and authenticated runtime publication not yet established. No capture scheduler changes, no live execution changes, no profitability claims.
