@@ -20,6 +20,7 @@ from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
 from app.services import stepup_unified_quote_gate
+from app.services.stepup_next_observed_history import _verify_card_path
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
 
@@ -87,6 +88,10 @@ async def capture(args):
     from scripts.stepup_capture_scope import select_account, account_scope
     if not args.authorized:
         raise ValueError("explicit permission for Kite market-data capture required")
+    if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
+        raise ValueError("STERLING_LIVE_EXECUTION=0 required")
+    if type(args.minimum_free_bytes) is not int or args.minimum_free_bytes<=0:
+        raise ValueError("positive capture storage reserve required")
     root=Path(os.environ["STERLING_STATE_ROOT"]).resolve()
     db=Path(os.environ["STERLING_DB_PATH"]).resolve()
     if not db.is_relative_to(root) or not db.is_file():
@@ -121,6 +126,12 @@ async def capture(args):
     output=args.output.resolve()
     ticker=None
     try:
+        _verify_card_path(output)
+        parent=output.parent
+        while not parent.exists():
+            parent=parent.parent
+        if shutil.disk_usage(parent).free<args.minimum_free_bytes:
+            raise ValueError("capture storage reserve unavailable before initialization")
         master,_,_=await client.get_strategy_instrument_catalog()
         # Serialize once; replay reconstructs from precisely the persisted master.
         master=json.loads(json.dumps(master,default=str,allow_nan=False))
@@ -138,6 +149,7 @@ async def capture(args):
         session,catalog=make_session(manifest,master)
         if not session.plan["candidates"]:
             raise ValueError("no broker-derived candidates")
+        _verify_card_path(output)
         output.mkdir(parents=True,mode=0o700,exist_ok=False)
         write(output/"master.json",master)
         manifest["master_sha256"]=digest(output/"master.json")
@@ -234,6 +246,7 @@ async def capture(args):
                 if session_phase(now,exchange="NSE")!="continuous":
                     await asyncio.sleep(min(10,max(0,(end-now).total_seconds())))
                     continue
+                _verify_card_path(output)
                 if shutil.disk_usage(output).free < args.minimum_free_bytes:
                     raise ValueError("capture storage reserve exhausted")
                 tic=monotonic_time.monotonic()
@@ -262,6 +275,7 @@ async def capture(args):
                 encoded=json.dumps(record,default=str,allow_nan=False)+"\n"
                 # Preserve the reserve before committing a possibly large tick
                 # frame. No silent truncation or deletion of prior evidence.
+                _verify_card_path(output)
                 if shutil.disk_usage(output).free<args.minimum_free_bytes+len(encoded.encode("utf-8")):
                     raise ValueError("capture storage reserve insufficient for complete frame")
                 log.write(encoded)
@@ -279,6 +293,10 @@ async def capture(args):
         result["capture_completed"]=True
         result["manifest_sha256"]=digest(output/"manifest.json")
         result["frames_sha256"]=digest(output/"frames.jsonl")
+        _verify_card_path(output)
+        report_size=len(json.dumps(result,allow_nan=False,sort_keys=True,default=str).encode("utf-8"))+1
+        if shutil.disk_usage(output).free<args.minimum_free_bytes+report_size:
+            raise ValueError("capture storage reserve insufficient for report")
         write(output/"report.json",result)
         print(json.dumps({"frames":session.frames,"missing_required_option_quotes":session.missing_option_keys,
                           "report":str(output/"report.json"),"live_execution":False}))
