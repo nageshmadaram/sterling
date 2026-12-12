@@ -29,7 +29,10 @@ show_deploy_result() {
 # stopping a healthy service, never bypass the identity/free-space guard.
 storage_preflight() {
   local unit="$1" required start rc
-  required="$(systemctl --user show "$unit" -p Requires --value)" || return 1
+  if ! required="$(systemctl --user show "$unit" -p Requires --value)"; then
+    report blocked "SERVICE_DEPENDENCIES_UNAVAILABLE: $unit not restarted"
+    return 1
+  fi
   if [[ " $required " != *" sterling-storage-card.service "* ]]; then return 0; fi
   start="$(journal_now)"
   if systemctl --user start sterling-storage-card.service; then return 0; else rc=$?; fi
@@ -45,7 +48,10 @@ service_action() {
   report blocked "SERVICE_ACTION_FAILED: $verb $unit (exit=$rc)"
   systemctl --user show "$unit" -p ActiveState -p SubState -p Result -p Requires -p Requisite -p BindsTo -p After || true
   systemctl --user --failed --no-legend --no-pager || true
-  journal_window "$start" "$(journal_now)" -u sterling-storage-card.service -u "$unit"
+  journal_window "$start" "$(journal_now)" -u sterling-storage-card.service
+  # The user manager's unit messages contain dependency/exit status without
+  # copying arbitrary application logs into the deployment receipt.
+  journal_window "$start" "$(journal_now)" -u "$unit" _COMM=systemd
   return "$rc"
 }
 mode="${1:-}"
@@ -193,7 +199,7 @@ phase=checkout
 if [[ "$head" != "$target" ]]; then
   checkout_write merge --ff-only "$target"
 fi
-# No pre-deployment storage probe, clean-tree audit, dependency/migration
+# No general storage/clean-tree audit, dependency/migration
 # manifest gate, broker inventory, local exposure, SAFE MODE or HALT gate.
 # Native Git/filesystem/service errors still propagate. Actual dependency
 # installation or migration may still be needed for a particular change.
