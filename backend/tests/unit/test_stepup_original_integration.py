@@ -638,3 +638,41 @@ class ContractIdentityRevalidation(unittest.TestCase):
         self.assertFalse(same_contract(listed,None))
         self.assertFalse(same_contract(listed,{}))
         self.assertFalse(same_contract({},{}))
+
+
+class CaptureSafetyBoundary(unittest.IsolatedAsyncioTestCase):
+    """Authorization and storage control checks, not a market-data test."""
+
+    async def test_direct_capture_requires_explicit_disabled_live_flag(self):
+        from types import SimpleNamespace
+        import os
+        from scripts import run_stepup_unified_research as research
+        for value in ("1",""):
+            with self.subTest(value=value), patch.dict(os.environ,{"STERLING_LIVE_EXECUTION":value}):
+                with self.assertRaisesRegex(ValueError,"STERLING_LIVE_EXECUTION=0 required"):
+                    await research.capture(SimpleNamespace(authorized=True))
+
+    async def test_direct_capture_rejects_nonpositive_reserve(self):
+        from types import SimpleNamespace
+        import os
+        from scripts import run_stepup_unified_research as research
+        with patch.dict(os.environ,{"STERLING_LIVE_EXECUTION":"0"}):
+            with self.assertRaisesRegex(ValueError,"positive capture storage reserve"):
+                await research.capture(SimpleNamespace(authorized=True,minimum_free_bytes=0))
+
+    async def test_capture_mount_failure_precedes_database_initialization(self):
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import os
+        from scripts import run_stepup_unified_research as research
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            db=root/"isolated.sqlite3"
+            db.touch()
+            env={"STERLING_LIVE_EXECUTION":"0","STERLING_STATE_ROOT":str(root),"STERLING_DB_PATH":str(db)}
+            with patch.dict(os.environ,env), patch.object(research,"_verify_card_path",side_effect=ValueError("Sterling card unavailable")), \
+                 patch.object(research,"source_commit") as source:
+                with self.assertRaisesRegex(ValueError,"Sterling card unavailable"):
+                    await research.capture(SimpleNamespace(authorized=True,minimum_free_bytes=1))
+                source.assert_not_called()
