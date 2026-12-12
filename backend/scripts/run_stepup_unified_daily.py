@@ -244,7 +244,8 @@ def run(config):
         _verify_card_path(run_dir)
         summary=run_dir/"summary.json"
         subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
-                        "--capture",str(capture),"--output",str(summary)],env=env,check=True)
+                        "--capture",str(capture),"--output",str(summary),
+                        "--minimum-free-bytes",str(reserve)],env=env,check=True)
         # The research process never publishes into production by default.
         # An explicit operator-selected state root enables atomic no-overwrite
         # publication only for this verified scope.
@@ -255,8 +256,12 @@ def run(config):
             target=dest/(day+".json")
             temp=dest/("."+day+"."+str(os.getpid())+".tmp")
             try:
+                require_card_path(temp)
+                payload=summary.read_bytes()
+                if shutil.disk_usage(dest).free<reserve+len(payload):
+                    raise ValueError("storage reserve insufficient for summary publication")
                 with temp.open("xb") as f:
-                    f.write(summary.read_bytes())
+                    f.write(payload)
                     f.flush()
                     os.fsync(f.fileno())
                 _verify_card_path(dest)
