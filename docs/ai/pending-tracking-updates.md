@@ -1273,3 +1273,40 @@ Why it matters: Avoid writing research data onto an unintended filesystem after 
 Delivery status: Candidate source only; host and CI unverified.
 Verification: 1. Review source. 2. Run focused tests. 3. Check configured mount and scheduler on host.
 Validation: Source commits only; no market test or deployment.
+
+## StepUp exit depth and replay publication — 12 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-exit-depth-publication-20261212",
+  "status": "pending",
+  "title": "StepUp Next exit depth and replay publication consistency",
+  "branch": "fix/stepup-history-status-20261212",
+  "goal": "Reject contradictory exit quotes and remove redundant replay report writes to system temporary storage.",
+  "scope": "Paper-only bid validation, exact replay publication, focused regression definitions. No change to entry signal generator, original underlying exit rules or live execution.",
+  "blocker": "Authenticated host and real market depth not accessible; live To-do unavailable; candidate CI and application test execution unverified.",
+  "plan": [
+    "Reject a positive reported ask below the observed bid for liquidation and marks; retain valid bid-only depth.",
+    "Preserve exact frozen report equality before summary publication without intermediate disk copy.",
+    "Verify focused quote control tests and actual CE/PE lifecycle evidence."
+  ],
+  "verification": [
+    "1. Inspect candidate bid_observation and summary prepare changes.",
+    "2. Run focused regression definitions in an isolated checkout.",
+    "3. Reproduce real complete captures and verify exit evidence and storage."
+  ],
+  "validation": [
+    "Source commits 527ef15bfa22, c3074bc5d849, 014d27cefab6 confirmed by GitHub writes.",
+    "No application tests, real market tests, merge, deployment or live activation performed."
+  ],
+  "reconciliation": "Reconcile matching item in the actual authenticated To-do runtime and read back its ID."
+}
+```
+
+User summary: Reject contradictory option exit depth and avoid duplicating full replay reports on system temporary storage.
+User detail: Bid-only exit evidence remains supported when valid; crossed positive bid/ask evidence is rejected.
+Why it matters: Avoid optimistic modeled liquidation and unnecessary storage pressure.
+
+Delivery status: Candidate source only.
+Verification: 1. Review candidate. 2. Execute focused tests. 3. Reproduce real sessions on host.
+Validation: Source changes committed; application and real market tests not run.
