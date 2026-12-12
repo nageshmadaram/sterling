@@ -28,11 +28,12 @@ function board(){
   return client;
 }
 async function diagnostics(){
-  const label=await screen.findByText('Diagnostics');
-  const detail=label.closest('details')!;
-  expect(detail.open).toBe(false);
-  fireEvent.click(label);
-  await waitFor(()=>expect(detail.open).toBe(true));
+  expect(screen.queryByText('Diagnostics')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Start scanner'})).toBeNull();
+  cleanup();
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ApexSettingsPanel/></QueryClientProvider>);
+  await screen.findByText(/Scanner: (?!Unknown)/);
 }
 beforeEach(()=>{mocks.get.mockReset();mocks.post.mockReset();useKiteStatusCardStore.getState().closeCard();});
 afterEach(()=>cleanup());
@@ -45,7 +46,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Apex signals')).toBeVisible();
     expect(screen.getByText(/Signals only · No live execution/)).toBeVisible();
     expect(screen.getByRole('region',{name:'Sterling Apex real-time signals'})).toHaveClass('apex-board');
-    expect(screen.getByText(/Scanner: READY/)).not.toBeVisible();
+    expect(screen.queryByText(/Scanner: READY/)).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     await diagnostics();
     fireEvent.click(screen.getByRole('button',{name:'Start scanner'}));
@@ -82,7 +83,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('DEC').closest('.apx-contract-title')).toHaveTextContent('TEST DEC 100 CE');
     expect(screen.getByTitle('Expiry 2026-12-29')).toBeVisible();
     expect(screen.getByText('Lot quantity')).not.toBeVisible();
-    expect(screen.getByText(/Frames: 10/)).not.toBeVisible();
+    expect(screen.queryByText(/Frames: 10/)).toBeNull();
     expect(screen.queryByText('T2')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -101,7 +102,7 @@ describe('Apex signals-first view',()=>{
     mocks.post.mockResolvedValue({...fixture,phase:'STOPPED'});
     const client=board();
     await diagnostics();
-    fireEvent.click(screen.getByRole('button',{name:'Stop scanner'}));
+    fireEvent.click(screen.getByRole('button',{name:'Pause scanner for session'}));
     await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/stop',{}));
     client.clear();
   });
@@ -170,8 +171,9 @@ describe('Apex signals-first view',()=>{
   it('does not offer a lot-size opportunity filter',async()=>{
     mockData();
     const client=board();
-    fireEvent.click(await screen.findByText('Strategy settings'));
-    expect(screen.getByText(/All eligible stock options are considered without/)).toBeVisible();
+    await screen.findByText('No signals generated');
+    expect(screen.queryByText('Strategy settings')).toBeNull();
+    expect(screen.queryByText('Adaptive signals · Experimental')).toBeNull();
     expect(screen.queryByRole('checkbox',{name:'Enable minimum lot quantity'})).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();

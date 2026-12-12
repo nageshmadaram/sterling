@@ -67,3 +67,27 @@
   font-size: .75rem;
   overflow-wrap: anywhere;
 }
+
+/* StepUp Next compact signals and Settings use the existing theme tokens. */
+.stepup-signal-workspace { gap: 8px; }
+.stepup-signal-workspace .stepup-version-tabs { padding: 0; }
+.stepup-signal-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; }
+.stepup-signal-toolbar label { display:flex; align-items:center; gap:6px; }
+.stepup-signal-content { display:grid; gap:8px; min-width:0; }
+.stepup-signal-content .stepup-qualified-grid { gap:8px; }
+.stepup-signal-content .stepup-qualified-card { padding:10px; gap:8px; background:var(--k-bg); border-color:var(--k-border); border-radius:8px; }
+.stepup-signal-content .stepup-sub { white-space:normal; overflow-wrap:anywhere; }
+.stepup-watch-side { font-weight:750; }
+.stepup-watch-side[data-side="CE"] { color:var(--k-green-deep,var(--k-green)); }
+.stepup-watch-side[data-side="PE"] { color:var(--k-red-strong,var(--k-red)); }
+.stepup-watch-details { border-top:1px solid var(--k-border); padding-top:8px; font-size:12px; }
+.stepup-watch-details summary { cursor:pointer; color:var(--k-ink-4); }
+.stepup-watch-details[open] > :not(summary) { margin-top:10px; }
+.stepup-settings-surface { --su-bg:var(--k-bg); --su-surface:var(--k-bg); --su-surface-2:var(--k-surface-2); --su-line:var(--k-border); --su-text:var(--k-text); --su-dim:var(--k-ink-5); --su-title:var(--k-text); --su-buy-bg:var(--k-surface-2); --su-buy-fg:var(--k-green); --su-sell-bg:var(--k-surface-2); --su-sell-fg:var(--k-red-strong); min-width:0; }
+.stepup-settings-content,.stepup-runtime-settings { padding:0 18px 16px; font-size:12px; min-width:0; }
+.stepup-settings-surface .stepup-panel { border:0; background:transparent; display:grid; gap:10px; padding:8px 0; }
+.stepup-settings-surface .stepup-panel-head { background:transparent; padding:8px 0; }
+.stepup-settings-surface .stepup-btn,.stepup-settings-surface .stepup-input { min-height:32px; border-radius:6px; font-size:12px; max-width:100%; }
+.stepup-settings-surface textarea { width:100%; max-width:100%; box-sizing:border-box; background:var(--k-bg); color:var(--k-text); border:1px solid var(--k-border); border-radius:6px; }
+.stepup-settings-surface details { padding:10px 0; }
+.stepup-settings-surface details > summary { cursor:pointer; font-weight:650; }

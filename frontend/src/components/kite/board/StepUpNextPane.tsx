@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
-import { StepUpQualifiedPane } from './StepUpQualifiedPane';
+import { StepUpQualifiedPane, StepUpRuntimeSettings } from './StepUpQualifiedPane';
 import { StepUpObservedHistory } from './StepUpObservedHistory';
 import { StepUpUnifiedHistory } from './StepUpUnifiedHistory';
-import { useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
+import { useStepUpSignals, useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
+
+import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
+import { Field, inputStyle } from '../kiteSettingsPrimitives';
+import './StepUpBoard.css';
 
 const fmt = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
   ? value.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1') : '—';
@@ -37,7 +41,7 @@ function HistoryTable({ title, rows }: { title: string; rows: StepUpHistoricalWa
   </div>;
 }
 
-export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen, onLegacyLiveChange }: {
+export function StepUpResearchPane({ data, sessionDate, blocked, loading, marketOpen, onLegacyLiveChange }: {
   data?: StepUpNextResponse | null;
   sessionDate?: string;
   blocked?: string | null;
@@ -45,10 +49,9 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
   marketOpen: boolean;
   onLegacyLiveChange?: (enabled: boolean) => void;
 }) {
-  const [viewOverride, setViewOverride] = useState<'qualified' | 'settings' | 'universe' | 'live' | 'history' | 'legacy-history' | 'paper' | 'unified-history' | null>(null);
-  const view = viewOverride ?? 'qualified';
-  const [researchOpen, setResearchOpen] = useState(false);
-  const setView = (next: NonNullable<typeof viewOverride>) => {
+  const [view, setViewOverride] = useState<'settings' | 'universe' | 'live' | 'legacy-history' | 'paper' | 'unified-history'>('settings');
+  const researchOpen = true;
+  const setView = (next: typeof view) => {
     setViewOverride(next);
     onLegacyLiveChange?.(next === 'live');
   };
@@ -99,31 +102,15 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
     setSelectedDate(next); setRequestedDate(next);
   };
 
-  return <div className="stepup-scroll stepup-next">
-    <header className="stepup-next-intro"><h3>StepUp Next</h3>
-      <p>Original StepUp Next ticker watches. Underlying levels only; option execution is not authorized.</p>
-      <span className="stepup-abstain">Research only · no order execution</span></header>
-    <div className="stepup-controls" role="tablist" aria-label="StepUp Next views">
-      <button type="button" role="tab" aria-selected={view === 'qualified'} className="stepup-btn" onClick={() => setView('qualified')}>Signals</button>
-      <button type="button" role="tab" aria-selected={view === 'settings'} className="stepup-btn" onClick={() => setView('settings')}>Universe</button>
-      <button type="button" role="tab" aria-selected={view === 'history'} className="stepup-btn" onClick={() => setView('history')}>History</button>
-      <button type="button" className="stepup-btn" aria-expanded={researchOpen} onClick={() => {
-        if (researchOpen && (view === 'universe' || view === 'unified-history' || view === 'paper' || view === 'live' || view === 'legacy-history')) setView('qualified');
-        setResearchOpen(!researchOpen);
-      }}>Research tools</button>
-      {researchOpen && <>
-        <button type="button" role="tab" aria-selected={view === 'live'} className="stepup-btn" onClick={() => setView('live')}>Original fixed-universe live research</button>
-        <button type="button" role="tab" aria-selected={view === 'legacy-history'} className="stepup-btn" onClick={() => setView('legacy-history')}>Legacy ticker / minute history</button>
-        <button type="button" role="tab" aria-selected={view === 'universe'} className="stepup-btn" onClick={() => setView('universe')}>Experimental scanner</button>
-        <button type="button" role="tab" aria-selected={view === 'unified-history'} className="stepup-btn" onClick={() => setView('unified-history')}>Research results</button>
-        <button type="button" role="tab" aria-selected={view === 'paper'} className="stepup-btn" onClick={() => setView('paper')}>Paper history</button>
-      </>}
-    </div>
-    {view !== 'qualified' && view !== 'history' && view !== 'settings' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
+  return <div className="stepup-next stepup-settings-content">
+    <Field label="StepUp tools" wide><select style={{...inputStyle,width:"100%",height:34}} aria-label="StepUp tools" value={view} onChange={e=>setView(e.target.value as typeof view)}>
+      <option value="settings">Universe &amp; classification</option><option value="universe">Experimental scanner</option><option value="live">Original fixed-universe live research</option><option value="legacy-history">Legacy ticker / minute history</option><option value="unified-history">Research results</option><option value="paper">Paper history</option>
+    </select></Field>
+    {view !== 'settings' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
       {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
     </div>}
-    {view === 'qualified' ? <StepUpQualifiedPane/> : view === 'history' ? <StepUpObservedHistory/> : view === 'settings' ? <StepUpUniversePane/> : view === 'universe' ? <StepUpUniversePane research/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
+    {view === 'settings' ? <StepUpUniversePane/> : view === 'universe' ? <StepUpUniversePane research/> : view === 'unified-history' ? <StepUpUnifiedHistory sessionDate={currentDate}/> : view === 'paper' ? <StepUpPaperPane sessionDate={currentDate}/> : view === 'live' ? <>
       <div className="stepup-next-metrics">
         <div><span>Session</span><strong>{sessionDate ?? '—'}</strong></div>
         <div><span>Observed from opening</span><strong>{!blocked ? data?.observed_symbols ?? 0 : 0}/42</strong></div>
@@ -165,5 +152,36 @@ export function StepUpNextPane({ data, sessionDate, blocked, loading, marketOpen
       <HistoryTable title="MINUTE-CLOSE REPLAY · NOT LIVE-GENERATED" rows={minuteRows}/>
       <p className="stepup-next-foot">No inferred intraminute sequence. A missing opening ticker cannot be manufactured from minute bars. Outcomes describe underlying-price observations, not option fills or profit. Date lookup covers up to 90 calendar days of available broker candles; recorded ticker history depends on the retained seven-day tape window.</p>
     </>}
+  </div>;
+}
+
+const todayIst = () => new Date(Date.now()+330*60000).toISOString().slice(0,10);
+export function StepUpNextPane(){
+  const [mode,setMode]=useState<'unified'|'sector'>('unified');
+  const [day,setDay]=useState('');
+  const today=todayIst();
+  const min=new Date(Date.parse(today+'T00:00:00Z')-6*86400000).toISOString().slice(0,10);
+  return <section className="stepup-scroll stepup-next stepup-signal-workspace" aria-label="StepUp Next signals">
+    <div className="stepup-version-tabs" role="tablist" aria-label="StepUp Next modes">
+      <button type="button" role="tab" id="stepup-mode-unified" aria-controls="stepup-mode-content" aria-selected={mode==='unified'} onClick={()=>setMode('unified')}>Unified</button>
+      <button type="button" role="tab" id="stepup-mode-sector" aria-controls="stepup-mode-content" aria-selected={mode==='sector'} onClick={()=>setMode('sector')}>Sectoral</button>
+    </div>
+    <div className="stepup-signal-toolbar"><label>Session <input type="date" className="stepup-input" aria-label="Recorded session date" min={min} max={today} value={day} onChange={e=>setDay(e.target.value)}/></label><button type="button" className="stepup-btn" aria-pressed={!day} onClick={()=>setDay('')}>Live</button><span className="stepup-sub">Watches only · no orders</span></div>
+    <div id="stepup-mode-content" role="tabpanel" aria-labelledby={'stepup-mode-'+mode}>
+      {day?<StepUpObservedHistory day={day} mode={mode==='sector'?'sectoral':'unified'}/>:<StepUpQualifiedPane mode={mode}/>}
+    </div>
+  </section>;
+}
+
+export function StepUpSettingsPanel(){
+  const [legacy,setLegacy]=useState(false);
+  const q=useStepUpSignals(legacy);
+  const d=legacy&&!q.isError?q.data:undefined;
+  return <div className="stepup-settings-surface">
+    <PanelCard><PanelSectionHeading title="Universe &amp; research" description="StepUp Next account-specific instrument selection, classification and isolated research."/>
+      <StepUpResearchPane data={d?.next_strategy} sessionDate={d?.session_date} blocked={q.isError?'Market data unavailable':d?.reason} loading={q.isLoading} marketOpen={d?.market_open===true} onLegacyLiveChange={setLegacy}/>
+    </PanelCard>
+    <PanelCard><PanelSectionHeading title="Runtime verification" description="Read-only broker worker evidence."/><StepUpRuntimeSettings/></PanelCard>
+    <ConfigNote>Underlying observations are not executable option entries or measured profitability.</ConfigNote>
   </div>;
 }

@@ -85,6 +85,14 @@ export function ApexSettingsPanel(){
     (['RUNNING','STARTING','READY','STOPPED','UNAVAILABLE'].includes(s.phase)||
       (s.phase==='BLOCKED'&&s.reason==='EXISTING_APEX_CAPTURE'))&&!action.isPending;
   const reconnect=!!s&&[s.reason,s.connection_reason].some(reason=>['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED','BROKER_CREDENTIALS_REQUIRED','BROKER_LOGIN_REQUIRED','BROKER_SESSION_EXPIRED_OR_UNKNOWN','BROKER_SESSION_REJECTED','CONNECT_MARKET_DATA_ACCOUNT'].includes(reason??''));
+  const [adaptiveDate,setAdaptiveDate]=useState('');
+  const today=s?.session_date??'';
+  const day=adaptiveDate||today;
+  const current=day===today;
+  const active=s?.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
+  const history=useQuery({queryKey:['apex-settings-coverage',realScope,today],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(today)+'&limit=1&offset=0',{signal}),enabled:!!realScope&&!!today,retry:false,gcTime:0,refetchInterval:q=>forbidden(q.state.error)?false:10000});
+  const saved=history.isSuccess&&!history.isError&&history.data.account_scope===realScope&&history.data.session_date===today&&history.data.state==='RECORDED'?history.data:undefined;
+  const coverage=saved?.coverage;
   const content:React.CSSProperties={padding:'0 18px 16px',display:'grid',gap:10,minWidth:0};
   return <section className="apex-board" aria-label="Apex engine settings">
     <PanelCard>
@@ -131,16 +139,22 @@ export function ApexSettingsPanel(){
     <PanelCard>
       <PanelSectionHeading title="Diagnostics" description="Unavailable observations are not treated as zero." />
       <div style={content}>
-        <p>Stocks: {s?.data?.stocks??'—'} · Contracts: {s?.data?.contracts??'—'} · Frames: {s?.data?.frames??'—'} · Rejected: {s?.data?.rejected??'—'} · Generated: {s?.data?.generated??'—'}</p>
-        {s?.data?.diagnostics&&<dl style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6}}>{Object.entries(s.data.diagnostics).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=><React.Fragment key={key}><dt style={{overflowWrap:'anywhere'}}>{key.replaceAll('_',' ')}</dt><dd style={{margin:0}}>{value}</dd></React.Fragment>)}</dl>}
+        <p>Stocks: {coverage?.stocks??s?.data?.stocks??'—'} · Contracts: {coverage?.contracts??s?.data?.contracts??'—'} · Frames: {coverage?.frames??s?.data?.frames??'—'} · Rejected: {coverage?.rejected??s?.data?.rejected??'—'} · Generated: {saved?.total??s?.data?.generated??'—'}</p>
+        <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'} · Eligible stocks: {s?.eligible_stocks??'—'} · Eligible contracts: {s?.eligible_contracts??'—'}</p>
+        {coverage?.last_reason&&<p>Last recorded reason: {reasons[coverage.last_reason]??coverage.last_reason}</p>}
+        {s?.session_expires_at_ms!=null&&<p>Broker token window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
+        {(coverage?.diagnostics??s?.data?.diagnostics)&&<dl style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6}}>{Object.entries(coverage?.diagnostics??s?.data?.diagnostics??{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=><React.Fragment key={key}><dt style={{overflowWrap:'anywhere'}}>{key.replaceAll('_',' ')}</dt><dd style={{margin:0}}>{value}</dd></React.Fragment>)}</dl>}
         <ConfigNote>Signals and observed target/stop references do not establish executable fills or guaranteed profit.</ConfigNote>
       </div>
     </PanelCard>
+    {realScope&&today&&<PanelCard><PanelSectionHeading title="Adaptive research" description="Experimental quote observations, independent of the baseline signal board."/><div style={content}>
+      <label>Research date <input type="date" aria-label="Adaptive research date" max={today} value={day} onChange={e=>setAdaptiveDate(e.target.value)}/></label>
+      <ApexAdaptivePreview key={realScope+':'+day} scope={realScope} day={day} enabled={s?.adaptive_preview_enabled===true} reason={s?.adaptive_preview_reason} currentSession={current} snapshot={active&&current?s?.data?.adaptive_preview:undefined} options={active&&current?s?.data?.display_options:undefined} stocks={active&&current?s?.data?.display_stocks:undefined}/>
+    </div></PanelCard>}
     {realScope&&<ApexPaperResearch key={realScope} scope={realScope} scannerPaused={s?.phase==='STOPPED'&&s?.reason==='PAUSED_FOR_SESSION'}/>}
   </section>;
 }
 export function ApexBoard(){
-  const qc=useQueryClient();
   const [search,setSearch]=useState('');
   const [sideFilter,setSideFilter]=useState<'ALL'|'CE'|'PE'>('ALL');
   const [entryOnly,setEntryOnly]=useState(false);
@@ -148,7 +162,6 @@ export function ApexBoard(){
   const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
   const [selection,setSelection]=useState<{date:string;offset:number}>({date:'',offset:0});
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
-  const action=useMutation({mutationFn:(verb:'start'|'stop')=>api.post<ScanStatus>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
   // Stored history has its own authenticated read path. A transient scanner
   // failure is not evidence that previously recorded signals disappeared.
@@ -170,16 +183,11 @@ export function ApexBoard(){
   const currentHistory=useQuery({queryKey:['apex-signal-history',historyScope,today,0,''],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(today)+'&limit='+pageSize+'&offset=0',{signal}),enabled:!!historyScope&&!!today,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)?false:5000});
   const currentSaved=currentHistory.isSuccess&&!currentHistory.isError&&!!historyScope&&currentHistory.data.account_scope===historyScope&&currentHistory.data.session_date===today&&currentHistory.data.state==='RECORDED'?currentHistory.data:undefined;
   const todayTotal=currentSaved?.total??availableSessions.find(row=>row.session_date===today)?.total;
-  const coverage=currentSaved?.coverage;
   const reconnect=!!s&&[s.reason,s.connection_reason].some(reason=>['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED','BROKER_CREDENTIALS_REQUIRED','BROKER_LOGIN_REQUIRED','BROKER_SESSION_EXPIRED_OR_UNKNOWN','BROKER_SESSION_REJECTED','CONNECT_MARKET_DATA_ACCOUNT'].includes(reason??''));
   const saved=history.isSuccess&&!history.isError&&!!historyScope&&history.data.account_scope===historyScope&&history.data.session_date===(isRecent?today:historyDate)&&history.data.state==='RECORDED'&&(!isRecent||history.data.range==='PREVIOUS_FIVE')?history.data:undefined;
-  const pending=action.isPending;
-  const mutate=action.mutate;
   const d=s?.data;
   const active=!accessDenied&&!!historyScope&&!!s&&s.account_scope===historyScope&&s.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
-  const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
-  const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
   // Durable emissions are the list; the current feed only enriches matching rows.
   const identity=(row:Signal)=>row.token+':'+row.timestamp_ms+':'+row.sequence;
   const entryIds=new Set(signals.map(identity));
@@ -282,7 +290,6 @@ export function ApexBoard(){
   };
   const statusLabel=status.isError?'Service unavailable':!s?'Checking connection':active?'Scanner active':s.market_phase==='closed'?'Market closed':s.phase?.replaceAll('_',' ')??'Unknown';
   const statusTone=active?'good':status.isError||reconnect||s?.phase==='BLOCKED'||s?.phase==='UNAVAILABLE'||s?.phase==='RUNNING'?'warn':'neutral';
-  const refresh=()=>{action.reset();void status.refetch();void catalogQuery.refetch();if(historyScope&&historyDate)void history.refetch();if(historyScope&&today&&(!isToday||historyOffset!==0))void currentHistory.refetch();};
   const count=saved?Math.max(saved.total+recentRows.length,isToday&&historyOffset===0?rows.length:0):undefined;
   const displayedCount=saved?filteredRows.length:filteredRecent.length;
   return <section aria-label="Sterling Apex real-time signals" className="apex-board" data-density={compact?'compact':'comfortable'}>
@@ -342,32 +349,5 @@ export function ApexBoard(){
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
       </section>
     </div>
-    {historyScope&&historyDate&&!isRecent&&<ApexAdaptivePreview key={historyScope+':'+historyDate} scope={historyScope} day={historyDate} enabled={s?.adaptive_preview_enabled===true} reason={s?.adaptive_preview_reason} currentSession={isToday} snapshot={active?d?.adaptive_preview:undefined} options={active?d?.display_options:undefined} stocks={active?d?.display_stocks:undefined}/>}
-    <details className="apx-disclosure">
-      <summary>Strategy settings</summary>
-      <div className="apx-disclosure-body">
-        <p className="apx-muted">All eligible stock options are considered without a minimum lot-size preference. Exchange lot quantity is used for depth and risk calculations.</p>
-      </div>
-    </details>
-    <details className="apx-disclosure">
-      <summary>Diagnostics</summary>
-      <div className="apx-disclosure-body apx-diagnostics">
-        <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':s?.capture?.transport_connected?'Synchronizing':'Not connected'}</p>
-        <p>Market: {s?.market_phase??'Unknown'} · Session: {today||'—'}</p>
-        <p>Active: {active?signals.length:'—'} · Generated today: {todayTotal??'—'}</p>
-        <p>Stocks: {coverage?.stocks??d?.stocks??'—'} · Contracts: {coverage?.contracts??d?.contracts??'—'} · Frames: {coverage?.frames??d?.frames??'—'} · Rejected: {coverage?.rejected??d?.rejected??'—'}</p>
-        <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'} · Eligible stocks: {s?.eligible_stocks??'—'} · Eligible contracts: {s?.eligible_contracts??'—'}</p>
-        {(coverage?.diagnostics??d?.diagnostics)&&<dl className="apx-diagnostic-list">{Object.entries(coverage?.diagnostics??d?.diagnostics??{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,count])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd>{count}</dd></React.Fragment>)}</dl>}
-        {coverage?.last_reason&&<p>Last recorded reason: {reasons[coverage.last_reason]??coverage.last_reason}</p>}
-        {s?.session_expires_at_ms!=null&&<p>Broker token window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {action.isError&&<p role="alert" className="apx-notice">Scanner request failed.</p>}
-        <div className="apx-actions">
-          <button type="button" disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
-          <button type="button" disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-          <button type="button" onClick={refresh} disabled={status.isFetching||history.isFetching||currentHistory.isFetching||catalogQuery.isFetching}>{status.isFetching||history.isFetching||currentHistory.isFetching||catalogQuery.isFetching?'Refreshing…':'Refresh'}</button>
-        </div>
-        <p className="apx-mode-note">Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
-      </div>
-    </details>
   </section>;
 }
