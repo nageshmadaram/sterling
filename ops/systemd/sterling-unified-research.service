@@ -1,18 +1,20 @@
 [Unit]
 Description=Sterling Unified read-only daily market research
-After=network-online.target
+After=network-online.target sterling-storage-card.service
+Requires=sterling-storage-card.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-EnvironmentFile=%h/.config/sterling/unified-research.env
+EnvironmentFile=/run/media/%u/STERLING-CARD/SterlingWork/config/unified-research.env
 Environment=STERLING_LIVE_EXECUTION=0
 Environment=GIT_OPTIONAL_LOCKS=0
 Environment=PYTHONDONTWRITEBYTECODE=1
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-ExecStart=/usr/bin/env STERLING_LIVE_EXECUTION=0 ${STERLING_UNIFIED_PYTHON} -m scripts.run_stepup_unified_daily --config %h/.config/sterling/unified-research.json
+ExecStartPre=/usr/bin/python3 -B %h/.local/libexec/sterling_storage_card.py --config %h/.config/sterling/storage-card.json
+ExecStart=/usr/bin/bash /run/media/%u/STERLING-CARD/Sterling/scripts/run-stepup-unified-on-card.sh
 TimeoutStartSec=8h
 TimeoutStopSec=30s
 KillMode=control-group
