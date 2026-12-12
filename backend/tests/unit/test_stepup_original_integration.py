@@ -1078,3 +1078,58 @@ class PremiumVolatilityTrailing(unittest.TestCase):
         self.assertIsNone(g.observe(35))
         self.assertEqual(g.stage,"TRAILING")
         self.assertLessEqual(g.stop_net_inr,35)
+
+
+class PreRequestExitTiming(unittest.TestCase):
+    """Causal paper control tests only; no actual fill or return evidence."""
+    def test_preobserved_target_can_liquidate_on_first_later_request(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import PaperLane,Intent,Position
+        from app.services.stepup_unified_portfolio import Commitment
+        from app.services.stepup_dynamic_book import ms
+        base=datetime(2026,12,11,10,0,tzinfo=IST)
+        lane=PaperLane("stock",SimpleNamespace(capital=10000,max_session_loss_fraction=.1),
+            slippage_bps=0,premium_risk_fraction=.2,max_spread_fraction=.1)
+        c={"key":"NFO:TEST","exchange":"NFO","side":"CE","expiry":"2026-12-31",
+           "strike":100,"lot_size":1,"instrument_token":1}
+        commitment=Commitment("TEST",None,"CE",100)
+        intent=Intent("NSE:TEST",("TEST",1),c,commitment,ms(base)-2000)
+        p=Position(intent,commitment,100,0,ms(base)-1000,Mock(),Mock(),ms(base)-1000)
+        lane.positions["TEST"]=p
+        lane.last_at=ms(base)-500
+        lane.day=base.date()
+        outcomes={("NSE:TEST",1):{"outcome":"TARGET_OBSERVED"}}
+        lane.prepare_exits({},base,original_outcomes=outcomes)
+        self.assertEqual(p.exit_reason,"ORIGINAL_TARGET_OBSERVED")
+        self.assertEqual(p.exit_at,ms(base))
+        self.assertEqual(lane.required_contracts(),{c["key"]:c})
+        receipt=base+timedelta(seconds=2)
+        with patch("app.services.stepup_unified_paper.fees",return_value=0), \
+             patch("app.services.stepup_unified_paper.bid_observation",
+                   side_effect=lambda c,q,r,a:(101,ms(r)-100) if ms(r)-100>a else None):
+            lane.step({},{"raw_watches":[],"lanes":{"stock":[]}}, {},{},base,
+                base+timedelta(seconds=1),receipt,original_outcomes=outcomes)
+        self.assertFalse(lane.positions)
+        self.assertEqual(len(lane.trades),1)
+        self.assertEqual(lane.trades[0]["exit_reason"],"ORIGINAL_TARGET_OBSERVED")
+        p.premium_guard.observe.assert_not_called()
+
+    def test_preparation_does_not_invent_outcome_or_advance_premium_stop(self):
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import PaperLane
+        from app.services.stepup_dynamic_book import ms
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        lane=PaperLane("stock",None,slippage_bps=0,
+                       premium_risk_fraction=.2,max_spread_fraction=.1)
+        p=SimpleNamespace(exit_reason=None,exit_at=None,
+            intent=SimpleNamespace(key="NSE:TEST",ident=("TEST",1)),premium_guard=Mock())
+        lane.positions["TEST"]=p
+        rows={"NSE:TEST":{"data_eligible":True,"ltp":100}}
+        lane.prepare_exits(rows,now,original_outcomes={("NSE:TEST",1):{"outcome":"PENDING"}})
+        self.assertIsNone(p.exit_reason)
+        self.assertFalse(lane.events)
+        p.premium_guard.observe.assert_not_called()
+        lane.last_at=ms(now)
+        with self.assertRaisesRegex(ValueError,"noncausal"):
+            lane.prepare_exits(rows,now,original_outcomes={})
