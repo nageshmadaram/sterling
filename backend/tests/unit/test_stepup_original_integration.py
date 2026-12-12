@@ -1068,3 +1068,13 @@ class PremiumVolatilityTrailing(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 PaperLane("stock",None,slippage_bps=0,premium_risk_fraction=.2,
                           max_spread_fraction=.1,trailing_controls={**self.settings,key:value})
+
+    def test_expired_pre_warmup_peak_does_not_activate_trailing(self):
+        g=self.guard()
+        for net in (100,5,10):
+            self.assertIsNone(g.observe(net))
+        self.assertEqual(g.stage,"INITIAL")
+        self.assertEqual(g.stop_net_inr,-20)
+        self.assertIsNone(g.observe(35))
+        self.assertEqual(g.stage,"TRAILING")
+        self.assertLessEqual(g.stop_net_inr,35)
