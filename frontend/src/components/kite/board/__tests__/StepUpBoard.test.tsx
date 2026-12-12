@@ -3,9 +3,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
-import { StepUpNextPane } from '../StepUpNextPane';
+import { StepUpResearchPane } from '../StepUpNextPane';
 
 const mockResync = vi.fn();
+const mockGet=vi.hoisted(()=>vi.fn());
+vi.mock('../../../../utils/api',()=>({api:{get:mockGet}}));
+const today=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
+const renderResearch=(props:React.ComponentProps<typeof StepUpResearchPane>,view='legacy-history')=>{
+  const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={qc}><StepUpResearchPane {...props}/></QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('StepUp tools'),{target:{value:view}});
+};
+
 const sampleResponse = {
   mode: 'SIGNALS' as const,
   live_execution: false as const,
@@ -129,6 +138,12 @@ beforeEach(() => {
   localStorage.clear();
   currentSim = false;
   mockResync.mockReset().mockResolvedValue(sampleResponse);
+  mockGet.mockReset().mockImplementation(async(path:string)=>{
+    if(path.includes('dynamic-scan?'))return {signal_source:'original',mode:new URLSearchParams(path.split('?')[1]).get('mode'),market_open:false,live_execution:false,watches:[],original_ticker:null,reason:null};
+    if(path.includes('next-observed-history?'))return {session_date:new URLSearchParams(path.split('?')[1]).get('session_date'),rows:[],reason:null,live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false};
+    if(path.includes('/universe?'))return {config:{mode:'auto',segments:['NSE'],include:[],exclude:[]},revision:'fixture',items:[],coverage:{},unavailable_saved_keys:[],match_count:0};
+    throw Error('Unexpected request '+path);
+  });
 });
 afterEach(cleanup);
 
@@ -165,23 +180,24 @@ describe('StepUpBoard', () => {
     expect(screen.getByRole('button', { name: '1.ADANIENSOL' })).toBeTruthy();
   });
 
-  it('keeps the classic tab as default and shows a separate New challenger with closed-market suppression', () => {
+  it('keeps PHP intact and shows only Unified/Sectoral signals and dated history', async () => {
     renderBoard();
-    expect(screen.getByRole('tab', { name: 'StepUp PHP' }).getAttribute('aria-selected')).toBe('true');
-    const next = screen.getByRole('tab', { name: /StepUp Next New/ });
-    fireEvent.click(next);
-    expect(next.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'History' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('table', { name: 'RECORDED AND TICK-REPLAY SIGNALS' })).toBeTruthy();
-    expect(screen.queryByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeNull();
-    expect(screen.queryByRole('table', { name: 'Original StepUp reference levels' })).toBeNull();
+    expect(screen.getByRole('tab',{name:'StepUp PHP'}).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab',{name:/StepUp Next New/}));
+    expect(screen.getByRole('tab',{name:'Unified'}).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByLabelText('StepUp tools')).toBeNull();
+    expect(screen.queryByText('Runtime verification')).toBeNull();
+    expect(screen.queryByText('Import security and sector classification')).toBeNull();
+    await screen.findByText(/Market closed/);
+    fireEvent.click(screen.getByRole('tab',{name:'Sectoral'}));
+    await waitFor(()=>expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('mode=sector'),expect.anything()));
+    fireEvent.change(screen.getByLabelText('Recorded session date'),{target:{value:today()}});
+    await screen.findByText(/No recorded qualifications/);
     expect(screen.queryByText('WATCH CE')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Live' }));
-    expect(screen.getByRole('table', { name: 'StepUp Next research signals' })).toBeTruthy();
-    expect(screen.getByText('No live qualified watches.')).toBeTruthy();
-    expect(screen.getByText(/no order execution/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'StepUp PHP' }));
-    expect(screen.getByRole('table', { name: 'NIFTY & WEIGHTAGE STOCKS' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Live'}));
+    await screen.findByText(/Market closed/);
+    fireEvent.click(screen.getByRole('tab',{name:'StepUp PHP'}));
+    expect(screen.getByRole('table',{name:'NIFTY & WEIGHTAGE STOCKS'})).toBeTruthy();
   });
 
   it('shows retained observations after close without treating them as actionable watches', () => {
@@ -190,7 +206,7 @@ describe('StepUpBoard', () => {
       historical_watches: [{...sampleResponse.next_strategy.rows[0],
         status: 'HISTORICAL' as const, qualified_at: '2026-12-09T15:25:20+05:30', replayed: true}],
     };
-    render(<StepUpNextPane data={data} sessionDate="2026-12-09" loading={false} marketOpen={false} />);
+    renderResearch({data,sessionDate:'2026-12-09',loading:false,marketOpen:false});
     expect(screen.getByRole('table', {name: 'RECORDED AND TICK-REPLAY SIGNALS'})).toBeTruthy();
     expect(screen.getByText(/Recorded ticker replay/)).toBeTruthy();
     expect(screen.queryByText('WATCH CE')).toBeNull();
@@ -215,7 +231,7 @@ describe('StepUpBoard', () => {
 
 describe('StepUp Next date navigation', () => {
   it('navigates prior dates and returns to the current session', () => {
-    render(<StepUpNextPane data={sampleResponse.next_strategy} sessionDate="2026-12-09" loading={false} marketOpen={false}/>);
+    renderResearch({data:sampleResponse.next_strategy,sessionDate:'2026-12-09',loading:false,marketOpen:false});
     const dateInput=screen.getByLabelText('History session date') as HTMLInputElement;
     fireEvent.click(screen.getByRole('button',{name:'Previous date'}));
     expect(dateInput.value).toBe('2026-12-08');
@@ -231,7 +247,7 @@ describe('StepUp Next date navigation', () => {
 
 
 it('keeps historical dates selectable without a live quote session date', () => {
-  render(<StepUpNextPane loading={false} marketOpen={false} blocked="Reconnect Kite" />);
+  renderResearch({loading:false,marketOpen:false,blocked:'Reconnect Kite'});
   const input = screen.getByLabelText('History session date') as HTMLInputElement;
   expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   const current = input.value;
@@ -242,8 +258,8 @@ it('keeps historical dates selectable without a live quote session date', () => 
 });
 
 it('keeps paper evidence separate from actionable watches and ordinary history', () => {
-  render(<StepUpNextPane data={sampleResponse.next_strategy} sessionDate="2026-12-09" loading={false} marketOpen={false}/>);
-  fireEvent.click(screen.getByRole('tab', {name: 'Paper history'}));
+  renderResearch({data:sampleResponse.next_strategy,sessionDate:'2026-12-09',loading:false,marketOpen:false});
+  fireEvent.change(screen.getByLabelText('StepUp tools'),{target:{value:'paper'}});
   expect(screen.getByRole('button', {name: 'Load paper history'})).toBeTruthy();
   expect(screen.queryByRole('table', {name: 'StepUp Next research signals'})).toBeNull();
   expect(screen.queryByText('WATCH CE')).toBeNull();
