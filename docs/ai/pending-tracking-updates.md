@@ -1408,5 +1408,5 @@ Tracking status: unavailable
 User summary: An invalid ticker conversion must not leave a previously seeded affected listing eligible for a new watch or a fabricated observed outcome.
 Why it matters: A missing price path can hide an underlying stop or target.
 Verification: 1. Invalidate only the affected seeded listing on conversion exception, leaving other listings independent. 2. Apply same handling to scanner and recorded session; test structural behavior without market data.
-Validation: Not run.
-Delivery status: Candidate only.
+Validation: Implemented in 9979b55e0b87 and d13e30958dda; four control regression definitions in b7590ff58bb6. Candidate CI run 49013058110 was in progress at last check. No market series or fills generated. Invalid conversion exceptions and queue overflow covered; silent nonaccepted ticker samples and full restart recovery remain separate review items.
+Delivery status: Candidate only; no local configuration, deployment or live order activation.
