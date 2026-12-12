@@ -8,7 +8,7 @@ from datetime import date, time
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
-from app.services.stepup_unified_options import select_pair, index_master, preview
+from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract
 from app.services.stepup_unified_paper import PaperLane
 from app.services.stepup_unified_correlation import aligned_correlation
 from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
@@ -217,6 +217,17 @@ class UnifiedPaperSession:
         checked["lanes"]={p:[kept[r["symbol"]] for r in evaluated["lanes"][p]
                              if r["symbol"] in kept and kept[r["symbol"]]["decisions"][p]["qualified"]]
                           for p in self.policies}
+        # Recheck the actual selected contract against receipt-time signal
+        # geometry. Only retain the previously requested contract; never
+        # introduce a new strike or expiry on this response.
+        current_selected={}
+        for key,contract in selected.items():
+            row=kept.get(key)
+            if row is None:
+                continue
+            candidate=select_contract(self.catalog[key],row,self.master,self.day,self.segments)
+            if same_contract(contract,candidate):
+                current_selected[key]=contract
         cache={}
         def correlation(a,b):
             pair=tuple(sorted((a,b)))
@@ -226,7 +237,7 @@ class UnifiedPaperSession:
             return cache[pair]
         original_outcomes=self.original.observed_outcomes() if self.original is not None else None
         for lane in self.lanes.values():
-            lane.step(execution_rows,checked,selected,quotes,observed,started,receipt,correlation=correlation,
+            lane.step(execution_rows,checked,current_selected,quotes,observed,started,receipt,correlation=correlation,
                       original_outcomes=original_outcomes)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
