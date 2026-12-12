@@ -1,0 +1,34 @@
+name: Signal workspace UI verification
+on:
+  push:
+    branches: [engineering/signal-workspaces-clean-20261212]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: signal-workspace-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STERLING_LIVE_EXECUTION: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Verify signal and settings regression tests
+        working-directory: frontend
+        run: |
+          npm run media:styles
+          ./node_modules/.bin/vitest run src/components/kite/__tests__/registry.sections.test.ts src/components/kite/board/__tests__/StepUpBoard.test.tsx src/components/kite/board/__tests__/ApexBoard.access.test.tsx src/components/kite/board/__tests__/ApexAdaptivePreview.test.tsx src/components/kite/board/__tests__/VectorBoard.surfaces.test.tsx src/components/kite/board/__tests__/VectorSignalCard.test.tsx
+      - name: TypeScript and production build
+        run: npm run build --prefix frontend
