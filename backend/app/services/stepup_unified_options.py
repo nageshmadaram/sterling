@@ -61,6 +61,13 @@ def select_contract(item, watch, master, day, segments):
     return select_pair(item,watch.get("ltp"),master,day,segments).get(side) if side else None
 
 
+def same_contract(previous, current):
+    """Compare immutable listed contract identity, not the moving selection spot."""
+    fields=("key","exchange","side","expiry","strike","lot_size","instrument_token")
+    return (isinstance(previous,dict) and isinstance(current,dict)
+            and all(k in previous and k in current and previous[k]==current[k] for k in fields))
+
+
 def preview(contract, quote, receipt, *, slippage_bps=25):
     result = {"contract": contract, "status": "WAIT", "reason": "MISSING_OR_INVALID_DEPTH",
               "live_execution": False, "cost_schedule": COST_SCHEDULE_VERSION_V2}
