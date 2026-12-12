@@ -68,6 +68,14 @@ def same_contract(previous, current):
             and all(k in previous and k in current and previous[k]==current[k] for k in fields))
 
 
+def add_required_contract(required, contract):
+    """Merge a listed option into a quote request without masking conflicts."""
+    key=contract["key"]
+    if key in required and not same_contract(required[key],contract):
+        raise ValueError("contract key identity conflict")
+    required[key]=contract
+
+
 def preview(contract, quote, receipt, *, slippage_bps=25):
     result = {"contract": contract, "status": "WAIT", "reason": "MISSING_OR_INVALID_DEPTH",
               "live_execution": False, "cost_schedule": COST_SCHEDULE_VERSION_V2}
