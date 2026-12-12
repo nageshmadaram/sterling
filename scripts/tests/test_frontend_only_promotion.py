@@ -686,7 +686,10 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
 
 def test_web_only_manager_activation_keeps_broker_unmodified():
     activation=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
-    assert 'systemctl --user restart sterling-web.service' in activation
+    assert 'systemctl --user restart --no-block sterling-web.service' in activation
+    assert '== "$BACKEND_PID"' in activation
+    import re
+    assert not re.search(r'systemctl --user\s+(?:restart|stop|start|try-restart|reload-or-restart)\s+(?:--[\w-]+\s+)*sterling-backend\.service', activation)
     assert 'backend/.env' in activation
     assert 'scripts/enable_remote_ui_updates.sh' in activation
     assert "'$TARGET:scripts/sterling_stack.py'" not in activation  # No literal unresolved SHA in script
