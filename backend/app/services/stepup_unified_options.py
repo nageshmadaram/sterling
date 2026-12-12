@@ -46,7 +46,8 @@ def select_pair(item, spot, master, day, segments):
             continue
         pairs[(ex,name,expiry,strike)][typ].append(r)
     candidates = [(k,v) for k,v in pairs.items() if len(v["CE"]) == len(v["PE"]) == 1
-                  and v["CE"][0]["instrument_token"] != v["PE"][0]["instrument_token"]]
+                  and v["CE"][0]["instrument_token"] != v["PE"][0]["instrument_token"]
+                  and v["CE"][0]["tradingsymbol"] != v["PE"][0]["tradingsymbol"]]
     if not candidates:
         return {}
     (ex, name, expiry, strike), pair = min(candidates,key=lambda kv:(kv[0][0]!="NFO",kv[0][2],abs(kv[0][3]-spot),kv[0][3],kv[0][1]))
@@ -73,13 +74,29 @@ def add_required_contract(required, contract):
     key=contract["key"]
     if key in required and not same_contract(required[key],contract):
         raise ValueError("contract key identity conflict")
+    token=contract["instrument_token"]
+    if type(token) is not int or token<=0:
+        raise ValueError("invalid required option token")
+    if any(k!=key and c["instrument_token"]==token for k,c in required.items()):
+        raise ValueError("option token identifies multiple contract keys")
     required[key]=contract
+
+
+def quote_matches_contract(contract, quote):
+    """Strict broker identity, without numeric coercion or invented depth."""
+    if not isinstance(contract,dict) or not isinstance(quote,dict):
+        return False
+    token=contract.get("instrument_token")
+    lot=contract.get("lot_size")
+    observed=quote.get("instrument_token")
+    return (type(token) is int and token>0 and type(lot) is int and lot>0
+            and type(observed) is int and observed==token)
 
 
 def preview(contract, quote, receipt, *, slippage_bps=25):
     result = {"contract": contract, "status": "WAIT", "reason": "MISSING_OR_INVALID_DEPTH",
               "live_execution": False, "cost_schedule": COST_SCHEDULE_VERSION_V2}
-    if not contract or not isinstance(quote, dict) or quote.get("instrument_token") != contract["instrument_token"]:
+    if not quote_matches_contract(contract,quote):
         return result
     try:
         stamp = clock(quote.get("exchange_timestamp") or quote.get("timestamp"))
