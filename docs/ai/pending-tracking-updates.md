@@ -1196,3 +1196,42 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 - Added a collapsed per-candidate stage audit (Core, 1–6, missing evidence), a qualified-row inclusion toggle, provisional versus qualified ranks, symbol and stage filters, and best observed daily gate progress with original timestamps. Qualified historical observations retain the rank and highlight at observation; no retrospective ranking or fabricated missing observations. Unresolved selected economic identities are visible as unavailable.
 - Increased new observed-history retention to 90 calendar days, bounded at 4 MiB/day and 4096 qualified observations plus at most 3000 audited listings subject to the byte cap. A 2 GiB free-space reserve and the configured Sterling-card mount/path check apply. The older ticker tape remains separately bounded. Existing historical files may have already expired or lack audit/rank evidence.
 - Regression definitions cover every gate, ranking, no-qualified-observation session recording, isolation, and collapsed/filtered audit rendering. Exact candidate verification and authenticated runtime publication not yet established. No capture scheduler changes, no live execution changes, no profitability claims.
+
+## StepUp Next contract and history reliability — 12 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-contract-revalidation-20261212",
+  "status": "pending",
+  "title": "StepUp Next contract identity revalidation and observed history status",
+  "branch": "fix/stepup-history-status-20261212",
+  "goal": "Preserve exact contract identity between signal evaluation, option quote receipt and pending paper entry; expose observed-history extraction failures.",
+  "scope": "Research paper session, option metadata comparison, pending paper-entry cancellation, original scanner history error reporting and focused metadata/control regression definitions. No order routes or strategy-generator changes.",
+  "blocker": "Authenticated operator runtime and To-do database unavailable in this session. Host capture, scheduler, genuine quote evidence and application test execution remain unverified.",
+  "plan": [
+    "Revalidate selected contract at option receipt without introducing an unrequested replacement.",
+    "Cancel pending paper entry if its selected contract no longer matches.",
+    "Report malformed observation or audit extraction as HISTORY_WRITE_UNAVAILABLE.",
+    "Verify genuine multi-session CE/PE bid/ask evidence before interpreting P&L."
+  ],
+  "verification": [
+    "1. Inspect candidate source for same_contract checks at receipt and pending fill; held positions remain independent of rank and selection.",
+    "2. Run focused integration tests in isolated environment; assert changed/missing identity is rejected and history extraction failures report unavailable.",
+    "3. On authenticated host verify scanner coverage, scheduler and real observed depth; compare policies at identical costs and risk budgets."
+  ],
+  "validation": [
+    "Source changes committed on candidate branch: b78fdad0b1ed, fc9c22b3bd21, f0fd48182b3a, 3854fbe524c2, 104ddf24d673, 1b8648616d67.",
+    "Full application tests and CI not run in this turn. No live activation, merge or deployment.",
+    "Available candle archive inventory independently counted 497268 rows; identifiable CE suffix rows 419811, no identifiable PE suffix rows, no depth columns. Not a valid complete option execution benchmark."
+  ],
+  "reconciliation": "Find or create the matching live To-do in the actual operator runtime, save this record and read back its genuine ID; do not claim reconciliation until verified."
+}
+```
+
+User summary: Revalidate the selected option before modeled entry and expose history failures.
+User detail: Reject changed or missing contract identity without substituting a strike from an earlier quote.
+Why it matters: Research entry results must reflect the actual selected contract and causal quote observations.
+
+Delivery status: Candidate branch only. Application tests, authenticated capture and deployment not verified.
+Verification: 1. Review candidate source. 2. Run isolated focused checks. 3. Verify actual host and market evidence.
+Validation: Source changes committed; real market tests not run.
