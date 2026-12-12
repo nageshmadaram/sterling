@@ -735,3 +735,30 @@ class RequiredContractAggregation(unittest.TestCase):
         lane.positions["held"].intent.contract={**listed,"lot_size":2}
         with self.assertRaisesRegex(ValueError,"contract key identity conflict"):
             lane.required_contracts()
+
+
+class ScheduledCardPreflight(unittest.TestCase):
+    """Filesystem control tests only; not broker or strategy evidence."""
+    def test_missing_storage_marker_is_not_an_optional_fallback(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import run_stepup_unified_daily as daily
+        with TemporaryDirectory() as tmp, patch.object(daily.Path,"home",return_value=Path(tmp)), \
+             patch.object(daily,"_verify_card_path") as guard:
+            with self.assertRaisesRegex(ValueError,"card configuration required"):
+                daily.require_card_path(Path(tmp)/"output")
+            guard.assert_not_called()
+
+    def test_present_marker_delegates_mount_and_path_validation(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import run_stepup_unified_daily as daily
+        with TemporaryDirectory() as tmp, patch.object(daily.Path,"home",return_value=Path(tmp)), \
+             patch.object(daily,"_verify_card_path",side_effect=ValueError("Sterling card unavailable")) as guard:
+            marker=Path(tmp)/".config/sterling/storage-card.json"
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+            path=Path(tmp)/"output"
+            with self.assertRaisesRegex(ValueError,"card unavailable"):
+                daily.require_card_path(path)
+            guard.assert_called_once_with(path)
