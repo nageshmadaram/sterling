@@ -29,6 +29,13 @@ def bid_observation(contract, quote, receipt, after):
         stamp=clock(quote.get("exchange_timestamp") or quote.get("timestamp"))
         level=quote["depth"]["buy"][0]
         price,qty=level["price"],level["quantity"]
+        # A missing/empty ask is not an obstacle to selling into valid bid
+        # depth, but a reported positive ask below the bid is contradictory.
+        asks=quote["depth"].get("sell")
+        if isinstance(asks,list) and asks and isinstance(asks[0],dict):
+            ask=asks[0].get("price")
+            if positive(ask) and positive(price) and price>ask:
+                return None
         if (stamp.date()!=receipt.date() or not 0<=ms(receipt)-ms(stamp)<=MAX_QUOTE_AGE_MS
                 or ms(stamp)<=after or not positive(price) or type(qty) is not int
                 or qty<contract["lot_size"]):
