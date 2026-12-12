@@ -676,3 +676,29 @@ class CaptureSafetyBoundary(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError,"Sterling card unavailable"):
                     await research.capture(SimpleNamespace(authorized=True,minimum_free_bytes=1))
                 source.assert_not_called()
+
+
+class ExitDepthConsistency(unittest.TestCase):
+    """Malformed-depth control fixtures only; no actual prices or P&L evidence."""
+
+    def test_crossed_book_cannot_support_paper_exit(self):
+        from app.services.stepup_unified_paper import bid_observation
+        receipt=datetime(2026,12,11,10,0,1,tzinfo=IST)
+        stamp=datetime(2026,12,11,10,0,0,tzinfo=IST)
+        contract={"instrument_token":1,"lot_size":1}
+        quote={"instrument_token":1,"exchange_timestamp":stamp.isoformat(),
+               "depth":{"buy":[{"price":2,"quantity":1}],"sell":[{"price":1,"quantity":1}]}}
+        self.assertIsNone(bid_observation(contract,quote,receipt,-1))
+        for asks in ([],[{"price":0,"quantity":0}],[{"price":2,"quantity":1}]):
+            with self.subTest(asks=asks):
+                quote["depth"]["sell"]=asks
+                self.assertEqual(bid_observation(contract,quote,receipt,-1),(2,int(stamp.timestamp()*1000)))
+
+    def test_repeated_quote_cannot_support_later_exit(self):
+        from app.services.stepup_unified_paper import bid_observation
+        receipt=datetime(2026,12,11,10,0,1,tzinfo=IST)
+        stamp=datetime(2026,12,11,10,0,0,tzinfo=IST)
+        contract={"instrument_token":1,"lot_size":1}
+        quote={"instrument_token":1,"exchange_timestamp":stamp.isoformat(),
+               "depth":{"buy":[{"price":1,"quantity":1}]}}
+        self.assertIsNone(bid_observation(contract,quote,receipt,int(stamp.timestamp()*1000)))
