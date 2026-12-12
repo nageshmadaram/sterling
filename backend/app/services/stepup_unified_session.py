@@ -8,7 +8,7 @@ from datetime import date, time
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
-from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract
+from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract, add_required_contract
 from app.services.stepup_unified_paper import PaperLane
 from app.services.stepup_unified_correlation import aligned_correlation
 from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
@@ -138,10 +138,7 @@ class UnifiedPaperSession:
         selected={}
         required={}
         def add(c):
-            k=c["key"]
-            if k in required and required[k]["instrument_token"]!=c["instrument_token"]:
-                raise ValueError("contract key identity conflict")
-            required[k]=c
+            add_required_contract(required,c)
         # Policy-independent baseline: both sides for each fresh candidate.
         # The policy lanes may request additional held/pending contracts.
         self.candidate_observations+=len(self.plan["candidates"])
