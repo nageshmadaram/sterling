@@ -60,6 +60,50 @@ def original_exit_reason(outcomes, listing, transition):
             "UNRESOLVED_CLOSE":"ORIGINAL_UNRESOLVED_CLOSE"}.get(record.get("outcome"),"ORIGINAL_OUTCOME_UNAVAILABLE")
 
 
+def validate_entry_controls(controls):
+    """Optional predeclared research challenger; baseline unchanged by default."""
+    if controls is None:
+        return None
+    fields={"max_intent_age_ms","min_bid_return","max_ask_return","min_remaining_rr"}
+    if not isinstance(controls,dict) or set(controls)!=fields:
+        raise ValueError("explicit entry control settings required")
+    age=controls["max_intent_age_ms"]
+    if (type(age) is not int or age<=0
+            or not number(controls["min_bid_return"]) or controls["min_bid_return"]<0
+            or not number(controls["max_ask_return"]) or controls["max_ask_return"]<0
+            or not number(controls["min_remaining_rr"]) or controls["min_remaining_rr"]<=0):
+        raise ValueError("invalid entry controls")
+    return dict(controls)
+
+
+def entry_geometry_reason(row, side, controls):
+    if controls is None:
+        return None
+    price,stop,target=(row.get(k) for k in ("ltp","stop","target"))
+    if side not in ("BUY","SELL") or not all(number(v) and v>0 for v in (price,stop,target)):
+        return "ENTRY_GEOMETRY_UNAVAILABLE"
+    sign=1 if side=="BUY" else -1
+    risk,reward=sign*(price-stop),sign*(target-price)
+    if risk<=0 or reward<=0 or reward/risk<controls["min_remaining_rr"]:
+        return "ENTRY_EXHAUSTED"
+    return None
+
+
+def entry_confirmation_reason(intent, current, at, controls):
+    if controls is None:
+        return None
+    if not 0<at-intent.decided<=controls["max_intent_age_ms"]:
+        return "ENTRY_INTENT_EXPIRED"
+    bid,ask=current.get("bid"),current.get("ask")
+    if not all(number(v) and v>0 for v in (bid,ask,intent.reference_bid,intent.reference_ask)):
+        return "PREMIUM_MOMENTUM_UNAVAILABLE"
+    if bid/intent.reference_bid-1<controls["min_bid_return"]:
+        return "PREMIUM_MOMENTUM_UNCONFIRMED"
+    if ask/intent.reference_ask-1>controls["max_ask_return"]:
+        return "PREMIUM_ENTRY_EXHAUSTED"
+    return None
+
+
 @dataclass
 class Intent:
     key: str
@@ -67,6 +111,8 @@ class Intent:
     contract: dict
     commitment: Commitment
     decided: int
+    reference_bid: float | None = None
+    reference_ask: float | None = None
 
 
 @dataclass
@@ -84,7 +130,7 @@ class Position:
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, entry_controls=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -93,6 +139,7 @@ class PaperLane:
             raise ValueError("explicit premium stop required")
         if not number(max_spread_fraction) or not 0<max_spread_fraction<1:
             raise ValueError("explicit spread limit required")
+        self.entry_controls=validate_entry_controls(entry_controls)
         self.policy,self.limits=policy,limits
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
@@ -238,6 +285,19 @@ class PaperLane:
         # Keep this frame blocked even if a held position just closed;
         # the same response cannot fund or justify a new entry.
         exit_priority=any(p.exit_reason is not None for _,p in open_before)
+        # A retry is valid only while the same listing, direction, contract
+        # and qualification remain continuously available after cancellation.
+        for ident,(cancelled,key,contract) in list(self.depth_retry_after.items()):
+            if ident in self.used:
+                continue
+            side="BUY" if contract["side"]=="CE" else "SELL"
+            if (self.session_halted or not prior_mark_complete or exit_priority
+                    or not time(9,15)<=receipt.time()<time(15,0)
+                    or not qualifies(key,ident,side)
+                    or not same_contract(contract,contracts.get(key))
+                    or (original_outcomes is not None and original_exit_reason(original_outcomes,key,ident[1]) is not None)):
+                self.used.add(ident)
+                self.emit("ENTRY_RETRY_INVALIDATED",at,ident)
         for k,intent in list(self.pending.items()):
             c=intent.contract
             row=rows.get(intent.key,{})
@@ -257,13 +317,17 @@ class PaperLane:
                 reason="OPTION_SELECTION_CHANGED"
             elif not fresh_quote or request<=intent.decided:
                 reason="NO_LATER_EXECUTABLE_DEPTH"
+            elif (reason:=entry_geometry_reason(row,side,self.entry_controls)):
+                pass
+            elif (reason:=entry_confirmation_reason(intent,p,at,self.entry_controls)):
+                pass
             else:
                 commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
                 reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 if reason=="NO_LATER_EXECUTABLE_DEPTH" and intent.ident not in self.depth_retry_after:
-                    self.depth_retry_after[intent.ident]=at
+                    self.depth_retry_after[intent.ident]=(at,intent.key,dict(c))
                     self.used.discard(intent.ident)
                 continue
             try:
@@ -321,8 +385,12 @@ class PaperLane:
             p=self.entry_preview(c,quotes.get(c["key"]),receipt)
             if not p:
                 continue
-            retry_after=self.depth_retry_after.get(ident)
-            if retry_after is not None and ms(clock(p["quote_time"]))<=retry_after:
+            retry=self.depth_retry_after.get(ident)
+            if retry is not None and ms(clock(p["quote_time"]))<=retry[0]:
+                continue
+            reason=entry_geometry_reason(rows.get(key,{}),r["direction"],self.entry_controls)
+            if reason:
+                self.emit("ENTRY_FILTER_REJECTED",at,ident,reason=reason)
                 continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
@@ -330,7 +398,7 @@ class PaperLane:
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
             self.used.add(ident)
-            self.pending[k]=Intent(key,ident,c,commitment,at)
+            self.pending[k]=Intent(key,ident,c,commitment,at,p.get("bid"),p.get("ask"))
             self.emit("ENTRY_INTENT",at,ident,contract=c,reserved_cash=commitment.cash)
 
     def finish(self):
@@ -371,5 +439,6 @@ class PaperLane:
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
                 "complete_net_pnl":self.net if not self.positions else None,
+                **({"entry_controls":dict(self.entry_controls)} if self.entry_controls is not None else {}),
                 "trades":self.trades,"events":self.events,"live_execution":False,
                 "promotion_eligible":False,"qualification":"Observed depth paper proxies, not actual fills."}
