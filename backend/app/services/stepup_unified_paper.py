@@ -278,6 +278,8 @@ class PaperLane:
                 self.net+=net
                 trade={"contract":c["key"],"side":c["side"],"quantity":c["lot_size"],
                        "entry_at":p.entry_at,"exit_at":at,"buy_price_proxy":p.premium,
+                       "entry_intent_at":p.intent.decided,"exit_intent_at":p.exit_at,
+                       "exit_quote_at":q[1],"exit_latency_ms":at-p.exit_at,
                        "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason}
                 self.trades.append(trade)
                 del self.positions[k]
