@@ -702,3 +702,36 @@ class ExitDepthConsistency(unittest.TestCase):
         quote={"instrument_token":1,"exchange_timestamp":stamp.isoformat(),
                "depth":{"buy":[{"price":1,"quantity":1}]}}
         self.assertIsNone(bid_observation(contract,quote,receipt,int(stamp.timestamp()*1000)))
+
+
+class RequiredContractAggregation(unittest.TestCase):
+    """Listing metadata/control checks only; no fabricated market observations."""
+
+    def test_duplicate_listing_requires_full_identity_not_selection_spot(self):
+        from app.services.stepup_unified_options import add_required_contract
+        listed={"key":"NFO:METADATA","exchange":"NFO","side":"CE",
+                "expiry":"2026-12-31","strike":100,"lot_size":1,"instrument_token":1}
+        required={}
+        add_required_contract(required,listed)
+        add_required_contract(required,{**listed,"selection_spot":101})
+        self.assertEqual(len(required),1)
+        for field,value in (("exchange","BFO"),("side","PE"),
+                            ("expiry","2027-01-28"),("strike",105),
+                            ("lot_size",2),("instrument_token",2)):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError,"contract key identity conflict"):
+                    add_required_contract(required,{**listed,field:value})
+                self.assertEqual(required[listed["key"]]["lot_size"],1)
+
+    def test_paper_lane_does_not_mask_conflicting_held_and_pending_contracts(self):
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import PaperLane
+        listed={"key":"NFO:METADATA","exchange":"NFO","side":"CE",
+                "expiry":"2026-12-31","strike":100,"lot_size":1,"instrument_token":1}
+        lane=PaperLane.__new__(PaperLane)
+        lane.pending={"pending":SimpleNamespace(contract=listed)}
+        lane.positions={"held":SimpleNamespace(intent=SimpleNamespace(contract={**listed,"selection_spot":101}))}
+        self.assertEqual(len(lane.required_contracts()),1)
+        lane.positions["held"].intent.contract={**listed,"lot_size":2}
+        with self.assertRaisesRegex(ValueError,"contract key identity conflict"):
+            lane.required_contracts()
