@@ -502,3 +502,88 @@ class ClassificationURLImport(unittest.IsolatedAsyncioTestCase):
                     "https://raw.githubusercontent.com/owner/repo/main/a.json")
             download.assert_not_called()
             save.assert_not_called()
+
+
+class QualificationAuditContract(unittest.TestCase):
+    """Synthetic control-flow fixtures only; no broker or economic evidence."""
+    def test_complete_ranked_list_and_all_gate_reasons(self):
+        from app.services import stepup_next_qualification as q
+        names=[f"PASS{i}" for i in range(8)]+["CORE","S1","S2","S3","S4","S5","S6","MISSING"]
+        keys={n:"NSE:"+n for n in names}
+        ids={n:"LISTING:"+keys[n] for n in names}
+        refs={ids[n]:keys[n] for n in names}
+        sector_refs=dict(refs)
+        at="2026-12-11T10:00:00+05:30"
+        signals={}
+        own={}
+        for n in names:
+            key=keys[n]
+            signals[key]={"symbol":key,"display_symbol":n,"data_eligible":True,"status":"WATCH",
+                "direction":"BUY","watch_side":"CE","original_outcome":"PENDING","ltp":100,
+                "entry":100,"stop":90,"target":140,"reward_risk":4.0,"momentum_r":1.0,
+                "received_at":at,"transitions":1,"trigger_time":"09:59:55"}
+            own[key]={"data_eligible":True,"trend_ready":True,"trend_direction":"BUY",
+                "trend_return":0.02,"trend_acceleration":0.01}
+        for n,reason in (("CORE","Awaiting observed ladder transition"),
+                         ("S1","Awaiting persistent transition"),
+                         ("S2","Directional momentum not confirmed"),
+                         ("S3","Insufficient remaining underlying reward/risk")):
+            signals[keys[n]].update(status="WAIT",watch_side=None,reason=reason)
+        signals[keys["CORE"]]["transitions"]=0
+        signals[keys["S3"]]["reward_risk"]=1.4
+        own[keys["S4"]]["trend_direction"]="SELL"
+        own[keys["S6"]]["trend_acceleration"]=0
+        signals[keys["S6"]].update(reward_risk=10.0,target=200)
+        signals.pop(keys["MISSING"])
+        def context(rows, references, tracker, identity, *args, **kwargs):
+            state="SIDEWAYS" if identity==ids["S6"] else "SELL" if identity==ids["S5"] and references is refs else "BUY"
+            return {"state":state,"median_return":0.01}
+        with patch.object(q,"context",side_effect=context):
+            result=q.select_original(signals,own,{"candidates":refs,"references":refs},
+                {"references":{"TEST":sector_refs},"coverage":1.0},{"coverage":1.0},trackers={},at=1)
+        complete=result["qualified_all"]["unified"]
+        self.assertEqual([x["rank"] for x in complete],list(range(1,9)))
+        self.assertEqual([x["highlighted"] for x in complete],[True]*5+[False]*3)
+        self.assertEqual([x["key"] for x in result["unified"]],[x["key"] for x in complete[:5]])
+        self.assertEqual(len(result["sectoral"]),2)
+        self.assertEqual(len(result["qualified_all"]["sectoral"]),8)
+        audit={x["symbol"]:x for x in result["audit"]}
+        self.assertEqual(len(audit),len(names))
+        for i,n in enumerate(["CORE","S1","S2","S3","S4","S5","S6"]):
+            self.assertEqual(audit[n]["unified"]["stage"],i)
+            self.assertIsNone(audit[n]["unified_rank"])
+        self.assertEqual(audit["S6"]["provisional_rank"],1)
+        self.assertEqual(audit["S6"]["unified"]["state"],"NOT_QUALIFIED")
+        self.assertEqual(audit["PASS0"]["unified"]["stage"],5)
+        self.assertEqual(audit["PASS0"]["unified_rank"],1)
+        self.assertIsNone(audit["CORE"]["direction"])
+        self.assertEqual(audit[keys["MISSING"]]["unified"]["state"],"UNAVAILABLE")
+        self.assertFalse(result["live_execution"])
+
+    def test_audit_only_session_is_recorded_and_never_downgraded_by_missing_data(self):
+        from app.services import stepup_next_observed_history as h
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        day="2026-12-11"
+        at=day+"T10:00:00+05:30"
+        row={"key":"NSE:TEST","symbol":"TEST","sector":"TEST",
+            "direction":"BUY","reward_risk":2.0,"provisional_rank":3,
+            "unified_rank":None,"sectoral_rank":None,
+            "unified":{"stage":6,"state":"NOT_QUALIFIED","reason":"Relative strength not confirmed"},
+            "sectoral":{"stage":5,"state":"NOT_QUALIFIED","reason":"Sector context conflict"}}
+        def evidence(r):
+            return h.audit_rows({"signal_source":"original","market_open":True,"live_execution":False,
+                "session_date":day,"evaluated_at":at,"unified":{"audit":[r]}})
+        with TemporaryDirectory() as d, patch.object(h,"state_path",return_value=Path(d)/"data"), patch.object(h,"MIN_FREE",0):
+            self.assertEqual(h.save("a"*24,day,[],audit=evidence(row)),"SAVED")
+            saved=h.load("a"*24,day)
+            self.assertEqual(saved["rows"],[])
+            self.assertEqual(saved["audit"][0]["unified"]["stage"],6)
+            self.assertEqual(saved["audit"][0]["unified"]["provisional_rank"],3)
+            later={**row,"direction":None,"provisional_rank":None,
+                "unified":{"stage":None,"state":"UNAVAILABLE","reason":"Feed unavailable"},
+                "sectoral":{"stage":None,"state":"UNAVAILABLE","reason":"Feed unavailable"}}
+            self.assertEqual(h.save("a"*24,day,[],audit=evidence(later)),"UNCHANGED")
+            self.assertEqual(h.load("a"*24,day)["audit"][0]["unified"]["stage"],6)
+            self.assertEqual(h.load("b"*24,day)["audit"],[])
+            self.assertFalse(saved["live_execution"])
