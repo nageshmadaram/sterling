@@ -5,16 +5,18 @@ the summary under data/stepup-unified/<account_scope>/<day>.json.
 No credentials, order submission, or automatic production publication.
 """
 import argparse
+from hashlib import sha256
+from statistics import median
 from datetime import time
 import json
 import os
 from pathlib import Path
-from scripts.run_stepup_unified_research import reproduce, read, write, clock, digest
+from scripts.run_stepup_unified_research import reproduce, read, write, clock, digest, write_capture_document
 from app.services.stepup_unified_history import validate_summary, COUNTS, METRICS
 from app.services.stepup_unified_coverage import issues_for_coverage
 
 
-def prepare(source, output):
+def prepare(source, output, *, minimum_free_bytes=None):
     source=source.resolve()
     # Verify exact replay in memory rather than writing the entire detailed
     # event ledger to the system temporary filesystem.
@@ -59,6 +61,10 @@ def prepare(source, output):
         issues.append("MISSING_LIQUIDATION_MARKS")
     summary={"schema":"stepup-unified-summary-v2","day":result["day"],
              "account_scope":manifest["account_scope"],"source_commit":manifest["source_commit"],
+             "settings_sha256":sha256(json.dumps(manifest["settings"],sort_keys=True,
+                 separators=(",",":"),allow_nan=False).encode()).hexdigest(),
+             "research_controls":{k:manifest["settings"]["friction"][k]
+                 for k in ("entry_controls","trailing_controls") if k in manifest["settings"]["friction"]},
              "frames_sha256":result["frames_sha256"],"frames":result["frames"],
              "missing_required_option_quotes":result["missing_required_option_quotes"],
              "requested_option_quotes":result["requested_option_quotes"],"coverage":result["coverage"],
@@ -73,8 +79,18 @@ def prepare(source, output):
             "ticker_observations","ticker_rejected","ticker_blocked_frames","ticker_unsupported")})
     else:
         summary["signal_source"]="experimental"
+    for name,p in result["policies"].items():
+        latencies=[t["exit_latency_ms"] for t in p["trades"] if "exit_latency_ms" in t]
+        if latencies and len(latencies)==len(p["trades"]):
+            summary["policies"][name]["exit_latency_ms"]={"count":len(latencies),
+                "median":median(latencies),"maximum":max(latencies)}
     validate_summary(summary,summary["day"],summary["account_scope"])
-    write(output,summary)
+    if minimum_free_bytes is None:
+        write(output,summary)
+    else:
+        if type(minimum_free_bytes) is not int or minimum_free_bytes<=0:
+            raise ValueError("positive summary storage reserve required")
+        write_capture_document(output,summary,minimum_free_bytes)
     print(json.dumps({"summary":str(output),"day":summary["day"],
                       "capture_issues":issues,"live_execution":False}))
 
@@ -85,8 +101,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--capture",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--minimum-free-bytes",type=int)
     args=p.parse_args()
-    prepare(args.capture,args.output)
+    prepare(args.capture,args.output,minimum_free_bytes=args.minimum_free_bytes)
 
 
 if __name__=="__main__":
