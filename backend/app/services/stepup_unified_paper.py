@@ -7,7 +7,7 @@ simulated entry or exit. No broker writes, invented premiums, or order routes.
 from dataclasses import dataclass
 from collections import Counter
 from datetime import time
-from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
+from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection, validate_trailing_controls
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
 from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract, add_required_contract, quote_matches_contract
@@ -130,7 +130,7 @@ class Position:
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, entry_controls=None):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, entry_controls=None, trailing_controls=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -140,6 +140,7 @@ class PaperLane:
         if not number(max_spread_fraction) or not 0<max_spread_fraction<1:
             raise ValueError("explicit spread limit required")
         self.entry_controls=validate_entry_controls(entry_controls)
+        self.trailing_controls=validate_trailing_controls(trailing_controls)
         self.policy,self.limits=policy,limits
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
@@ -333,7 +334,8 @@ class PaperLane:
             try:
                 guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
                 premium=p["ask"]*(1+self.slip)
-                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction,
+                    trailing_controls=self.trailing_controls)
             except (ValueError,TypeError,KeyError):
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
                 continue
@@ -440,5 +442,6 @@ class PaperLane:
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
                 "complete_net_pnl":self.net if not self.positions else None,
                 **({"entry_controls":dict(self.entry_controls)} if self.entry_controls is not None else {}),
+                **({"trailing_controls":dict(self.trailing_controls)} if self.trailing_controls is not None else {}),
                 "trades":self.trades,"events":self.events,"live_execution":False,
                 "promotion_eligible":False,"qualification":"Observed depth paper proxies, not actual fills."}
