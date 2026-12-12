@@ -762,3 +762,63 @@ class ScheduledCardPreflight(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"card unavailable"):
                 daily.require_card_path(path)
             guard.assert_called_once_with(path)
+
+
+class TickerRejectionContinuity(unittest.TestCase):
+    """Control-path checks without simulated market prices or outcomes."""
+    def test_invalid_listing_does_not_invalidate_peer_or_unseeded_book(self):
+        from types import SimpleNamespace
+        a=Mock(symbols={"A":SimpleNamespace(price=None)},invalid={})
+        b=Mock(symbols={"B":SimpleNamespace(price=None)},invalid={})
+        u=Mock(symbols={},invalid={})
+        book=DynamicNextTickerBook.__new__(DynamicNextTickerBook)
+        book.token_to_key={1:"a",2:"b",3:"u"}
+        book.books={"a":("A",a),"b":("B",b),"u":("U",u)}
+        book.invalidate_listing(1,"uncertain",100)
+        book.invalidate_listing(1,"repeat",101)
+        book.invalidate_listing(3,"unseeded",102)
+        self.assertEqual(a.invalid,{"A":"uncertain"})
+        self.assertEqual(b.invalid,{})
+        self.assertEqual(u.invalid,{})
+        a._settle_signals.assert_called_once_with("A",None,100,gap=True)
+        b._settle_signals.assert_not_called()
+        u._settle_signals.assert_not_called()
+
+    def test_scanner_rejection_invalidates_affected_token(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        received=int(now.timestamp()*1000)
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(1,{},None,received)]),
+               "ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account"}):
+            drain("owner",state,now)
+        book.invalidate_listing.assert_called_once_with(
+            1,"Invalid ticker observation; observed ladder path uncertain",received)
+
+    def test_research_rejection_invalidates_affected_token(self):
+        from app.services.stepup_unified_session import UnifiedPaperSession
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        received=int(now.timestamp()*1000)
+        session=UnifiedPaperSession.__new__(UnifiedPaperSession)
+        session.original=Mock(day="2026-12-11",token_to_key={1:"a"})
+        session.last_ticker_receipt=-1
+        session.ticker_observations=0
+        session.ticker_rejected=0
+        session._consume_ticks([{"token":1,"received_ms":received,
+                                 "tick":{},"opening":None}],now,True)
+        self.assertEqual(session.ticker_rejected,1)
+        session.original.invalidate_listing.assert_called_once_with(
+            1,"Invalid ticker observation; observed ladder path uncertain",received)
+
+    def test_overflow_marks_seeded_paths_interrupted(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        book=Mock(day="2026-12-11",overflow=True)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque(),"ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account"}):
+            self.assertTrue(drain("owner",state,now))
+        book.invalidate_seeded.assert_called_once_with(
+            "Ticker queue overflow; observed ladder path interrupted",int(now.timestamp()*1000))
