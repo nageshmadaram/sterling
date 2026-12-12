@@ -36,7 +36,7 @@ The operator installs the prepared summary into the server state directory at `d
 ## Unattended capture configuration
 
 Use a clean, pinned research worktree, not the updating runtime checkout. Configure
-`~/.config/sterling/unified-research.json` (private permissions) with these fields:
+`/run/media/$USER/STERLING-CARD/SterlingWork/config/unified-research.json` (private permissions) with these fields:
 
 - `authorized`: explicit true to authorize broker market-data access;
 - `source_commit`: exact pinned checkout commit;
@@ -48,7 +48,7 @@ Use a clean, pinned research worktree, not the updating runtime checkout. Config
 - `interval`: 15–25 seconds (15 recommended for this experimental rolling-window implementation);
 - optional `classification`, `universe_config`, `publish_state_root` absolute paths.
 
-Use a private systemd environment file `~/.config/sterling/unified-research.env`
+Use a private systemd environment file `/run/media/$USER/STERLING-CARD/SterlingWork/config/unified-research.env`
 with `STERLING_UNIFIED_PYTHON` pointing to the installed backend interpreter and
 `PYTHONPATH` containing the pinned worktree backend and root. Supply the existing
 authorized credential-decryption environment securely; do not copy credentials
@@ -320,3 +320,15 @@ acceptance; the previous exact commit 447f1cd67cf6ea031e5b690989c6c4b2fdcd3709
 passed CI 48823494907. Runtime evidence from an older deployed commit does not
 validate this branch. Verify the intended runtime release before collecting
 any actual-session evidence.
+
+### Managed SD-card launcher
+
+Use `scripts/run-stepup-unified-on-card.sh --check` with the private research
+environment loaded to preflight the configuration without starting capture.
+Set `STERLING_UNIFIED_SOURCE_ROOT` to the exact pinned checkout on the encrypted
+card and `STERLING_UNIFIED_PYTHON` to its installed research interpreter. The
+managed service uses this wrapper, checks the card before application imports,
+requires every configured research path on the encrypted card, and enforces a
+minimum 2 GiB reserve. The installer remains disabled-only; it does not create
+account credentials or invent a research configuration. Raw capture CLI usage
+is not automatically confined by this service wrapper.
