@@ -9,20 +9,21 @@ from datetime import time
 import json
 import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from types import SimpleNamespace
-
-from scripts.run_stepup_unified_research import replay, read, write, clock, digest
+from scripts.run_stepup_unified_research import reproduce, read, write, clock, digest
 from app.services.stepup_unified_history import validate_summary, COUNTS, METRICS
 from app.services.stepup_unified_coverage import issues_for_coverage
 
 
 def prepare(source, output):
     source=source.resolve()
-    with TemporaryDirectory() as tmp:
-        reproduced=Path(tmp)/"replayed.json"
-        replay(SimpleNamespace(capture=source,output=reproduced))
-        result=read(reproduced)
+    # Verify exact replay in memory rather than writing the entire detailed
+    # event ledger to the system temporary filesystem.
+    original=read(source/"report.json")
+    if original.get("capture_completed") is not True:
+        raise ValueError("completed capture report required")
+    result=reproduce(source,completed=True)
+    if result!=original:
+        raise ValueError("replay does not reproduce frozen capture report")
     manifest=read(source/"manifest.json")
     if digest(source/"manifest.json")!=result["manifest_sha256"]:
         raise ValueError("manifest changed after replay")
