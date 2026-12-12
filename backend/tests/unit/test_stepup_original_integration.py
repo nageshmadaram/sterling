@@ -852,3 +852,63 @@ class OptionDepthAttribution(unittest.TestCase):
         for invalid in (True,1.0,0,-1,None):
             self.assertFalse(quote_matches_contract({**contract,"lot_size":invalid},
                                                     {"instrument_token":1}))
+
+
+class PaperEntryDepthRetry(unittest.TestCase):
+    """Lifecycle controls only; no profitability or market-data claims."""
+    def _run_frames(self, invalidate=False):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from app.services.stepup_unified_paper import PaperLane
+
+        limits=SimpleNamespace(capital=10000,max_session_loss_fraction=.1)
+        lane=PaperLane("stock",limits,slippage_bps=0,
+                       premium_risk_fraction=.2,max_spread_fraction=.1)
+        base=datetime(2026,12,11,10,0,tzinfo=IST)
+        key="NSE:TEST"
+        ident=("TEST",1)
+        contract={"key":"NFO:TEST","exchange":"NFO","side":"CE",
+                  "expiry":"2026-12-31","strike":100,"lot_size":1,
+                  "instrument_token":1}
+        row={"symbol":key,"economic_id":ident[0],"transitions":1,
+             "direction":"BUY","sector":None,
+             "decisions":{"stock":{"qualified":True}}}
+        def frame(offset,quote_offset,qualified=True):
+            receipt=base+timedelta(seconds=offset)
+            quote={"quote_time":(base+timedelta(seconds=quote_offset)).isoformat(),
+                   "one_lot_cash_inr":100}
+            evaluation={"raw_watches":[row] if qualified else [],
+                        "lanes":{"stock":[row] if qualified else []}}
+            lane.step({},evaluation,{key:contract},{contract["key"]:quote},
+                      receipt-timedelta(milliseconds=500),
+                      receipt-timedelta(milliseconds=250),receipt)
+        with patch.object(lane,"entry_preview",side_effect=lambda c,q,r:q), \
+             patch("app.services.stepup_unified_paper.admission",return_value=None):
+            frame(1,0)
+            self.assertIn(ident,lane.used)
+            self.assertEqual(len(lane.pending),1)
+            frame(2,0,qualified=not invalidate)
+            self.assertFalse(lane.pending)
+            self.assertEqual(ident in lane.used,invalidate)
+            frame(3,1) # Exchange timestamp precedes cancellation.
+            self.assertFalse(lane.pending)
+            frame(4,3)
+            self.assertEqual(len(lane.pending),0 if invalidate else 1)
+            if not invalidate:
+                frame(5,3)
+                self.assertFalse(lane.pending)
+                self.assertIn(ident,lane.used)
+                frame(6,5)
+                self.assertFalse(lane.pending)
+        self.assertFalse(lane.positions)
+        return lane
+
+    def test_only_one_retry_requires_newer_depth(self):
+        lane=self._run_frames()
+        self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),2)
+        self.assertEqual(sum(e["kind"]=="ENTRY_CANCELLED" for e in lane.events),2)
+
+    def test_invalidated_signal_cannot_retry(self):
+        lane=self._run_frames(invalidate=True)
+        self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
