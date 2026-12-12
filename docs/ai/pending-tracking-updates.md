@@ -1212,7 +1212,7 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   ],
   "validation": [
     "Operator output confirmed card identity, 9.6 GiB available and SD_WORKSPACE=READY; candidate 9c5ac1ef2e51a1c75cc70fa403e418c779b5306a passed shell syntax and root path rejection. Operator subsequently created private config, pinned checkout and settings on the card with 9.4 GiB available; capture remains unauthorized.",
-    "Candidate refined to support offline preflight with authorization false and launch from pinned source. Updated revision preflight and disabled scheduler install remain pending; no production deployment, broker requests or live orders."
+    "Candidate refined to support offline preflight with authorization false and launch from pinned source. Updated revision preflight and disabled scheduler install remain pending; the operator's subsequent readiness command terminated before offline preflight. Source now additionally requires the original ticker's connected status after subscription-frame send before the open, with a 45-second bounded wait. This is not an exchange acknowledgment or a verified opening tick. No production deployment, broker requests or live orders."
   ],
   "reconciliation": "Find or update real Sterling To-do when operator tracker available; save candidate and actual host checks, then read back the genuine ID."
 }
