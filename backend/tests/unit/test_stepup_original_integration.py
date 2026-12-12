@@ -822,3 +822,33 @@ class TickerRejectionContinuity(unittest.TestCase):
             self.assertTrue(drain("owner",state,now))
         book.invalidate_seeded.assert_called_once_with(
             "Ticker queue overflow; observed ladder path interrupted",int(now.timestamp()*1000))
+
+
+class OptionDepthAttribution(unittest.TestCase):
+    """Metadata and negative-path controls; no synthetic market series."""
+    def test_same_token_cannot_identify_different_option_keys(self):
+        from app.services.stepup_unified_options import add_required_contract
+        a={"key":"NFO:METADATA_A","exchange":"NFO","side":"CE",
+           "expiry":"2026-12-31","strike":100,"lot_size":1,"instrument_token":1}
+        b={**a,"key":"NFO:METADATA_B","side":"PE"}
+        required={}
+        add_required_contract(required,a)
+        with self.assertRaisesRegex(ValueError,"multiple contract keys"):
+            add_required_contract(required,b)
+        self.assertEqual(required,{a["key"]:a})
+
+    def test_quote_token_and_contract_lot_have_exact_integer_types(self):
+        from app.services.stepup_unified_options import quote_matches_contract,preview
+        from app.services.stepup_unified_paper import bid_observation
+        contract={"instrument_token":1,"lot_size":1}
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        self.assertTrue(quote_matches_contract(contract,{"instrument_token":1}))
+        for invalid in (True,1.0,"1",0,None):
+            with self.subTest(token=invalid):
+                quote={"instrument_token":invalid}
+                self.assertFalse(quote_matches_contract(contract,quote))
+                self.assertEqual(preview(contract,quote,now)["status"],"WAIT")
+                self.assertIsNone(bid_observation(contract,quote,now,-1))
+        for invalid in (True,1.0,0,-1,None):
+            self.assertFalse(quote_matches_contract({**contract,"lot_size":invalid},
+                                                    {"instrument_token":1}))
