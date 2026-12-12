@@ -912,3 +912,61 @@ class PaperEntryDepthRetry(unittest.TestCase):
     def test_invalidated_signal_cannot_retry(self):
         lane=self._run_frames(invalidate=True)
         self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
+
+
+class PaperExitPriority(unittest.TestCase):
+    """Risk ordering controls; mocked quotes do not establish strategy returns."""
+    def test_stop_blocks_pending_fill_and_next_frame_liquidation_blocks_new_intent(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
+        from app.services.stepup_dynamic_book import ms
+        from app.services.stepup_unified_paper import PaperLane, Intent, Position
+        from app.services.stepup_unified_portfolio import Commitment
+
+        lane=PaperLane("stock",SimpleNamespace(capital=10000,max_session_loss_fraction=.1),
+                       slippage_bps=0,premium_risk_fraction=.2,max_spread_fraction=.1)
+        base=datetime(2026,12,11,10,0,tzinfo=IST)
+        held={"key":"NFO:HELD","exchange":"NFO","side":"CE","expiry":"2026-12-31",
+              "strike":100,"lot_size":1,"instrument_token":1}
+        new={**held,"key":"NFO:NEW","instrument_token":2}
+        h=Commitment("HELD",None,"CE",100)
+        n=Commitment("NEW",None,"CE",100)
+        old=Intent("NSE:HELD",("HELD",1),held,h,ms(base)-1000)
+        entry=Intent("NSE:NEW",("NEW",1),new,n,ms(base))
+        pos=Position(old,h,100,0,ms(base),UnderlyingProtection.start("BUY",100,95,110),
+                     LongPremiumProtection.start(100,1,risk_fraction=.2),ms(base))
+        lane.positions["HELD"]=pos
+        lane.pending["NEW"]=entry
+        lane.used.add(entry.ident)
+        row={"symbol":"NSE:NEW","economic_id":"NEW","transitions":1,"direction":"BUY",
+             "sector":None,"decisions":{"stock":{"qualified":True}}}
+        rows={"NSE:HELD":{"ltp":94,"data_eligible":True},
+              "NSE:NEW":{"ltp":100,"stop":95,"target":110}}
+        def frame(seconds,transition):
+            receipt=base+timedelta(seconds=seconds)
+            watch={**row,"transitions":transition}
+            evaluation={"raw_watches":[watch],"lanes":{"stock":[watch]}}
+            lane.step(rows,evaluation,{"NSE:NEW":new},{},
+                      receipt-timedelta(milliseconds=500),
+                      receipt-timedelta(milliseconds=250),receipt)
+        with patch("app.services.stepup_unified_paper.fees",return_value=0), \
+             patch("app.services.stepup_unified_paper.bid_observation",
+                   side_effect=lambda c,q,r,a:(90,ms(r)-100) if ms(r)-100>a else None), \
+             patch.object(lane,"entry_preview",side_effect=lambda c,q,r:
+                          {"quote_time":(r-timedelta(milliseconds=100)).isoformat(),
+                           "one_lot_cash_inr":100,"ask":100}), \
+             patch("app.services.stepup_unified_paper.admission",return_value=None):
+            frame(1,1)
+            self.assertEqual(pos.exit_reason,"underlying_stop")
+            self.assertEqual(set(lane.positions),{"HELD"})
+            self.assertFalse(lane.pending)
+            self.assertTrue(any(e["kind"]=="ENTRY_CANCELLED" and e["reason"]=="EXIT_PRIORITY"
+                                for e in lane.events))
+            frame(2,2)
+            self.assertFalse(lane.positions)
+            self.assertFalse(lane.pending)
+            self.assertEqual(len(lane.trades),1)
+            frame(3,2)
+            self.assertEqual(set(lane.pending),{"NEW"})
