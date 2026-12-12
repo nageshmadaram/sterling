@@ -671,7 +671,7 @@ class CaptureSafetyBoundary(unittest.IsolatedAsyncioTestCase):
             db=root/"isolated.sqlite3"
             db.touch()
             env={"STERLING_LIVE_EXECUTION":"0","STERLING_STATE_ROOT":str(root),"STERLING_DB_PATH":str(db)}
-            with patch.dict(os.environ,env), patch.object(research,"_verify_card_path",side_effect=ValueError("Sterling card unavailable")), \
+            with patch.dict(os.environ,env), patch.object(research,"require_capture_card",side_effect=ValueError("Sterling card unavailable")), \
                  patch.object(research,"source_commit") as source:
                 with self.assertRaisesRegex(ValueError,"Sterling card unavailable"):
                     await research.capture(SimpleNamespace(authorized=True,minimum_free_bytes=1))
@@ -1136,3 +1136,35 @@ class PreRequestExitTiming(unittest.TestCase):
         lane.last_at=ms(now)
         with self.assertRaisesRegex(ValueError,"noncausal"):
             lane.prepare_exits(rows,now,original_outcomes={})
+
+
+class DirectCaptureStorageBoundary(unittest.TestCase):
+    """Filesystem control fixtures; not a live host or market-data check."""
+    def test_missing_card_configuration_refuses_direct_capture(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import run_stepup_unified_research as research
+        with TemporaryDirectory() as tmp, patch.object(research.Path,"home",return_value=Path(tmp)), \
+             patch.object(research,"_verify_card_path") as verify:
+            with self.assertRaisesRegex(ValueError,"card configuration required"):
+                research.require_capture_card(Path(tmp)/"capture")
+            verify.assert_not_called()
+
+    def test_full_document_size_is_reserved_before_write(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from scripts import run_stepup_unified_research as research
+        with TemporaryDirectory() as tmp, patch.object(research,"require_capture_card") as verify, \
+             patch.object(research.shutil,"disk_usage",return_value=SimpleNamespace(free=100)) as usage:
+            target=Path(tmp)/"master.json"
+            with self.assertRaisesRegex(ValueError,"reserve insufficient"):
+                research.write_capture_document(target,{"control":"x"*100},50)
+            self.assertFalse(target.exists())
+            usage.return_value=SimpleNamespace(free=1000)
+            research.write_capture_document(target,{"control":"metadata"},50)
+            self.assertEqual(research.read(target),{"control":"metadata"})
+            with self.assertRaises(FileExistsError):
+                research.write_capture_document(target,{"control":"changed"},50)
+            self.assertEqual(research.read(target),{"control":"metadata"})
+            verify.assert_called_with(target)
