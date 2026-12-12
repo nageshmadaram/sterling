@@ -1410,3 +1410,14 @@ Why it matters: A missing price path can hide an underlying stop or target.
 Verification: 1. Invalidate only the affected seeded listing on conversion exception, leaving other listings independent. 2. Apply same handling to scanner and recorded session; test structural behavior without market data.
 Validation: Implemented in 9979b55e0b87 and d13e30958dda; four control regression definitions in b7590ff58bb6. Candidate CI run 49013058110 was in progress at last check. No market series or fills generated. Invalid conversion exceptions and queue overflow covered; silent nonaccepted ticker samples and full restart recovery remain separate review items.
 Delivery status: Candidate only; no local configuration, deployment or live order activation.
+
+
+## Option identity and depth attribution — 13 December 2026
+
+Todo ID: pending:stepup-option-depth-identity-20261213
+Tracking status: unavailable
+User summary: Prevent a broker token from identifying two distinct requested option listings; require exact positive integer token and lot metadata in depth admission.
+Why it matters: Incorrect option attribution invalidates both signal execution and net profitability comparisons.
+Verification: 1. Check CE/PE pair keys and token identity across required contracts. 2. Use a shared strict quote identity guard for entry and exit. 3. Add non-market metadata/control regressions.
+Validation: Not run.
+Delivery status: Candidate only.
