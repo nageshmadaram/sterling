@@ -55,7 +55,7 @@ authorized credential-decryption environment securely; do not copy credentials
 into repository files or reports. The broker must already be logged in at capture
 start; the scheduler never performs login or bypasses broker authorization.
 
-Use `python -m scripts.run_stepup_unified_daily --config /absolute/config.json --check` with the pinned research environment and `STERLING_LIVE_EXECUTION=0` to validate setup without broker requests or DB writes. `bash scripts/install-stepup-unified-timer.sh --install-disabled` installs disabled user units after local permission and systemd syntax checks. It never enables the timer or starts capture. Configuration and authorized credential access must be supplied locally.
+Use `python -m scripts.run_stepup_unified_daily --config /absolute/config.json --check` with the pinned research environment and `STERLING_LIVE_EXECUTION=0` to validate setup without broker requests or DB writes. Offline `--check` accepts `authorized: false`; actual capture still requires explicit `authorized: true`. `bash scripts/install-stepup-unified-timer.sh --install-disabled` installs disabled user units after local permission and systemd syntax checks. It never enables the timer or starts capture. Configuration and authorized credential access must be supplied locally.
 
 Coverage summaries now separate expected candidate observations, fresh underlyings, paired option contracts, ready market breadth, missing/invalid CE and PE depth, unresolved identities and sector mapping. Coverage thresholds remain research hypotheses. A low-coverage session is not evidence of zero opportunity.
 
@@ -327,7 +327,7 @@ Use `scripts/run-stepup-unified-on-card.sh --check` with the private research
 environment loaded to preflight the configuration without starting capture.
 Set `STERLING_UNIFIED_SOURCE_ROOT` to the exact pinned checkout on the encrypted
 card and `STERLING_UNIFIED_PYTHON` to its installed research interpreter. The
-managed service uses this wrapper, checks the card before application imports,
+managed service starts this wrapper from the configured pinned checkout, checks the card before application imports,
 requires every configured research path on the encrypted card, and enforces a
 minimum 2 GiB reserve. The installer remains disabled-only; it does not create
 account credentials or invent a research configuration. Raw capture CLI usage
