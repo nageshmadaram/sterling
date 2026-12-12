@@ -1,0 +1,19 @@
+name: Deploy request and dependency checks
+on:
+  push:
+    branches: [fix/deploy-invocation-and-storage-20261212]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate shell syntax
+        run: bash -n scripts/deploy.sh
+      - name: Run deployment regression tests
+        run: python3 -m unittest discover -s scripts/tests -p test_deploy_request_reporting.py -v

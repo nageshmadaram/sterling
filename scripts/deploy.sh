@@ -11,21 +11,61 @@ phase=initializing
 target=unknown
 report() { printf 'DEPLOY_STATUS=%s PHASE=%s TARGET=%s ACTION=%s\n' "$1" "$phase" "$target" "$2" >&2; }
 fail() { report blocked "$*"; exit 2; }
-trap 'rc=$?; report failed "exit=$rc; inspect journalctl --user -u sterling-routine-deploy.service"; exit "$rc"' ERR
+trap 'rc=$?; report failed "exit=$rc; inspect the current invocation and dependency state"; exit "$rc"' ERR
+# A journal tail is not an invocation. Bound manual output to this request's
+# wall-clock window, including manager-side failures before ExecStart.
+journal_now() { date '+%Y-%m-%d %H:%M:%S.%6N'; }
+journal_window() {
+  local start="$1" end="$2"
+  shift 2
+  journalctl --user "$@" --since "$start" --until "$end" --no-pager -o short-iso-precise || true
+}
+show_deploy_result() {
+  systemctl --user show sterling-routine-deploy.service \
+    -p ActiveState -p SubState -p Result -p ExecMainStatus \
+    -p ExecMainStartTimestamp -p ExecMainExitTimestamp -p InvocationID || true
+}
+# Keep the actual installed dependency contract. Check the card before
+# stopping a healthy service, never bypass the identity/free-space guard.
+storage_preflight() {
+  local unit="$1" required start rc
+  if ! required="$(systemctl --user show "$unit" -p Requires --value)"; then
+    report blocked "SERVICE_DEPENDENCIES_UNAVAILABLE: $unit not restarted"
+    return 1
+  fi
+  if [[ " $required " != *" sterling-storage-card.service "* ]]; then return 0; fi
+  start="$(journal_now)"
+  if systemctl --user start sterling-storage-card.service; then return 0; else rc=$?; fi
+  report blocked "STORAGE_DEPENDENCY_FAILED: $unit not restarted (exit=$rc)"
+  systemctl --user show sterling-storage-card.service -p ActiveState -p SubState -p Result -p ExecMainStatus || true
+  journal_window "$start" "$(journal_now)" -u sterling-storage-card.service
+  return "$rc"
+}
+service_action() {
+  local verb="$1" unit="$2" start rc
+  start="$(journal_now)"
+  if systemctl --user "$verb" "$unit"; then return 0; else rc=$?; fi
+  report blocked "SERVICE_ACTION_FAILED: $verb $unit (exit=$rc)"
+  systemctl --user show "$unit" -p ActiveState -p SubState -p Result -p Requires -p Requisite -p BindsTo -p After || true
+  systemctl --user --failed --no-legend --no-pager || true
+  journal_window "$start" "$(journal_now)" -u sterling-storage-card.service
+  # The user manager's unit messages contain dependency/exit status without
+  # copying arbitrary application logs into the deployment receipt.
+  journal_window "$start" "$(journal_now)" -u "$unit" _COMM=systemd
+  return "$rc"
+}
 mode="${1:-}"
 [[ $# -le 1 && ( -z "$mode" || "$mode" == --install || "$mode" == --poll || "$mode" == --status ) ]] || fail 'Usage: bash scripts/deploy.sh [--install|--poll|--status]'
 if [[ "$mode" == --status ]]; then
   [[ "$(realpath "$HOME/Sterling")" == "$ROOT" ]] || fail 'PRODUCTION_ROOT_REQUIRED: status describes the configured host'
   printf 'CHECKOUT=%s\nLAST_FETCHED_MAIN=%s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)"
   findmnt -T "$ROOT" -o SOURCE,FSTYPE,OPTIONS || true
-  systemctl --user show sterling-routine-deploy.service \
-    -p ActiveState -p SubState -p Result -p MainPID || true
+  show_deploy_result
   systemctl --user show sterling-routine-deploy.timer \
     -p ActiveState -p NextElapseUSecMonotonic || true
   systemctl --user show sterling-branch-cleanup.service \
     -p ActiveState -p SubState -p Result || true
-  journalctl --user -u sterling-routine-deploy.service -n 15 --no-pager -o cat || true
-  printf 'STATUS_ONLY: no deployment, restart, backup or verification requested\n'
+  printf 'STATUS_ONLY: current service result above; historical logs omitted; no deployment, restart, backup or verification requested\n'
   exit 0
 fi
 if [[ "$mode" == --install ]]; then
@@ -61,8 +101,19 @@ fi
 # also serialize against the service via the same worktree-scoped advisory lock.
 if [[ "$mode" != --poll ]]; then
   result=0
+  started="$(journal_now)"
   systemctl --user start sterling-routine-deploy.service || result=$?
-  journalctl --user -u sterling-routine-deploy.service -n 25 --no-pager -o cat || true
+  finished="$(journal_now)"
+  phase=request_result
+  target="$(git rev-parse --verify origin/main 2>/dev/null || printf unknown)"
+  journal_window "$started" "$finished" -u sterling-routine-deploy.service
+  show_deploy_result
+  if (( result == 0 )); then
+    report complete 'Current systemd deployment request succeeded; verify release status separately'
+  else
+    report failed "Current systemd deployment request failed (exit=$result)"
+    systemctl --user --failed --no-legend --no-pager || true
+  fi
   exit "$result"
 fi
 phase=concurrency
@@ -140,18 +191,22 @@ fi
 if ! systemctl --user is-active --quiet sterling-backend.service; then
   restart=true
 fi
+if [[ "$restart" == true ]]; then
+  phase=backend_storage
+  storage_preflight sterling-backend.service
+fi
 phase=checkout
 if [[ "$head" != "$target" ]]; then
   checkout_write merge --ff-only "$target"
 fi
-# No pre-deployment storage probe, clean-tree audit, dependency/migration
+# No general storage/clean-tree audit, dependency/migration
 # manifest gate, broker inventory, local exposure, SAFE MODE or HALT gate.
 # Native Git/filesystem/service errors still propagate. Actual dependency
 # installation or migration may still be needed for a particular change.
 if [[ "$restart" == true ]]; then
   phase=backend_restart
   report running 'Restarting development backend; no trading settings changed'
-  systemctl --user restart sterling-backend.service
+  service_action restart sterling-backend.service
 fi
 # Cleanup is independent of release completion and runs in a separate unit.
 # Throttle scheduling on healthy polls; leases and exact-public checks remain
@@ -176,7 +231,8 @@ schedule_cleanup() {
 # to the pre-update checkout/backend, activate the committed reviewed pin.
 phase=web_start
 if ! systemctl --user is-active --quiet sterling-web.service; then
-  systemctl --user start sterling-web.service
+  storage_preflight sterling-web.service
+  service_action start sterling-web.service
 fi
 phase=web_manager
 manager_status="$(timeout 20s ./sterling.sh status 2>/dev/null || true)"
@@ -243,7 +299,8 @@ PYENROLL
 )"
 if [[ "$enrollment" == manual ]]; then
   bash scripts/enable_remote_ui_updates.sh
-  systemctl --user restart sterling-web.service
+  storage_preflight sterling-web.service
+  service_action restart sterling-web.service
 elif [[ "$enrollment" == unknown ]]; then
   report advisory 'Publisher enrollment unverified; inspect status if the frontend does not update'
 fi
