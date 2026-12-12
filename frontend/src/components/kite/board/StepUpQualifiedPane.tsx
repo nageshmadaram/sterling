@@ -45,15 +45,16 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
         const low=Math.min(r.stop,r.target),high=Math.max(r.stop,r.target);
         const pos=(value:number)=>high>low?Math.max(0,Math.min(100,100*(value-low)/(high-low))):50;
         return <article key={r.key} className="stepup-qualified-card" aria-label={r.symbol+' '+r.watch_side+' underlying watch'}>
-          <div className="stepup-qualified-head"><div><strong>{r.symbol} {contract?contract.strike+' ':''}<span className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side}</span></strong><span className="stepup-sub">{contract?.expiry??'Contract unavailable'} · {r.sector??'Unclassified'}</span></div><span className="stepup-sub">{r.trigger_time??'—'} IST</span></div>
-          <div className="stepup-qualified-levels"><span>Underlying LTP <strong>{px(r.ltp)}</strong></span><span>R/R <strong>{px(r.reward_risk)}</strong></span></div>
+          <div className="stepup-qualified-head"><div><strong>{r.symbol} {contract?contract.strike+' ':''}<span className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side}</span></strong><span className="stepup-sub">{contract?.expiry??'Contract unavailable'} · {r.sector??'Unclassified'}</span></div><span className="stepup-sub">Watch · {r.trigger_time??'—'} IST</span></div>
+          <div className="stepup-qualified-levels"><span>Underlying entry <strong>{px(r.entry)}</strong></span><span>Underlying LTP <strong>{px(r.ltp)}</strong></span><span>R/R <strong>{px(r.reward_risk)}</strong></span></div>
+          <div className="stepup-qualified-detail">{observed?<span>Observed option bid {px(p?.bid)} · Ask {px(p?.ask)}</span>:<span>Option depth unavailable or stale</span>}</div>
           <details className="stepup-watch-details"><summary>Underlying levels &amp; option details</summary><div className="stepup-qualified-scale" aria-label={'Underlying stop '+px(r.stop)+', entry '+px(r.entry)+', target '+px(r.target)}>
             <span className="stepup-qualified-marker" style={{left:pos(r.entry)+'%'}} title="Original ladder entry"/>
             <span className="stepup-qualified-spot" style={{left:pos(r.ltp)+'%'}} title="Observed underlying LTP"/>
           </div>
           <div className="stepup-qualified-levels"><span>{r.watch_side==='CE'?'Stop':'Target'} <strong>{px(low)}</strong></span><span>Entry <strong>{px(r.entry)}</strong></span><span>{r.watch_side==='CE'?'Target':'Stop'} <strong>{px(high)}</strong></span></div>
           <div className="stepup-qualified-detail"><span>{r.key} · Lot {contract?.lot_size??'—'}</span><span>Market {r.market_state??'UNKNOWN'} · Sector {r.sector_state??'UNKNOWN'}</span><span>Signal {r.trigger_time??'—'} IST</span></div>
-          <div className="stepup-qualified-detail">{observed?<><span>Observed bid {px(p?.bid)} · Ask {px(p?.ask)}</span><span>One-lot cash ₹{px(p?.one_lot_cash_inr)} · modeled friction ₹{px(p?.round_trip_friction_inr)}</span></>:<span>Option depth unavailable or stale — no executable option entry</span>}</div>
+          <div className="stepup-qualified-detail">{observed&&<span>One-lot cash ₹{px(p?.one_lot_cash_inr)} · modeled friction ₹{px(p?.round_trip_friction_inr)}</span>}<span>Underlying watch; no executable option entry.</span></div>
         </details></article>;
       }):null}
     </div>
