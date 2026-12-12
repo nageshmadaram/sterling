@@ -24,8 +24,8 @@ IST=ZoneInfo("Asia/Kolkata")
 SCHEMA="stepup-next-observed-history-v1"
 MAX_BYTES=4*1024*1024
 MAX_ROWS=4096
-RETENTION_DAYS=7
-MIN_FREE=512*1024*1024
+RETENTION_DAYS=90
+MIN_FREE=2*1024*1024*1024
 MODES=("unified","sectoral")
 MAX_AUDIT=3000
 
@@ -42,7 +42,7 @@ def _verify_card_path(path):
     # startup. Refuse runtime history writes if its configured mount is lost
     # or the state location resolves outside that filesystem.
     marker=Path.home()/".config/sterling/storage-card.json"
-    if not marker.exists():
+    if not marker.exists() and not marker.is_symlink():
         return
     st=marker.lstat()
     if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
@@ -125,6 +125,16 @@ def _read(path,day,scope):
 
 
 def _validate_row(row,day):
+    if "rank" in row:
+        rank=row["rank"]
+        if type(rank) is not int or not 1<=rank<=MAX_AUDIT or type(row.get("highlighted")) is not bool:
+            raise ValueError("invalid observed rank")
+        if row["mode"]=="unified" and row["highlighted"]!=(rank<=5):
+            raise ValueError("invalid unified highlight")
+        if row["mode"]=="sectoral":
+            sr=row.get("sector_rank")
+            if type(sr) is not int or not 1<=sr<=rank or row["highlighted"]!=(sr<=2):
+                raise ValueError("invalid sector highlight")
     for field in ("key","symbol","economic_id"):
         if not isinstance(row.get(field),str) or not row[field] or len(row[field])>256:
             raise ValueError("invalid listing identity")
@@ -194,6 +204,10 @@ def observation_rows(result,stamp):
 def _validate_audit(row,day):
     if not isinstance(row,dict) or not isinstance(row.get("key"),str) or not row["key"].startswith(("NSE:","BSE:")) or len(row["key"])>256:
         raise ValueError("invalid audit identity")
+    if not isinstance(row.get("symbol"),str) or not row["symbol"] or len(row["symbol"])>256:
+        raise ValueError("invalid audit symbol")
+    if row.get("sector") is not None and (not isinstance(row["sector"],str) or len(row["sector"])>256):
+        raise ValueError("invalid audit sector")
     for mode in MODES:
         d=row.get(mode)
         if not isinstance(d,dict) or d.get("state") not in ("WAIT","NOT_QUALIFIED","UNAVAILABLE","QUALIFIED") or d.get("stage") not in (None,0,1,2,3,4,5,6):
@@ -207,6 +221,16 @@ def _validate_audit(row,day):
             v=d.get(field)
             if v is not None and (type(v) is not int or not 1<=v<=MAX_AUDIT):
                 raise ValueError("invalid audit rank")
+        if d["state"]=="QUALIFIED":
+            if d["stage"] not in (5,6) or d.get("rank") is None:
+                raise ValueError("qualified audit lacks rank")
+        elif d.get("rank") is not None:
+            raise ValueError("unqualified audit has qualified rank")
+        if d.get("direction") not in (None,"BUY","SELL"):
+            raise ValueError("invalid audit direction")
+        rr=d.get("reward_risk")
+        if rr is not None and (type(rr) not in (int,float) or not isfinite(rr)):
+            raise ValueError("invalid audit reward/risk")
 
 
 def audit_rows(result):
