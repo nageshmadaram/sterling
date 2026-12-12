@@ -154,8 +154,10 @@ async def capture(args):
                 raise ValueError("no supported original ladder instruments")
             if len(tokens)>3000:
                 raise ValueError("original ticker capture exceeds configured socket capacity")
-            if datetime.now(IST).time()>=time(9,15,20):
+            opening_deadline=datetime.combine(now.date(),time(9,15),tzinfo=IST)
+            if datetime.now(IST)>=opening_deadline:
                 raise ValueError("original ticker capture requires pre-open enrollment")
+            subscribed=asyncio.Event()
             async def on_ticks(ticks):
                 nonlocal tick_overflow
                 stamp=monotonic_time.time_ns()//1_000_000
@@ -176,11 +178,26 @@ async def capture(args):
                 nonlocal tick_gap,tick_ever_connected
                 if status.get("connected") is True:
                     tick_ever_connected=True
-                elif tick_ever_connected:
-                    tick_gap=True
+                    # KiteTicker emits this after sending subscribe and mode frames.
+                    # It is not an exchange acknowledgment or opening-tick proof.
+                    subscribed.set()
+                else:
+                    subscribed.clear()
+                    if tick_ever_connected and datetime.now(IST)>=opening_deadline:
+                        tick_gap=True
             ticker=KiteTicker(account.api_key,account.access_token,on_ticks=on_ticks,on_status=on_status)
             await ticker.subscribe(sorted(tokens),mode="full")
             await ticker.start()
+            remaining=(opening_deadline-datetime.now(IST)).total_seconds()
+            if remaining<=0:
+                raise ValueError("original ticker enrollment missed pre-open deadline")
+            try:
+                await asyncio.wait_for(subscribed.wait(),timeout=min(45.,remaining))
+            except asyncio.TimeoutError:
+                raise ValueError("original ticker subscription frames not sent before pre-open readiness deadline") from None
+            if not subscribed.is_set() or not ticker.connected or datetime.now(IST)>=opening_deadline:
+                raise ValueError("original ticker not ready before market open")
+            print("ORIGINAL_TICKER_SUBSCRIBE_SENT_BEFORE_OPEN=TRUE",flush=True)
 
         def take_ticks(receipt):
             nonlocal tick_gap

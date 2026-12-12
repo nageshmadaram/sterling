@@ -1186,3 +1186,34 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 - Branch: `fix/stepup-classification-import-20261212`. Operator reported repeated browser JSON parse failures during manual paste; exact failed textarea bytes unavailable.
 - Implemented direct UTF-8 JSON file selection, drag/drop, parsed row count, explicit save, paste fallback, and restricted public HTTPS raw GitHub/Gist JSON URL preview. No arbitrary network fetches, redirects, credentials, automatic save or live execution changes. Existing account-scoped validation retained. URL transport regression checks added.
 - Live Arc tracker unavailable; reconcile this pending entry after authenticated access. Publication/runtime and authenticated import verification must be reported separately; no market performance assertion.
+
+
+## Unified encrypted SD workspace — 12 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:unified-sd-workspace-20261212",
+  "status": "pending",
+  "title": "Use verified SD-card workspace for Unified research",
+  "branch": "fix/unified-card-workspace-20261212",
+  "goal": "Prevent the managed Unified research launcher and verifier from defaulting to Ubuntu root storage; retain the existing card identity guard.",
+  "scope": "Shell workspace helper, Unified verification and disabled timer installer, daily service wrapper, operational documentation. No production service changes or market execution.",
+  "blocker": "The authenticated host tracker and installed runtime are not directly accessible; operator verified card identity and session workspace, but scheduler config remains missing.",
+  "plan": [
+    "Reuse installed identity verifier and reject non-card paths.",
+    "Keep private research config, temp and cache paths on encrypted volume.",
+    "Verify candidate on operator host, configure account-scoped collector without enabling live execution.",
+    "Audit remaining Sterling entrypoints separately."
+  ],
+  "verification": [
+    "In the guarded SD terminal fetch the candidate, syntax-check its shell scripts and execute only the storage helper.",
+    "Confirm root path rejection and card paths for temp and caches.",
+    "After validated private configuration, run disabled installer and preflight; no capture until explicitly authorized."
+  ],
+  "validation": [
+    "Operator output confirmed card identity, 9.6 GiB available and SD_WORKSPACE=READY; candidate 9c5ac1ef2e51a1c75cc70fa403e418c779b5306a passed shell syntax and root path rejection. Operator subsequently created private config, pinned checkout and settings on the card with 9.4 GiB available; capture remains unauthorized.",
+    "Candidate refined to support offline preflight with authorization false and launch from pinned source. Updated revision preflight and disabled scheduler install remain pending; the operator's subsequent readiness command terminated before offline preflight. Source now additionally requires the original ticker's connected status after subscription-frame send before the open, with a 45-second bounded wait. This is not an exchange acknowledgment or a verified opening tick. No production deployment, broker requests or live orders."
+  ],
+  "reconciliation": "Find or update real Sterling To-do when operator tracker available; save candidate and actual host checks, then read back the genuine ID."
+}
+```
