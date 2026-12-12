@@ -25,6 +25,7 @@ from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_paper import PaperLane
 from app.services.strategy_universe import validate_config
 from app.services.stepup_classification import validate_document
+from app.services.stepup_next_observed_history import _verify_card_path
 
 IST=ZoneInfo("Asia/Kolkata")
 
@@ -109,6 +110,7 @@ def preflight(config):
             raise ValueError("required file unavailable: "+k)
     source=Path(config["source_db"]).expanduser().resolve()
     base=Path(config["research_root"]).expanduser()
+    _verify_card_path(base)
     if base.is_symlink() or source.is_relative_to(base.resolve()):
         raise ValueError("research root must be separate from source database")
     if base.exists() and (not base.is_dir() or base.stat().st_uid!=os.getuid() or base.stat().st_mode&0o077):
@@ -161,6 +163,7 @@ def run(config):
     base=Path(config["research_root"]).expanduser().absolute()
     if base.is_symlink():
         raise ValueError("research root must not be a symlink")
+    _verify_card_path(base)
     base=require_private_directory(base.resolve())
     commit=source_commit()
     if commit!=config["source_commit"]:
@@ -196,10 +199,13 @@ def run(config):
             raise ValueError("daily allocation date changed")
         if shutil.disk_usage(base).free<reserve+snapshot_bytes(source):
             raise ValueError("insufficient storage reserve before attempt")
+        _verify_card_path(day_dir)
         run_dir=allocate_attempt(day_dir,now)
         state=require_private_directory(run_dir/"state")
         db=state/"research.sqlite3"
+        _verify_card_path(db)
         snapshot(source,db)
+        _verify_card_path(db)
         if shutil.disk_usage(base).free<reserve:
             raise ValueError("storage reserve exhausted during snapshot")
         if datetime.now(IST).time()>=time(9,15):
@@ -218,6 +224,7 @@ def run(config):
         subprocess.run(command,env=env,check=True)
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
+        _verify_card_path(run_dir)
         summary=run_dir/"summary.json"
         subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
                         "--capture",str(capture),"--output",str(summary)],env=env,check=True)
@@ -226,6 +233,7 @@ def run(config):
         # publication only for this verified scope.
         if config.get("publish_state_root"):
             dest=Path(config["publish_state_root"]).expanduser().resolve(strict=True)/"data"/"stepup-unified"/scope
+            _verify_card_path(dest)
             dest=require_private_directory(dest)
             target=dest/(day+".json")
             temp=dest/("."+day+"."+str(os.getpid())+".tmp")
@@ -234,6 +242,7 @@ def run(config):
                     f.write(summary.read_bytes())
                     f.flush()
                     os.fsync(f.fileno())
+                _verify_card_path(dest)
                 os.link(temp,target)
                 fd=os.open(dest,os.O_RDONLY|os.O_DIRECTORY)
                 try:
