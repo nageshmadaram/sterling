@@ -1382,3 +1382,31 @@ Why it matters: Prevent a failed or misplaced capture from wasting a market sess
 Verification: 1. Review scheduler source. 2. Verify mounted card config on host.
 Validation: Source commits a548fe7099cd, cd985cf0a29f, ae94cc908385, 5926af91a554 and 1711e4f4b5bf confirmed. Added two control regression definitions; new CI not verified. Canonical config path is ignored by Git via .runtime/. Existing enabled timer requires explicit local migration; no private configs created, no host changes, no capture or live execution.
 Delivery status: Candidate only.
+
+
+## StepUp Next consolidated priority register — 13 December 2026
+
+The eight active priorities remain the master register; older requirements are retained as subitems. Source implementation, CI, local acceptance, and market evidence are separate gates. None is declared fully closed merely because CI passes.
+
+| ID | Priority and outstanding acceptance | Current boundary |
+|---|---|---|
+| P0-1 | Authenticated Kite ingestion; continuous browser-independent scanner, genuine opening ticker, restart/gap handling, shared subscription/quote limits, timing and account isolation | Source present; authenticated runtime and complete restart recovery unverified |
+| P0-2 | Dynamic NSE/BSE equities/indices with NFO/BFO contracts; identity deduplication, dated ISIN/sector metadata, editable account scope, missing coverage, correct Unified max 5 and Sectoral max 2 | Source present; broker universe, classification and authenticated browser unverified |
+| P0-3 | Real CE/PE near-ATM paired depth, exact contract/lot identity, held/pending coverage, quote timestamps and quantities, spread/slippage and missing data; full-chain capture not implied | Source present; genuine paired depth and cadence not demonstrated |
+| P0-4 | Original underlying generator preserved; common confirmation, momentum and reward/risk rules, no late/exhausted entry; option premium momentum, initial loss protection distinct from trailing, delayed/volatility-aware trailing, earlier executable exit evidence; actual stop/target/exit and missed-opportunity audit | Lifecycle source present; strategy improvements require evidence and explicit comparison, no silent rule changes |
+| P0-5 | Scheduler, private SD-card config, pre-open authentication, permissions, DB, clock/calendar, quota coordination, recovery and no live orders | 0b51025cbbd1 CI success 49012458215; host configuration/migration and authenticated capture outstanding |
+| P0-6 | Net expectancy, fees, spread/slippage, whole lots, drawdown, matched seven-policy comparison including stock-only control, independent held-out sessions | Insufficient genuine evidence; no promotion |
+| P1-7 | Historical qualification and persistence, date navigation, historical-only recovery, no actionable restoration on discontinuity, visible errors and stale state; UI selectors and research separation | Source corrected; runtime/browser acceptance and complete raw-tick recovery outstanding |
+| P1-8 | Recurring Sterling storage exhaustion; card-only app data/config/cache/temp/output, no fallback, reserve, retention/recovery and no blind lock cleanup | Source safeguards present; local enforcement and storage attribution unverified |
+
+Deferred but retained: historical candle conflicts (115), missing PE/depth and point-in-time metadata, SterlingLake audit, actual weighted breadth/benchmark disagreement and selective divergence, exhaustion and IV/theta research, opening gap handling, partial fills, minimum tick, conditional target extension, out-of-sample tuning, merge/deploy acceptance. These are not proved enhancements. Do not modify unrelated strategies or activate live execution. The register reflects available chat/handover; it is not a claim of verbatim completeness.
+
+## Ticker rejection continuity — 13 December 2026
+
+Todo ID: pending:stepup-ticker-rejection-continuity-20261213
+Tracking status: unavailable
+User summary: An invalid ticker conversion must not leave a previously seeded affected listing eligible for a new watch or a fabricated observed outcome.
+Why it matters: A missing price path can hide an underlying stop or target.
+Verification: 1. Invalidate only the affected seeded listing on conversion exception, leaving other listings independent. 2. Apply same handling to scanner and recorded session; test structural behavior without market data.
+Validation: Not run.
+Delivery status: Candidate only.
