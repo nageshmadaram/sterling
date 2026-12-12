@@ -1347,3 +1347,38 @@ Why it matters: Prevent inconsistent lot size, side or expiry from contaminating
 Delivery status: Candidate implementation committed; no host changes.
 Verification: 1. Review aggregation. 2. Run focused metadata checks. 3. Verify real capture.
 Validation: Source commits ce9fb92d8ec6, c14459e78a6b, c16e60051273 and regression definitions 39aaf8576ef1 confirmed by GitHub writes. New tests and authenticated market validation not run. Existing host backend and frontend healthy; local main does not include candidate. No repeated root diagnostics, deployment or orders.
+
+
+## StepUp scheduler preflight — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-scheduler-preflight-20261213",
+  "status": "pending",
+  "title": "StepUp scheduled research card preflight",
+  "branch": "fix/stepup-history-status-20261212",
+  "goal": "Reject unconfigured card or off-card scheduled research paths before data capture.",
+  "scope": "Daily scheduler preflight and local configuration path validation; no host service or order changes.",
+  "blocker": "Live tracker and authenticated host unavailable; operator's last output showed missing research config and enabled timer.",
+  "plan": [
+    "Require installed card marker for scheduled research.",
+    "Verify all research input and output paths, including config and publication, before snapshot.",
+    "Add non-market control regression definitions."
+  ],
+  "verification": [
+    "1. Run focused control checks on candidate.",
+    "2. Confirm operator configuration files are on the mounted card and scheduler references them.",
+    "3. Perform authorized read-only capture on a regular session."
+  ],
+  "validation": [
+    "Previous candidate 6507943cf8f8 CI success, run 49011844274. New checks not run."
+  ],
+  "reconciliation": "Update and read back actual Sterling To-do when authenticated runtime is available."
+}
+```
+
+User summary: Fail early when scheduled research storage or configuration is invalid.
+Why it matters: Prevent a failed or misplaced capture from wasting a market session.
+Verification: 1. Review scheduler source. 2. Verify mounted card config on host.
+Validation: In progress.
+Delivery status: Candidate only.
