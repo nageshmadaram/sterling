@@ -360,6 +360,19 @@ def active_accounts(now):
     return active
 
 
+async def _persist_observed_history(uid,aid,stamp,result):
+    """Fail closed on malformed observations and expose the failure to runtime status."""
+    try:
+        observations=observed_history.observation_rows(result,stamp)
+        audit=observed_history.audit_rows(result)
+        if not observations and not audit:
+            return None
+        return await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
+            result["session_date"],observations,audit=audit)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return "HISTORY_WRITE_UNAVAILABLE"
+
+
 async def supervise():
     """Read-only pre-open enrollment and shared context refresh without a browser."""
     from types import SimpleNamespace
@@ -387,14 +400,8 @@ async def supervise():
                     current=_states.get(universe.config_key(uid,aid))
                     if current and current["identity"][:2]==(result["session_date"],stamp):
                         current["supervisor_last_cycle_at"]=result["evaluated_at"]
-                    observations=observed_history.observation_rows(result,stamp)
-                    audit=observed_history.audit_rows(result)
-                    if observations or audit:
-                        try:
-                            status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
-                                result["session_date"],observations,audit=audit)
-                        except (OSError,ValueError,TypeError,KeyError):
-                            status="HISTORY_WRITE_UNAVAILABLE"
+                    status=await _persist_observed_history(uid,aid,stamp,result)
+                    if status is not None:
                         state=_states.get(universe.config_key(uid,aid))
                         if state and state["identity"][:2]==(result["session_date"],stamp):
                             state["observed_history_status"]=status
