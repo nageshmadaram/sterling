@@ -1344,6 +1344,6 @@ User summary: Reject contradictory option metadata in shared research quote requ
 User detail: Compare complete listed identity rather than token alone; moving selection spot is not identity.
 Why it matters: Prevent inconsistent lot size, side or expiry from contaminating modeled entries and exits.
 
-Delivery status: Candidate implementation in progress; no host changes.
+Delivery status: Candidate implementation committed; no host changes.
 Verification: 1. Review aggregation. 2. Run focused metadata checks. 3. Verify real capture.
-Validation: New tests not yet run.
+Validation: Source commits ce9fb92d8ec6, c14459e78a6b, c16e60051273 and regression definitions 39aaf8576ef1 confirmed by GitHub writes. New tests and authenticated market validation not run. Existing host backend and frontend healthy; local main does not include candidate. No repeated root diagnostics, deployment or orders.
