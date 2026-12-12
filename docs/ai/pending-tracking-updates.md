@@ -1310,3 +1310,40 @@ Why it matters: Avoid optimistic modeled liquidation and unnecessary storage pre
 Delivery status: Candidate source only.
 Verification: 1. Review candidate. 2. Execute focused tests. 3. Reproduce real sessions on host.
 Validation: Source changes committed; application and real market tests not run.
+
+
+## StepUp required contract identity — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-required-contract-identity-20261213",
+  "status": "pending",
+  "title": "StepUp Next required contract identity integrity",
+  "branch": "fix/stepup-history-status-20261212",
+  "goal": "Prevent contradictory listed option metadata from entering shared paper quote requests.",
+  "scope": "Research-only required contract aggregation in paper lanes and common session driver; metadata-only regression definitions.",
+  "blocker": "Live To-do and authenticated Ubuntu/Kite runtime inaccessible through repository connector; no new market observations.",
+  "plan": [
+    "Use full immutable identity comparison for every duplicate contract key, including within each paper lane.",
+    "Preserve changing selection spot and reject contradictory metadata before quote requests.",
+    "Add metadata-only regression definitions; verify separately on real data."
+  ],
+  "verification": [
+    "1. Inspect the candidate required-contract aggregation for exact identity comparison.",
+    "2. Run focused metadata tests; identical listings with different selection spots remain accepted, conflicting metadata rejected.",
+    "3. Verify genuine CE/PE coverage and capture in an authorized read-only session."
+  ],
+  "validation": [
+    "Prior candidate 10ec6080cd51 reported CI passed in previous checkpoint; new candidate validation not yet run. Host output confirms existing main healthy, not candidate runtime. No new host diagnostics, market tests or orders."
+  ],
+  "reconciliation": "Reconcile this pending record into the real authenticated Sterling To-do and read back its ID."
+}
+```
+
+User summary: Reject contradictory option metadata in shared research quote requests.
+User detail: Compare complete listed identity rather than token alone; moving selection spot is not identity.
+Why it matters: Prevent inconsistent lot size, side or expiry from contaminating modeled entries and exits.
+
+Delivery status: Candidate implementation in progress; no host changes.
+Verification: 1. Review aggregation. 2. Run focused metadata checks. 3. Verify real capture.
+Validation: New tests not yet run.
