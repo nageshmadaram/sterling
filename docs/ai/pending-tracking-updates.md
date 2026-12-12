@@ -1419,5 +1419,5 @@ Tracking status: unavailable
 User summary: Prevent a broker token from identifying two distinct requested option listings; require exact positive integer token and lot metadata in depth admission.
 Why it matters: Incorrect option attribution invalidates both signal execution and net profitability comparisons.
 Verification: 1. Check CE/PE pair keys and token identity across required contracts. 2. Use a shared strict quote identity guard for entry and exit. 3. Add non-market metadata/control regressions.
-Validation: Not run.
-Delivery status: Candidate only.
+Validation: Source commits 6ed5a5291e4e and 027e075c4fdc; two control tests added in 1fde72508ea7. CI 49013362931 in progress at last check. Previous ticker candidate 43222b35836d passed CI 49013092895. Genuine broker depth and market profitability still unverified.
+Delivery status: Candidate only; no host, deployment or live order changes.
