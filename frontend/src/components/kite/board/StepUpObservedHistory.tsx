@@ -25,7 +25,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
     {result?.capacity_reached&&<p role="status">History storage cap reached; later observations may be absent.</p>}
     {result?.reason&&result.reason!=='NO_RECORDED_QUALIFICATIONS'&&<p role="status">{result.reason}</p>}
     <div className="stepup-qualified-grid">{rows.map(r=><article className="stepup-qualified-card" key={r.observation_id}>
-      <div className="stepup-qualified-head"><div><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'Unclassified'}</span></div><strong className={r.watch_side==='CE'?'stepup-cell-buy':'stepup-cell-sell'}>{r.watch_side} · Historical</strong></div>
+      <div className="stepup-qualified-head"><div><strong>{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'Unclassified'}</span></div><strong className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side} · Historical</strong></div>
       <div className="stepup-qualified-levels"><span>Observed underlying <strong>{px(r.ltp)}</strong></span><span>R/R <strong>{px(r.reward_risk)}</strong></span></div>
       <div className="stepup-qualified-levels"><span>Stop <strong>{px(r.stop)}</strong></span><span>Entry <strong>{px(r.entry)}</strong></span><span>Target <strong>{px(r.target)}</strong></span></div>
       <div className="stepup-qualified-detail">Recorded at {r.qualified_at.slice(11,19)} IST · Outcome not tracked</div>
