@@ -7,6 +7,7 @@ import { StepUpUnifiedHistory } from './StepUpUnifiedHistory';
 import { useStepUpSignals, useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
 
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
+import { Field, inputStyle } from '../kiteSettingsPrimitives';
 import './StepUpBoard.css';
 
 const fmt = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
@@ -102,9 +103,9 @@ export function StepUpResearchPane({ data, sessionDate, blocked, loading, market
   };
 
   return <div className="stepup-next stepup-settings-content">
-    <label>StepUp tools <select className="stepup-input" aria-label="StepUp tools" value={view} onChange={e=>setView(e.target.value as typeof view)}>
+    <Field label="StepUp tools" wide><select style={{...inputStyle,width:"100%",height:34}} aria-label="StepUp tools" value={view} onChange={e=>setView(e.target.value as typeof view)}>
       <option value="settings">Universe &amp; classification</option><option value="universe">Experimental scanner</option><option value="live">Original fixed-universe live research</option><option value="legacy-history">Legacy ticker / minute history</option><option value="unified-history">Research results</option><option value="paper">Paper history</option>
-    </select></label>
+    </select></Field>
     {view !== 'settings' && view !== 'universe' && view !== 'unified-history' && <div className="stepup-controls">
       <input type="search" className="stepup-input" aria-label="Filter StepUp Next symbols" placeholder="Filter symbol..." value={search} onChange={e => setSearch(e.target.value)}/>
       {(['ALL','CE','PE'] as const).map(v => <button type="button" key={v} className="stepup-btn" aria-pressed={side === v} onClick={() => setSide(v)}>{v}</button>)}
