@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
-import { StepUpResearchPane } from '../StepUpNextPane';
+import { StepUpResearchPane, StepUpSettingsPanel } from '../StepUpNextPane';
 
 const mockResync = vi.fn();
 const mockGet=vi.hoisted(()=>vi.fn());
@@ -263,4 +263,17 @@ it('keeps paper evidence separate from actionable watches and ordinary history',
   expect(screen.getByRole('button', {name: 'Load paper history'})).toBeTruthy();
   expect(screen.queryByRole('table', {name: 'StepUp Next research signals'})).toBeNull();
   expect(screen.queryByText('WATCH CE')).toBeNull();
+});
+
+it('keeps classification, research and runtime verification in independent StepUp settings', async()=>{
+  const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={qc}><StepUpSettingsPanel/></QueryClientProvider>);
+  expect(screen.getByLabelText('StepUp tools')).toBeTruthy();
+  expect(screen.getByText('Import security and sector classification')).toBeTruthy();
+  expect(screen.getByText('Original fixed-universe live research')).toBeTruthy();
+  expect(screen.queryByRole('tab',{name:'Unified'})).toBeNull();
+  expect(screen.queryByRole('tab',{name:'Sectoral'})).toBeNull();
+  expect(screen.getAllByText('Runtime verification').length).toBeGreaterThan(0);
+  expect(mockGet.mock.calls.some(([path])=>String(path).includes('next-runtime-status'))).toBe(false);
+  expect(mockGet.mock.calls.some(([path])=>String(path).includes('dynamic-scan'))).toBe(false);
 });
