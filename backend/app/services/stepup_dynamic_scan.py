@@ -256,6 +256,20 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "sectoral":[display(r) for r in checked["sectoral"]],
                 "qualified_all": {m:[display(r) for r in v] if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
                                   for m,v in checked["qualified_all"].items()}}
+            # Keep unresolved economic identities visible without counting
+            # them as evaluated candidates or inventing ladder evidence.
+            for key in sorted(set(plan["quarantine"]) & selected):
+                item=catalog[key]
+                blocked={"stage":None,"state":"UNAVAILABLE","reason":"Economic listing identity unresolved"}
+                unified["audit"].append({"key":key,"symbol":item["symbol"],"sector":item.get("sector"),
+                    "direction":None,"reward_risk":None,"momentum_r":None,"provisional_rank":None,
+                    "unified_rank":None,"sectoral_rank":None,"unified":blocked,"sectoral":blocked,
+                    "market_state":"UNKNOWN","sector_state":"UNKNOWN"})
+            for row in unified["audit"]:
+                if row["key"] in latest.get("unsupported",{}):
+                    blocked={"stage":None,"state":"UNAVAILABLE","reason":latest["unsupported"][row["key"]]}
+                    row["unified"]=row["sectoral"]=blocked
+                row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
