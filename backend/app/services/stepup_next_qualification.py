@@ -89,7 +89,7 @@ def select_original(signal_rows, context_rows, plan, sectors, market, *, tracker
         signal = signal_rows.get(key, {})
         side = signal.get("direction")
         diagnostic = {"key": key, "symbol": signal.get("display_symbol") or key,
-                      "economic_id": identity, "sector": name, "direction": side,
+                      "economic_id": identity, "sector": name, "direction": side if (signal.get("transitions") or 0)>0 else None,
                       "reward_risk": signal.get("reward_risk") if finite(signal.get("reward_risk")) else None,
                       "momentum_r": signal.get("momentum_r") if finite(signal.get("momentum_r")) else None,
                       "market_state": broad["state"], "sector_state": sector["state"],
