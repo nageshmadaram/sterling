@@ -192,45 +192,6 @@ class PaperLane:
             self.session_halted=True
             for _,pos in open_before:
                 self.exit(pos,"SESSION_LOSS_LIMIT",at)
-        for k,intent in list(self.pending.items()):
-            c=intent.contract
-            row=rows.get(intent.key,{})
-            side="BUY" if c["side"]=="CE" else "SELL"
-            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
-            fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
-            del self.pending[k]
-            reason=None
-            if (self.session_halted or not prior_mark_complete or not fresh or not qualifies(intent.key,intent.ident,side)
-                    or (original_outcomes is not None and original_exit_reason(original_outcomes,intent.key,intent.ident[1]) is not None)
-                    or receipt.time()>=time(15,0)
-                    or not time(9,15)<=receipt.time()<time(15,30)):
-                reason="SIGNAL_INVALIDATED"
-            elif not same_contract(c,contracts.get(intent.key)):
-                reason="OPTION_SELECTION_CHANGED"
-            elif not fresh_quote or request<=intent.decided:
-                reason="NO_LATER_EXECUTABLE_DEPTH"
-            else:
-                commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
-                reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
-            if reason:
-                self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
-                if reason=="NO_LATER_EXECUTABLE_DEPTH" and intent.ident not in self.depth_retry_after:
-                    self.depth_retry_after[intent.ident]=at
-                    self.used.discard(intent.ident)
-                continue
-            try:
-                guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
-                premium=p["ask"]*(1+self.slip)
-                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
-            except (ValueError,TypeError,KeyError):
-                self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
-                continue
-            self.positions[k]=Position(intent,commitment,premium,fees(c,"BUY",premium),at,
-                                      guard,premium_guard,ms(clock(p["quote_time"])))
-            self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
-                      cash_committed=commitment.cash)
-        self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
-        self.peak_positions=max(self.peak_positions,len(self.positions))
         for k,p in open_before:
             c=p.intent.contract
             row=rows.get(p.intent.key,{})
@@ -273,6 +234,51 @@ class PaperLane:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
                 self.exit(p,"OPTION_DEPTH_STALE",at)
+        # Exit intent or liquidation takes precedence over adding risk.
+        # Keep this frame blocked even if a held position just closed;
+        # the same response cannot fund or justify a new entry.
+        exit_priority=any(p.exit_reason is not None for _,p in open_before)
+        for k,intent in list(self.pending.items()):
+            c=intent.contract
+            row=rows.get(intent.key,{})
+            side="BUY" if c["side"]=="CE" else "SELL"
+            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
+            fresh_quote=bool(p and ms(clock(p["quote_time"]))>intent.decided)
+            del self.pending[k]
+            reason=None
+            if (self.session_halted or not prior_mark_complete or not fresh or not qualifies(intent.key,intent.ident,side)
+                    or (original_outcomes is not None and original_exit_reason(original_outcomes,intent.key,intent.ident[1]) is not None)
+                    or receipt.time()>=time(15,0)
+                    or not time(9,15)<=receipt.time()<time(15,30)):
+                reason="SIGNAL_INVALIDATED"
+            elif exit_priority:
+                reason="EXIT_PRIORITY"
+            elif not same_contract(c,contracts.get(intent.key)):
+                reason="OPTION_SELECTION_CHANGED"
+            elif not fresh_quote or request<=intent.decided:
+                reason="NO_LATER_EXECUTABLE_DEPTH"
+            else:
+                commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
+                reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
+            if reason:
+                self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
+                if reason=="NO_LATER_EXECUTABLE_DEPTH" and intent.ident not in self.depth_retry_after:
+                    self.depth_retry_after[intent.ident]=at
+                    self.used.discard(intent.ident)
+                continue
+            try:
+                guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
+                premium=p["ask"]*(1+self.slip)
+                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+            except (ValueError,TypeError,KeyError):
+                self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
+                continue
+            self.positions[k]=Position(intent,commitment,premium,fees(c,"BUY",premium),at,
+                                      guard,premium_guard,ms(clock(p["quote_time"])))
+            self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
+                      cash_committed=commitment.cash)
+        self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
+        self.peak_positions=max(self.peak_positions,len(self.positions))
         # Mark every open long option at the available real bid, net of
         # modeled liquidation costs. Never forward-fill an absent mark.
         equity=self.net
@@ -300,7 +306,7 @@ class PaperLane:
                 del self.pending[k]
             for p in self.positions.values():
                 self.exit(p,"SESSION_LOSS_LIMIT",at)
-        if self.session_halted or not complete or not fresh or not time(9,15)<=receipt.time()<time(15,0):
+        if self.session_halted or exit_priority or not complete or not fresh or not time(9,15)<=receipt.time()<time(15,0):
             return
         for r in evaluation["lanes"][self.policy]:
             key=key_of(r)
