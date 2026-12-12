@@ -101,6 +101,10 @@ class PaperLane:
         self.pending={}
         self.positions={}
         self.used=set()
+        # One fresh-depth retry per transition, only after an unfilled
+        # intent is cancelled for missing executable evidence. Filled or
+        # invalidated transitions remain consumed.
+        self.depth_retry_after={}
         self.trades=[]
         self.events=[]
         self.net=0.
@@ -210,6 +214,9 @@ class PaperLane:
                 reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
+                if reason=="NO_LATER_EXECUTABLE_DEPTH" and intent.ident not in self.depth_retry_after:
+                    self.depth_retry_after[intent.ident]=at
+                    self.used.discard(intent.ident)
                 continue
             try:
                 guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
@@ -307,6 +314,9 @@ class PaperLane:
                 continue
             p=self.entry_preview(c,quotes.get(c["key"]),receipt)
             if not p:
+                continue
+            retry_after=self.depth_retry_after.get(ident)
+            if retry_after is not None and ms(clock(p["quote_time"]))<=retry_after:
                 continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
