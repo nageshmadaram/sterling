@@ -160,7 +160,8 @@ def select_original(signal_rows, context_rows, plan, sectors, market, *, tracker
     # only where actual current ticker evidence and finite geometry exist.
     provisional = [r for r in audit if r["direction"] in ("BUY", "SELL")
                    and r["reward_risk"] is not None and r["reward_risk"] > 0
-                   and signal_rows[r["key"]].get("data_eligible") is True]
+                   and signal_rows[r["key"]].get("data_eligible") is True
+                   and (signal_rows[r["key"]].get("transitions") or 0)>0]
     for i, row in enumerate(sorted(provisional, key=_rank_key)):
         row["provisional_rank"] = i+1
     for mode, items in (("unified", unified_all), ("sectoral", sectoral_all)):
@@ -171,6 +172,9 @@ def select_original(signal_rows, context_rows, plan, sectors, market, *, tracker
         for mode in ("unified", "sectoral"):
             if row[mode]["state"] == "QUALIFIED" and row[mode+"_rank"] is None:
                 row[mode] = _decision(5, "NOT_QUALIFIED", "Sector identity or context not eligible")
+            elif row[mode+"_rank"] is not None and row[mode]["state"] != "QUALIFIED":
+                # Authoritative membership, not a parallel diagnostic rule.
+                row[mode] = _decision(5, "QUALIFIED", "Existing qualification policy passed")
     return {"source": "original_stepup_next_ticker", "raw_watches": rank(raw),
             "lanes": ranked, "unified": ranked["unified"][:5],
             "sectoral": [{k:v for k,v in r.items() if k not in ("rank","sector_rank","highlighted")} for name in sorted(sectoral) for r in sectoral[name][:2]],
