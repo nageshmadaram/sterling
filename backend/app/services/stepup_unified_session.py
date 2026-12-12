@@ -161,7 +161,12 @@ class UnifiedPaperSession:
             side="CE" if signal.get("direction")=="BUY" else "PE" if signal.get("direction")=="SELL" else None
             if side in pair:
                 selected[key]=pair[side]
+        # Original stop/target outcomes observed before the next option
+        # request can trigger an earlier causal exit intent. Held contracts
+        # remain required even when an exit has been queued.
+        original_outcomes=self.original.observed_outcomes() if self.original is not None else None
         for lane in self.lanes.values():
+            lane.prepare_exits(signal_rows,receipt,original_outcomes=original_outcomes)
             for c in lane.required_contracts().values():
                 add(c)
         self.pending_frame=(receipt,rows,evaluated,selected,required)
