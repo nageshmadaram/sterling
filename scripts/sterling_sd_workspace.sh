@@ -24,7 +24,7 @@ sterling_card_workspace() {
     }
   /usr/bin/python3 -B -c 'import json,sys
 d=json.load(sys.stdin)
-assert d.get("verified") is True and d.get("mountpoint")==sys.argv[1]
+if d.get("verified") is not True or d.get("mountpoint") != sys.argv[1]: sys.exit(2)
 ' "$STERLING_CARD" <<<"$receipt" || return 2
   mountpoint -q "$STERLING_CARD" || return 2
   [[ "$(realpath -e -- "$STERLING_CARD")" == "$STERLING_CARD" ]] || return 2
