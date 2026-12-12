@@ -10,7 +10,7 @@ from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
-from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS
+from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract
 from app.services.stepup_unified_portfolio import Commitment, admission, number
 from app.services.snapback_costs_v2 import statutory_charges_v2
 from app.services.strategy_universe import positive
@@ -190,6 +190,8 @@ class PaperLane:
                     or receipt.time()>=time(15,0)
                     or not time(9,15)<=receipt.time()<time(15,30)):
                 reason="SIGNAL_INVALIDATED"
+            elif not same_contract(c,contracts.get(intent.key)):
+                reason="OPTION_SELECTION_CHANGED"
             elif not fresh_quote or request<=intent.decided:
                 reason="NO_LATER_EXECUTABLE_DEPTH"
             else:
