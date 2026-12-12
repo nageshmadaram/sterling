@@ -216,7 +216,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
     <section
       className="stepup-board"
       aria-label="StepUp ladder signals"
-      data-php-theme={phpTheme ? 'true' : 'false'}
+      data-php-theme={version==='classic' && phpTheme ? 'true' : 'false'}
     >
       <div className="stepup-version-tabs" role="tablist" aria-label="StepUp versions">
         <button type="button" role="tab" id="stepup-classic-tab" aria-selected={version === 'classic'}
