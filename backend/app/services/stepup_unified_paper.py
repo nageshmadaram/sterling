@@ -10,7 +10,7 @@ from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
-from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract
+from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS, same_contract, add_required_contract
 from app.services.stepup_unified_portfolio import Commitment, admission, number
 from app.services.snapback_costs_v2 import statutory_charges_v2
 from app.services.strategy_universe import positive
@@ -116,8 +116,12 @@ class PaperLane:
         self.session_halted=False
 
     def required_contracts(self):
-        return {x.contract["key"]:x.contract for x in self.pending.values()} | {
-            x.intent.contract["key"]:x.intent.contract for x in self.positions.values()}
+        required={}
+        for x in self.pending.values():
+            add_required_contract(required,x.contract)
+        for x in self.positions.values():
+            add_required_contract(required,x.intent.contract)
+        return required
 
     def emit(self, kind, at, ident, **details):
         self.events.append({"policy":self.policy,"kind":kind,"receipt_ms":at,
