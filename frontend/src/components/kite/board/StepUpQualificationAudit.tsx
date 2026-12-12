@@ -11,12 +11,13 @@ export function StepUpQualificationAudit({rows,mode,historical=false,capacity=fa
   const [stage,setStage]=useState('all');
   const entries=(rows??[]).map(r=>({r,d:r[mode],rank:historical?r[mode].rank:r[mode==='unified'?'unified_rank':'sectoral_rank'],provisional:historical?r[mode].provisional_rank:r.provisional_rank}));
   const rejected=entries.filter(x=>x.d.state!=='QUALIFIED');
+  const unavailable=entries.filter(x=>x.d.state==='UNAVAILABLE').length;
   const visible=(include?entries:rejected).filter(({r,d})=>
     (r.symbol+' '+r.key).toUpperCase().includes(search.trim().toUpperCase())&&
     (stage==='all'||(stage==='unknown'?d.stage===null:String(d.stage)===stage)))
     .sort((a,b)=>(a.provisional??Infinity)-(b.provisional??Infinity)||a.r.key.localeCompare(b.r.key));
   return <details className="stepup-audit">
-    <summary><strong>Qualification audit</strong><span className="stepup-sub">{rows?rejected.length+' not qualified / pending · '+entries.length+' evaluated':'Evidence unavailable'}</span></summary>
+    <summary><strong>Qualification audit</strong><span className="stepup-sub">{rows?rejected.length+' not qualified / pending · '+unavailable+' unavailable · '+entries.length+' tracked':'Evidence unavailable'}</span></summary>
     <div className="stepup-audit-content">
       <p className="stepup-sub">{historical?'Best recorded progress per stock and mode; ranks belong to the original observation, not a session-wide ranking.':'Current gate observations. A provisional rank is not a qualified rank.'} Missing data is not a failed signal.</p>
       {capacity&&<p role="status">Recording limit reached; audit may be incomplete.</p>}
@@ -25,9 +26,9 @@ export function StepUpQualificationAudit({rows,mode,historical=false,capacity=fa
         <input type="search" className="stepup-input" aria-label="Search audited stocks" placeholder="Search stock" value={search} onChange={e=>setSearch(e.target.value)}/>
         <select className="stepup-input" aria-label="Filter qualification stage" value={stage} onChange={e=>setStage(e.target.value)}><option value="all">All stages</option>{stages.map((s,i)=><option key={i} value={i}>{i===0?'Core':i+' · '+s}</option>)}<option value="unknown">Unavailable</option></select>
       </div>
-      <div className="stepup-table-wrap"><table className="stepup-table stepup-audit-table" aria-label="Qualification audit"><thead><tr><th>Stock</th><th>Side</th><th>Provisional rank</th><th>Qualified rank</th><th>R/R</th><th>Stage</th><th>Status / reason</th></tr></thead><tbody>
-        {visible.map(({r,d,rank,provisional})=>{const direction=historical?d.direction:r.direction;return <tr key={r.key}><td><strong>{r.symbol}</strong><span className="stepup-sub">{r.sector??'Unclassified'}</span></td><td className="stepup-watch-side" data-side={direction==='BUY'?'CE':direction==='SELL'?'PE':undefined}>{direction==='BUY'?'CE':direction==='SELL'?'PE':'—'}</td><td>{provisional??'—'}</td><td>{rank??'—'}</td><td>{number(historical?d.reward_risk:r.reward_risk)}</td><td>{d.stage===null?'—':d.stage===0?'Core':d.stage+' · '+stages[d.stage]}</td><td><strong className="stepup-audit-state" data-state={d.state}>{d.state.replaceAll('_',' ')}</strong><span className="stepup-sub">{d.reason.replaceAll('_',' ')}</span>{d.observed_at&&<span className="stepup-sub">{d.observed_at.slice(11,19)} IST</span>}</td></tr>})}
-        {!visible.length&&<tr><td colSpan={7}>{rows?'No matching recorded observations.':'No stage evidence recorded for this session.'}</td></tr>}
+      <div className="stepup-table-wrap"><table className="stepup-table stepup-audit-table" aria-label="Qualification audit"><thead><tr><th>Stock</th><th>Side</th><th>Provisional rank</th><th>Qualified rank</th><th>R/R</th><th>Last passed</th><th>Stage / gate</th><th>Status / reason</th></tr></thead><tbody>
+        {visible.map(({r,d,rank,provisional})=>{const direction=historical?d.direction:r.direction;return <tr key={r.key}><td><strong>{r.symbol}</strong><span className="stepup-sub">{r.sector??'Unclassified'}</span></td><td className="stepup-watch-side" data-side={direction==='BUY'?'CE':direction==='SELL'?'PE':undefined}>{direction==='BUY'?'CE':direction==='SELL'?'PE':'—'}</td><td>{provisional??'—'}</td><td>{rank??'—'}</td><td>{number(historical?d.reward_risk:r.reward_risk)}</td><td>{d.stage===null?'—':d.state==='QUALIFIED'?d.stage:d.stage===0?'—':d.stage===1?'Core':d.stage-1}</td><td>{d.stage===null?'—':d.stage===0?'Core':d.stage+' · '+stages[d.stage]}{d.state==='QUALIFIED'&&d.stage===5&&mode==='unified'&&<span className="stepup-sub">Stage 6 not required</span>}</td><td><strong className="stepup-audit-state" data-state={d.state}>{d.state.replaceAll('_',' ')}</strong><span className="stepup-sub">{d.reason.replaceAll('_',' ')}</span>{d.observed_at&&<span className="stepup-sub">{d.observed_at.slice(11,19)} IST</span>}</td></tr>})}
+        {!visible.length&&<tr><td colSpan={8}>{rows?'No matching recorded observations.':'No stage evidence recorded for this session.'}</td></tr>}
       </tbody></table></div>
     </div>
   </details>;
