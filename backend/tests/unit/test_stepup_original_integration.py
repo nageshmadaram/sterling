@@ -619,3 +619,22 @@ class ObservedHistoryFailureStatus(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status,"HISTORY_WRITE_UNAVAILABLE")
         audit.assert_not_called()
         save.assert_not_called()
+
+
+class ContractIdentityRevalidation(unittest.TestCase):
+    """Listing metadata fixtures only, not quotes, fills, or market evidence."""
+
+    def test_selection_spot_does_not_change_contract_identity(self):
+        from app.services.stepup_unified_options import same_contract
+        listed={"key":"NFO:METADATA","exchange":"NFO","side":"CE",
+                "expiry":"2026-12-31","strike":100,"lot_size":1,"instrument_token":1}
+        self.assertTrue(same_contract(listed,dict(listed)))
+        self.assertTrue(same_contract(listed,{**listed,"selection_spot":101}))
+        for field,value in (("key","NFO:OTHER"),("exchange","BFO"),("side","PE"),
+                            ("expiry","2027-01-28"),("strike",105),
+                            ("lot_size",2),("instrument_token",2)):
+            with self.subTest(field=field):
+                self.assertFalse(same_contract(listed,{**listed,field:value}))
+        self.assertFalse(same_contract(listed,None))
+        self.assertFalse(same_contract(listed,{}))
+        self.assertFalse(same_contract({},{}))
