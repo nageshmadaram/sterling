@@ -22,8 +22,8 @@ from app.services.stepup_tape import scope_digest
 
 IST=ZoneInfo("Asia/Kolkata")
 SCHEMA="stepup-next-observed-history-v1"
-MAX_BYTES=2*1024*1024
-MAX_ROWS=2048
+MAX_BYTES=4*1024*1024
+MAX_ROWS=4096
 RETENTION_DAYS=7
 MIN_FREE=512*1024*1024
 MODES=("unified","sectoral")
@@ -37,16 +37,41 @@ def _day(value):
     return value
 
 
+def _verify_card_path(path):
+    # The installed card guard verifies the backing image and UUID at service
+    # startup. Refuse runtime history writes if its configured mount is lost
+    # or the state location resolves outside that filesystem.
+    marker=Path.home()/".config/sterling/storage-card.json"
+    if not marker.exists():
+        return
+    st=marker.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("unsafe card configuration")
+    mount=Path(json.loads(marker.read_text())["mountpoint"])
+    if not mount.is_absolute() or not mount.is_mount() or mount.resolve()!=mount:
+        raise ValueError("Sterling card unavailable")
+    target=path.resolve()
+    if not target.is_relative_to(mount):
+        raise ValueError("history outside Sterling card")
+    parent=target
+    while not parent.exists():
+        parent=parent.parent
+    if parent.stat().st_dev!=mount.stat().st_dev:
+        raise ValueError("history on wrong filesystem")
+
+
 def _directory(scope, *, create=False):
     if not re.fullmatch(r"[0-9a-f]{24}",scope):
         raise ValueError("invalid history scope")
     root=state_path("data")
+    _verify_card_path(root)
     if create:
         root.mkdir(parents=True,exist_ok=True)
     for part in ("stepup-next-observed",scope):
         root=root/part
         if create:
             root.mkdir(mode=0o700,exist_ok=True)
+        _verify_card_path(root)
         st=root.lstat()
         if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
             raise ValueError("unsafe observed history directory")
@@ -207,8 +232,8 @@ def audit_rows(result):
 
 def _progress(d):
     stage=d.get("stage")
-    return (d["state"]=="QUALIFIED", d["state"]!="UNAVAILABLE",
-            stage if stage is not None else -1,
+    return (d["state"]=="QUALIFIED", stage if stage is not None else -1,
+            d["state"]!="UNAVAILABLE",
             -(d.get("rank") or d.get("provisional_rank") or MAX_AUDIT+1))
 
 
@@ -273,6 +298,7 @@ def save(scope,day,rows,*,audit=None):
                     changed=True
         if not changed:
             return "CAPACITY_REACHED" if (doc["capacity_reached"] or doc.get("audit_capacity_reached")) else "UNCHANGED"
+        _verify_card_path(directory)
         if shutil.disk_usage(directory).free<MIN_FREE+MAX_BYTES:
             return "HISTORY_STORAGE_RESERVE"
         data=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
@@ -285,6 +311,7 @@ def save(scope,day,rows,*,audit=None):
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
+            _verify_card_path(directory)
             os.replace(temp,target)
             dfd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
             try:
