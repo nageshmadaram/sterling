@@ -1380,5 +1380,5 @@ Validation: Source commits ce9fb92d8ec6, c14459e78a6b, c16e60051273 and regressi
 User summary: Fail early when scheduled research storage or configuration is invalid.
 Why it matters: Prevent a failed or misplaced capture from wasting a market session.
 Verification: 1. Review scheduler source. 2. Verify mounted card config on host.
-Validation: In progress.
+Validation: Source commits a548fe7099cd, cd985cf0a29f, ae94cc908385, 5926af91a554 and 1711e4f4b5bf confirmed. Added two control regression definitions; new CI not verified. Canonical config path is ignored by Git via .runtime/. Existing enabled timer requires explicit local migration; no private configs created, no host changes, no capture or live execution.
 Delivery status: Candidate only.
