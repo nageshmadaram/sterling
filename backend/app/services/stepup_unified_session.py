@@ -91,6 +91,7 @@ class UnifiedPaperSession:
                 observe_record(self.original,token,event["tick"],event["opening"],received)
             except (ValueError,TypeError,KeyError,OverflowError):
                 self.ticker_rejected+=1
+                self.original.invalidate_listing(token,"Invalid ticker observation; observed ladder path uncertain",received)
 
     def _evaluation(self, rows, market, sectors, receipt, *, at):
         if self.original is None:
