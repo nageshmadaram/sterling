@@ -56,13 +56,21 @@ class DynamicNextTickerBook:
         symbol, book = self.books[key]
         book.observe(symbol, sample)
 
+    def invalidate_listing(self, token, reason, received_ms):
+        """Invalidate only the seeded listing whose path became uncertain."""
+        key=self.token_to_key.get(token)
+        if key is None:
+            return
+        symbol,book=self.books[key]
+        if symbol in book.symbols and symbol not in book.invalid:
+            evidence=book.symbols[symbol]
+            book.invalid[symbol]=reason
+            book._settle_signals(symbol,evidence.price,received_ms,gap=True)
+
     def invalidate_seeded(self, reason, received_ms):
         """A disconnected feed cannot establish the missed ladder path."""
-        for symbol, book in self.books.values():
-            if symbol in book.symbols and symbol not in book.invalid:
-                evidence=book.symbols[symbol]
-                book._settle_signals(symbol,evidence.price,received_ms,gap=True)
-                book.invalid[symbol]=reason
+        for token in self.token_to_key:
+            self.invalidate_listing(token,reason,received_ms)
 
     def observed_outcomes(self):
         """Original underlying outcome ledger, keyed by broker listing/transition."""
@@ -184,6 +192,7 @@ def drain(user_id, state, now):
         queue.clear()
         state["disconnect_pending"]=False
     if book.overflow:
+        book.invalidate_seeded("Ticker queue overflow; observed ladder path interrupted",int(now.timestamp()*1000))
         queue.clear()
     else:
         # Bound work to the ingress snapshot; late arrivals stay queued.
@@ -195,7 +204,8 @@ def drain(user_id, state, now):
             try:
                 observe_record(book, token, tick, opening, received)
             except (ValueError, TypeError, OverflowError, KeyError):
-                # Invalid individual broker observations do not invalidate all peers.
+                # A malformed observation interrupts only this listing's seeded path.
+                book.invalidate_listing(token,"Invalid ticker observation; observed ladder path uncertain",received)
                 continue
     # A processing backlog is not fresh evidence. Never publish partially drained state.
     return blocked or book.overflow or bool(queue and queue[0][3]<=int(now.timestamp()*1000))
