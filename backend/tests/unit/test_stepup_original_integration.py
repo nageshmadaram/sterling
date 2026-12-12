@@ -587,3 +587,35 @@ class QualificationAuditContract(unittest.TestCase):
             self.assertEqual(h.load("a"*24,day)["audit"][0]["unified"]["stage"],6)
             self.assertEqual(h.load("b"*24,day)["audit"],[])
             self.assertFalse(saved["live_execution"])
+
+
+class ObservedHistoryFailureStatus(unittest.IsolatedAsyncioTestCase):
+    """Control-path verification only; no simulated market data or P&L."""
+
+    async def test_malformed_audit_reports_failure_and_does_not_write(self):
+        from app.services import stepup_dynamic_scan as scan
+        with patch.object(scan.observed_history,"observation_rows",return_value=[]), \
+             patch.object(scan.observed_history,"audit_rows",side_effect=ValueError("invalid audit")), \
+             patch.object(scan.observed_history,"save") as save:
+            status=await scan._persist_observed_history("owner","account",1,{"session_date":"2026-12-11"})
+        self.assertEqual(status,"HISTORY_WRITE_UNAVAILABLE")
+        save.assert_not_called()
+
+    async def test_no_evidence_preserves_prior_status_without_writing(self):
+        from app.services import stepup_dynamic_scan as scan
+        with patch.object(scan.observed_history,"observation_rows",return_value=[]), \
+             patch.object(scan.observed_history,"audit_rows",return_value=[]), \
+             patch.object(scan.observed_history,"save") as save:
+            status=await scan._persist_observed_history("owner","account",1,{})
+        self.assertIsNone(status)
+        save.assert_not_called()
+
+    async def test_observation_extraction_failure_reports_unavailable(self):
+        from app.services import stepup_dynamic_scan as scan
+        with patch.object(scan.observed_history,"observation_rows",side_effect=TypeError("invalid observation")), \
+             patch.object(scan.observed_history,"audit_rows") as audit, \
+             patch.object(scan.observed_history,"save") as save:
+            status=await scan._persist_observed_history("owner","account",1,{})
+        self.assertEqual(status,"HISTORY_WRITE_UNAVAILABLE")
+        audit.assert_not_called()
+        save.assert_not_called()
