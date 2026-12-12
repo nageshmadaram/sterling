@@ -1,7 +1,7 @@
 name: Deploy request and dependency checks
 on:
   push:
-    branches: [fix/deploy-invocation-and-storage-20261212]
+    branches: [fix/deploy-invocation-and-storage-20261212, fix/deploy-test-placement-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,4 +16,6 @@ jobs:
       - name: Validate shell syntax
         run: bash -n scripts/deploy.sh
       - name: Run deployment regression tests
-        run: python3 -m unittest discover -s scripts/tests -p test_deploy_request_reporting.py -v
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest -q scripts/tests/test_routine_deployment_recovery.py scripts/tests/test_frontend_only_promotion.py
