@@ -96,6 +96,9 @@ async def capture(args):
     db=Path(os.environ["STERLING_DB_PATH"]).resolve()
     if not db.is_relative_to(root) or not db.is_file():
         raise ValueError("isolated research DB required")
+    _verify_card_path(root)
+    _verify_card_path(db)
+    _verify_card_path(args.output.resolve())
     end=clock(args.end)
     now=datetime.now(IST)
     if end.date()!=now.date() or not now<end or end.time()>time(15,30):
