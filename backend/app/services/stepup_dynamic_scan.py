@@ -253,7 +253,9 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             unified={**checked,"raw_watches":[display(r) for r in checked["raw_watches"]],
                 "lanes":{p:[display(r) for r in v] for p,v in checked["lanes"].items()},
                 "unified":[display(r) for r in checked["unified"]],
-                "sectoral":[display(r) for r in checked["sectoral"]]}
+                "sectoral":[display(r) for r in checked["sectoral"]],
+                "qualified_all": {m:[display(r) for r in v] if open_now and now.hour*60+now.minute<900 and not latest["feed_blocked"] else []
+                                  for m,v in checked["qualified_all"].items()}}
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
@@ -372,10 +374,11 @@ async def supervise():
                     if current and current["identity"][:2]==(result["session_date"],stamp):
                         current["supervisor_last_cycle_at"]=result["evaluated_at"]
                     observations=observed_history.observation_rows(result,stamp)
-                    if observations:
+                    audit=observed_history.audit_rows(result)
+                    if observations or audit:
                         try:
                             status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
-                                result["session_date"],observations)
+                                result["session_date"],observations,audit=audit)
                         except (OSError,ValueError,TypeError,KeyError):
                             status="HISTORY_WRITE_UNAVAILABLE"
                         state=_states.get(universe.config_key(uid,aid))
