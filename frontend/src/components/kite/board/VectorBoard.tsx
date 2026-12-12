@@ -4,6 +4,7 @@ import {api} from '../../../utils/api';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {VectorSignalCard,type VectorSignalView} from './VectorSignalCard';
 import './ApexBoard.css';
+import {PanelCard,PanelSectionHeading,ConfigNote} from '../config/ConfigPrimitives';
 
 type Status={mode:'RESEARCH'|'SIGNALS';live_execution:false;publication_ready:boolean;
   account_scope:string|null;account_id:string|null;capture_connected:boolean;server_now_ms:number;
@@ -20,7 +21,7 @@ const reasons:Record<string,string>={
 const denied=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 
 /** Read-only signals board. Research rows are never actionable cards. */
-export function VectorBoard(){
+export function VectorBoard({research=false}:{research?:boolean}={}){
   const [asset,setAsset]=useState<'ALL'|'STOCK'|'INDEX'>('ALL');
   const [horizon,setHorizon]=useState<'ALL'|VectorSignalView['horizon']>('ALL');
   const broker=useKiteStatus();
@@ -33,17 +34,17 @@ export function VectorBoard(){
     s.live_execution===false&&!!s.account_scope&&s.capture_connected===true&&
     Number.isFinite(s.server_now_ms)&&typeof s.max_quote_age_ms==='number'&&
     Number.isFinite(s.max_quote_age_ms)&&s.max_quote_age_ms>0;
-  const sourceRows=ready?s?.signals:s?.mode==='RESEARCH'?s.research_references:[];
+  const sourceRows=research?(s?.mode==='RESEARCH'?s.research_references:[]):ready?s?.signals:[];
   const rows=Array.isArray(sourceRows)?sourceRows.filter(x=>
-    x.accountScope===s?.account_scope&&(ready?x.researchOnly!==true:x.researchOnly===true)&&
+    x.accountScope===s?.account_scope&&(research?x.researchOnly===true:x.researchOnly!==true)&&
     (asset==='ALL'||x.asset===asset)&&(horizon==='ALL'||x.horizon===horizon)):[];
-  return <section className="apex-board" aria-label="Vector option signals">
+  return <section className="apex-board" aria-label={research?"Vector research observations":"Vector option signals"}>
     <header className="apx-header">
       <div className="apx-header-top"><div><div className="apx-eyebrow">Stock &amp; index options</div>
-        <h2 className="apx-title">Vector signals</h2></div>
-        <span className="apx-status" data-tone={ready?'good':'neutral'}>{ready?'Signals active':s?.phase==='RUNNING'?'Research running':'Not active'}</span>
+        <h2 className="apx-title">{research?'Research observations':'Vector signals'}</h2></div>
+        <span className="apx-status" data-tone={ready?'good':'neutral'}>{ready?'Signals active':research&&s?.phase==='RUNNING'?'Research running':'Not active'}</span>
       </div>
-      <p className="apx-mode-note">Signals only · No automatic orders</p>
+      <p className="apx-mode-note">{research?'Research only · no orders':'Signals only · No automatic orders'}</p>
     </header>
     <div className="apx-section" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <label>Market <select aria-label="Filter market" value={asset} onChange={e=>setAsset(e.target.value as typeof asset)}>
@@ -54,11 +55,17 @@ export function VectorBoard(){
       </select></label>
     </div>
     <div className="apx-section">
-      {!ready&&<div className="apx-empty" role="status"><strong>{q.isError?'Signal service unavailable':!accountId?'Select a market-data account.':s?reasons[s.reason??'']??'Signal publication unavailable.':'Checking signal status…'}</strong><span>No actionable signals published.{s?.history_state==='UNAVAILABLE'?' Research history unavailable.':''}</span></div>}
-      {ready&&!rows.length&&<div className="apx-empty" role="status"><strong>No qualifying signals</strong></div>}
-      {!ready&&rows.length>0&&<p className="apx-mode-note">Recorded research references · not live instructions</p>}
+      {!research&&!ready&&<div className="apx-empty" role="status"><strong>{q.isError?'Signal service unavailable':!accountId?'Select a market-data account.':s?reasons[s.reason??'']??'Signal publication unavailable.':'Checking signal status…'}</strong><span>No actionable signals published.{s?.history_state==='UNAVAILABLE'?' Research history unavailable.':''}</span></div>}
+      {!research&&ready&&!rows.length&&<div className="apx-empty" role="status"><strong>No qualifying signals</strong></div>}
+      {research&&rows.length>0&&<p className="apx-mode-note">Recorded research references · not live instructions</p>}
+      {research&&<p role="status">{q.isError?'Research service unavailable':!accountId?'Select a market-data account.':s?`Scanner: ${s.phase??'Unknown'} · Capture: ${s.capture_connected?'Connected':'Not connected'} · Publication: ${s.publication_ready?'Ready':'Not ready'} · History: ${s.history_state??'Unknown'}${s.reason?' · '+s.reason:''}`:'Checking research status…'}</p>}
+      {research&&!rows.length&&<p>No recorded research references available.</p>}
       {rows.map(row=><VectorSignalCard key={row.signalId} signal={row} accountScope={s!.account_scope!}
           serverNowMs={s!.server_now_ms} maxQuoteAgeMs={s!.max_quote_age_ms??0}/>)}
     </div>
   </section>;
+}
+
+export function VectorSettingsPanel(){
+ return <PanelCard><PanelSectionHeading title="Research and publication readiness" description="Account-scoped VECTOR observations; no authorization or strategy parameters are changed."/><VectorBoard research/><ConfigNote>Research references are not published trading signals. Existing promotion gates remain unchanged.</ConfigNote></PanelCard>;
 }
