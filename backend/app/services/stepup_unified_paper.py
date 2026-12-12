@@ -198,6 +198,32 @@ class PaperLane:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
+    def prepare_exits(self, rows, observed, *, original_outcomes=None):
+        """Register known exits before requesting option depth.
+
+        Only evidence already received at this boundary may create an intent.
+        A later request and exchange quote are still mandatory for liquidation.
+        Do not advance premium protection without a new option observation.
+        """
+        if self.finished or observed.tzinfo is None:
+            raise ValueError("invalid exit preparation")
+        at=ms(observed)
+        if at<=self.last_at or (self.day is not None and observed.date()!=self.day):
+            raise ValueError("noncausal exit preparation")
+        for p in self.positions.values():
+            if p.exit_reason is not None:
+                continue
+            if observed.time()>=time(15,20):
+                self.exit(p,"SESSION_TIME_EXIT",at)
+            elif original_outcomes is not None:
+                reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
+                if reason:
+                    self.exit(p,reason,at)
+                else:
+                    row=rows.get(p.intent.key,{})
+                    if row.get("data_eligible") is not True or not positive(row.get("ltp")):
+                        self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
+
     def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
 
