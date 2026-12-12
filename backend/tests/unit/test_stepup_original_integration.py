@@ -1023,3 +1023,48 @@ class PaperEntryChallenger(unittest.TestCase):
         lane=PaperEntryDepthRetry()._run_frames(contract_change=True)
         self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
         self.assertTrue(any(e["kind"]=="ENTRY_RETRY_INVALIDATED" for e in lane.events))
+
+
+class PremiumVolatilityTrailing(unittest.TestCase):
+    """Synthetic liquidation observations for state-machine tests only."""
+    def setUp(self):
+        self.settings={"activation_r":1.5,"min_distance_r":.5,"max_distance_r":1.0,
+                       "volatility_multiplier":2.0,"window":2}
+
+    def guard(self):
+        from app.services.stepup_adaptive import LongPremiumProtection
+        return LongPremiumProtection.start(100,1,risk_fraction=.2,trailing_controls=self.settings)
+
+    def test_initial_stop_remains_active_before_warmup(self):
+        g=self.guard()
+        self.assertIsNone(g.observe(40))
+        self.assertEqual(g.stage,"INITIAL")
+        self.assertEqual(g.stop_net_inr,-20)
+        self.assertEqual(g.observe(-21),"option_net_initial_stop")
+
+    def test_volatility_window_and_monotone_stop(self):
+        g=self.guard()
+        for net in (20,28,34):
+            self.assertIsNone(g.observe(net))
+        self.assertEqual(g.stage,"TRAILING")
+        self.assertEqual(g.stop_net_inr,20)
+        self.assertIsNone(g.observe(50))
+        prior=g.stop_net_inr
+        self.assertIsNone(g.observe(49))
+        self.assertGreaterEqual(g.stop_net_inr,prior)
+        self.assertEqual(g.observe(g.stop_net_inr),"option_net_trailing_stop")
+
+    def test_default_fixed_risk_baseline_unchanged(self):
+        from app.services.stepup_adaptive import LongPremiumProtection
+        g=LongPremiumProtection.start(100,1,risk_fraction=.2)
+        self.assertIsNone(g.observe(20))
+        self.assertEqual(g.stop_net_inr,10)
+        self.assertEqual(g.observe(10),"option_net_trailing_stop")
+
+    def test_invalid_settings_refused_before_session(self):
+        from app.services.stepup_unified_paper import PaperLane
+        for key,value in (("window",True),("min_distance_r",2),
+                          ("max_distance_r",2),("volatility_multiplier",float("nan"))):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                PaperLane("stock",None,slippage_bps=0,premium_risk_fraction=.2,
+                          max_spread_fraction=.1,trailing_controls={**self.settings,key:value})
