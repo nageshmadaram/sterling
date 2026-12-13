@@ -82,6 +82,23 @@ class DynamicNextTickerBook:
                     "outcome_price":record.get("outcome_price")}
         return outcomes
 
+    def path_coverage(self):
+        """Separate opening capture from continuing valid ladder evidence."""
+        seeded=0
+        invalid_seeded=0
+        invalid={}
+        for key,(symbol,book) in self.books.items():
+            evidence=book.symbols.get(symbol)
+            seeded+=int(evidence is not None)
+            reason=book.invalid.get(symbol)
+            if reason is None and evidence is not None:
+                reason=evidence.unavailable
+            if reason is not None:
+                invalid[key]=reason
+                invalid_seeded+=int(evidence is not None)
+        return {"ticker_supported":len(self.books),"ticker_seeded":seeded,
+                "ticker_invalid_seeded":invalid_seeded,"ticker_invalid_paths":invalid}
+
     def snapshot(self, now, *, market_open, feed_blocked=False):
         rows = {}
         for key, (symbol, book) in self.books.items():
