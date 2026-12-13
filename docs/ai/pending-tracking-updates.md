@@ -1387,3 +1387,29 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Find/create KITE tracker item after host access is restored, preserve this record and verify the saved status."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:stepup-compact-history-20261213",
+  "status": "pending",
+  "title": "Compact Unified history with list/card toggle",
+  "branch": "fix/stepup-compact-history-20261213",
+  "goal": "Show a single bounded signal board per selected Unified session, not repeated explanation sections or an unbounded stack.",
+  "scope": "Unified historical presentation only; preserve existing Sectoral history, PHP, strategy math, data, research timers and disabled live execution.",
+  "blocker": "Private KITE runtime tracker unavailable to repository connector. Actual repeated production DOM not captured. Initial CI 66 passed, 1 failed due to stale navigation selector; revised checks pending.",
+  "plan": [
+    "Render a shared deduplicated source list and 10-row pages.",
+    "Toggle PHP-style list and expandable cards without refetching.",
+    "Keep diagnostics collapsed and replay provenance visible; distinguish unknown counts from zero."
+  ],
+  "verification": [
+    "In StepUp Next > Unified choose Single date and December 10, 2026. Confirm one signal board and replay provenance.",
+    "Check 10 rows per page, Next/Previous, CE/PE and search; toggle cards and confirm same page and data.",
+    "Select a different date or Date range and confirm only selected session is shown; verify Today and Sectoral unchanged."
+  ],
+  "validation": [
+    "Initial CI run 49120916267: 66 passed, 1 failed (old navigation test); new compact history test passed. Test selector and unchanged Sectoral empty-state assertion corrected. Revised CI and production browser verification pending."
+  ],
+  "reconciliation": "Find or create live KITE item, save PR and deployment evidence, and read back."
+}
+```
