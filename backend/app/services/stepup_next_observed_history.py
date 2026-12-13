@@ -105,15 +105,10 @@ def _read(path,day,scope):
         raise ValueError("invalid observed history identity")
     seen=set()
     for row in doc["rows"]:
-        if not isinstance(row,dict) or row.get("mode") not in MODES or row.get("watch_side") not in ("CE","PE"):
-            raise ValueError("invalid history row")
-        ident=row.get("observation_id")
-        if not isinstance(ident,str) or not re.fullmatch(r"[0-9a-f]{64}",ident) or ident in seen:
+        ident=_validate_observation(row,day)
+        if ident in seen:
             raise ValueError("invalid observation identity")
         seen.add(ident)
-        if row.get("actionable") is not False or row.get("outcome")!="NOT_TRACKED":
-            raise ValueError("history cannot be actionable")
-        _validate_row(row,day)
     audit=doc.get("audit",[])
     if not isinstance(audit,list) or len(audit)>MAX_AUDIT or type(doc.get("audit_capacity_reached",False)) is not bool:
         raise ValueError("invalid audit ledger")
@@ -122,6 +117,18 @@ def _read(path,day,scope):
     if len({r["key"] for r in audit})!=len(audit):
         raise ValueError("duplicate audit listing")
     return doc
+
+
+def _validate_observation(row,day):
+    if not isinstance(row,dict) or row.get("mode") not in MODES or row.get("watch_side") not in ("CE","PE"):
+        raise ValueError("invalid history row")
+    ident=row.get("observation_id")
+    if not isinstance(ident,str) or not re.fullmatch(r"[0-9a-f]{64}",ident):
+        raise ValueError("invalid observation identity")
+    if row.get("actionable") is not False or row.get("outcome")!="NOT_TRACKED":
+        raise ValueError("history cannot be actionable")
+    _validate_row(row,day)
+    return ident
 
 
 def _validate_row(row,day):
@@ -265,6 +272,12 @@ def save(scope,day,rows,*,audit=None):
     _day(day)
     if not rows and not audit:
         return "NO_QUALIFIED_OBSERVATIONS"
+    # Validate the entire input before allocating directories, locking or
+    # replacing a previously valid history document.
+    for row in rows:
+        _validate_observation(row,day)
+    for row in audit or []:
+        _validate_audit(row,day)
     directory=_directory(scope,create=True)
     fd=os.open(directory/".history.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
     try:
