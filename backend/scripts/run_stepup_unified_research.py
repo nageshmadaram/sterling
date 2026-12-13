@@ -19,6 +19,7 @@ from app.services.strategy_universe import discover, default_config, validate_co
 from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
+from app.services.stepup_dynamic_book import clock as quote_clock
 from app.services import stepup_unified_quote_gate
 from app.services.stepup_next_observed_history import _verify_card_path
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
@@ -108,6 +109,27 @@ def capture_ticker_complete(status, expected_tokens):
     return (isinstance(status,dict) and status.get("connected") is True
             and bool(expected_tokens)
             and expected_tokens <= set(status.get("subscribed") or []))
+
+
+def filter_batch_quotes(result, requested, received):
+    """Reject impossible source times against the actual shard receipt."""
+    accepted={}
+    rejected=0
+    for key in requested:
+        if key not in result:
+            continue
+        quote=result[key]
+        try:
+            if not isinstance(quote,dict):
+                raise ValueError("invalid quote")
+            stamp=quote_clock(quote.get("exchange_timestamp") or quote.get("timestamp"))
+            if stamp.date()!=received.date() or stamp>received:
+                raise ValueError("quote clock outside shard receipt")
+        except (ValueError,TypeError,AttributeError,OverflowError):
+            rejected+=1
+            continue
+        accepted[key]=quote
+    return accepted,rejected
 
 
 async def capture(args):
@@ -268,9 +290,11 @@ async def capture(args):
                     message=str(exc)
                     error=message if message.startswith("STEPUP_") and len(message)<100 else type(exc).__name__
                 after=datetime.now(IST)
-                quotes.update({k:result[k] for k in chunk if k in result})
+                accepted,rejected=filter_batch_quotes(result,chunk,after)
+                quotes.update(accepted)
                 evidence.append({"started":before.isoformat(),"received":after.isoformat(),
-                                 "requested":len(chunk),"returned":len(result),"error":error})
+                                 "requested":len(chunk),"returned":len(result),
+                                 "accepted":len(accepted),"rejected_clock_or_shape":rejected,"error":error})
             return quotes,started,after,evidence
 
         with (output/"frames.jsonl").open("x",encoding="utf-8") as log:
