@@ -1520,3 +1520,32 @@ class ChallengerRetryAnchor(unittest.TestCase):
         lane=self.run_retry(6)
         self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
         self.assertTrue(any(e["kind"]=="ENTRY_RETRY_INVALIDATED" for e in lane.events))
+
+
+class ResearchFrameContinuity(unittest.TestCase):
+    """Empty-catalog lifecycle checks, no fabricated prices or returns."""
+    def test_ticker_gap_at_either_receipt_marks_frame_incomplete(self):
+        from datetime import timedelta
+        from app.services.stepup_unified_session import UnifiedPaperSession
+        from app.services.stepup_unified_portfolio import Limits
+        from app.services.stepup_unified_coverage import issues_for_coverage
+        limits=Limits(capital=10000,max_positions=1,per_position_cash_fraction=.2,
+            aggregate_cash_fraction=.2,sector_cash_fraction=.2,
+            direction_cash_fraction=.2,max_session_loss_fraction=.1)
+        start=datetime(2026,12,11,10,0,tzinfo=IST)
+        for before,after,expected in ((False,True,1),(True,False,1),
+                                     (False,False,1),(True,True,0)):
+            with self.subTest(before=before,after=after):
+                session=UnifiedPaperSession("2026-12-11",{},[],set(),["NSE","NFO"],
+                    limits,signal_source="original",slippage_bps=0,
+                    premium_risk_fraction=.2,max_spread_fraction=.1)
+                self.assertEqual(session.observe_underlyings({},start,ticker_events=[],
+                    ticker_connected=before),[])
+                session.receive_options({},start+timedelta(seconds=1),
+                    start+timedelta(seconds=2),ticker_events=[],ticker_connected=after)
+                report=session.finish()
+                self.assertEqual(report["frames"],1)
+                self.assertEqual(report["ticker_blocked_frames"],expected)
+                self.assertEqual("ORIGINAL_TICKER_FEED_GAPS" in issues_for_coverage(report),
+                                 bool(expected))
+                self.assertFalse(any(p["closed_trades"] for p in report["policies"].values()))
