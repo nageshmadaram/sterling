@@ -1518,3 +1518,28 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile with private KITE tracker when accessible."
 }
 ```
+
+## StepUp Unified session readiness and rank automation
+
+```sterling-work-record
+{
+  "id": "pending:stepup-session-readiness-rank-automation-20261214",
+  "status": "pending",
+  "title": "StepUp Unified session readiness, durable lifecycle and offline rank automation",
+  "branch": "fix/stepup-session-readiness-and-rank-automation-20261214",
+  "goal": "Improve real full-universe enrollment and modeled signal persistence; produce rank comparison on same recorded market inputs",
+  "scope": "Explicit missing-token subscription recovery; archive actual unresolved lifecycle events on retirement, retry unsaved events; validate research session settings separately from PaperLane friction; automated post-capture rank comparison with exact storage reserve. No change to trading thresholds or authorization.",
+  "blocker": "Private production runtime and KITE tracker unavailable to connector. Installed research timer is pinned to a source checkout whose revision is unverified. Genuine current-session opening observations and comparable PHP/Unified market inputs not supplied. Legacy 10 December capture is not sufficient.",
+  "plan": [
+    "Verify actual preopen complete-universe subscription and opening coverage on authorized production host",
+    "Verify emitted option events and terminal unresolved outcomes persist; no inferred exits",
+    "Verify new pinned research source and configuration; obtain complete same-session capture and automated rank comparison",
+    "Evaluate PHP only on comparable contemporaneous inputs; do not treat legacy 42-symbol comparator as full dynamic universe"
+  ],
+  "validation": [
+    "Source changes committed; local execution, build and real-data tests not run. No GitHub CI requested.",
+    "Targeted regression definitions added; no claim of passing tests."
+  ],
+  "reconciliation": "Reconcile durable record into private KITE tracker when available."
+}
+```
