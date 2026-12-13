@@ -192,10 +192,11 @@ describe('StepUpBoard', () => {
     await screen.findByText(/Market closed/);
     fireEvent.click(screen.getByRole('tab',{name:'Sectoral'}));
     await waitFor(()=>expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('mode=sector'),expect.anything()));
+    fireEvent.click(screen.getByRole('button',{name:'Single date'}));
     fireEvent.change(screen.getByLabelText('Recorded session date'),{target:{value:today()}});
     await screen.findByText(/No recorded qualifications/);
     expect(screen.queryByText('WATCH CE')).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'Live'}));
+    fireEvent.click(screen.getByRole('button',{name:'Today · Live'}));
     await screen.findByText(/Market closed/);
     fireEvent.click(screen.getByRole('tab',{name:'StepUp PHP'}));
     expect(screen.getByRole('table',{name:'NIFTY & WEIGHTAGE STOCKS'})).toBeTruthy();
