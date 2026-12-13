@@ -135,6 +135,17 @@ def entry_confirmation_reason(intent, current, at, controls):
     return None
 
 
+def validate_target_extension_controls(controls):
+    """Explicit prospective-only overlay; no default extension."""
+    if controls is None:
+        return None
+    if (not isinstance(controls,dict) or set(controls)!={"min_locked_r","max_extension_ms"}
+            or not number(controls["min_locked_r"]) or controls["min_locked_r"]<=0
+            or type(controls["max_extension_ms"]) is not int or controls["max_extension_ms"]<=0):
+        raise ValueError("invalid target extension controls")
+    return dict(controls)
+
+
 def entry_session_loss_reason(limits, marked_equity, preview):
     """Reject a fill whose immediate modeled friction breaches the loss limit."""
     friction=preview.get("round_trip_friction_inr")
@@ -169,10 +180,11 @@ class Position:
     last_quote: int
     exit_reason: str | None = None
     exit_at: int | None = None
+    extension_deadline: int | None = None
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, entry_controls=None, trailing_controls=None):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, entry_controls=None, trailing_controls=None, target_extension_controls=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -183,6 +195,7 @@ class PaperLane:
             raise ValueError("explicit spread limit required")
         self.entry_controls=validate_entry_controls(entry_controls)
         self.trailing_controls=validate_trailing_controls(trailing_controls)
+        self.target_extension_controls=validate_target_extension_controls(target_extension_controls)
         self.policy,self.limits=policy,limits
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
@@ -240,6 +253,49 @@ class PaperLane:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
+    def target_extension_reason(self,p,row,receipt,original_outcomes,*,fresh=True):
+        """Evaluate a sticky original target without revising the original ledger.
+
+        Extension must be armed by protection established before this boundary.
+        No newly received premium observation can retroactively justify holding.
+        """
+        reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
+        controls=self.target_extension_controls
+        if controls is None or reason!="ORIGINAL_TARGET_OBSERVED":
+            return reason
+        at=ms(receipt)
+        guard=p.premium_guard
+        side="BUY" if p.intent.contract["side"]=="CE" else "SELL"
+        sign=1 if side=="BUY" else -1
+        eligible=(fresh and row.get("data_eligible") is True
+                  and row.get("direction")==side and positive(row.get("ltp"))
+                  and sign*(row["ltp"]-p.underlying.target)>=0
+                  and 0<=at-p.last_quote<=30_000
+                  and guard.stage=="TRAILING" and guard.exit_reason is None
+                  and guard.stop_net_inr>=controls["min_locked_r"]*guard.risk_inr)
+        if p.extension_deadline is not None:
+            if at>=p.extension_deadline:
+                return "TARGET_EXTENSION_TIME_LIMIT"
+            return None if eligible else "TARGET_EXTENSION_EVIDENCE_LOST"
+        if not eligible:
+            return reason
+        record=original_outcomes[(p.intent.key,p.intent.ident[1])]
+        try:
+            target_at=datetime.fromisoformat(record["outcome_at"])
+            if target_at.tzinfo is None or target_at.astimezone(receipt.tzinfo).date()!=receipt.date():
+                return reason
+            target_ms=ms(target_at)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            return reason
+        deadline=target_ms+controls["max_extension_ms"]
+        if not p.entry_at<target_ms<=at<deadline:
+            return reason
+        p.extension_deadline=deadline
+        self.emit("TARGET_EXTENSION_STARTED",at,p.intent.ident,
+                  original_target_at=target_ms,deadline_ms=deadline,
+                  locked_net_inr=guard.stop_net_inr)
+        return None
+
     def prepare_exits(self, rows, observed, *, original_outcomes=None):
         """Register known exits before requesting option depth.
 
@@ -258,11 +314,11 @@ class PaperLane:
             if observed.time()>=time(15,20):
                 self.exit(p,"SESSION_TIME_EXIT",at)
             elif original_outcomes is not None:
-                reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
+                row=rows.get(p.intent.key,{})
+                reason=self.target_extension_reason(p,row,observed,original_outcomes)
                 if reason:
                     self.exit(p,reason,at)
                 else:
-                    row=rows.get(p.intent.key,{})
                     if row.get("data_eligible") is not True or not positive(row.get("ltp")):
                         self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
             # A known stale premium path can trigger liquidation before the
@@ -336,7 +392,7 @@ class PaperLane:
             if receipt.time()>=time(15,20):
                 self.exit(p,"SESSION_TIME_EXIT",at)
             elif original_outcomes is not None:
-                reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
+                reason=self.target_extension_reason(p,row,receipt,original_outcomes,fresh=fresh)
                 if reason:
                     self.exit(p,reason,at)
                 elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
@@ -354,6 +410,8 @@ class PaperLane:
                 reason=p.premium_guard.observe(liquidation)
                 if reason:
                     self.exit(p,reason,at)
+            elif self.target_extension_controls is not None and p.extension_deadline is not None:
+                self.exit(p,"TARGET_EXTENSION_DEPTH_UNAVAILABLE",at)
             elif at-p.last_quote>30_000:
                 self.exit(p,"OPTION_DEPTH_STALE",at)
         # Exit intent or liquidation takes precedence over adding risk.
@@ -538,5 +596,6 @@ class PaperLane:
                 "complete_net_pnl":self.net if not self.positions else None,
                 **({"entry_controls":dict(self.entry_controls)} if self.entry_controls is not None else {}),
                 **({"trailing_controls":dict(self.trailing_controls)} if self.trailing_controls is not None else {}),
+                **({"target_extension_controls":dict(self.target_extension_controls)} if self.target_extension_controls is not None else {}),
                 "trades":self.trades,"events":self.events,"live_execution":False,
                 "promotion_eligible":False,"qualification":"Observed depth paper proxies, not actual fills."}
