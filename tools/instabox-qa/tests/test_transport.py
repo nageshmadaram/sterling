@@ -64,5 +64,21 @@ class TransportTests(unittest.TestCase):
                 m.restore_archive(path, results, self.sha, self.digest)
 
 
+    def test_final_summary_requires_both_policies(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "incomplete.tar"
+            summary = {"identity": self.identity, "contracts": 1,
+                       "results": [], "research_only": True,
+                       "promotion_eligible": False, "live_trading_authorized": False,
+                       "portfolio_pnl_inr": None}
+            raw = json.dumps(summary).encode()
+            with tarfile.open(path, "w") as archive:
+                item = tarfile.TarInfo(self.folder + "/summary.json")
+                item.size = len(raw)
+                archive.addfile(item, io.BytesIO(raw))
+            with self.assertRaises(RuntimeError):
+                m.verify_final_summary(path, self.sha, self.digest)
+
+
 if __name__ == "__main__":
     unittest.main()

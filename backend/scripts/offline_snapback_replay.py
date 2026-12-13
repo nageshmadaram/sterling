@@ -109,7 +109,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dataset", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--max-new-checkpoints", type=int, default=0,
+                   help="Yield with exit 75 after this many new checkpoints (0 = unlimited)")
     args = p.parse_args()
+    if not 0 <= args.max_new_checkpoints <= 400:
+        p.error("max-new-checkpoints must be between 0 and 400")
     os.umask(0o077)
     if args.dataset.stat().st_size > 512 * 1024 * 1024:
         raise ValueError("Dataset exceeds 512 MiB")
@@ -134,6 +138,7 @@ def main():
     with (job / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         results = []
+        created = 0
         def bars(rows):
             return Bars(*np.asarray(rows, dtype=np.float64).T)
         for i, c in enumerate(contracts):
@@ -149,10 +154,14 @@ def main():
                         raise ValueError("Checkpoint mismatch")
                     result = saved["result"]
                 else:
+                    if args.max_new_checkpoints and created >= args.max_new_checkpoints:
+                        print(f"CHECKPOINT_BATCH_COMPLETE={created}", flush=True)
+                        return 75
                     result = replay_intraday(bars(c["underlying_rows"]), bars(c["option_rows"]),
                         cfg, c["underlying"], option_type=c["option_type"], lot_size=c["lot_size"],
                         option_symbol=c["option_symbol"], candidate_policy=policy)
                     atomic_json(dest, {"key": key, "result": result})
+                    created += 1
                 results.append({"checkpoint": name, "contract": c["option_symbol"], "policy": policy,
                     "complete": result["complete"], "trade_count": result["trade_count"],
                     "net_pnl_inr": result["net_pnl_inr"]})
@@ -166,4 +175,4 @@ def main():
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "backend"))
-    main()
+    sys.exit(main())

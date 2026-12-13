@@ -24,6 +24,9 @@ MAX_BYTES = 512 * 1024 * 1024
 MAX_DATASET = 128 * 1024 * 1024
 MAX_MEMBER = 64 * 1024 * 1024
 MAX_FILES = 1000
+MAX_BATCHES = 100
+BATCH_CHECKPOINTS = 4
+BATCH_YIELD = 75
 POLICIES = r"(?:baseline|snapback_intraday_cost_feasible_v1)"
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -231,9 +234,9 @@ def remote(action, sha, digest):
             # Instance-wide lock, not only a per-job lock; no oversubscription.
             with (state_dir() / '.compute.lock').open('a') as compute:
                 fcntl.flock(compute, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return subprocess.call(["timeout", "--kill-after=15s", "45m", str(python),
+                return subprocess.call(["timeout", "--kill-after=15s", "10m", str(python),
                 "-I", str(ROOT / "backend/scripts/offline_snapback_replay.py"),
-                    str(dataset), str(results)], cwd=job, env=env)
+                    str(dataset), str(results), "--max-new-checkpoints", str(BATCH_CHECKPOINTS)], cwd=job, env=env)
         else:
             raise ValueError("Unsupported remote action")
     return 0
@@ -275,32 +278,87 @@ def local(dataset, output, allow_transfer):
                 if ssh_action("restore", sha, digest, stdin=source, timeout=300):
                     raise RuntimeError("Checkpoint restore failed")
         log = job / "execution.log"
-        run_rc = 1
-        try:
-            with log.open("ab") as out:
-                run_rc = ssh_action("run", sha, digest, stdout=out, stderr=out, timeout=47 * 60)
-        finally:
-            fd, name = tempfile.mkstemp(dir=job, prefix=".download-")
-            temp = Path(name)
+        for batch in range(1, MAX_BATCHES + 1):
+            print(f"Remote research batch {batch}/{MAX_BATCHES}", flush=True)
+            run_rc = 1
             try:
-                with os.fdopen(fd, "wb") as out:
-                    dl = ssh_action("download", sha, digest, stdout=out, timeout=300)
-                if dl:
-                    raise RuntimeError("Checkpoint retrieval failed; prior local archive retained")
-                new = {n: hashlib.sha256(r).hexdigest() for n, r in archive_members(temp, sha, digest)}
-                old = {n: hashlib.sha256(r).hexdigest() for n, r in archive_members(archive, sha, digest)} if archive.exists() else {}
-                if any(new.get(n) != h for n, h in old.items() if not n.endswith("/summary.json")):
-                    raise RuntimeError("Remote checkpoint regression; prior archive retained")
-                if not new:
-                    raise RuntimeError("No remote checkpoint evidence")
-                os.replace(temp, archive)
+                with log.open("ab") as out:
+                    run_rc = ssh_action("run", sha, digest, stdout=out, stderr=out, timeout=12 * 60)
             finally:
-                temp.unlink(missing_ok=True)
-        print("Checkpoint archive:", archive)
-        print("Execution log:", log)
-        if run_rc == 0 and not any(n.endswith("/summary.json") for n in new):
-            raise RuntimeError("Remote process returned success without summary")
-        return run_rc
+                old, new = sync_checkpoints(job, sha, digest)
+            if run_rc == BATCH_YIELD:
+                old_count = sum(not n.endswith("/summary.json") for n in old)
+                new_count = sum(not n.endswith("/summary.json") for n in new)
+                if new_count <= old_count:
+                    raise RuntimeError("Batch yielded without new durable checkpoints")
+                continue
+            if run_rc == 0:
+                verify_final_summary(job / "checkpoints.tar", sha, digest)
+            print("Checkpoint archive:", archive)
+            print("Execution log:", log)
+            return run_rc
+        print("Batch budget reached; rerun to resume from synchronized checkpoints.")
+        return BATCH_YIELD
+
+
+def sync_checkpoints(job, sha, digest):
+    archive = job / "checkpoints.tar"
+    fd, name = tempfile.mkstemp(dir=job, prefix=".download-")
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            dl = ssh_action("download", sha, digest, stdout=out, timeout=300)
+            out.flush()
+            os.fsync(out.fileno())
+        if dl:
+            raise RuntimeError("Checkpoint retrieval failed; prior local archive retained")
+        new = {n: hashlib.sha256(r).hexdigest() for n, r in archive_members(temp, sha, digest)}
+        old = {n: hashlib.sha256(r).hexdigest() for n, r in archive_members(archive, sha, digest)} if archive.exists() else {}
+        if any(new.get(n) != h for n, h in old.items() if not n.endswith("/summary.json")):
+            raise RuntimeError("Remote checkpoint regression; prior archive retained")
+        if not new:
+            raise RuntimeError("No remote checkpoint evidence")
+        os.replace(temp, archive)
+        return old, new
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def verify_final_summary(archive, sha, digest):
+    checkpoints = {}
+    summaries = []
+    for name, raw in archive_members(archive, sha, digest):
+        obj = json.loads(raw)
+        if name.endswith("/summary.json"):
+            summaries.append((name, obj))
+        else:
+            checkpoints[name] = obj
+    if len(summaries) != 1:
+        raise RuntimeError("Expected exactly one final summary")
+    name, report = summaries[0]
+    folder = name.split("/")[0]
+    rows = report.get("results")
+    count = report.get("contracts")
+    if type(count) is not int or count < 1 or not isinstance(rows, list) or len(rows) != 2 * count:
+        raise RuntimeError("Incomplete final summary")
+    expected = {f"{folder}/{i:04d}-{policy}.json" for i in range(count)
+                for policy in ("baseline", "snapback_intraday_cost_feasible_v1")}
+    if set(checkpoints) != expected:
+        raise RuntimeError("Summary checkpoint coverage mismatch")
+    seen = set()
+    for row in rows:
+        key = folder + "/" + row["checkpoint"]
+        if key not in expected or key in seen:
+            raise RuntimeError("Unexpected or duplicate summary checkpoint")
+        seen.add(key)
+        cp = checkpoints[key]
+        result = cp["result"]
+        if (row["policy"] != cp["key"]["candidate"] or row["contract"] != cp["key"]["contract"]
+                or any(row[k] != result[k] for k in ("complete", "trade_count", "net_pnl_inr"))):
+            raise RuntimeError("Summary does not match durable checkpoint")
+    if report.get("research_only") is not True or report.get("portfolio_pnl_inr") is not None:
+        raise RuntimeError("Invalid research summary flags")
+
 
 
 def main():
