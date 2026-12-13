@@ -155,7 +155,7 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
     const direction=e.contract?.side??exit?.trade?.side;
     return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??'Entry observed (modeled)',detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):undefined};
   });
-  const qualifiedRows:DisplaySignal[]=rows.map(r=>({id:r.observation_id,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Not tracked',detail:'R/R '+px(r.reward_risk)}));
+  const qualifiedRows:DisplaySignal[]=rows.map(r=>({id:r.observation_id,symbol:r.symbol,contract:r.key,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Not tracked',detail:(r.rank!=null?'Rank #'+r.rank+' · ':'')+'R/R '+px(r.reward_risk)}));
   const reconstructed:DisplaySignal[]=replayRows.map(r=>({id:r.signal_id!,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:minuteOutcomes[r.outcome??'']??'Unavailable',detail:r.outcome_at?r.outcome_at.slice(11,19)+' IST':undefined}));
   const all=uniqueSignals(source==='options'?optionRows:source==='qualified'?qualifiedRows:reconstructed);
   const filtered=all.filter(r=>(side==='ALL'||side===r.side)&&(r.symbol+' '+(r.contract??'')).toUpperCase().includes(search.trim().toUpperCase()));
