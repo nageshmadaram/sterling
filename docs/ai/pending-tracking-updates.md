@@ -1358,3 +1358,32 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Find/create real KITE item and read back record when local access returns."
 }
 ```
+
+
+## Unified historical candle recovery — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-minute-recovery-20261213",
+  "status": "pending",
+  "title": "Expose historical candle reconstruction in Unified history",
+  "branch": "fix/stepup-unified-minute-recovery-20261213",
+  "goal": "Allow explicit broker-backed minute replay from the selected historical Unified session without mixing it with actual Unified records.",
+  "scope": "Unified single-date and expanded date-range session UI and narrowly scoped historical GET timeout; no strategy math, broker orders, storage or scheduler changes.",
+  "blocker": "Private KITE tracker unavailable through repository connector; host root storage critical and deployment not authorized by this draft. Exact historical Unified context and option depth absent.",
+  "plan": [
+    "Reuse the existing authenticated historical endpoint on explicit user action.",
+    "Keep reconstructed underlying records separately labeled, with coverage and outcome.",
+    "Keep live polling and recorded counts unchanged."
+  ],
+  "verification": [
+    "Select Unified single date 2026-12-10 and click Reconstruct from broker candles; compare 42/42 coverage and 87 reconstructed signals against the prior authenticated response.",
+    "Select a date range including 2026-12-07 through 2026-12-11, expand each session, and reconstruct separately.",
+    "Verify errors and partial coverage are explicit and recorded Unified entry counts remain unchanged."
+  ],
+  "validation": [
+    "Operator authenticated endpoint returned 42 covered instruments and 87 minute proxies for 2026-12-10. UI source patch not built or browser verified; other four days unverified."
+  ],
+  "reconciliation": "Find/create KITE tracker item after host access is restored, preserve this record and verify the saved status."
+}
+```

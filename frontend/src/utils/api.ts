@@ -79,10 +79,12 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
       else options.signal.addEventListener('abort',cancel,{once:true});
     }
     // XMLTV may require a bounded remote feed download plus parsing (35s server fetch budget).
-    // Only this read-only media route gets a longer deadline; all trading reads remain at 20s.
+    // Explicit historical StepUp research may fetch all 42 legacy candle series.
+    // Bound that read separately; ordinary live trading reads remain at 20s.
     // A stalled preferences read must not block the entire verified app for
     // 20 seconds; the preference gate can use same-owner cache and retry later.
     const timeoutMs = path.startsWith('/api/v1/media/tv/epg?') ? 50_000
+      : path.startsWith('/api/v1/stepup/signals?') && new URLSearchParams(path.split('?')[1]).has('history_date') ? 90_000
       : path === '/api/v1/auth/preferences' ? 6_000 : 20_000;
     const timer = controller ? setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs) : null;
     try {
