@@ -1627,3 +1627,34 @@ class TickerBatchBoundary(unittest.TestCase):
                 session._consume_ticks([],now,True)
             with self.assertRaises(ValueError):
                 session._consume_ticks([event(at+999)],later,True)
+
+
+class ManualReportStorage(unittest.TestCase):
+    """Filesystem and reserve fixtures only."""
+    def test_manual_writer_cannot_bypass_card_or_reserve(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from scripts import run_stepup_unified_research as research
+        with TemporaryDirectory() as tmp:
+            target=Path(tmp)/"report.json"
+            with patch.object(research,"require_capture_card",side_effect=ValueError("card unavailable")):
+                with self.assertRaisesRegex(ValueError,"card unavailable"):
+                    research.write(target,{"research_only":True})
+                self.assertFalse(target.exists())
+            with patch.object(research,"require_capture_card") as guard, \
+                 patch.object(research.shutil,"disk_usage",return_value=SimpleNamespace(free=research.DEFAULT_REPORT_RESERVE_BYTES)) as usage:
+                with self.assertRaisesRegex(ValueError,"reserve insufficient"):
+                    research.write(target,{"research_only":True})
+                self.assertFalse(target.exists())
+                usage.return_value=SimpleNamespace(free=research.DEFAULT_REPORT_RESERVE_BYTES+1024)
+                research.write(target,{"research_only":True})
+                self.assertEqual(research.read(target),{"research_only":True})
+                with self.assertRaises(FileExistsError):
+                    research.write(target,{"research_only":False})
+                self.assertEqual(research.read(target),{"research_only":True})
+                guard.assert_called_with(target)
+                for reserve in (0,-1,True,1.5):
+                    with self.subTest(reserve=reserve), self.assertRaisesRegex(ValueError,"positive report storage reserve"):
+                        research.write_capture_document(Path(tmp)/"invalid.json",{},reserve)
+                self.assertFalse((Path(tmp)/"invalid.json").exists())
