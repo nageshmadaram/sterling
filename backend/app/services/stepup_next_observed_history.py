@@ -405,10 +405,19 @@ async def get_history(user,day,account_id):
         manual=await asyncio.to_thread(lifecycle.load,scope_digest(user.user_id,account_id),day)
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         manual={"events":[],"reason":"ADOPTED_HISTORY_UNAVAILABLE","capacity_reached":False}
+    from app.services import stepup_unified_reconstructed_history as reconstructed
+    replay=None
+    replay_reason=None
+    try:
+        replay=await asyncio.to_thread(reconstructed.load,scope,day)
+    except FileNotFoundError:
+        replay_reason="UNIFIED_CAPTURE_RECONSTRUCTION_NOT_RETAINED"
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        replay_reason="UNIFIED_CAPTURE_RECONSTRUCTION_UNAVAILABLE"
     current,_=stepup_signals._connection_reason(user)
     if current is None or str(current.id)!=account_id:
         return {**empty,"reason":"ACCOUNT_CHANGED"}
-    return {**empty,"rows":doc["rows"],"capacity_reached":doc["capacity_reached"],
+    return {**empty,"reconstructed_history":replay,"reconstruction_reason":replay_reason,"rows":doc["rows"],"capacity_reached":doc["capacity_reached"],
             "audit":doc.get("audit",[]),"audit_capacity_reached":doc.get("audit_capacity_reached",False),
             "adopted_history":manual,
             "reason":underlying_error or (None if doc["rows"] else "NO_RECORDED_QUALIFICATIONS" if doc.get("audit") else "NO_RECORDED_EVIDENCE")}
@@ -416,6 +425,7 @@ async def get_history(user,day,account_id):
 
 async def get_range(user,start,end,account_id,offset=0,mode="unified"):
     from app.services import stepup_signals,stepup_unified_signal_history as lifecycle
+    from app.services import stepup_unified_reconstructed_history as reconstructed
     import asyncio
     empty={"from_date":start,"to_date":end,"offset":offset,"days":[],"total_days":0,
            "next_offset":None,"mode":mode,"reason":None,"live_execution":False}
@@ -457,7 +467,15 @@ async def get_range(user,start,end,account_id,offset=0,mode="unified"):
                     capacity=capacity or manual["capacity_reached"]
                 except (OSError,ValueError,TypeError,KeyError,AttributeError):
                     pass
+            replay_count=None
+            try:
+                replay=reconstructed.load(scope,day)
+                replay_count=sum(r["mode"]==mode for r in replay["rows"])
+                capacity=capacity or replay["capacity_reached"]
+            except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                pass
             days.append({"day":day,"qualified_count":count,"audit_count":audit,"adopted_entries":manual_count,
+                         "reconstructed_count":replay_count,
                          "capacity_reached":capacity,"reason":why})
         return days
     days=await asyncio.to_thread(page)
