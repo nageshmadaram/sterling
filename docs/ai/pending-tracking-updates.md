@@ -1493,23 +1493,27 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 {
   "id": "pending:stepup-unified-coverage-evidence-20261213",
   "status": "pending",
-  "title": "Expose actual full-universe StepUp qualification coverage",
+  "title": "Full-universe StepUp scanner reliability and matched rank evaluation",
   "branch": "fix/stepup-unified-coverage-evidence-20261213",
-  "goal": "Diagnose zero qualified signals from current original scanner without static 42 fallback or changing strategy gates",
-  "scope": "Passive original scan summary, account-scoped runtime evidence, subscription rejection reason, existing settings panel; no additional quote calls or order authority",
-  "blocker": "Production host and private KITE tracker not accessible through available connector; InstaBox connector discovery returned no match. December 10 legacy quote tape has no ticker/opening evidence. Current-session actual coverage unverified.",
+  "pr": "https://github.com/nageshmadaram/sterling/pull/1041",
+  "goal": "Remove artificial manual top-five admission restriction and establish why the original scanner has no qualified signals",
+  "scope": "Ticker subscription retries and ingress counters, passive coverage and rejection diagnostics, pre-open manual config validation, all-qualified manual premium evaluation, matched offline rank-compare command. No threshold or live-authority changes.",
+  "blocker": "No authenticated production host or InstaBox connector; private KITE tracker unavailable. Dec 10 legacy tape is quote-only with no opening evidence. Full current dynamic market capture and matched PHP reference evidence are not available.",
   "plan": [
-    "Expose completed original evaluation counts and null outside market for observation counts",
-    "Keep missing worker evidence unavailable and verify account isolation",
-    "Verify full-universe coverage and rejection reasons during actual market session before changing qualification"
+    "Review committed source; no GitHub CI trigger or required CI verification",
+    "Verify actual preopen enrollment, config, complete-universe coverage and signal lifecycle on authorized host",
+    "Run rank-compare on a new completed original-source capture using its exact pin",
+    "Compare PHP on a common contemporaneous universe with identical economics; report incomplete observations"
   ],
   "verification": [
-    "Check existing Runtime verification panel and copied JSON on authorized account",
-    "Verify counts and opening evidence from next regular session; compare with actual selected broker universe",
-    "Run focused backend and frontend checks"
+    "Runtime coverage counts and opening evidence",
+    "Actual CE/PE signal persistence and quote cadence",
+    "Matched top-five and all-ranked replay results",
+    "Matched PHP results after costs"
   ],
   "validation": [
-    "Repository edits committed; no local runtime or market verification; tests not yet executed."
+    "Repository implementation committed; source review only. Builds, local execution, deployment and real-market acceptance NOT RUN. Assistant-added CI trigger removed; no CI dependency.",
+    "No fabricated historical signals, no production or live-execution changes."
   ],
   "reconciliation": "Reconcile with private KITE tracker when accessible."
 }
