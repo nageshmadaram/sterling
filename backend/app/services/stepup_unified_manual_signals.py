@@ -63,6 +63,12 @@ def empty(reason):
     return dict(schema=SCHEMA,state=reason,positions=[],recent_events=[],candidate_gates=[],
                 live_execution=False,broker_positions=False,profitability_verified=False)
 
+def unavailable(state,reason):
+    """Retain prior signal evidence, never label it current."""
+    prior=state.get("manual_unified",{}).get("report",{})
+    return {**prior,**empty(reason),"positions":prior.get("positions",[]),
+            "recent_events":prior.get("recent_events",[]),"last_observed_at":prior.get("received_at")}
+
 def report(lane,gates,receipt):
     positions=[]
     for p in lane.positions.values():
@@ -88,7 +94,7 @@ def prepare(state,scope):
         if current["revision"]!=revision:
             current["blocked"]=True
         if current.get("blocked"):
-            return None,"ADOPTED_CONFIG_CHANGED_RESTART_REQUIRED"
+            return None,"ADOPTED_LIFECYCLE_BLOCKED"
         return current,None
     try:
         entry,lane=build(settings)
@@ -118,10 +124,16 @@ def evaluate_frame(current,choices,checked,rows,selected,required,quotes,observe
     kept=[]
     for r in choices:
         latest=valid.get(r["key"])
-        if latest and latest["transitions"]==r["transitions"] and latest["direction"]==r["direction"]:
+        if latest and latest["transitions"]==r["transitions"] and latest["direction"]==r["direction"] and selected.get(r["key"]):
             kept.append(latest)
     keys={r["key"] for r in kept}
     raw=[r for r in checked["raw_watches"] if r["key"] in keys]
+    # An existing pending intent cannot be confirmed against a newly chosen ATM.
+    for intent in lane.pending.values():
+        selected_contract=selected.get(intent.key)
+        if (not selected_contract or selected_contract["key"]!=intent.contract["key"]
+                or selected_contract["instrument_token"]!=intent.contract["instrument_token"]):
+            raw=[r for r in raw if r["key"]!=intent.key]
     correlation_keys={**plan["candidates"],**plan["references"]}
     def corr(a,b):
         return aligned_correlation(book,correlation_keys.get(a),correlation_keys.get(b),ms(receipt),lane.limits.min_paired_returns)

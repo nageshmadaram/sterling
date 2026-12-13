@@ -50,6 +50,7 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
       <div className="stepup-audit-heading"><strong>Unified option signals</strong><span className="stepup-sub">{adoptedFresh?'Observed':'Unavailable / stale'}</span></div>
       <p className="stepup-next-message">Real market data · modeled signal entries and net protection · not broker positions or automatic orders.</p>
       {!adoptedFresh&&<p role="status">{adopted?.state??'Waiting for adopted configuration'}</p>}
+      {adopted&&!adoptedFresh&&adopted.positions.length>0&&<p role="alert">Prior modeled signal positions are not current; protection evidence unavailable.</p>}
       {adoptedFresh&&adopted?.positions.filter(p=>side==='ALL'||p.side===side).map(p=><article className="stepup-qualified-card" key={p.key}>
         <div className="stepup-qualified-head"><strong>{p.contract} · {p.side}</strong><span>{p.exit_reason?'EXIT SIGNAL':'ENTRY OBSERVED'}</span></div>
         <div className="stepup-qualified-levels"><span>Modeled entry <strong>{px(p.entry_proxy)}</strong></span><span>Net stop ₹<strong>{px(p.stop_net_inr)}</strong></span><span>Stage <strong>{p.stage}</strong></span></div>

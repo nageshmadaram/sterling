@@ -280,34 +280,51 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             adopted=manual.empty("MARKET_CLOSED")
             if open_now:
                 current,reason=manual.prepare(state,quote_scope)
-                adopted=manual.empty(reason) if reason else current["report"]
+                adopted=manual.unavailable(state,reason) if reason else current["report"]
                 if current is not None and (book.last_receipt>current["at"] or
                         time.monotonic()-current.get("attempt",-1e9)>=INTERVAL):
                     current["at"]=book.last_receipt
                     current["attempt"]=time.monotonic()
                     # When context is unavailable still request already-held
                     # contracts; no new signal is introduced from stale rows.
-                    choices=checked["unified"] if not latest["feed_blocked"] and now.hour*60+now.minute<900 else []
+                    choices=checked["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
                     try:
                         master,_,_=await client.get_strategy_instrument_catalog()
                         selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
                         started=datetime.now(IST)
-                        quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
+                        try:
+                            quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
+                            if not isinstance(quotes,dict):
+                                quotes={}
+                        except HTTPException:
+                            raise
+                        except Exception:
+                            # Missing depth is explicit. Never abandon the lane
+                            # merely because a request failed or was rate-limited.
+                            quotes={}
                         receipt=datetime.now(IST)
                         if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                             raise HTTPException(409,"ACCOUNT_CHANGED")
                         if universe.revision(universe.load_config(key))!=identity[3]:
                             raise HTTPException(409,"UNIVERSE_CHANGED_RELOAD")
+                        if manual.config_for(quote_scope)[1]!=current["revision"]:
+                            current["blocked"]=True
+                            raise HTTPException(409,"ADOPTED_CONFIG_CHANGED")
                         rechecked=ticker_book.snapshot(user.user_id,ticker_state,receipt,market_open=session_phase(receipt,exchange="NSE")=="continuous")
                         latest_rows=book.rows(receipt)
-                        final=select_original(rechecked["rows"],latest_rows,plan,sectors,market,
+                        latest_breadth=summarize_breadth(latest_rows,plan["references"])
+                        if unresolved and len(plan["references"])/(len(plan["references"])+unresolved)<.80:
+                            latest_breadth.update(candidate=None,reason="ECONOMIC_IDENTITY_COVERAGE_LOW",coverage=0)
+                        latest_market=state["market"].update(latest_breadth,evaluation_at)
+                        final=select_original(rechecked["rows"],latest_rows,plan,sectors,latest_market,
                               trackers=state["original_trackers"],at=evaluation_at)
-                        if rechecked["feed_blocked"]:
+                        if rechecked["feed_blocked"] or state.get("error") or receipt.hour*60+receipt.minute>=900 or session_phase(receipt,exchange="NSE")!="continuous":
                             final={**final,"unified":[],"raw_watches":[]}
                         # Check selected contract still matches the later spot.
+                        option_idx=index_master(master)
                         for r in final["unified"]:
                             c=selected_contracts.get(r["key"])
-                            fresh_c=select_contract(catalog[r["key"]],r,index_master(master),date.fromisoformat(day),config["segments"]) if c else None
+                            fresh_c=select_contract(catalog[r["key"]],r,option_idx,date.fromisoformat(day),config["segments"]) if c else None
                             if c and (not fresh_c or fresh_c["instrument_token"]!=c["instrument_token"] or fresh_c["key"]!=c["key"]):
                                 selected_contracts[r["key"]]=None
                         observed=clock(state["last_context_receipt_at"]) if state.get("last_context_receipt_at") else started
@@ -319,9 +336,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         raise
                     except Exception:
                         current["blocked"]=True
-                        adopted=manual.empty("ADOPTED_FRAME_UNAVAILABLE")
-                        # Preserve prior lifecycle evidence with an explicit stale label.
-                        adopted.update(positions=current["report"].get("positions",[]),recent_events=current["report"].get("recent_events",[]))
+                        adopted=manual.unavailable(state,"ADOPTED_FRAME_UNAVAILABLE")
                         current["report"]=adopted
                 if current is not None and adopted.get("received_at"):
                     try:
