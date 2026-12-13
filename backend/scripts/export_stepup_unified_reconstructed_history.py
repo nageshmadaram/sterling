@@ -6,14 +6,73 @@ Never access a broker or generate simulated ticks from candles.
 import argparse
 from datetime import time
 import json
+import inspect
+import importlib.util
 import os
 from pathlib import Path
 import shutil
 
 from app.services import stepup_next_observed_history as observed
-from app.services import stepup_unified_reconstructed_history as archive
 from app.services.stepup_unified_coverage import issues_for_coverage
-from scripts.run_stepup_unified_research import ORIGINAL_VERSION, clock, digest, read, reproduce
+from scripts.run_stepup_unified_research import ORIGINAL_VERSION, clock, digest, read, reproduce, make_session, source_commit
+
+# When launched by absolute path with PYTHONPATH set to an older exact
+# capture pin, import only this new archive schema from the exporter checkout.
+# All actual strategy evaluation remains in the frozen capture's modules.
+try:
+    from app.services import stepup_unified_reconstructed_history as archive
+except ImportError as exc:
+    if exc.name not in ("app.services","app.services.stepup_unified_reconstructed_history"):
+        raise
+    path=Path(__file__).resolve().parents[1]/"app/services/stepup_unified_reconstructed_history.py"
+    spec=importlib.util.spec_from_file_location("_unified_reconstruction_archive",path)
+    archive=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(archive)
+
+
+def replay_with_qualifications(capture,manifest,collect):
+    if "qualification_sink" in inspect.signature(reproduce).parameters:
+        return reproduce(capture,completed=True,qualification_sink=collect)
+    # Older original-source pins do not expose an observer hook. First
+    # reproduce their complete report with their exact source, then perform
+    # a second read-only pass using the same frozen session class.
+    report=reproduce(capture,completed=True)
+    master_path=capture/"master.json"
+    manifest_hash=digest(capture/"manifest.json")
+    frames_hash=digest(capture/"frames.jsonl")
+    master_hash=digest(master_path)
+    if (manifest_hash!=report["manifest_sha256"] or frames_hash!=report["frames_sha256"]
+            or master_hash!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]
+            or read(capture/"manifest.json")!=manifest):
+        raise ValueError("capture or pinned source changed")
+    session,_=make_session(manifest,read(master_path))
+    if session.original is None:
+        raise ValueError("original Unified engine required")
+    with (capture/"frames.jsonl").open(encoding="utf-8") as handle:
+        for i,line in enumerate(handle,1):
+            if not line.endswith("\n"):
+                raise ValueError("truncated capture")
+            frame=json.loads(line)
+            if frame["sequence"]!=i:
+                raise ValueError("capture sequence mismatch")
+            receipt=clock(frame["underlying_received"])
+            requested=session.observe_underlyings(
+                frame["underlyings"] if frame["underlying_usable"] else {},
+                receipt,**frame["underlying_ticker"])
+            if requested!=frame["requested_options"]:
+                raise ValueError("frozen option request mismatch")
+            collect(session,receipt)
+            recorded=set(frame["requested_options"])
+            quotes={k:v for k,v in frame["options"].items() if k in recorded}
+            session.receive_options(quotes,clock(frame["option_started"]),clock(frame["option_received"]),
+                                    **frame["option_ticker"])
+    replay=session.finish()
+    replay.update(capture_completed=True,manifest_sha256=manifest_hash,frames_sha256=frames_hash)
+    if (replay!=report or digest(master_path)!=master_hash
+            or digest(capture/"manifest.json")!=manifest_hash
+            or digest(capture/"frames.jsonl")!=frames_hash or source_commit()!=manifest["source_commit"]):
+        raise ValueError("qualification pass failed exact capture reconciliation")
+    return report
 
 
 def recover(capture):
@@ -60,7 +119,7 @@ def recover(capture):
                 continue
             rows[ident]=row
             used+=increment
-    report=reproduce(capture,completed=True,qualification_sink=collect)
+    report=replay_with_qualifications(capture,manifest,collect)
     if report!=original:
         raise ValueError("capture does not reproduce its frozen report")
     if digest(capture/"manifest.json")!=report["manifest_sha256"] or digest(capture/"frames.jsonl")!=report["frames_sha256"]:
