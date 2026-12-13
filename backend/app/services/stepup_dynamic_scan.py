@@ -27,6 +27,26 @@ _log=logging.getLogger(__name__)
 
 
 
+def _enforce_original_entry_window(checked, *, open_now, now, feed_blocked):
+    """Keep all published qualification projections consistent with entry eligibility."""
+    if open_now and now.hour*60+now.minute<900 and not feed_blocked:
+        return checked
+    reason=("Observation integrity unavailable" if feed_blocked else
+            "New entry window closed" if open_now else "Regular market closed")
+    # Preserve nonqualified diagnostics, but do not present a current rank
+    # or a qualified decision after the entry boundary.
+    audit=[]
+    for original in checked["audit"]:
+        row={**original,"provisional_rank":None,"unified_rank":None,"sectoral_rank":None}
+        for mode in ("unified","sectoral"):
+            if row[mode]["state"]=="QUALIFIED":
+                row[mode]={"stage":None,"state":"UNAVAILABLE","reason":reason}
+        audit.append(row)
+    return {**checked,"raw_watches":[],"lanes":{p:[] for p in checked["lanes"]},
+            "unified":[],"sectoral":[],"qualified_all":{m:[] for m in checked["qualified_all"]},
+            "qualified_counts":{p:0 for p in checked["qualified_counts"]},"audit":audit}
+
+
 async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
     if source not in ("experimental", "original"):
         raise HTTPException(422,"INVALID_SIGNAL_SOURCE")
@@ -140,6 +160,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             original=ticker_book.snapshot(user.user_id,ticker_state,now,market_open=open_now)
             original_eval=select_original(original["rows"],rows,plan,sectors,market,
                 trackers=state.setdefault("original_trackers",{}),at=evaluation_at)
+            original_eval=_enforce_original_entry_window(original_eval,open_now=open_now,now=now,
+                feed_blocked=original["feed_blocked"])
             choices=original_eval["unified"] if mode=="unified" else original_eval["sectoral"] if mode=="sector" else original_eval["lanes"]["market"][:5]
             watches=[display(r) for r in choices]
             if not open_now or now.hour*60+now.minute>=900:
@@ -222,6 +244,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
             market=state["market"].update(final_breadth,evaluation_at)
             checked=select_original(latest["rows"],final_rows,plan,sectors,market,
                 trackers=state["original_trackers"],at=evaluation_at)
+            checked=_enforce_original_entry_window(checked,open_now=open_now,now=now,
+                feed_blocked=latest["feed_blocked"])
             valid=checked["unified"] if mode=="unified" else checked["sectoral"] if mode=="sector" else checked["lanes"]["market"][:5]
             valid_by_key={r["key"]:r for r in valid}
             # Revalidation can veto, but cannot introduce a newly ranked watch
