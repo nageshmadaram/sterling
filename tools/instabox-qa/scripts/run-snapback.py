@@ -262,7 +262,9 @@ def local(dataset, output, allow_transfer):
     worker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(worker)
     raw = dataset.read_bytes()
-    worker.validate_dataset(json.loads(raw))
+    expected_contracts = worker.validate_dataset(json.loads(raw))
+    expected_symbols = [contract["option_symbol"] for contract in expected_contracts]
+    del expected_contracts
     sha, digest = checkout_sha(), hashlib.sha256(raw).hexdigest()
     job = output / (sha + "-" + digest)
     with lock_job(job):
@@ -293,7 +295,7 @@ def local(dataset, output, allow_transfer):
                     raise RuntimeError("Batch yielded without new durable checkpoints")
                 continue
             if run_rc == 0:
-                verify_final_summary(job / "checkpoints.tar", sha, digest)
+                verify_final_summary(job / "checkpoints.tar", sha, digest, expected_symbols)
             print("Checkpoint archive:", archive)
             print("Execution log:", log)
             return run_rc
@@ -324,7 +326,7 @@ def sync_checkpoints(job, sha, digest):
         temp.unlink(missing_ok=True)
 
 
-def verify_final_summary(archive, sha, digest):
+def verify_final_summary(archive, sha, digest, expected_symbols=None):
     checkpoints = {}
     summaries = []
     for name, raw in archive_members(archive, sha, digest):
@@ -341,6 +343,8 @@ def verify_final_summary(archive, sha, digest):
     count = report.get("contracts")
     if type(count) is not int or count < 1 or not isinstance(rows, list) or len(rows) != 2 * count:
         raise RuntimeError("Incomplete final summary")
+    if expected_symbols is not None and count != len(expected_symbols):
+        raise RuntimeError("Summary contract count differs from submitted dataset")
     expected = {f"{folder}/{i:04d}-{policy}.json" for i in range(count)
                 for policy in ("baseline", "snapback_intraday_cost_feasible_v1")}
     if set(checkpoints) != expected:
@@ -353,6 +357,8 @@ def verify_final_summary(archive, sha, digest):
         seen.add(key)
         cp = checkpoints[key]
         result = cp["result"]
+        if expected_symbols is not None and cp["key"]["contract"] != expected_symbols[cp["key"]["index"]]:
+            raise RuntimeError("Checkpoint contract differs from submitted dataset")
         if (row["policy"] != cp["key"]["candidate"] or row["contract"] != cp["key"]["contract"]
                 or any(row[k] != result[k] for k in ("complete", "trade_count", "net_pnl_inr"))):
             raise RuntimeError("Summary does not match durable checkpoint")
