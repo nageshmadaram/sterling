@@ -1,5 +1,6 @@
 """Account-scoped equity breadth research scanner, no order execution."""
 import asyncio
+from collections import Counter
 import logging
 from datetime import datetime, date
 import time
@@ -273,6 +274,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
+        qualification_observed_at=now.isoformat()
         # Persist the original qualification at the actual pre-option receipt.
         # Both the headless and authenticated UI paths use this same writer.
         if source=="original" and open_now and now.hour*60+now.minute<900 and time.monotonic()-state.get("history_attempt",-1e9)>=5:
@@ -427,7 +429,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         # Do not request quotes or expose instrument/account identifiers here.
         if source=="original":
             state["universe_evidence"]={
-                "evaluated_at":result["evaluated_at"],
+                "evaluated_at":qualification_observed_at,
                 "catalog_count":len(catalog),
                 "selected_count":len(selected),
                 "scanner_count":len(plan["candidates"]),
@@ -443,6 +445,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "unified_qualified_count":len(unified["qualified_all"]["unified"]) if open_now else None,
                 "sectoral_qualified_count":len(unified["qualified_all"]["sectoral"]) if open_now else None,
                 "feed_blocked":original["feed_blocked"],
+                "unified_gate_reasons":dict(Counter(r["unified"]["reason"] for r in unified["audit"])),
+                "sectoral_gate_reasons":dict(Counter(r["sectoral"]["reason"] for r in unified["audit"])),
                 "adopted_state":adopted["state"] if adopted is not None else None,
                 "adopted_history_status":result["adopted_history_status"],
             }
@@ -459,6 +463,7 @@ def runtime_status(user, account_id):
             "market_phase":session_phase(now,exchange="NSE"),
             "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
             "universe_evidence":None,"subscription_issue":None,"unsupported_candidates":None,
+            "ticker_ingress_counts":None,
             "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
             "context_batch_span_seconds":None,"observed_history_status":None,
             "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
@@ -486,6 +491,7 @@ def runtime_status(user, account_id):
         universe_evidence=state.get("universe_evidence"),
         subscription_issue=collector.get("subscription_issue"),
         unsupported_candidates=len(book.unsupported),
+        ticker_ingress_counts=dict(collector.get("ingress_counts",{})),
         context_last_receipt_at=state.get("last_context_receipt_at"),
         context_batch_span_seconds=state.get("context_batch_span_seconds"),
         observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
