@@ -58,7 +58,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
 }
 
 
-type RangeDay={day:string;qualified_count:number|null;audit_count:number;adopted_entries:number|null;capacity_reached:boolean;reason:string|null};
+type RangeDay={day:string;qualified_count:number|null;audit_count:number;adopted_entries:number|null;reconstructed_count?:number|null;capacity_reached:boolean;reason:string|null};
 type RangeResponse={from_date:string;to_date:string;offset:number;mode:string;days:RangeDay[];total_days:number;next_offset:number|null;reason:string|null;live_execution:false};
 export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'unified'|'sectoral'}){
   const broker=useKiteStatus(),sim=useIsSimulation();
@@ -78,6 +78,7 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
       <button type="button" className="stepup-btn stepup-range-row" aria-expanded={selected===d.day} onClick={()=>setSelected(selected===d.day?'':d.day)}>
         <strong>{d.day===dateIst()?'Today':d.day}</strong><span>{d.qualified_count===null?'Qualification evidence unavailable':d.qualified_count+' recorded qualifications'}</span>
         {mode==='unified'&&<span>{d.adopted_entries===null?'Option history unavailable':d.adopted_entries+' recorded entries'}</span>}
+        {mode==='unified'&&d.reconstructed_count!=null&&<span>{d.reconstructed_count} reconstructed Unified qualifications</span>}
         {d.capacity_reached&&<span>Partial archive</span>}
       </button>
       {selected===d.day&&<StepUpObservedHistory day={d.day} mode={mode}/>}
@@ -111,7 +112,7 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
   const capture=result.reconstructed_history;
   const reconstructedAvailable=mode==='unified'&&!!capture&&capture.source==='original_unified_capture_replay'&&capture.live_execution===false&&capture.actionable===false;
   const defaultSource:HistorySource=opens.length?'options':rows.length?'qualified':reconstructedAvailable?'reconstructed':'qualified';
-  const source=chosen==='options'&&!opens.length||chosen==='reconstructed'&&!reconstructedAvailable?defaultSource:chosen??defaultSource;
+  const source=(chosen==='options'&&!opens.length)||(chosen==='reconstructed'&&!reconstructedAvailable)?defaultSource:chosen??defaultSource;
   const closed=new Map(events.filter(e=>e.kind==='PAPER_CLOSED').map(e=>[JSON.stringify(e.signal_id),e]));
   const unresolved=new Map(events.filter(e=>e.kind==='PAPER_UNRESOLVED').map(e=>[JSON.stringify(e.signal_id),e]));
   const optionRows:DisplaySignal[]=[...opens].sort((a,b)=>b.receipt_ms-a.receipt_ms).map(e=>{
@@ -138,7 +139,7 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
       <input className="stepup-input" type="search" aria-label="Search historical signals" placeholder="Search symbol" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
       {(['ALL','CE','PE'] as const).map(v=><button type="button" key={v} className="stepup-btn" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
     </div>
-    {(result.capacity_reached||(source==='options'&&result.adopted_history?.capacity_reached))&&<span className="stepup-sub">Partial archive</span>}
+    {(result.capacity_reached||(source==='options'&&result.adopted_history?.capacity_reached)||(source==='reconstructed'&&capture?.capacity_reached))&&<span className="stepup-sub">Partial archive</span>}
     {source==='reconstructed'&&capture&&<span className="stepup-sub">{capture.candidate_count} eligible candidates · Opening ticker coverage {capture.ticker_seeded}/{capture.ticker_supported} · {capture.frames} captured frames · Replayed Unified qualification, not recorded live signals or fills{capture.capacity_reached||capture.capture_issues.length?' · Partial evidence':''}</span>}
     {source==='reconstructed'&&capture?.capture_issues.length? <p className="stepup-sub">{capture.capture_issues.join(' · ')}</p>:null}
     {source==='qualified'&&!rows.length&&<p className="stepup-empty">{result.audit?.length?'No qualified observations recorded; inspect the stage audit.':'Unified historical evidence unavailable for this session. No zero-signal conclusion can be made.'}</p>}
