@@ -79,6 +79,15 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/Sterling
 Environment=GIT_OPTIONAL_LOCKS=0
+Environment=STERLING_CARD_REQUIRED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TMPDIR=%h/Sterling/.runtime/service-storage/deploy/tmp
+Environment=TMP=%h/Sterling/.runtime/service-storage/deploy/tmp
+Environment=TEMP=%h/Sterling/.runtime/service-storage/deploy/tmp
+Environment=XDG_CACHE_HOME=%h/Sterling/.runtime/service-storage/deploy/cache
+Environment=PIP_CACHE_DIR=%h/Sterling/.runtime/service-storage/deploy/cache
+Environment=npm_config_cache=%h/Sterling/.runtime/service-storage/deploy/cache
+ExecStartPre=/usr/bin/python3 -B %h/Sterling/scripts/sterling_card_runtime.py %h/Sterling deploy
 ExecStart=/bin/bash -o pipefail -c "git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && git show origin/main:scripts/deploy.sh | /bin/bash -s -- --poll"
 TimeoutStartSec=25min
 UNIT
@@ -116,6 +125,22 @@ if [[ "$mode" != --poll ]]; then
   fi
   exit "$result"
 fi
+phase=storage
+# Manual --poll must pass the same card admission before writing the
+# deployment lock or fetching objects. Non-managed portable fixtures retain
+# their explicit test environment.
+storage_mode="$(/usr/bin/python3 -B "$ROOT/scripts/sterling_card_runtime.py" "$ROOT" deploy)" || fail 'DEPLOY_WORKSPACE_REJECTED'
+case "$storage_mode" in
+  CARD)
+    export TMPDIR="$ROOT/.runtime/service-storage/deploy/tmp"
+    export TMP="$TMPDIR" TEMP="$TMPDIR" SQLITE_TMPDIR="$TMPDIR"
+    export XDG_CACHE_HOME="$ROOT/.runtime/service-storage/deploy/cache"
+    export PIP_CACHE_DIR="$XDG_CACHE_HOME" npm_config_cache="$XDG_CACHE_HOME"
+    export PYTHONDONTWRITEBYTECODE=1
+    ;;
+  PORTABLE) ;;
+  *) fail 'DEPLOY_WORKSPACE_UNKNOWN' ;;
+esac
 phase=concurrency
 # The systemd oneshot alone does not serialize direct --poll invocations.
 # Serialize Sterling writers. Native Git locks are handled separately.
