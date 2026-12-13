@@ -1,13 +1,39 @@
 {
-  "action": "sync_qa",
+  "action": "snapback_synthetic",
   "attempt": 1,
-  "finished_at": 1797171357,
-  "job_id": "initial-autonomous-sync-20261213",
+  "finished_at": 1797171812,
+  "job_id": "autonomous-snapback-synthetic-20261213",
   "live_trading_authorized": false,
-  "log_sha256": "722df773249efd55bdd9fecdab1e62cbfb2cb2f980ed8f68a09b30cb628e0c92",
+  "log_sha256": "8b185c3793532312950441a2ec8e021c891996ac3ab9776c6cce54e6057608cc",
+  "research_result": {
+    "archive_sha256": "9bc9fe896185dbcb823429d4c3aa686e3db7bac2b8b8557b78fb6aa39c41cfe0",
+    "contract_count": 3,
+    "dataset_sha256": "58746538338260e6bd3b2c6701e624ea60822584c1dc8be6cfc9d268346d827b",
+    "live_trading_authorized": false,
+    "omission_count": 0,
+    "policies": {
+      "baseline": {
+        "closed_contract_trade_count": 0,
+        "closed_contracts": 3,
+        "incomplete_contracts": 0,
+        "independent_closed_contract_net_sum_inr": 0.0
+      },
+      "snapback_intraday_cost_feasible_v1": {
+        "closed_contract_trade_count": 0,
+        "closed_contracts": 3,
+        "incomplete_contracts": 0,
+        "independent_closed_contract_net_sum_inr": 0.0
+      }
+    },
+    "portfolio_pnl_inr": null,
+    "promotion_eligible": false,
+    "research_only": true,
+    "source_classification": "SYNTHETIC_TEST",
+    "source_commit": "f88b2309ee2f2f88abecfda12bac8ca6a8674329"
+  },
   "schema": 1,
-  "source_commit": "95a95d28f3980955dd6f2870307af4f3b99a7fae",
+  "source_commit": "f88b2309ee2f2f88abecfda12bac8ca6a8674329",
   "stage": "complete",
-  "started_at": 1797171292,
+  "started_at": 1797171737,
   "status": "passed"
 }
