@@ -21,6 +21,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 REL = "tools/instabox-qa/scripts/run-snapback.py"
 MAX_BYTES = 512 * 1024 * 1024
+MAX_DATASET = 128 * 1024 * 1024
 MAX_MEMBER = 64 * 1024 * 1024
 MAX_FILES = 1000
 POLICIES = r"(?:baseline|snapback_intraday_cost_feasible_v1)"
@@ -91,7 +92,7 @@ def receive_dataset(job, expected):
     temp = Path(name)
     try:
         with os.fdopen(fd, "wb") as out:
-            bounded_copy(sys.stdin.buffer, out)
+            bounded_copy(sys.stdin.buffer, out, MAX_DATASET)
             out.flush()
             os.fsync(out.fileno())
         if sha_file(temp) != expected:
@@ -227,9 +228,12 @@ def remote(action, sha, digest):
             env = {"PATH": "/usr/bin:/bin", "HOME": str(job), "LANG": "C.UTF-8",
                    "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
                    "MKL_NUM_THREADS": "1", "STERLING_LIVE_EXECUTION": "0"}
-            return subprocess.call(["timeout", "--kill-after=15s", "45m", str(python),
+            # Instance-wide lock, not only a per-job lock; no oversubscription.
+            with (state_dir() / '.compute.lock').open('a') as compute:
+                fcntl.flock(compute, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return subprocess.call(["timeout", "--kill-after=15s", "45m", str(python),
                 "-I", str(ROOT / "backend/scripts/offline_snapback_replay.py"),
-                str(dataset), str(results)], cwd=job, env=env)
+                    str(dataset), str(results)], cwd=job, env=env)
         else:
             raise ValueError("Unsupported remote action")
     return 0
@@ -246,7 +250,18 @@ def ssh_action(action, sha, digest, **kwargs):
 def local(dataset, output, allow_transfer):
     if not allow_transfer:
         raise ValueError("Explicit --allow-market-data-transfer is required")
-    sha, digest = checkout_sha(), sha_file(dataset)
+    # Reject unrelated files, unexpected credential fields and malformed candles
+    # before any network request. The remote worker validates again.
+    import importlib.util
+    if dataset.stat().st_size > MAX_DATASET:
+        raise ValueError('Dataset exceeds 128 MiB transport limit')
+    spec = importlib.util.spec_from_file_location('offline_snapback_replay', ROOT / 'backend/scripts/offline_snapback_replay.py')
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    raw = dataset.read_bytes()
+    worker.validate_dataset(json.loads(raw))
+    sha, digest = checkout_sha(), hashlib.sha256(raw).hexdigest()
+    del raw
     job = output / (sha + "-" + digest)
     with lock_job(job):
         archive = job / "checkpoints.tar"
