@@ -24,8 +24,8 @@ from app.services import stepup_next
 from app.services.stepup_next_observed_history import _verify_card_path
 
 IST=ZoneInfo("Asia/Kolkata")
-SCHEMA="stepup-legacy-minute-cache-v1"
-MAX_BYTES=4*1024*1024
+SCHEMA="stepup-legacy-minute-cache-v2"
+MAX_BYTES=8*1024*1024
 MAX_ROWS=375
 MIN_FREE=2*1024**3
 RETENTION_DAYS=90
@@ -76,7 +76,30 @@ def _validate(doc,scope,day):
                 v=row.get(k)
                 if type(v) not in (int,float) or not math.isfinite(v) or v<=0:
                     raise ValueError("invalid minute price")
-    return records
+    gate_audit=doc.get("gate_audit")
+    if not isinstance(gate_audit,dict) or set(gate_audit)!=set(records):
+        raise ValueError("minute cache gate audit coverage mismatch")
+    for sym,rows in gate_audit.items():
+        if not isinstance(rows,list) or len(rows)>MAX_ROWS:
+            raise ValueError("invalid minute gate audit")
+        seen=set()
+        for row in rows:
+            if (not isinstance(row,dict) or type(row.get("transition")) is not int
+                    or row["transition"]<=0 or row["transition"] in seen
+                    or row.get("direction") not in ("BUY","SELL",None)
+                    or row.get("confirmation") not in ("WAIT","PASS")
+                    or row.get("momentum") not in ("PASS","FAIL","UNAVAILABLE")
+                    or row.get("reward_risk") not in ("PASS","FAIL","UNAVAILABLE")
+                    or row.get("disposition") not in ("SUPERSEDED","ENTRY_CUTOFF","LADDER_UNAVAILABLE","MINUTE_PROXY_QUALIFIED","SESSION_END")):
+                raise ValueError("invalid minute gate decision")
+            seen.add(row["transition"])
+            for key in ("transition_at","decision_at"):
+                stamp=datetime.fromisoformat(row[key])
+                if stamp.tzinfo is None or stamp.astimezone(IST).date().isoformat()!=day:
+                    raise ValueError("invalid gate decision timestamp")
+            if datetime.fromisoformat(row["decision_at"])<datetime.fromisoformat(row["transition_at"]):
+                raise ValueError("gate decision precedes transition")
+    return {"records":records,"gate_audit":gate_audit}
 
 
 def _read(dfd,scope,day):
@@ -93,7 +116,7 @@ def _read(dfd,scope,day):
         raise ValueError("oversized minute cache")
     doc=json.loads(data)
     # A policy upgrade deliberately invalidates only this derived cache.
-    if isinstance(doc,dict) and doc.get("schema")==SCHEMA and doc.get("scope")==scope and doc.get("session_date")==day and doc.get("policy")!=POLICY:
+    if isinstance(doc,dict) and doc.get("schema") in ("stepup-legacy-minute-cache-v1",SCHEMA) and doc.get("scope")==scope and doc.get("session_date")==day and (doc.get("schema")!=SCHEMA or doc.get("policy")!=POLICY):
         return None
     return _validate(doc,scope,day)
 
@@ -161,7 +184,7 @@ def load(scope,day):
         os.close(fd)
 
 
-def save(scope,day,records):
+def save(scope,day,records,gate_audit):
     name=_name(day)
     now=datetime.now(IST)
     today=now.date()
@@ -172,13 +195,14 @@ def save(scope,day,records):
     temp=".tmp-"+uuid4().hex
     try:
         fcntl.flock(fd,fcntl.LOCK_EX)
-        prior=_read(fd,scope,day) or {}
-        merged={**records,**prior}
+        prior=_read(fd,scope,day) or {"records":{},"gate_audit":{}}
+        merged={**records,**prior["records"]}
+        merged_audit={**gate_audit,**prior["gate_audit"]}
         doc={"schema":SCHEMA,"scope":scope,"session_date":day,"policy":POLICY,
-             "research_only":True,"live_execution":False,"records":merged}
-        _validate(doc,scope,day)
-        if prior==merged:
-            return merged
+             "research_only":True,"live_execution":False,"records":merged,"gate_audit":merged_audit}
+        result=_validate(doc,scope,day)
+        if prior==result:
+            return result
         raw=json.dumps(doc,allow_nan=False,separators=(",",":")).encode()
         if len(raw)>MAX_BYTES or os.fstatvfs(fd).f_bavail*os.fstatvfs(fd).f_frsize<MIN_FREE+len(raw):
             raise OSError("minute cache capacity unavailable")
@@ -196,7 +220,7 @@ def save(scope,day,records):
             os.fsync(f.fileno())
         os.replace(temp,name,src_dir_fd=fd,dst_dir_fd=fd)
         os.fsync(fd)
-        return merged
+        return result
     finally:
         try:
             os.unlink(temp,dir_fd=fd)
