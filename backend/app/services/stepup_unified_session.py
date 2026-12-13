@@ -6,6 +6,7 @@ then call receive_options. A collector/replay must preserve both clocks.
 """
 from datetime import date, time
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms
+from app.services.strategy_universe import token_of
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract, add_required_contract
@@ -122,7 +123,7 @@ class UnifiedPaperSession:
         if not time(9,15)<=receipt.time()<time(15,30):
             raise ValueError("outside regular equity session")
         filtered={k:v for k,v in quotes.items() if k in self.catalog and isinstance(v,dict)
-                  and v.get("instrument_token")==self.catalog[k]["instrument_token"]}
+                  and token_of(v) is not None and token_of(v)==token_of(self.catalog[k])}
         self._consume_ticks(ticker_events,receipt,ticker_connected)
         self.book.observe(filtered,receipt)
         rows=self.book.rows(receipt)
