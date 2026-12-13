@@ -14,6 +14,7 @@ import tempfile
 
 from sterling_storage_card import StorageError, load_config
 from sterling_card_workspace import require_workspace_paths
+from sterling_scratch_budget import require_scratch_budget
 
 
 def process_environment(scratch, inherited):
@@ -66,6 +67,7 @@ def launch(config, workspace, python, args, *, inherited=None):
     # Reject empty path components, which would implicitly include cwd.
     if env.get("PYTHONPATH") and "" in env["PYTHONPATH"].split(os.pathsep):
         raise StorageError("explicit card-backed Python import paths required")
+    require_scratch_budget(base)
     base.mkdir(mode=0o700,parents=True,exist_ok=True)
     require_workspace_paths(config,[base])
     info=base.lstat()
