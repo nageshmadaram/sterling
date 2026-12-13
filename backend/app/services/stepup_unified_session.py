@@ -288,7 +288,7 @@ class UnifiedPaperSession:
                     "option_risk_model":"common_premium_and_portfolio_overlay",
                     "ticker_observations":self.ticker_observations,
                     "ticker_rejected":self.ticker_rejected,"ticker_blocked_frames":self.ticker_blocked_frames,
-                    "ticker_supported":len(self.original.books),"ticker_seeded":sum(bool(b.symbols) for _,b in self.original.books.values()),
+                    **self.original.path_coverage(),
                     "ticker_unsupported":dict(self.original.unsupported)} if self.original is not None else {}),
                 "missing_required_option_quotes":self.missing_option_keys,
                 "requested_option_quotes":self.requested_option_keys,
