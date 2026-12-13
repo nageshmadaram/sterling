@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: instabox-medium
     timeout-minutes: 25
     env:
       STERLING_LIVE_EXECUTION: "0"

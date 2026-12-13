@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   source:
-    runs-on: ubuntu-latest
+    runs-on: instabox-medium
     timeout-minutes: 15
     env:
       STERLING_LIVE_EXECUTION: "0"
