@@ -393,7 +393,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                     raise HTTPException(409,"ACCOUNT_CHANGED")
                 now=datetime.now(IST)
-        return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+        result={"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
                 "adopted_unified":adopted,
                 "adopted_history_status":state.get("adopted_history_status","NOT_YET_RECORDED"),
                 "runtime_source_commit":running_sha(),
@@ -414,6 +414,30 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "reason":state["error"] or (classification_issue if mode in ("sector","unified") else None),
                 "research_only":True,"live_execution":False,"profitability_verified":False,
                 "qualification":("Original StepUp Next ticker watches with independent market/sector qualification; read-only." if source=="original" else "Experimental rolling-breakout research watches; not executable option signals. No new entries after 15:00.")}
+        # Passive diagnostics reuse the exact completed original evaluation.
+        # Do not request quotes or expose instrument/account identifiers here.
+        if source=="original":
+            state["universe_evidence"]={
+                "evaluated_at":result["evaluated_at"],
+                "catalog_count":len(catalog),
+                "selected_count":len(selected),
+                "scanner_count":len(plan["candidates"]),
+                "reference_count":len(plan["references"]),
+                "requested_listing_count":len(eligible),
+                "identity_quarantined":unresolved,
+                "classification_issue":classification_issue,
+                "sector_mapping_coverage":result["sector_mapping_coverage"],
+                "market_open":open_now,
+                "observed_listing_count":result["observed_listing_count"] if open_now else None,
+                "fresh_reference_count":result["fresh_count"] if open_now else None,
+                "raw_watch_count":original["raw_watch_count"] if open_now else None,
+                "unified_qualified_count":len(unified["qualified_all"]["unified"]) if open_now else None,
+                "sectoral_qualified_count":len(unified["qualified_all"]["sectoral"]) if open_now else None,
+                "feed_blocked":original["feed_blocked"],
+                "adopted_state":adopted["state"] if adopted is not None else None,
+                "adopted_history_status":result["adopted_history_status"],
+            }
+        return result
 
 
 def runtime_status(user, account_id):
@@ -425,6 +449,7 @@ def runtime_status(user, account_id):
             "checked_at":now.isoformat(),"session_date":day,
             "market_phase":session_phase(now,exchange="NSE"),
             "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
+            "universe_evidence":None,"subscription_issue":None,"unsupported_candidates":None,
             "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
             "context_batch_span_seconds":None,"observed_history_status":None,
             "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
@@ -449,6 +474,9 @@ def runtime_status(user, account_id):
     status=ticker_manager.status(user.user_id)
     heartbeat=state.get("supervisor_last_cycle_at")
     result.update(worker_enrolled=True,supervisor_last_cycle_at=heartbeat,
+        universe_evidence=state.get("universe_evidence"),
+        subscription_issue=collector.get("subscription_issue"),
+        unsupported_candidates=len(book.unsupported),
         context_last_receipt_at=state.get("last_context_receipt_at"),
         context_batch_span_seconds=state.get("context_batch_span_seconds"),
         observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
