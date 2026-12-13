@@ -55,6 +55,13 @@ def abi_version(lib):
 
 
 def restrict_writes(mount):
+    # A mounted child filesystem could otherwise inherit a writable rule
+    # despite being physically separate from the verified card.
+    targets = subprocess.check_output(
+        ["findmnt","-rn","-R","-M",str(mount),"-o","TARGET"],
+        text=True,timeout=10).splitlines()
+    if targets != [str(mount)]:
+        raise StorageError("unexpected nested or ambiguous card mounts")
     lib = kernel()
     if abi_version(lib) < 3:
         raise StorageError("Landlock ABI 3 or later required")
@@ -62,7 +69,7 @@ def restrict_writes(mount):
     ruleset = checked(lib.syscall(CREATE_RULESET, ctypes.byref(attrs),
                                  ctypes.c_size_t(ctypes.sizeof(attrs)), ctypes.c_uint(0)))
     try:
-        for path, rights in ((mount, WRITE_RIGHTS), (Path("/dev/null"), WRITE_FILE | TRUNCATE)):
+        for path, rights in ((mount, WRITE_RIGHTS), (Path("/dev/null"), WRITE_FILE)):
             fd = os.open(path, os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW)
             try:
                 rule = PathRule(rights, fd)
