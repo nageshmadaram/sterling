@@ -19,6 +19,7 @@ from app.services.strategy_universe import discover, default_config, validate_co
 from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
+from app.services.stepup_unified_attribution import compare_replays
 from app.services import stepup_unified_quote_gate
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
@@ -377,7 +378,25 @@ def sensitivity(args):
     if original.get("capture_completed") is not True or reproduce(source,completed=True)!=original:
         raise ValueError("original capture must reproduce before alternative replay")
     settings=read(args.settings)
+    manifest=read(source/"manifest.json")
+    if digest(source/"manifest.json")!=original["manifest_sha256"]:
+        raise ValueError("manifest changed before sensitivity")
     alternative=reproduce(source,completed=True,alternative_settings=settings)
+    # The gap calculation uses the same pinned tape, not a reconstructed series.
+    max_gap=0.
+    prior=None
+    with (source/"frames.jsonl").open(encoding="utf-8") as log:
+        for line in log:
+            stamp=clock(json.loads(line)["underlying_received"])
+            if prior is not None:
+                max_gap=max(max_gap,(stamp-prior).total_seconds())
+            prior=stamp
+    if (digest(source/"frames.jsonl")!=original["frames_sha256"]
+            or digest(source/"manifest.json")!=original["manifest_sha256"]
+            or read(source/"report.json")!=original):
+        raise ValueError("capture changed during matched opportunity comparison")
+    alternative["matched_opportunity_analysis"]=compare_replays(original,alternative,manifest["settings"],settings,
+        max_gap_seconds=max_gap,classification_available=manifest["classification"] is not None)
     alternative["original_report_sha256"]=digest(source/"report.json")
     alternative["qualification"]="Alternative paper settings on recorded quotes only; absent contracts remain missing. Not independent out-of-sample proof."
     write(args.output,alternative)

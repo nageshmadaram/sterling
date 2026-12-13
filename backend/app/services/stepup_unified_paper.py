@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from collections import Counter
 from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
+from app.services.stepup_unified_premium_trail import ObservedPremiumTrail, validate_config as validate_trail_config
+from app.services.stepup_unified_target_extension import TargetExtension, validate_config as validate_extension_config
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
 from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS
@@ -70,14 +72,61 @@ class Position:
     entry_fee: float
     entry_at: int
     underlying: UnderlyingProtection
-    premium_guard: LongPremiumProtection
+    premium_guard: LongPremiumProtection | ObservedPremiumTrail
     last_quote: int
     exit_reason: str | None = None
     exit_at: int | None = None
+    best_observed_net: float | None = None
+    worst_observed_net: float | None = None
+    last_excursion_quote: int = -1
+    excursion_observations: int = 0
+    excursion_missing_frames: int = 0
+    target_extension: TargetExtension | None = None
+
+    def observe_excursion(self, net, stamp):
+        # Diagnostic only; never feed a retrospective mark to a stop.
+        if stamp <= self.last_excursion_quote:
+            return
+        self.last_excursion_quote = stamp
+        self.best_observed_net = net if self.best_observed_net is None else max(self.best_observed_net, net)
+        self.worst_observed_net = net if self.worst_observed_net is None else min(self.worst_observed_net, net)
+        self.excursion_observations += 1
+
+    def excursion_result(self, net):
+        # The actual closing proxy is included even if the provider reused a
+        # quote timestamp. Extrema are sampled bounds, never intraframe highs.
+        best = net if self.best_observed_net is None else max(self.best_observed_net, net)
+        worst = net if self.worst_observed_net is None else min(self.worst_observed_net, net)
+        return {"best_observed_net_inr": best, "worst_observed_net_inr": worst,
+                "observed_mfe_inr": max(0., best), "observed_mae_inr": max(0., -worst),
+                "observed_peak_giveback_inr": best-net,
+                "excursion_observations": self.excursion_observations,
+                "excursion_missing_frames": self.excursion_missing_frames}
+
+
+def excursion_summary(trades):
+    """Report sampled liquidation extrema separately by direction and exit reason."""
+    if any("observed_mfe_inr" not in t for t in trades):
+        return None
+    def metrics(rows):
+        n=len(rows)
+        return {"closed_trades":n,
+                "mean_observed_mfe_inr":sum(t["observed_mfe_inr"] for t in rows)/n if n else None,
+                "mean_observed_mae_inr":sum(t["observed_mae_inr"] for t in rows)/n if n else None,
+                "mean_observed_peak_giveback_inr":sum(t["observed_peak_giveback_inr"] for t in rows)/n if n else None,
+                "positive_peak_nonpositive_exit_count":sum(t["observed_mfe_inr"]>0 and t["net"]<=0 for t in rows),
+                "trades_with_missing_mark_frames":sum(t["excursion_missing_frames"]>0 for t in rows),
+                "mean_entry_delay_ms":sum(t["entry_delay_ms"] for t in rows)/n if n else None,
+                "mean_exit_delay_ms":sum(t["exit_delay_ms"] for t in rows)/n if n else None}
+    return {"all":metrics(trades),
+            "by_side":{side:metrics([t for t in trades if t["side"]==side]) for side in ("CE","PE")},
+            "by_exit_reason":{reason:metrics([t for t in trades if t["exit_reason"]==reason])
+                              for reason in sorted({t["exit_reason"] for t in trades})},
+            "qualification":"Observed bid liquidation proxies only; missing and intraframe prices are not reconstructed."}
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, premium_trailing=None, target_extension=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -89,6 +138,8 @@ class PaperLane:
         self.policy,self.limits=policy,limits
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
+        self.premium_trailing=validate_trail_config(premium_trailing) if premium_trailing is not None else None
+        self.target_extension=validate_extension_config(target_extension) if target_extension is not None else None
         self.max_spread=max_spread_fraction
         self.slip=slippage_bps/10000
         self.pending={}
@@ -107,6 +158,17 @@ class PaperLane:
         self.mark_frames=0
         self.missing_mark_frames=0
         self.session_halted=False
+        # Counts describe candidate-frame observations, not distinct trades.
+        self.entry_rejections={side:Counter() for side in ('CE','PE')}
+        self.recorded_rejection_reasons=set()
+
+    def record_entry_rejection(self, at, ident, side, reason):
+        self.entry_rejections[side][reason]+=1
+        # One reason event per signal and reason, not one per polling frame.
+        key=(ident,side,reason)
+        if key not in self.recorded_rejection_reasons:
+            self.recorded_rejection_reasons.add(key)
+            self.emit("ENTRY_REJECTED_OBSERVED",at,ident,side=side,reason=reason)
 
     def required_contracts(self):
         return {x.contract["key"]:x.contract for x in self.pending.values()} | {
@@ -120,22 +182,27 @@ class PaperLane:
         return [p.commitment for k,p in self.positions.items() if k!=exclude]+[
             p.commitment for k,p in self.pending.items() if k!=exclude]
 
-    def entry_preview(self, contract, quote, receipt):
+    def entry_check(self, contract, quote, receipt):
         p=preview(contract,quote,receipt,slippage_bps=self.slippage_bps)
-        if p["status"]!="OBSERVED_DEPTH" or p["spread_fraction"]>self.max_spread:
-            return None
+        if p["status"]!="OBSERVED_DEPTH":
+            return None, "MISSING_OR_INVALID_DEPTH"
+        if p["spread_fraction"]>self.max_spread:
+            return None, "SPREAD_LIMIT"
         # Do not open a position whose immediate modeled liquidation already
         # consumes the entire planned premium stop.
         if p["round_trip_friction_inr"] >= p["ask"]*(1+self.slip)*contract["lot_size"]*self.risk_fraction:
-            return None
-        return p
+            return None, "FRICTION_EXHAUSTS_STOP_BUDGET"
+        return p, None
+
+    def entry_preview(self, contract, quote, receipt):
+        return self.entry_check(contract,quote,receipt)[0]
 
     def exit(self, p, reason, at):
         if p.exit_reason is None:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
-    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None):
+    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None, premium_entry_gate=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
 
         The caller must capture all selected and required held/pending contract
@@ -169,9 +236,14 @@ class PaperLane:
             mark=bid_observation(contract,quotes.get(contract["key"]),receipt,-1)
             if mark is None or mark[1]<pos.last_quote:
                 prior_mark_complete=False
+                pos.excursion_missing_frames+=1
+                if isinstance(pos.premium_guard,ObservedPremiumTrail):
+                    pos.premium_guard.break_continuity()
                 continue
             sell=mark[0]*(1-self.slip)
-            prior_equity+=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
+            mark_net=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
+            prior_equity+=mark_net
+            pos.observe_excursion(mark_net,mark[1])
         if before_net<=-self.limits.capital*self.limits.max_session_loss_fraction or (
                 prior_mark_complete and prior_equity<=-self.limits.capital*self.limits.max_session_loss_fraction):
             self.session_halted=True
@@ -195,18 +267,34 @@ class PaperLane:
             else:
                 commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
                 reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
+                if reason is None and premium_entry_gate is not None:
+                    reason=premium_entry_gate(c)
+                    if reason:
+                        self.record_entry_rejection(at,intent.ident,c["side"],"PENDING:"+reason)
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 continue
             try:
                 guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
                 premium=p["ask"]*(1+self.slip)
-                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+                premium_guard=(LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+                               if self.premium_trailing is None else
+                               ObservedPremiumTrail(premium,c["lot_size"],self.risk_fraction,self.premium_trailing))
             except (ValueError,TypeError,KeyError):
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
                 continue
             self.positions[k]=Position(intent,commitment,premium,fees(c,"BUY",premium),at,
                                       guard,premium_guard,ms(clock(p["quote_time"])))
+            # Entry-frame bid is from the same real depth preview as the ask.
+            position=self.positions[k]
+            sell=p["bid"]*(1-self.slip)
+            mark_net=(sell-premium)*c["lot_size"]-position.entry_fee-fees(c,"SELL",sell)
+            position.observe_excursion(mark_net,position.last_quote)
+            if isinstance(position.premium_guard,ObservedPremiumTrail):
+                position.premium_guard.seed(mark_net,position.last_quote)
+            if self.target_extension is not None:
+                position.target_extension=TargetExtension(self.target_extension)
+                position.target_extension.observe(mark_net,position.last_quote)
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
         self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
@@ -223,18 +311,48 @@ class PaperLane:
                 self.net+=net
                 trade={"contract":c["key"],"side":c["side"],"quantity":c["lot_size"],
                        "entry_at":p.entry_at,"exit_at":at,"buy_price_proxy":p.premium,
-                       "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason}
+                       "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason,
+                       "entry_delay_ms":p.entry_at-p.intent.decided,"exit_delay_ms":at-p.exit_at,
+                       **p.excursion_result(net)}
+                if isinstance(p.premium_guard,ObservedPremiumTrail):
+                    trade["premium_trailing_evidence"]=p.premium_guard.evidence()
+                if p.target_extension is not None:
+                    trade["target_extension_evidence"]=p.target_extension.evidence()
                 self.trades.append(trade)
                 del self.positions[k]
                 self.emit("PAPER_CLOSED",at,p.intent.ident,trade=trade)
                 continue
             if p.exit_reason is not None:
                 continue
+            extension=p.target_extension
+            extension_net=None
+            if extension is not None:
+                if q:
+                    sell=q[0]*(1-self.slip)
+                    extension_net=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
+                    extension.observe(extension_net,q[1])
+                else:
+                    extension.reset()
             if receipt.time()>=time(15,20):
                 self.exit(p,"SESSION_TIME_EXIT",at)
             elif original_outcomes is not None:
                 reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
-                if reason:
+                if extension is not None and extension.started_at is not None:
+                    reason=extension.exit_reason(reason,row if fresh else {},extension_net,q[1] if q else None,at,c["side"])
+                    if reason:
+                        self.exit(p,reason,at)
+                elif reason=="ORIGINAL_TARGET_OBSERVED" and extension is not None:
+                    record=original_outcomes.get((p.intent.key,p.intent.ident[1]),{})
+                    rejection=(extension.consider(record,row,extension_net,q[1],at,
+                                p.premium_guard.risk_inr,p.premium_guard.stop_net_inr,c["side"])
+                               if fresh and q else "POST_TARGET_EVIDENCE_UNAVAILABLE")
+                    if rejection:
+                        extension.decision=rejection
+                        self.emit("TARGET_EXTENSION_REJECTED",at,p.intent.ident,reason=rejection)
+                        self.exit(p,reason,at)
+                    else:
+                        self.emit("TARGET_EXTENDED",at,p.intent.ident,**extension.evidence())
+                elif reason:
                     self.exit(p,reason,at)
                 elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
                     self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
@@ -248,7 +366,9 @@ class PaperLane:
                 p.last_quote=q[1]
                 sell=q[0]*(1-self.slip)
                 liquidation=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
-                reason=p.premium_guard.observe(liquidation)
+                reason=(p.premium_guard.observe(liquidation,q[1])
+                        if isinstance(p.premium_guard,ObservedPremiumTrail)
+                        else p.premium_guard.observe(liquidation))
                 if reason:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
@@ -291,13 +411,21 @@ class PaperLane:
             c=contracts.get(key)
             side="CE" if r["direction"]=="BUY" else "PE"
             if not c or c["side"]!=side:
+                self.record_entry_rejection(at,ident,side,"NO_MATCHING_CONTRACT")
                 continue
-            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
+            p, rejection=self.entry_check(c,quotes.get(c["key"]),receipt)
             if not p:
+                self.record_entry_rejection(at,ident,side,rejection)
                 continue
+            if premium_entry_gate is not None:
+                rejection=premium_entry_gate(c)
+                if rejection:
+                    self.record_entry_rejection(at,ident,side,rejection)
+                    continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
             if reason:
+                self.record_entry_rejection(at,ident,side,"PORTFOLIO:"+reason)
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
             self.used.add(ident)
@@ -339,7 +467,11 @@ class PaperLane:
                 "mark_frames":self.mark_frames,"missing_mark_frames":self.missing_mark_frames,
                 "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
+                **({"premium_trailing":dict(self.premium_trailing)} if self.premium_trailing is not None else {}),
+                **({"target_extension":dict(self.target_extension)} if self.target_extension is not None else {}),
+                "observed_excursions":excursion_summary(self.trades),
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
+                "entry_rejection_observations_by_side":{side:dict(counts) for side,counts in self.entry_rejections.items()},
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
                 "complete_net_pnl":self.net if not self.positions else None,
                 "trades":self.trades,"events":self.events,"live_execution":False,

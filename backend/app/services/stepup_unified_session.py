@@ -10,13 +10,14 @@ from app.services.stepup_market_breadth import scanner_plan, sector_plan, summar
 from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_pair, index_master, preview
 from app.services.stepup_unified_paper import PaperLane
+from app.services.stepup_unified_premium_entry import PremiumEntryBook
 from app.services.stepup_unified_correlation import aligned_correlation
 from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
 from app.services.stepup_next_qualification import select_original
 
 
 class UnifiedPaperSession:
-    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", **friction):
+    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", premium_entry_filter=None, **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,index_master(master),segments
         self.plan=scanner_plan(catalog,selected,segments=segments)
@@ -24,7 +25,10 @@ class UnifiedPaperSession:
         self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
         if signal_source not in ("experimental","original"):
             raise ValueError("invalid signal source")
+        if friction.get("target_extension") is not None and signal_source!="original":
+            raise ValueError("target extension requires original ticker outcomes")
         self.signal_source=signal_source
+        self.premium_entry=PremiumEntryBook(premium_entry_filter) if premium_entry_filter is not None else None
         self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
         self.policies=POLICIES+("sectoral",) if self.original is not None else POLICIES
         self.last_ticker_receipt=-1
@@ -181,6 +185,7 @@ class UnifiedPaperSession:
         self._consume_ticks(ticker_events,receipt,ticker_connected)
         self.ticker_blocked_frames+=int(self.original is not None and not self.ticker_connected)
         self.requested_option_keys+=len(required)
+        premium_observations={}
         for k,contract in sorted(required.items()):
             coverage=self.option_side_counts[contract["side"]]
             coverage["requested"]+=1
@@ -188,9 +193,15 @@ class UnifiedPaperSession:
             if not isinstance(quote,dict):
                 self.missing_option_keys+=1
                 coverage["missing"]+=1
-            elif preview(contract,quote,receipt)["status"]!="OBSERVED_DEPTH":
-                self.invalid_option_depth+=1
-                coverage["invalid_depth"]+=1
+            else:
+                observed_depth=preview(contract,quote,receipt)
+                if observed_depth["status"]!="OBSERVED_DEPTH":
+                    self.invalid_option_depth+=1
+                    coverage["invalid_depth"]+=1
+                elif self.premium_entry is not None:
+                    premium_observations[k]=observed_depth
+        if self.premium_entry is not None:
+            self.premium_entry.observe_frame(required,premium_observations,receipt)
         # Recheck age and geometry at the later receipt. Do not advance
         # persistence clocks merely because an option request completed.
         current=self.book.rows(receipt)
@@ -227,7 +238,8 @@ class UnifiedPaperSession:
         original_outcomes=self.original.observed_outcomes() if self.original is not None else None
         for lane in self.lanes.values():
             lane.step(execution_rows,checked,selected,quotes,observed,started,receipt,correlation=correlation,
-                      original_outcomes=original_outcomes)
+                      original_outcomes=original_outcomes,
+                      premium_entry_gate=self.premium_entry.rejection if self.premium_entry is not None else None)
         self.pending_frame=None
         self.last_option_receipt=ms(receipt)
         self.frames+=1
@@ -240,6 +252,8 @@ class UnifiedPaperSession:
             raise ValueError("cannot finalize missing or incomplete session")
         self.finished=True
         return {"day":self.day.isoformat(),"frames":self.frames,
+                **({"premium_entry_filter":dict(self.premium_entry.config)}
+                   if self.premium_entry is not None else {}),
                 **({"signal_source":"original","underlying_exit_model":"original_observed_stop_target_v1",
                     "option_risk_model":"common_premium_and_portfolio_overlay",
                     "ticker_observations":self.ticker_observations,

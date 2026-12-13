@@ -320,3 +320,124 @@ acceptance; the previous exact commit 447f1cd67cf6ea031e5b690989c6c4b2fdcd3709
 passed CI 48823494907. Runtime evidence from an older deployed commit does not
 validate this branch. Verify the intended runtime release before collecting
 any actual-session evidence.
+
+### Opt-in premium entry challenger
+
+The default paper strategy remains unchanged. An explicitly configured
+`friction.premium_entry_filter` in alternative replay settings enables an
+independent comparison using the existing `sensitivity` command and the
+same recorded market observations, source revision, capital and costs.
+Do not change other settings in that comparison.
+
+The filter requires exactly six fields: integer `window_seconds`,
+`min_span_seconds`, `max_gap_seconds`, `min_samples`, and positive finite
+fractions `min_move_fraction` and `max_extension_fraction`. The minimum
+move must be less than the maximum extension. No default values or
+profitability claims are provided. Freeze the settings before evaluation.
+Both bid and ask must confirm the minimum move from the oldest retained
+observation, neither may decline from the preceding observation, and
+the current ask must not exceed the specified extension from the observed
+window low. Identical source timestamps are not fresh observations; invalid
+or missing depth, changed contract identities and excessive gaps break
+continuity. Exact observed contract history is required again at the later
+entry proxy. This is a hypothesis about premium momentum and exhaustion,
+not a validated predictor. It does not change protection or exit rules.
+
+The output records the explicit filter settings and separate CE/PE rejection
+reasons. Pending filter cancellations are counted with a PENDING: prefix.
+Candidate-frame counts are not unique trades. The sensitivity report is
+research-only and missing alternative contract observations remain missing.
+Use a new capture at the pinned source revision, reproduce the baseline,
+then replay with only this opt-in filter enabled. Do not present a replay
+on the same sessions as independent out-of-sample validation.
+
+### Opt-in observed premium variation trailing challenger
+
+The existing fixed 1R activation / 0.5R distance guard remains the default.
+For a new baseline capture at this revision, the sensitivity replay can
+change only `friction.premium_trailing` to an explicit six-field object:
+`activation_r`, `min_distance_r`, `max_distance_r`,
+`variation_multiplier`, integer `min_changes` and integer
+`max_gap_seconds`. No optimized settings are asserted or supplied.
+The initial premium risk fraction and all other inputs remain common.
+
+The challenger estimates recent sampled net-liquidation variation as the
+median absolute successive change divided by the original risk budget.
+The trailing distance is that measure times the multiplier, bounded by the
+explicit minimum and maximum distances. An existing stop is evaluated
+before tightening; tightening occurs only at a new observed high with
+enough continuous observations and sufficient activation profit.
+A committed stop never loosens, including after missing depth or a long
+gap. No intervening highs, guaranteed fills, or annualized volatility are
+inferred. The original underlying stop/target, portfolio and time exits
+continue to apply, so this is a premium overlay comparison only.
+
+Each closed challenger trade records its final committed stop, initial
+risk, observed guard peak, stage, last distance and tightening count.
+Compare costed net expectancy, sampled MFE/MAE, profit giveback, drawdown
+and exit delay with the exact baseline. Insufficient samples can delay
+trailing, and a wider distance may increase giveback; the hypothesis
+requires independent future sessions before any promotion. The same
+configuration must be frozen before replay comparisons. Do not combine
+this filter with premium entry changes in the first ablation.
+
+### Opt-in original target extension challenger
+
+For an original-source baseline capture at this revision, sensitivity replay
+may change only `friction.target_extension` to an explicit five-field object:
+`min_net_profit_r`, integer `min_rising_changes`, integer
+`max_gap_seconds`, integer `max_extension_seconds`, and
+`lock_profit_fraction` (strictly between zero and one). The baseline never
+extends targets. No optimized values are supplied. Experimental snapshot
+source is rejected for this overlay.
+
+The original recorded TARGET_OBSERVED event remains unchanged. A position
+may extend once, at its first target handling frame, only with a fresh
+executable-size bid whose source timestamp is not earlier than the recorded
+target receipt; sustained strictly increasing sampled net liquidation,
+positive net profit relative to initial risk, a fresh underlying at or
+beyond its actual observed target-hit price, and no breach of its existing
+premium stop. A missing or duplicate bid resets the momentum evidence.
+If the target frame fails any criterion, retain the original exit.
+
+An extended position keeps a nondecreasing committed premium floor at
+least equal to the prior guard stop and the configured fraction of net
+profit at the extension decision. Exit on missing fresh depth, loss of
+underlying continuity, retracement beyond the recorded target-hit price,
+breach of the premium floor or the explicit duration cap (at most 300
+seconds). The ordinary premium guard, session stop and time exit remain
+in force; the extension cannot cancel an existing exit intent. Later
+observed bid is still required for the paper liquidation proxy. The floor
+is not a fill guarantee. Record acceptance/rejection events and closed
+trade evidence; retain unresolved positions in ordinary coverage counts.
+
+Evaluate this overlay alone before combining with entry or adaptive
+trailing experiments. The comparison is portfolio-level: longer holds
+can block other opportunities. No out-of-sample advantage is established.
+
+### Matched opportunity attribution
+
+Sensitivity replay now adds `matched_opportunity_analysis` when exactly
+one of the three opt-in overlays changes and all other settings, including
+capital and costs, remain identical. Original report reproduction and
+capture/manifest identity are required. Each policy and slippage lane
+matches economic identity and original ladder transition within the same
+session. It separately reports both closed, baseline-only closed,
+challenger-only closed, and unresolved positions, including actual
+observed paper net values, contract/quantity matching and rejection
+reasons. One rejection evidence event per signal/side/reason is retained
+alongside existing candidate-frame counters.
+
+A missing trade is not assigned a hypothetical P&L of zero; zero in a
+group sum denotes no realized paper contribution from that lane, not a
+counterfactual trade outcome. Group sums reconcile to the closed portfolio
+net difference. An unresolved position is not classified as a missed
+trade. Reasons are observed blockers, not proof of sole causation.
+Portfolio interactions and missing alternative quote requests can affect
+results. Coverage problems remain explicit and all outputs are descriptive
+only, not a promotion gate. No extra broker requests or synthetic prices.
+
+The matched attribution also checks every non-friction setting and reports
+maximum observed capture gap and unavailable sector classification. The
+focused source verification workflow includes configuration and overlay
+isolation invariants only; those checks do not establish market performance.

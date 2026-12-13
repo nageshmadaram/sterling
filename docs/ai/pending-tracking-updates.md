@@ -1196,3 +1196,40 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 - Added a collapsed per-candidate stage audit (Core, 1–6, missing evidence), a qualified-row inclusion toggle, provisional versus qualified ranks, symbol and stage filters, and best observed daily gate progress with original timestamps. Qualified historical observations retain the rank and highlight at observation; no retrospective ranking or fabricated missing observations. Unresolved selected economic identities are visible as unavailable.
 - Increased new observed-history retention to 90 calendar days, bounded at 4 MiB/day and 4096 qualified observations plus at most 3000 audited listings subject to the byte cap. A 2 GiB free-space reserve and the configured Sterling-card mount/path check apply. The older ticker tape remains separately bounded. Existing historical files may have already expired or lack audit/rank evidence.
 - Regression definitions cover every gate, ranking, no-qualified-observation session recording, isolation, and collapsed/filtered audit rendering. Exact candidate verification and authenticated runtime publication not yet established. No capture scheduler changes, no live execution changes, no profitability claims.
+
+## StepUp paper entry rejection evidence — 2026-12-13
+
+```sterling-work-record
+{
+  "id": "pending:stepup-entry-rejection-evidence-20261213",
+  "status": "pending",
+  "title": "StepUp paper entry rejection evidence",
+  "branch": "fix/stepup-entry-rejection-evidence-20261213",
+  "goal": "Explain qualified candidate rejections and observed net premium excursions without changing trade decisions.",
+  "scope": "Research paper lifecycle, multi-session comparison and independent opt-in premium entry, trailing and original target extension sensitivity; no UI, order or live changes.",
+  "blocker": "No authenticated local KITE tracker/runtime access through the GitHub connector.",
+  "plan": [
+    "Record bounded per-side candidate-frame rejection counts.",
+    "Aggregate counts across matched complete replays without treating older missing counters as zero.",
+    "Record sampled executable bid net extrema, giveback and entry/exit latency for closed paper trades; retain missing observation counts.",
+    "Implement an explicitly configured premium momentum and extension challenger using the same observed quote tape; keep default behavior unchanged.",
+    "Implement an independent explicitly configured sampled premium variation trailing guard; preserve initial risk, monotonic stops and original underlying exits.",
+    "Add a one-time original target extension challenger gated by post-target executable bid, momentum, profit floor and time cap.",
+    "Add isolated-overlay matched paper opportunity attribution and deduplicated rejection evidence; separate unresolved positions and unknown untraded outcomes.",
+    "Harden full non-overlay setting equality and report capture gaps/classification availability; enroll candidate in existing focused source workflow."
+  ],
+  "verification": [
+    "Run a new authorized original-source paper capture and exact replay at this revision; inspect policies.*.entry_rejection_observations_by_side.",
+    "Compare matched captures and inspect the same field; counts are candidate-frame observations, not unique missed trades.",
+    "Inspect observed_excursions and per-trade extrema, latency, and missing marks; compare by side and exit reason. No market fixtures or interpolated prices.",
+    "Freeze six explicit premium filter settings, use sensitivity replay on the pinned baseline capture, and inspect separate CE/PE premium rejection counters and costed net results.",
+    "Run a separate sensitivity replay changing only premium_trailing; inspect stop evidence, sampled excursions, giveback, net returns and drawdown without promoting the challenger.",
+    "Run original-source sensitivity changing only target_extension; inspect TARGET_EXTENDED and TARGET_EXTENSION_REJECTED events, closed-trade evidence, unresolved positions, opportunity cost and net drawdown.",
+    "Inspect matched_opportunity_analysis per lane and verify closed-net decomposition, unknown untraded outcomes and explicit coverage limitations."
+  ],
+  "validation": [
+    "Source inspected and exact replacements checked. Added configuration and attribution-isolation invariant tests and enrolled branch in focused source workflow; execution results not yet observed. Real capture, replay and host verification not run."
+  ],
+  "reconciliation": "Find or create the KITE task, save branch/PR and verification status, read it back and reconcile this pending record."
+}
+```

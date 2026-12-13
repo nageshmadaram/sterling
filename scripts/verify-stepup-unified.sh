@@ -44,6 +44,7 @@ assert routes["/stepup/next-runtime-status"]=={"GET"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
+"$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_challenger_invariants.py -v
 (cd frontend && npm run build)
 echo "UNIFIED_BUILD=PASS"
 echo "SOURCE_REVISION=$(git rev-parse HEAD)"
