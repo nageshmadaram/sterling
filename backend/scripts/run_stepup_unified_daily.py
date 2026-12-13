@@ -180,7 +180,7 @@ def run(config):
     base=Path(config["research_root"]).expanduser().absolute()
     if base.is_symlink():
         raise ValueError("research root must not be a symlink")
-    _verify_card_path(base)
+    require_card_path(base)
     base=require_private_directory(base.resolve())
     commit=source_commit()
     if commit!=config["source_commit"]:
@@ -216,13 +216,13 @@ def run(config):
             raise ValueError("daily allocation date changed")
         if shutil.disk_usage(base).free<reserve+snapshot_bytes(source):
             raise ValueError("insufficient storage reserve before attempt")
-        _verify_card_path(day_dir)
+        require_card_path(day_dir)
         run_dir=allocate_attempt(day_dir,now)
         state=require_private_directory(run_dir/"state")
         db=state/"research.sqlite3"
-        _verify_card_path(db)
+        require_card_path(db)
         snapshot(source,db)
-        _verify_card_path(db)
+        require_card_path(db)
         if shutil.disk_usage(base).free<reserve:
             raise ValueError("storage reserve exhausted during snapshot")
         if datetime.now(IST).time()>=time(9,15):
@@ -241,7 +241,7 @@ def run(config):
         subprocess.run(command,env=env,check=True)
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
-        _verify_card_path(run_dir)
+        require_card_path(run_dir)
         summary=run_dir/"summary.json"
         subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
                         "--capture",str(capture),"--output",str(summary),
@@ -251,7 +251,7 @@ def run(config):
         # publication only for this verified scope.
         if config.get("publish_state_root"):
             dest=Path(config["publish_state_root"]).expanduser().resolve(strict=True)/"data"/"stepup-unified"/scope
-            _verify_card_path(dest)
+            require_card_path(dest)
             dest=require_private_directory(dest)
             target=dest/(day+".json")
             temp=dest/("."+day+"."+str(os.getpid())+".tmp")
@@ -264,7 +264,7 @@ def run(config):
                     f.write(payload)
                     f.flush()
                     os.fsync(f.fileno())
-                _verify_card_path(dest)
+                require_card_path(dest)
                 os.link(temp,target)
                 fd=os.open(dest,os.O_RDONLY|os.O_DIRECTORY)
                 try:
