@@ -37,6 +37,17 @@ def launch(config, workspace, python, args, *, inherited=None):
     env = os.environ if inherited is None else inherited
     workspace = Path(workspace).resolve(strict=True)
     python = Path(python)
+    # Scheduled research imports must start in the pinned checkout, never
+    # in the updating production checkout containing this launcher.
+    import_paths = [Path(p).resolve(strict=True) for p in env.get("PYTHONPATH","").split(os.pathsep) if p]
+    if import_paths:
+        if len(import_paths)!=2 or import_paths[0]!=import_paths[1]/"backend":
+            raise StorageError("expected pinned backend and source import paths")
+        pinned=import_paths[1]
+        require_workspace_paths(config,[pinned,*import_paths])
+        if not (pinned/"backend/scripts/run_stepup_unified_daily.py").is_file():
+            raise StorageError("pinned Unified research source missing")
+        workspace=pinned
     if not python.is_absolute() or not python.is_file() or not os.access(python,os.X_OK):
         raise StorageError("absolute installed research Python required")
     # Venv python normally symlinks to the OS interpreter. Check the actual
