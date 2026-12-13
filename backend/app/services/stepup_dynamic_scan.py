@@ -308,7 +308,8 @@ def runtime_status(user, account_id):
             "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
             "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
             "context_batch_span_seconds":None,"observed_history_status":None,
-            "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
+            "expected_tokens":0,"subscribed_tokens":0,"missing_subscription_tokens":0,
+            "ticker_transport_connected":False,"opening_observed":0,"invalid_openings":0,
             "queue_depth":0,"overflow":False,"reason":None,
             "live_execution":False,"profitability_verified":False}
     acct,reason=stepup_signals._connection_reason(user)
@@ -329,17 +330,33 @@ def runtime_status(user, account_id):
     book=collector["book"]
     status=ticker_manager.status(user.user_id)
     heartbeat=state.get("supervisor_last_cycle_at")
+    expected=set(book.token_to_key)
+    transport_connected=status.get("connected") is True and status.get("account_id")==account_id
+    subscribed=expected & set(status.get("subscribed") or []) if transport_connected else set()
     result.update(worker_enrolled=True,supervisor_last_cycle_at=heartbeat,
         context_last_receipt_at=state.get("last_context_receipt_at"),
         context_batch_span_seconds=state.get("context_batch_span_seconds"),
         observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
-        expected_tokens=len(book.token_to_key),
+        expected_tokens=len(expected),subscribed_tokens=len(subscribed),
+        missing_subscription_tokens=len(expected-subscribed),ticker_transport_connected=transport_connected,
         opening_observed=sum(bool(b.symbols) for _,b in book.books.values()),
         invalid_openings=sum(len(b.invalid) for _,b in book.books.values()),
         queue_depth=len(collector["queue"]),overflow=book.overflow,
-        ticker_connected=bool(collector["subscribed"] and status.get("connected") is True
-                              and status.get("account_id")==account_id),
+        ticker_connected=bool(collector["subscribed"] and transport_connected and expected
+                              and expected==subscribed and not book.overflow
+                              and not collector.get("disconnect_pending")),
         reason=collector.get("subscription_issue") or state.get("error"))
+    if not result["reason"] and not result["ticker_connected"]:
+        if book.overflow:
+            result["reason"]="TICKER_QUEUE_OVERFLOW"
+        elif not expected:
+            result["reason"]="NO_SUPPORTED_ORIGINAL_INSTRUMENTS"
+        elif transport_connected and expected!=subscribed:
+            result["reason"]="TICKER_SUBSCRIPTION_INCOMPLETE"
+        elif collector.get("disconnect_pending"):
+            result["reason"]="TICKER_DISCONTINUITY_PENDING"
+        else:
+            result["reason"]="TICKER_NOT_READY"
     if not heartbeat and not result["reason"]:
         result["reason"]="HEADLESS_HEARTBEAT_UNAVAILABLE"
     return result
