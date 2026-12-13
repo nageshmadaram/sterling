@@ -199,3 +199,34 @@ async def get_next_runtime_status(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
     return stepup_dynamic_scan.runtime_status(user,account_id)
+
+
+class DynamicMinuteRecovery(BaseModel):
+    retry_failed: bool = False
+
+
+@router.get("/dynamic-minute-history")
+async def get_dynamic_minute_history(
+    response: Response,
+    session_date: str = Query(..., min_length=10, max_length=10),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Passive read of retrospective current-universe research only."""
+    from app.services import stepup_dynamic_minute_history as history
+    response.headers["Cache-Control"] = "no-store, private"
+    return await history.get(user,session_date,account_id)
+
+
+@router.post("/dynamic-minute-history/recover")
+async def recover_dynamic_minute_history(
+    body: DynamicMinuteRecovery,
+    response: Response,
+    session_date: str = Query(..., min_length=10, max_length=10),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Explicit bounded historical broker request; never orders or live scans."""
+    from app.services import stepup_dynamic_minute_history as history
+    response.headers["Cache-Control"] = "no-store, private"
+    return await history.recover(user,session_date,account_id,retry_failed=body.retry_failed)
