@@ -296,11 +296,11 @@ describe('compact StepUp history',()=>{
     const {container}=render(<QueryClientProvider client={qc}><StepUpObservedHistory day={day} mode="unified"/></QueryClientProvider>);
     await screen.findByText('12 signals');
     expect(screen.getAllByRole('region',{name:'Historical signals'})).toHaveLength(1);
-    expect(screen.getAllByRole('row')).toHaveLength(11);
+    expect(screen.getByRole('table',{name:'Historical signal list'}).querySelectorAll('tbody tr')).toHaveLength(10);
     expect(screen.getByText('1–10 of 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'Next'}));
     expect(screen.getByText('11–12 of 12')).toBeTruthy();
-    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByRole('table',{name:'Historical signal list'}).querySelectorAll('tbody tr')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button',{name:'Switch to card view'}));
     expect(screen.queryByRole('table',{name:'Historical signal list'})).toBeNull();
     expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(2);
