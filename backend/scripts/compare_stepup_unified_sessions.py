@@ -13,6 +13,7 @@ from pathlib import Path
 
 from scripts.run_stepup_unified_research import read, write, reproduce, clock, digest, source_commit
 from app.services.stepup_unified_coverage import issues_for_coverage
+from app.services.stepup_unified_paper import excursion_summary
 
 
 def fingerprint(value):
@@ -87,7 +88,8 @@ def summarize(sources):
                           "mark_drawdown":p["observed_mark_drawdown"],
                           "complete_mark_drawdown":p["complete_mark_drawdown"],
                           "missing_mark_frames":p["missing_mark_frames"],
-                          "entry_rejection_observations_by_side":p.get("entry_rejection_observations_by_side")})
+                          "entry_rejection_observations_by_side":p.get("entry_rejection_observations_by_side"),
+                          "observed_excursions":p.get("observed_excursions")})
         net=sum(d["closed_net"] for d in daily)
         wins=sum(max(0,t["net"]) for _,t in trades)
         losses=sum(max(0,-t["net"]) for _,t in trades)
@@ -109,7 +111,9 @@ def summarize(sources):
                     counts.update(d["entry_rejection_observations_by_side"][side])
             rejection_counts={side:dict(counts) for side,counts in rejection_counts.items()}
         lanes[name]={"sessions":len(daily),
-                     "entry_rejection_observations_by_side":rejection_counts,"closed_trades":len(trades),
+                     "entry_rejection_observations_by_side":rejection_counts,
+                     "observed_excursions":excursion_summary([t for _,t in trades]) if all(d["observed_excursions"] is not None for d in daily) else None,
+                     "closed_trades":len(trades),
                      "unresolved_positions":sum(d["unresolved_positions"] for d in daily),
                      "closed_net":net,"complete_net":None if incomplete else net,
                      "gross_closed_pnl":sum(t["gross"] for _,t in trades),

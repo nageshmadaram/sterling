@@ -74,6 +74,52 @@ class Position:
     last_quote: int
     exit_reason: str | None = None
     exit_at: int | None = None
+    best_observed_net: float | None = None
+    worst_observed_net: float | None = None
+    last_excursion_quote: int = -1
+    excursion_observations: int = 0
+    excursion_missing_frames: int = 0
+
+    def observe_excursion(self, net, stamp):
+        # Diagnostic only; never feed a retrospective mark to a stop.
+        if stamp <= self.last_excursion_quote:
+            return
+        self.last_excursion_quote = stamp
+        self.best_observed_net = net if self.best_observed_net is None else max(self.best_observed_net, net)
+        self.worst_observed_net = net if self.worst_observed_net is None else min(self.worst_observed_net, net)
+        self.excursion_observations += 1
+
+    def excursion_result(self, net):
+        # The actual closing proxy is included even if the provider reused a
+        # quote timestamp. Extrema are sampled bounds, never intraframe highs.
+        best = net if self.best_observed_net is None else max(self.best_observed_net, net)
+        worst = net if self.worst_observed_net is None else min(self.worst_observed_net, net)
+        return {"best_observed_net_inr": best, "worst_observed_net_inr": worst,
+                "observed_mfe_inr": max(0., best), "observed_mae_inr": max(0., -worst),
+                "observed_peak_giveback_inr": best-net,
+                "excursion_observations": self.excursion_observations,
+                "excursion_missing_frames": self.excursion_missing_frames}
+
+
+def excursion_summary(trades):
+    """Report sampled liquidation extrema separately by direction and exit reason."""
+    if any("observed_mfe_inr" not in t for t in trades):
+        return None
+    def metrics(rows):
+        n=len(rows)
+        return {"closed_trades":n,
+                "mean_observed_mfe_inr":sum(t["observed_mfe_inr"] for t in rows)/n if n else None,
+                "mean_observed_mae_inr":sum(t["observed_mae_inr"] for t in rows)/n if n else None,
+                "mean_observed_peak_giveback_inr":sum(t["observed_peak_giveback_inr"] for t in rows)/n if n else None,
+                "positive_peak_nonpositive_exit_count":sum(t["observed_mfe_inr"]>0 and t["net"]<=0 for t in rows),
+                "trades_with_missing_mark_frames":sum(t["excursion_missing_frames"]>0 for t in rows),
+                "mean_entry_delay_ms":sum(t["entry_delay_ms"] for t in rows)/n if n else None,
+                "mean_exit_delay_ms":sum(t["exit_delay_ms"] for t in rows)/n if n else None}
+    return {"all":metrics(trades),
+            "by_side":{side:metrics([t for t in trades if t["side"]==side]) for side in ("CE","PE")},
+            "by_exit_reason":{reason:metrics([t for t in trades if t["exit_reason"]==reason])
+                              for reason in sorted({t["exit_reason"] for t in trades})},
+            "qualification":"Observed bid liquidation proxies only; missing and intraframe prices are not reconstructed."}
 
 
 class PaperLane:
@@ -176,9 +222,12 @@ class PaperLane:
             mark=bid_observation(contract,quotes.get(contract["key"]),receipt,-1)
             if mark is None or mark[1]<pos.last_quote:
                 prior_mark_complete=False
+                pos.excursion_missing_frames+=1
                 continue
             sell=mark[0]*(1-self.slip)
-            prior_equity+=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
+            mark_net=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
+            prior_equity+=mark_net
+            pos.observe_excursion(mark_net,mark[1])
         if before_net<=-self.limits.capital*self.limits.max_session_loss_fraction or (
                 prior_mark_complete and prior_equity<=-self.limits.capital*self.limits.max_session_loss_fraction):
             self.session_halted=True
@@ -214,6 +263,11 @@ class PaperLane:
                 continue
             self.positions[k]=Position(intent,commitment,premium,fees(c,"BUY",premium),at,
                                       guard,premium_guard,ms(clock(p["quote_time"])))
+            # Entry-frame bid is from the same real depth preview as the ask.
+            position=self.positions[k]
+            sell=p["bid"]*(1-self.slip)
+            mark_net=(sell-premium)*c["lot_size"]-position.entry_fee-fees(c,"SELL",sell)
+            position.observe_excursion(mark_net,position.last_quote)
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
         self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
@@ -230,7 +284,9 @@ class PaperLane:
                 self.net+=net
                 trade={"contract":c["key"],"side":c["side"],"quantity":c["lot_size"],
                        "entry_at":p.entry_at,"exit_at":at,"buy_price_proxy":p.premium,
-                       "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason}
+                       "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason,
+                       "entry_delay_ms":p.entry_at-p.intent.decided,"exit_delay_ms":at-p.exit_at,
+                       **p.excursion_result(net)}
                 self.trades.append(trade)
                 del self.positions[k]
                 self.emit("PAPER_CLOSED",at,p.intent.ident,trade=trade)
@@ -349,6 +405,7 @@ class PaperLane:
                 "mark_frames":self.mark_frames,"missing_mark_frames":self.missing_mark_frames,
                 "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
+                "observed_excursions":excursion_summary(self.trades),
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "entry_rejection_observations_by_side":{side:dict(counts) for side,counts in self.entry_rejections.items()},
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
