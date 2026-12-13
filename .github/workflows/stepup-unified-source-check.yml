@@ -1,7 +1,7 @@
 name: StepUp Unified source verification
 on:
   push:
-    branches: [engineering/dynamic-instrument-universe-20261211, feature/stepup-qualification-audit-20261212, fix/stepup-entry-rejection-evidence-20261213, integration/gti-card-release-20261213, fix/stepup-unified-end-to-end-20261213, fix/stepup-unified-prospective-adoption-20261213]
+    branches: [engineering/dynamic-instrument-universe-20261211, feature/stepup-qualification-audit-20261212, fix/stepup-entry-rejection-evidence-20261213, integration/gti-card-release-20261213, fix/stepup-unified-end-to-end-20261213, fix/stepup-unified-prospective-adoption-20261213, fix/stepup-unified-production-signals-20261213]
   workflow_dispatch:
 permissions:
   contents: read

@@ -499,3 +499,21 @@ not a demonstrated improvement; monitor coverage and retain the independent
 control. Authenticated UI integration and actual market validation are separate.
 
 Observer status refreshes at least every five seconds during ordinary input waits, labels pre-open waiting and input older than 30 seconds, and records its own check time. These are monitoring thresholds, not signal parameters. No market state is advanced by a heartbeat. Final report size is checked against the SD reserve before writing.
+
+
+### Adopted manual Unified signal generation
+
+The original authenticated scanner now evaluates the three adopted overlays
+in its Unified-only real-time option signal lane. The separate original
+underlying qualification watches remain labelled as such. Headless polling
+requests current top-five option depth plus outstanding signal contracts via
+the existing account quote gate. Private account-scope settings are required
+in state data/stepup-unified-manual/<scope>.json; no fallback to guessed
+capital or costs. The one displayed cost lane uses the highest already
+configured slippage scenario if multiple were frozen. Entry/exit lifecycle
+and net protection are modeled for manual signal interpretation, never actual
+broker positions or automatic orders. Missing or stale inputs block display.
+In-memory signal lifecycle does not survive process restart; no historical
+reconstruction or actual fill assumption. Research capture/observer remain
+separate and unchanged. The additional targeted option requests may affect
+shared request cadence; verify actual market coverage before relying on it.
