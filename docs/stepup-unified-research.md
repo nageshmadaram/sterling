@@ -394,3 +394,30 @@ explicitly partial. These are retrospective paper comparisons on captured
 quotes, never a promotion or live execution authorization. Freeze prospective
 challenger settings before collecting independent evaluation sessions; do
 not tune them using the evaluation results.
+
+
+### Predeclared concurrent Unified challenger
+
+Retrospective sensitivity cannot recover option depth for contracts that the
+baseline stopped holding. To capture both paths prospectively, freeze an
+optional `friction.prospective_challenger` object inside the existing research
+settings before starting an original-ticker capture. It contains only
+`entry_controls` and/or `trailing_controls` overrides, using the existing
+validated control schemas. At least one effective control must differ from
+the baseline. There is no default challenger and no recommended threshold.
+
+Each Unified slippage scenario gets a separate paper lane with identical
+capital, portfolio limits, premium risk and friction assumptions. Both
+baseline and challenger consume the same observation frames; the collector
+requests the union of required held and pending option contracts before
+each option response. The full report records the challenger separately
+under `prospective_challenger`; the existing published history remains the
+baseline policy view. The multi-session comparator automatically includes
+`matched_prospective_challenger` for these captures. Do not combine these
+captures with retrospective sensitivity. All original manifests and reports
+must reproduce exactly; missing quotes or unresolved liquidation prevent a
+complete matched performance delta. Shared extra requests can affect
+capture latency, so do not treat concurrent results as a claim about the
+latency of a baseline-only collector. Predeclaration is not by itself
+independent holdout validation; no profitability or live eligibility
+is established.
