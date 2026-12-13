@@ -380,3 +380,37 @@ trailing, and a wider distance may increase giveback; the hypothesis
 requires independent future sessions before any promotion. The same
 configuration must be frozen before replay comparisons. Do not combine
 this filter with premium entry changes in the first ablation.
+
+### Opt-in original target extension challenger
+
+For an original-source baseline capture at this revision, sensitivity replay
+may change only `friction.target_extension` to an explicit five-field object:
+`min_net_profit_r`, integer `min_rising_changes`, integer
+`max_gap_seconds`, integer `max_extension_seconds`, and
+`lock_profit_fraction` (strictly between zero and one). The baseline never
+extends targets. No optimized values are supplied. Experimental snapshot
+source is rejected for this overlay.
+
+The original recorded TARGET_OBSERVED event remains unchanged. A position
+may extend once, at its first target handling frame, only with a fresh
+executable-size bid whose source timestamp is not earlier than the recorded
+target receipt; sustained strictly increasing sampled net liquidation,
+positive net profit relative to initial risk, a fresh underlying at or
+beyond its actual observed target-hit price, and no breach of its existing
+premium stop. A missing or duplicate bid resets the momentum evidence.
+If the target frame fails any criterion, retain the original exit.
+
+An extended position keeps a nondecreasing committed premium floor at
+least equal to the prior guard stop and the configured fraction of net
+profit at the extension decision. Exit on missing fresh depth, loss of
+underlying continuity, retracement beyond the recorded target-hit price,
+breach of the premium floor or the explicit duration cap (at most 300
+seconds). The ordinary premium guard, session stop and time exit remain
+in force; the extension cannot cancel an existing exit intent. Later
+observed bid is still required for the paper liquidation proxy. The floor
+is not a fill guarantee. Record acceptance/rejection events and closed
+trade evidence; retain unresolved positions in ordinary coverage counts.
+
+Evaluate this overlay alone before combining with entry or adaptive
+trailing experiments. The comparison is portfolio-level: longer holds
+can block other opportunities. No out-of-sample advantage is established.

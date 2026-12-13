@@ -9,6 +9,7 @@ from collections import Counter
 from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
 from app.services.stepup_unified_premium_trail import ObservedPremiumTrail, validate_config as validate_trail_config
+from app.services.stepup_unified_target_extension import TargetExtension, validate_config as validate_extension_config
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
 from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS
@@ -80,6 +81,7 @@ class Position:
     last_excursion_quote: int = -1
     excursion_observations: int = 0
     excursion_missing_frames: int = 0
+    target_extension: TargetExtension | None = None
 
     def observe_excursion(self, net, stamp):
         # Diagnostic only; never feed a retrospective mark to a stop.
@@ -124,7 +126,7 @@ def excursion_summary(trades):
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, premium_trailing=None):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, premium_trailing=None, target_extension=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -137,6 +139,7 @@ class PaperLane:
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
         self.premium_trailing=validate_trail_config(premium_trailing) if premium_trailing is not None else None
+        self.target_extension=validate_extension_config(target_extension) if target_extension is not None else None
         self.max_spread=max_spread_fraction
         self.slip=slippage_bps/10000
         self.pending={}
@@ -280,6 +283,9 @@ class PaperLane:
             position.observe_excursion(mark_net,position.last_quote)
             if isinstance(position.premium_guard,ObservedPremiumTrail):
                 position.premium_guard.seed(mark_net,position.last_quote)
+            if self.target_extension is not None:
+                position.target_extension=TargetExtension(self.target_extension)
+                position.target_extension.observe(mark_net,position.last_quote)
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
         self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
@@ -301,17 +307,43 @@ class PaperLane:
                        **p.excursion_result(net)}
                 if isinstance(p.premium_guard,ObservedPremiumTrail):
                     trade["premium_trailing_evidence"]=p.premium_guard.evidence()
+                if p.target_extension is not None:
+                    trade["target_extension_evidence"]=p.target_extension.evidence()
                 self.trades.append(trade)
                 del self.positions[k]
                 self.emit("PAPER_CLOSED",at,p.intent.ident,trade=trade)
                 continue
             if p.exit_reason is not None:
                 continue
+            extension=p.target_extension
+            extension_net=None
+            if extension is not None:
+                if q:
+                    sell=q[0]*(1-self.slip)
+                    extension_net=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
+                    extension.observe(extension_net,q[1])
+                else:
+                    extension.reset()
             if receipt.time()>=time(15,20):
                 self.exit(p,"SESSION_TIME_EXIT",at)
             elif original_outcomes is not None:
                 reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
-                if reason:
+                if extension is not None and extension.started_at is not None:
+                    reason=extension.exit_reason(reason,row if fresh else {},extension_net,q[1] if q else None,at,c["side"])
+                    if reason:
+                        self.exit(p,reason,at)
+                elif reason=="ORIGINAL_TARGET_OBSERVED" and extension is not None:
+                    record=original_outcomes.get((p.intent.key,p.intent.ident[1]),{})
+                    rejection=(extension.consider(record,row,extension_net,q[1],at,
+                                p.premium_guard.risk_inr,p.premium_guard.stop_net_inr,c["side"])
+                               if fresh and q else "POST_TARGET_EVIDENCE_UNAVAILABLE")
+                    if rejection:
+                        extension.decision=rejection
+                        self.emit("TARGET_EXTENSION_REJECTED",at,p.intent.ident,reason=rejection)
+                        self.exit(p,reason,at)
+                    else:
+                        self.emit("TARGET_EXTENDED",at,p.intent.ident,**extension.evidence())
+                elif reason:
                     self.exit(p,reason,at)
                 elif not fresh or not row.get("data_eligible") or not positive(row.get("ltp")):
                     self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
@@ -427,6 +459,7 @@ class PaperLane:
                 "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
                 **({"premium_trailing":dict(self.premium_trailing)} if self.premium_trailing is not None else {}),
+                **({"target_extension":dict(self.target_extension)} if self.target_extension is not None else {}),
                 "observed_excursions":excursion_summary(self.trades),
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "entry_rejection_observations_by_side":{side:dict(counts) for side,counts in self.entry_rejections.items()},

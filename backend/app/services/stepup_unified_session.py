@@ -25,6 +25,8 @@ class UnifiedPaperSession:
         self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
         if signal_source not in ("experimental","original"):
             raise ValueError("invalid signal source")
+        if friction.get("target_extension") is not None and signal_source!="original":
+            raise ValueError("target extension requires original ticker outcomes")
         self.signal_source=signal_source
         self.premium_entry=PremiumEntryBook(premium_entry_filter) if premium_entry_filter is not None else None
         self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
