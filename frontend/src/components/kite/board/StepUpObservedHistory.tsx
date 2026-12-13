@@ -173,7 +173,7 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
   const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
     queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
     enabled:open,retry:false,staleTime:24*60*60_000,gcTime:30*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
-  const response=open&&!q.isError&&q.data?.session_date===day?q.data:undefined;
+  const response=open&&q.data?.session_date===day?q.data:undefined;
   const data=response?.next_strategy;
   const valid=data?.research_only===true&&data.live_execution===false&&data.option_economics_verified===false&&data.profitability_verified===false?data:undefined;
   const candidates=valid?.minute_proxy_signals??[];
@@ -187,7 +187,7 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
       {q.isError&&<><p role="status">Historical replay request failed. Verify Kite connection or retry.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry reconstruction</button></>}
       {response?.reason&&<p role="status">{response.reason}</p>}
       {response&&!valid&&<p role="status">No verified reconstruction response.</p>}
-      {valid&&<><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh candle reconstruction</button><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
+      {valid&&<><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Reload reconstruction</button><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
       {Object.keys(valid.minute_proxy_errors??{}).length>0&&<p role="status">Partial broker coverage: {Object.keys(valid.minute_proxy_errors??{}).length} instruments unavailable.</p>}
       {rows.length!==candidates.length&&<p role="status">Some records failed historical evidence validation and are excluded.</p>}
       {!rows.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42?'No minute-close signals in the covered legacy universe.':'Reconstructed signal count is incomplete or unavailable.'}</p>}
