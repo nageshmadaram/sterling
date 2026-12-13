@@ -16,7 +16,16 @@ case "$DEST/" in "$ROOT/"*|"$PROD/"*) fail 'destination must be outside existing
 case "$PROD/" in "$DEST/"*) fail 'destination cannot contain production root' ;; esac
 [[ ! -e "$DEST" && ! -L "$DEST" ]] || fail 'destination already exists; preserve it'
 [[ -d "$(dirname "$DEST")" ]] || fail 'destination parent must exist on intended mounted filesystem'
+COMMON="$(git rev-parse --path-format=absolute --git-common-dir)"
+GUARD="$ROOT/scripts/sterling_card_workspace.py"
+[[ -f "$GUARD" ]] || fail 'managed card workspace guard missing'
+/usr/bin/python3 -B "$GUARD" "$ROOT" "$COMMON" "$DEST" || fail 'card workspace verification failed'
+# Keep Git helper scratch on the same verified card; do not use /tmp.
+SCRATCH="$(mktemp -d "$(dirname "$DEST")/.sterling-git-tmp.XXXXXXXX")"
+trap 'rmdir -- "$SCRATCH" 2>/dev/null || true' EXIT
+export TMPDIR="$SCRATCH" TMP="$SCRATCH" TEMP="$SCRATCH"
 git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+/usr/bin/python3 -B "$GUARD" "$ROOT" "$COMMON" "$DEST" "$SCRATCH" || fail 'card workspace verification failed after fetch'
 BASE="$(git rev-parse origin/main)"
 git worktree add -b "$BRANCH" "$DEST" "$BASE"
 printf 'DEVELOPMENT_WORKTREE=%s\nBASE=%s\nBRANCH=%s\n' "$DEST" "$BASE" "$BRANCH"
