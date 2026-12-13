@@ -1461,3 +1461,28 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Save directive tracking in KITE when accessible and read back."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:stepup-web-activation-20261213",
+  "status": "pending",
+  "title": "Unblock verified connecting-phase web manager activation",
+  "branch": "fix/stepup-web-activation-20261213",
+  "goal": "Permit web-only manager activation during a verified named-tunnel reconnect.",
+  "scope": "Activation preflight, exact regression tests and existing validation workflow; no strategy or backend change.",
+  "blocker": "Host deployment log shows staged UI and named tunnel or web-manager ownership preflight failure. Host status shows connecting with matching signed identities and healthy owned backend; hostname configuration has not independently been read.",
+  "plan": [
+    "Keep existing named tunnel/source checks and rollback.",
+    "Permit connecting only with matching exact local/public release identities, owned gateway and backend.",
+    "Print precise failure reason without credentials."
+  ],
+  "verification": [
+    "Run canonical local deploy and inspect exact public/local release status.",
+    "Verify backend PID unchanged."
+  ],
+  "validation": [
+    "Host log and status inspected; regression added; execution pending."
+  ],
+  "reconciliation": "Update private tracker when accessible."
+}
+```

@@ -31,22 +31,42 @@ CURRENT_STATUS="$status" ROOT="$ROOT" python3 - <<'PY' || stop 'named tunnel or 
 import json, os, pathlib, sys
 from urllib.parse import urlsplit
 s=json.loads(os.environ['CURRENT_STATUS'])
-if s.get('phase') not in {'ready','degraded'} or not s.get('manager_running') or not s.get('gateway_running'):
+def reject(reason):
+    print('Web activation preflight: '+reason, file=sys.stderr)
     sys.exit(1)
+
+if s.get('manager_running') is not True or s.get('gateway_running') is not True:
+    reject('MANAGER_OR_GATEWAY_UNVERIFIED')
+phase=s.get('phase')
+if phase=='connecting':
+    # The tunnel reconnect loop can set this phase before the status command
+    # completes its own live listener and signed local/public identity probes.
+    # Only accept that transition when both probes attest the same old release.
+    import re
+    local=s.get('local_release_commit')
+    if not (isinstance(local,str) and re.fullmatch(r'[a-f0-9]{40}',local)
+            and local==s.get('release_commit')==s.get('cloudflare_release_commit')
+            and s.get('urls_consistent') is True
+            and (s.get('public_ready') or {}).get('cloudflare') is True
+            and s.get('backend_ready') is True
+            and s.get('backend_process_verified') is True):
+        reject('CONNECTING_WITHOUT_VERIFIED_RELEASE_AND_BACKEND')
+elif phase not in {'ready','degraded'}:
+    reject('UNSUPPORTED_MANAGER_PHASE')
 if s.get('manager_script_kind') not in {'pinned','canonical'}:
-    sys.exit(1)
+    reject('MANAGER_SOURCE_UNVERIFIED')
 if s.get('mode') != 'named' or not s.get('cloudflare_url'):
-    sys.exit(1)
+    reject('NAMED_TUNNEL_UNVERIFIED')
 name=urlsplit(s['cloudflare_url']).hostname
 if not name or name != 'www.sterlinghq.me':
-    sys.exit(1)
+    reject('UNEXPECTED_PUBLIC_HOSTNAME')
 values={}
 for line in (pathlib.Path(os.environ['ROOT'])/'backend/.env').read_text().splitlines():
     key,sep,value=line.partition('=')
     if sep: values[key.strip()]=value.strip().strip('"\'')
 configured=values.get('STERLING_CLOUDFLARE_HOSTNAME','')
 if urlsplit(configured).hostname != name:
-    sys.exit(1)  # Named site must remain configured across service restarts.
+    reject('CONFIGURED_HOSTNAME_MISMATCH')  # Named site must remain configured across restarts.
 PY
 
 # An old manager can continually republish its old pinned ref after any

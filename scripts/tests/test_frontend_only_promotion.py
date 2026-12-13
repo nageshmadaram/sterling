@@ -747,3 +747,42 @@ def test_reviewed_research_bridge_does_not_require_backend_restart(history,monke
     if mutation=='backend':write(repo,'backend/main.py','API=\"changed\"\\n')
     target=commit(repo,'research compatibility '+mutation)
     assert stack.frontend_only_release_compatible(target,old) is (mutation=='reviewed')
+
+
+@pytest.mark.parametrize('overrides,expected', [
+    ({}, True),
+    ({'phase':'ready'}, True),
+    ({'phase':'stopped'}, False),
+    ({'gateway_running':False}, False),
+    ({'manager_running':False}, False),
+    ({'manager_script_kind':'unverified'}, False),
+    ({'backend_ready':False}, False),
+    ({'backend_process_verified':False}, False),
+    ({'cloudflare_release_commit':''}, False),
+    ({'cloudflare_release_commit':'b'*40}, False),
+    ({'release_commit':'b'*40}, False),
+    ({'urls_consistent':False}, False),
+    ({'public_ready':{'cloudflare':False}}, False),
+    ({'cloudflare_url':'https://wrong.example'}, False),
+    ({'mode':'local'}, False),
+])
+def test_web_activation_accepts_only_verified_connecting_phase(tmp_path,overrides,expected):
+    source=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
+    preflight=source.split("<<'PY' || stop 'named tunnel or web-manager ownership preflight failed'\n",1)[1].split('\nPY\n',1)[0]
+    # Test the exact embedded preflight, without invoking systemd or restarting anything.
+    import os, sys
+    state={'phase':'connecting','manager_running':True,'gateway_running':True,
+        'manager_script_kind':'pinned','mode':'named','cloudflare_url':'https://www.sterlinghq.me',
+        'release_commit':'a'*40,'local_release_commit':'a'*40,'cloudflare_release_commit':'a'*40,
+        'urls_consistent':True,'public_ready':{'cloudflare':True},
+        'backend_ready':True,'backend_process_verified':True}
+    state.update(overrides)
+    write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n')
+    result=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
+        'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
+    assert (result.returncode==0) is expected, result.stderr
+    if expected:
+        write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://wrong.example\n')
+        denied=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
+            'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
+        assert denied.returncode!=0 and 'CONFIGURED_HOSTNAME_MISMATCH' in denied.stderr
