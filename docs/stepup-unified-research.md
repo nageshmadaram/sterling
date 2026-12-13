@@ -372,3 +372,25 @@ actual time between frames may reject every otherwise eligible later fill.
 Do not infer strategy quality from such a configuration or select thresholds
 from an evaluation session's outcomes. Compare on identical recorded evidence,
 including unavailable contracts, execution costs and unresolved positions.
+
+
+### Matched multi-session entry and trailing comparison
+
+The existing multi-session comparator accepts an optional
+`--challenger-settings /absolute/card/path/challenger.json`. Supply two or more
+completed capture directories with repeated `--capture` arguments, all from
+the same clean pinned source revision, original account scope, baseline
+settings, universe policy and capture interval. The settings file contains the
+full original settings object, changing only `friction.entry_controls` and/or
+`friction.trailing_controls`. Capital, session loss limit, premium risk,
+spread limits, slippage scenarios and other fixed settings must match.
+Each original capture must reproduce exactly before its challenger replay.
+Results include the matched Unified lane for each slippage scenario, daily
+net closed P&L, modeled charges, observed net expectancy and drawdown.
+If either replay has incomplete evidence, unresolved positions or missing
+liquidation marks, or if the challenger requires an unrecorded contract,
+the complete matched delta is null. The observed closed-trade delta remains
+explicitly partial. These are retrospective paper comparisons on captured
+quotes, never a promotion or live execution authorization. Freeze prospective
+challenger settings before collecting independent evaluation sessions; do
+not tune them using the evaluation results.
