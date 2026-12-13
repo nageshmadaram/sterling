@@ -145,7 +145,7 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const status=source==='replay'?(q.isFetching&&!valid?'Loading signals…':q.isError?'History request failed.':!connected&&!valid?'Connect Kite to load history.':response&&!valid?'History unavailable.':!valid?'Loading signals…':null):null;
   return <section aria-label="Historical signals" className="stepup-signal-content">
     <div className="stepup-signal-toolbar">
-      <strong>{all.length} signals</strong>
+      <strong>{source==='replay'&&!valid?'Signals —':source==='qualified'&&!rows.length&&!result.audit?.length?'Signals —':all.length+' signals'}</strong>
       {sources.length>1?<select className="stepup-input" aria-label="Signal source" value={source} onChange={e=>{setChosen(e.target.value as HistorySource);setPage(0);}}>{sources.map(v=><option key={v} value={v}>{sourceLabels[v]}</option>)}</select>:<span className="stepup-sub">{sourceLabels[source]}</span>}
       <button type="button" className="stepup-btn" aria-label={layout==='list'?'Switch to card view':'Switch to list view'} title={layout==='list'?'Card view':'List view'} onClick={()=>setLayout(layout==='list'?'cards':'list')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">{layout==='list'?<><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></>:<><path d="M1 3h14M1 8h14M1 13h14"/></>}</svg>
