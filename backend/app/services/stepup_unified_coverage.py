@@ -38,6 +38,11 @@ def issues_for_coverage(report):
         seeded=report.get("ticker_seeded",0)
         if not supported or seeded/supported<.80:
             issues.append("ORIGINAL_TICKER_OPENING_COVERAGE_LOW")
+        if "ticker_invalid_seeded" in report:
+            if not supported or (seeded-report["ticker_invalid_seeded"])/supported<.80:
+                issues.append("ORIGINAL_TICKER_VALID_PATH_COVERAGE_LOW")
+        if report.get("ticker_invalid_paths"):
+            issues.append("ORIGINAL_TICKER_PATH_INVALIDATED")
         if report.get("ticker_blocked_frames",0):
             issues.append("ORIGINAL_TICKER_FEED_GAPS")
         if report.get("ticker_rejected",0):
