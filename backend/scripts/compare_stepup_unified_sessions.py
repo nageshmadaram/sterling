@@ -234,8 +234,12 @@ def main():
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--challenger-settings",type=Path)
     args=parser.parse_args()
-    result=summarize(args.capture,challenger_settings=read(args.challenger_settings)
-                     if args.challenger_settings is not None else None)
+    challenger=None
+    if args.challenger_settings is not None:
+        challenger=read(args.challenger_settings)
+        if not isinstance(challenger,dict):
+            raise ValueError("challenger settings must be a JSON object")
+    result=summarize(args.capture,challenger_settings=challenger)
     write(args.output,result)
     print(json.dumps({"sessions":len(result["days"]),"lanes":len(result["policies"]),
                       "output":str(args.output),"live_execution":False}))
