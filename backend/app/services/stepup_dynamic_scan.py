@@ -303,7 +303,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     current["attempt"]=time.monotonic()
                     # When context is unavailable still request already-held
                     # contracts; no new signal is introduced from stale rows.
-                    choices=checked["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
+                    choices=checked["qualified_all"]["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
                     advancing=False
                     try:
                         try:
@@ -321,16 +321,25 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         else:
                             selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
                         started=datetime.now(IST)
-                        try:
-                            quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
-                            if not isinstance(quotes,dict):
-                                quotes={}
-                        except HTTPException:
-                            raise
-                        except Exception:
-                            # Missing depth is explicit. Never abandon the lane
-                            # merely because a request failed or was rate-limited.
-                            quotes={}
+                        # Preserve held/pending contract requests before any new
+                        # candidate; every qualified candidate is considered, not
+                        # only the display top five. Respect the broker batch cap.
+                        existing=set(current["lane"].required_contracts())
+                        request_keys=sorted(existing)+sorted(set(required)-existing)
+                        quotes={}
+                        for offset in range(0,len(request_keys),500):
+                            chunk=request_keys[offset:offset+500]
+                            try:
+                                batch=await paced_quote(client,quote_scope,chunk)
+                                if not isinstance(batch,dict):
+                                    break
+                                quotes.update({k:batch[k] for k in chunk if k in batch})
+                            except HTTPException:
+                                raise
+                            except Exception:
+                                # Missing later batches stay missing; preserve
+                                # successfully received protection observations.
+                                break
                         receipt=datetime.now(IST)
                         if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                             raise HTTPException(409,"ACCOUNT_CHANGED")
@@ -348,10 +357,10 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         final=select_original(rechecked["rows"],latest_rows,plan,sectors,latest_market,
                               trackers=state["original_trackers"],at=evaluation_at)
                         if rechecked["feed_blocked"] or state.get("error") or receipt.hour*60+receipt.minute>=900 or session_phase(receipt,exchange="NSE")!="continuous":
-                            final={**final,"unified":[],"raw_watches":[]}
+                            final={**final,"unified":[],"qualified_all":{"unified":[],"sectoral":[]},"raw_watches":[]}
                         # Check selected contract still matches the later spot.
                         option_idx=index_master(master) if master is not None else {}
-                        for r in final["unified"]:
+                        for r in final["qualified_all"]["unified"]:
                             c=selected_contracts.get(r["key"])
                             fresh_c=select_contract(catalog[r["key"]],r,option_idx,date.fromisoformat(day),config["segments"]) if c else None
                             if c and (not fresh_c or fresh_c["instrument_token"]!=c["instrument_token"] or fresh_c["key"]!=c["key"]):
