@@ -2070,3 +2070,119 @@ class ProspectiveUnifiedChallenger(unittest.TestCase):
             changed["prospective_challenger"]["policies"]["stock"]=trial["policies"]["stock"]
             with self.assertRaisesRegex(ValueError,"lane mismatch"):
                 prospective_session(changed,controls,[])
+
+
+class ConditionalTargetExtension(unittest.TestCase):
+    """Synthetic lifecycle fixtures; no measured market returns."""
+    def fixture(self, side="CE", controls=True):
+        from datetime import timedelta
+        from app.services.stepup_unified_paper import PaperLane,Intent,Position
+        from app.services.stepup_unified_portfolio import Limits,Commitment
+        from app.services.stepup_adaptive import UnderlyingProtection,LongPremiumProtection
+        from app.services.stepup_dynamic_book import ms
+        limits=Limits(capital=10000,max_positions=1,per_position_cash_fraction=.2,
+            aggregate_cash_fraction=.2,sector_cash_fraction=.2,
+            direction_cash_fraction=.2,max_session_loss_fraction=.1)
+        lane=PaperLane("unified",limits,slippage_bps=0,premium_risk_fraction=.2,
+            max_spread_fraction=.1,target_extension_controls={"min_locked_r":.25,
+                "max_extension_ms":60000} if controls else None)
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        key="NSE:TEST"
+        c={"key":"NFO:TEST"+side,"exchange":"NFO","side":side,"expiry":"2026-12-31",
+           "strike":100,"lot_size":1,"instrument_token":1}
+        h=Commitment("TEST",None,side,100)
+        intent=Intent(key,("TEST",1),c,h,ms(now)-20000)
+        direction="BUY" if side=="CE" else "SELL"
+        stop,target=(95,110) if side=="CE" else (105,90)
+        protection=LongPremiumProtection.start(100,1,risk_fraction=.2)
+        protection.observe(20)
+        p=Position(intent,h,100,0,ms(now)-19000,
+            UnderlyingProtection.start(direction,100,stop,target),
+            protection,ms(now)-1000)
+        lane.positions["TEST"]=p
+        lane.last_at=ms(now)-500
+        lane.day=now.date()
+        row={"data_eligible":True,"ltp":target,"direction":direction}
+        outcomes={(key,1):{"outcome":"TARGET_OBSERVED",
+            "outcome_at":(now-timedelta(milliseconds=100)).isoformat()}}
+        return lane,p,row,outcomes,now
+
+    def test_extension_only_in_prospective_configuration(self):
+        from app.services.stepup_unified_session import prospective_friction
+        from app.services.stepup_unified_paper import validate_target_extension_controls
+        controls={"min_locked_r":.25,"max_extension_ms":60000}
+        self.assertEqual(validate_target_extension_controls(controls),controls)
+        for invalid in ({}, {**controls,"min_locked_r":0},
+                        {**controls,"min_locked_r":True},
+                        {**controls,"max_extension_ms":0},
+                        {**controls,"max_extension_ms":1.5}):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                validate_target_extension_controls(invalid)
+        with self.assertRaisesRegex(ValueError,"not baseline"):
+            prospective_friction({"target_extension_controls":controls},None,"original")
+        self.assertEqual(prospective_friction({},{"target_extension_controls":controls},
+                                              "original"),{"target_extension_controls":controls})
+        with self.assertRaises(ValueError):
+            prospective_friction({},{"target_extension_controls":controls},"experimental")
+
+    def test_original_target_is_unchanged_and_challenger_deadline_never_resets(self):
+        from datetime import timedelta
+        from app.services.stepup_dynamic_book import ms
+        for side in ("CE","PE"):
+            lane,p,row,outcomes,now=self.fixture(side)
+            self.assertIsNone(lane.target_extension_reason(p,row,now,outcomes))
+            deadline=p.extension_deadline
+            self.assertEqual(deadline,ms(now)+59900)
+            self.assertEqual(lane.events[-1]["kind"],"TARGET_EXTENSION_STARTED")
+            self.assertEqual(outcomes[(p.intent.key,1)]["outcome"],"TARGET_OBSERVED")
+            self.assertIsNone(lane.target_extension_reason(p,row,now+timedelta(seconds=1),outcomes))
+            self.assertEqual(p.extension_deadline,deadline)
+            self.assertEqual(len(lane.events),1)
+            self.assertEqual(lane.target_extension_reason(p,row,
+                now+timedelta(milliseconds=59900),outcomes),"TARGET_EXTENSION_TIME_LIMIT")
+        base,p,row,outcomes,now=self.fixture(controls=False)
+        self.assertEqual(base.target_extension_reason(p,row,now,outcomes),"ORIGINAL_TARGET_OBSERVED")
+        self.assertIsNone(p.extension_deadline)
+
+    def test_extension_cannot_be_started_without_prior_protection_or_valid_clocks(self):
+        from datetime import timedelta
+        from app.services.stepup_dynamic_book import ms
+        for case in ("initial","low_lock","stale","reverse","missing_row","retraced",
+                     "future","missing_time","before_entry","not_fresh","stop","gap"):
+            lane,p,row,outcomes,now=self.fixture()
+            record=outcomes[(p.intent.key,1)]
+            if case=="initial": p.premium_guard.stage="INITIAL"
+            if case=="low_lock": p.premium_guard.stop_net_inr=0
+            if case=="stale": p.last_quote=ms(now)-30001
+            if case=="reverse": row["direction"]="SELL"
+            if case=="missing_row": row={}
+            if case=="retraced": row["ltp"]=109
+            if case=="future": record["outcome_at"]=(now+timedelta(seconds=1)).isoformat()
+            if case=="missing_time": record.pop("outcome_at")
+            if case=="before_entry": record["outcome_at"]=(now-timedelta(seconds=20)).isoformat()
+            if case=="stop": record["outcome"]="STOP_OBSERVED"
+            if case=="gap": record["outcome"]="UNRESOLVED_GAP"
+            expected={"stop":"ORIGINAL_STOP_OBSERVED","gap":"ORIGINAL_UNRESOLVED_GAP"}.get(case,"ORIGINAL_TARGET_OBSERVED")
+            with self.subTest(case=case):
+                self.assertEqual(lane.target_extension_reason(p,row,now,outcomes,fresh=case!="not_fresh"),expected)
+                self.assertIsNone(p.extension_deadline)
+                self.assertFalse(lane.events)
+
+    def test_extension_reversal_and_missing_depth_exit_before_another_entry(self):
+        from datetime import timedelta
+        lane,p,row,outcomes,now=self.fixture()
+        rows={p.intent.key:row}
+        lane.prepare_exits(rows,now,original_outcomes=outcomes)
+        self.assertIsNotNone(p.extension_deadline)
+        self.assertIsNone(p.exit_reason)
+        self.assertIn(p.intent.contract["key"],lane.required_contracts())
+        lane.step(rows,{"raw_watches":[],"lanes":{"unified":[]}}, {},{},
+                  now,now+timedelta(milliseconds=100),now+timedelta(milliseconds=200),
+                  original_outcomes=outcomes)
+        self.assertEqual(p.exit_reason,"TARGET_EXTENSION_DEPTH_UNAVAILABLE")
+        self.assertFalse(lane.trades)
+        lane,p,row,outcomes,now=self.fixture()
+        lane.prepare_exits({p.intent.key:row},now,original_outcomes=outcomes)
+        row["direction"]="SELL"
+        lane.prepare_exits({p.intent.key:row},now+timedelta(seconds=1),original_outcomes=outcomes)
+        self.assertEqual(p.exit_reason,"TARGET_EXTENSION_EVIDENCE_LOST")
