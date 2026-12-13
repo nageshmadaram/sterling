@@ -12,7 +12,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-ExecStart=/usr/bin/env STERLING_LIVE_EXECUTION=0 ${STERLING_UNIFIED_PYTHON} -m scripts.run_stepup_unified_daily --config %h/Sterling/.runtime/stepup-unified-config/unified-research.json
+ExecStart=/usr/bin/env STERLING_LIVE_EXECUTION=0 /usr/bin/python3 -B %h/Sterling/scripts/sterling_card_exec.py --workspace %h/Sterling --python ${STERLING_UNIFIED_PYTHON} -- -m scripts.run_stepup_unified_daily --config %h/Sterling/.runtime/stepup-unified-config/unified-research.json
 TimeoutStartSec=8h
 TimeoutStopSec=30s
 KillMode=control-group
