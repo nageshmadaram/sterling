@@ -479,7 +479,8 @@ async def get_range(user,start,end,account_id,offset=0,mode="unified"):
             minute_count=None
             if mode=="unified":
                 try:
-                    regular_prior=date.fromisoformat(day)<today and stepup_signals.is_trading_day(date.fromisoformat(day),"NSE")
+                    from app.core.exchange_calendar import special_session
+                    regular_prior=date.fromisoformat(day)<today and stepup_signals.is_trading_day(date.fromisoformat(day),"NSE") and special_session(date.fromisoformat(day)) is None
                 except LookupError:
                     pass
                 if regular_prior:
