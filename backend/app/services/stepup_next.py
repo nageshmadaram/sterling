@@ -348,7 +348,7 @@ class StepUpNextBook:
                      for r in self.last_watches.values()])}
 
 
-def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as_of: datetime | None = None, gate_audit: list[dict[str, Any]] | None = None) -> list[dict[str, Any]] | None:
+def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as_of: datetime | None = None, gate_audit: list[dict[str, Any]] | None = None, explicit_type: str | None = None) -> list[dict[str, Any]] | None:
     """Independent minute-close proxy, NOT the live tick policy or option trades.
 
     Same confirmation approximation as the frozen confirmed_close research:
@@ -387,7 +387,7 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as
                 pending.remove(record)
         if i == 0:
             engine.seed_from_open_bar(symbol=symbol, session_date=session_date,
-                                     session_open=opening, bar0_close=px, ts=clock)
+                                     session_open=opening, bar0_close=px, ts=clock, explicit_type=explicit_type)
             continue
         state, events, _ = engine.on_tick(symbol=symbol, session_date=session_date,
                                          session_open=opening, ltp=px, ts=clock)
