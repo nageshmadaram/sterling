@@ -312,6 +312,21 @@ schedule_cleanup
 # Run only the committed bridge, independently of the production publisher.
 if ! systemd-run --user --no-block --collect --unit=sterling-instabox-bridge \
     --property=RuntimeMaxSec=115min --property=UMask=0077 \
-    /bin/bash -o pipefail -c 'git -C "$1" show "$2:tools/instabox-qa/scripts/bridge.py" | /usr/bin/python3 -I - "$1" "$2"' -- "$ROOT" "$target"; then
+    /bin/bash -o pipefail -c '
+      set -eu
+      if [[ -e "$HOME/.config/sterling/storage-card.json" ]]; then
+        # Legacy receipts/disable marker must not be lost or replayed by a
+        # silent state-directory switch. Preserve them for explicit migration.
+        legacy="${XDG_STATE_HOME:-$HOME/.local/state}/sterling/instabox/bridge"
+        source "$1/scripts/sterling_sd_workspace.sh"
+        sterling_card_workspace
+        sterling_card_path "$1"
+        if [[ -e "$legacy" && "$legacy" != "$XDG_STATE_HOME/sterling/instabox/bridge" ]]; then
+          echo "INSTABOX_LEGACY_STATE_MIGRATION_REQUIRED; no remote job launched"
+          exit 0
+        fi
+      fi
+      git -C "$1" show "$2:tools/instabox-qa/scripts/bridge.py" | /usr/bin/python3 -I - "$1" "$2"
+    ' -- "$ROOT" "$target"; then
   report advisory 'InstaBox bridge busy or unavailable; next deployment poll retries'
 fi
