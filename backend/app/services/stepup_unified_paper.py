@@ -93,7 +93,9 @@ def entry_geometry_reason(row, side, controls):
 def entry_confirmation_reason(intent, current, at, controls):
     if controls is None:
         return None
-    if not 0<at-intent.decided<=controls["max_intent_age_ms"]:
+    anchor=getattr(intent,"first_decided",None)
+    anchor=intent.decided if anchor is None else anchor
+    if not (anchor<=intent.decided<at and at-anchor<=controls["max_intent_age_ms"]):
         return "ENTRY_INTENT_EXPIRED"
     bid,ask=current.get("bid"),current.get("ask")
     if not all(number(v) and v>0 for v in (bid,ask,intent.reference_bid,intent.reference_ask)):
@@ -129,6 +131,7 @@ class Intent:
     decided: int
     reference_bid: float | None = None
     reference_ask: float | None = None
+    first_decided: int | None = None
 
 
 @dataclass
@@ -336,11 +339,13 @@ class PaperLane:
         exit_priority=any(p.exit_reason is not None for _,p in open_before)
         # A retry is valid only while the same listing, direction, contract
         # and qualification remain continuously available after cancellation.
-        for ident,(cancelled,key,contract) in list(self.depth_retry_after.items()):
+        for ident,(cancelled,key,contract,first_decided,reference_bid,reference_ask) in list(self.depth_retry_after.items()):
             if ident in self.used:
                 continue
             side="BUY" if contract["side"]=="CE" else "SELL"
             if (self.session_halted or not prior_mark_complete or exit_priority
+                    or (self.entry_controls is not None and
+                        at-first_decided>=self.entry_controls["max_intent_age_ms"])
                     or not time(9,15)<=receipt.time()<time(15,0)
                     or not qualifies(key,ident,side)
                     or not same_contract(contract,contracts.get(key))
@@ -378,8 +383,11 @@ class PaperLane:
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 if reason=="NO_LATER_EXECUTABLE_DEPTH" and intent.ident not in self.depth_retry_after:
-                    self.depth_retry_after[intent.ident]=(at,intent.key,dict(c))
-                    self.used.discard(intent.ident)
+                    first=intent.decided if intent.first_decided is None else intent.first_decided
+                    if self.entry_controls is None or at-first<self.entry_controls["max_intent_age_ms"]:
+                        self.depth_retry_after[intent.ident]=(at,intent.key,dict(c),first,
+                            intent.reference_bid,intent.reference_ask)
+                        self.used.discard(intent.ident)
                 continue
             try:
                 guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
@@ -452,7 +460,14 @@ class PaperLane:
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
             self.used.add(ident)
-            self.pending[k]=Intent(key,ident,c,commitment,at,p.get("bid"),p.get("ask"))
+            first_decided=None
+            reference_bid,reference_ask=p.get("bid"),p.get("ask")
+            if retry is not None and self.entry_controls is not None:
+                # A retry cannot reset the challenger clock or rebase premium
+                # momentum to a later, potentially already exhausted price.
+                first_decided,reference_bid,reference_ask=retry[3:]
+            self.pending[k]=Intent(key,ident,dict(c),commitment,at,
+                                  reference_bid,reference_ask,first_decided)
             self.emit("ENTRY_INTENT",at,ident,contract=c,reserved_cash=commitment.cash)
 
     def finish(self):
