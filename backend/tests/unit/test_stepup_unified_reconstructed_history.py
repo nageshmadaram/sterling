@@ -28,13 +28,13 @@ class ReconstructedHistoryTests(unittest.TestCase):
                 "frames_sha256":"d"*64,"ticker_supported":60,"ticker_seeded":60,"frames":1,
                 "first_receipt":stamp.isoformat(),"last_receipt":stamp.isoformat(),
                 "missing_required_option_quotes":0}
-        def replay(path,*,completed,qualification_sink):
-            self.assertTrue(completed)
-            qualification_sink(session,stamp)
-            qualification_sink(session,stamp)
+        def replay(path,captured_manifest,collect):
+            self.assertEqual(captured_manifest,manifest)
+            collect(session,stamp)
+            collect(session,stamp)
             return report
         with patch.object(exporter,"read",side_effect=[manifest,report]), \
-             patch.object(exporter,"reproduce",side_effect=replay), \
+             patch.object(exporter,"replay_with_qualifications",side_effect=replay), \
              patch.object(exporter,"digest",side_effect=["c"*64,"d"*64]), \
              patch.object(exporter,"issues_for_coverage",return_value=[]), \
              patch.object(Path,"resolve",return_value=Path("/capture")):
