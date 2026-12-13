@@ -765,7 +765,7 @@ class RequiredContractAggregation(unittest.TestCase):
                             ("expiry","2027-01-28"),("strike",105),
                             ("lot_size",2),("instrument_token",2)):
             with self.subTest(field=field):
-                with self.assertRaisesRegex(ValueError,"contract key identity conflict"):
+                with self.assertRaisesRegex(ValueError,"contract key identity conflict|invalid required option contract identity"):
                     add_required_contract(required,{**listed,field:value})
                 self.assertEqual(required[listed["key"]]["lot_size"],1)
 
@@ -1859,3 +1859,38 @@ class CandidateDotenvBoundary(unittest.TestCase):
             link.symlink_to(root/"missing")
             with self.assertRaisesRegex(ValueError,"runtime dotenv files"):
                 reject_runtime_env_files(root)
+
+
+class StrictOptionPairIdentity(unittest.TestCase):
+    """Instrument master metadata fixtures; not market prices or trade evidence."""
+    def test_pair_requires_equal_lot_sizes(self):
+        from datetime import date
+        from app.services.stepup_unified_options import select_pair
+        item={"option_families":[{"exchange":"NFO","name":"TEST","paired_options":True}]}
+        base={"exchange":"NFO","name":"TEST","segment":"NFO-OPT","expiry":"2026-12-31",
+              "strike":100,"lot_size":50}
+        ce={**base,"instrument_type":"CE","tradingsymbol":"TESTCE","instrument_token":1}
+        pe={**base,"instrument_type":"PE","tradingsymbol":"TESTPE","instrument_token":2}
+        day=date(2026,12,11)
+        self.assertEqual(set(select_pair(item,100,[ce,pe],day,["NFO"])),{"CE","PE"})
+        self.assertEqual(select_pair(item,100,[ce,{**pe,"lot_size":25}],day,["NFO"]),{})
+        self.assertEqual(select_pair(item,100,[ce,{**pe,"lot_size":50.0}],day,["NFO"]),{})
+
+    def test_invalid_contract_identity_never_matches_itself(self):
+        from app.services.stepup_unified_options import same_contract,add_required_contract
+        valid={"key":"NFO:TEST","exchange":"NFO","side":"CE","expiry":"2026-12-31",
+               "strike":100,"lot_size":50,"instrument_token":1}
+        self.assertTrue(same_contract(valid,{**valid,"selection_spot":101}))
+        self.assertTrue(same_contract(valid,{**valid,"strike":100.0}))
+        for field,value in (("lot_size",50.0),("lot_size",True),("instrument_token",True),
+                ("instrument_token",1.0),("strike",True),("strike",float("nan")),
+                ("expiry","2026-13-31"),("expiry","20261231"),("side","SELL"),
+                ("exchange","BSE"),("key","BFO:TEST"),("key","NFO: ")):
+            with self.subTest(field=field,value=value):
+                invalid={**valid,field:value}
+                self.assertFalse(same_contract(invalid,invalid))
+                self.assertFalse(same_contract(valid,invalid))
+                required={}
+                with self.assertRaisesRegex(ValueError,"invalid required option contract identity"):
+                    add_required_contract(required,invalid)
+                self.assertEqual(required,{})
