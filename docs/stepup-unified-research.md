@@ -350,3 +350,25 @@ A source PASS is not authenticated runtime acceptance or evidence of returns.
 The scheduled capture also verifies its pinned checkout is on the card and
 uses private card-backed temporary and cache paths. No automatic CI changes,
 timer activation, deployment or order execution are part of this gate.
+
+
+### Original signal age challenger
+
+The optional `friction.entry_controls.max_signal_age_ms` is a positive integer
+limit measured from the immutable first recorded original ticker qualification
+for the listing and ladder transition. New ticker observations and entry-depth
+retries do not restart that clock. It is checked before intent creation, retry
+admission and paper fill; missing, future, timezone-free or other-session
+qualification timestamps cannot admit an entry when this control is enabled.
+It is only supported with the original ticker source.
+
+This differs from `max_intent_age_ms`, which measures elapsed time since the
+first option entry intent. Both limits are inclusive at their configured
+boundaries. No default signal-age limit is imposed, and the existing baseline
+settings remain unchanged. Choose and freeze any challenger limits before the
+capture. The capture interval is 15–25 seconds plus variable request latency
+when requests exceed the interval; an intent-age limit shorter than the
+actual time between frames may reject every otherwise eligible later fill.
+Do not infer strategy quality from such a configuration or select thresholds
+from an evaluation session's outcomes. Compare on identical recorded evidence,
+including unavailable contracts, execution costs and unresolved positions.
