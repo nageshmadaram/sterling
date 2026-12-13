@@ -4,8 +4,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$ROOT/reports" "$ROOT/repos"
 echo 'Sterling private-source preflight (read-only; no broker session or deployment)'
 if ! gh auth status >/dev/null 2>&1; then
-  echo 'BLOCKED: Box GitHub CLI is not authenticated for the private Sterling repository.'
-  echo 'Use the Box desktop GitHub device authorization flow. Never paste a token into chat.'
+  echo 'BLOCKED: InstaBox GitHub CLI is not authenticated for the private Sterling repository.'
+  echo 'Use the approved read-only GitHub authorization flow. Never paste a token into chat.'
   exit 2
 fi
 # Caller credentials must have least-privilege read access.

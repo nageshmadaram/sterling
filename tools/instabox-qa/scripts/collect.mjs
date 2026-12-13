@@ -14,13 +14,13 @@ function gh(route) {
       timeout:30_000, maxBuffer:8*1024*1024
     }));
   } catch {
-    throw new Error('GitHub API read failed (check Box GitHub auth/permissions/network); no credentials printed');
+    throw new Error('GitHub API read failed (check InstaBox GitHub auth/permissions/network); no credentials printed');
   }
 }
 try {
   execFileSync('gh', ['auth','status'], {stdio:'ignore', timeout:10_000});
 } catch {
-  console.error('BLOCKED: Box GitHub CLI authentication required. Use gh auth login in Box; do not paste tokens.');
+  console.error('BLOCKED: InstaBox GitHub CLI authentication required. Use gh auth login in InstaBox; do not paste tokens.');
   process.exit(2);
 }
 const ref=gh(`repos/${REPO}/git/ref/heads/main`);
@@ -62,7 +62,7 @@ const evidence={
   schema:'sterling-main-only-source-evidence-v1',
   generatedAt:new Date().toISOString(),
   repository:REPO,
-  source:'authenticated Box gh CLI, GitHub REST read-only',
+  source:'authenticated InstaBox gh CLI, GitHub REST read-only',
   mainSha,prs,
   requiredChecks:'UNVERIFIED',travis:'UNVERIFIED',
   localSourceTest:'UNVERIFIED',deployStatus:'UNVERIFIED',

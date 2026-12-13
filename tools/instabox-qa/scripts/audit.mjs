@@ -11,7 +11,7 @@ const evidence=JSON.parse(await fs.readFile(input,'utf8'));
 const report=evaluateSnapshot(evidence);
 await fs.writeFile(path.join(reportDir,'main-gate.json'),JSON.stringify(report,null,2)+'\n');
 const lines=[
-'# Sterling Main — Box QA Release Gate',
+'# Sterling Main — InstaBox QA Release Gate',
 '','Read-only GitHub CI snapshot; independent source-clone and source-test acceptance must be verified separately.',
 '','Source snapshot: '+report.sourceGeneratedAt,
 '','Snapshot fresh (<=15 min): '+report.sourceFresh,
