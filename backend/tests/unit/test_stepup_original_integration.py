@@ -1663,7 +1663,7 @@ class ManualReportStorage(unittest.TestCase):
 class CandidateOfflineAcceptance(unittest.TestCase):
     """Source-selection and filesystem controls; not market evidence."""
     def test_test_selection_excludes_browser_e2e_specs(self):
-        from scripts.verify_stepup_unified_candidate import select_tests
+        from scripts.verify_stepup_unified_candidate import select_tests, INGESTION_TESTS
         paths=[
             "backend/tests/unit/test_stepup_original_integration.py",
             "backend/tests/unit/test_stepup_adaptive.py",
@@ -1672,15 +1672,22 @@ class CandidateOfflineAcceptance(unittest.TestCase):
             "frontend/src/components/StepUp.test.tsx",
             "frontend/src/components/StepUp.e2e.test.tsx",
             "frontend/e2e/StepUp.spec.ts",
+            "backend/tests/e2e_live/test_stepup_live.py",
+            *INGESTION_TESTS,
         ]
         backend,frontend=select_tests(paths)
-        self.assertEqual(backend,["tests/unit/test_stepup_adaptive.py",
-            "tests/unit/test_stepup_original_integration.py","tests/unit/test_strategy_universe.py"])
+        self.assertEqual(backend,sorted(["tests/unit/test_stepup_adaptive.py",
+            "tests/unit/test_stepup_original_integration.py","tests/unit/test_strategy_universe.py",
+            *(p.removeprefix("backend/") for p in INGESTION_TESTS)]))
         self.assertEqual(frontend,["src/components/StepUp.test.tsx"])
+        self.assertEqual(select_tests(paths+paths),(backend,frontend))
         with self.assertRaisesRegex(ValueError,"integration suite missing"):
             select_tests(paths[1:])
         with self.assertRaisesRegex(ValueError,"frontend test suite missing"):
             select_tests([p for p in paths if not p.endswith("StepUp.test.tsx")])
+        for required in INGESTION_TESTS:
+            with self.subTest(required=required),self.assertRaisesRegex(ValueError,"Kite ingestion regression suite missing"):
+                select_tests([p for p in paths if p!=required])
 
     def test_scheduled_child_paths_are_private_and_verified(self):
         from pathlib import Path
