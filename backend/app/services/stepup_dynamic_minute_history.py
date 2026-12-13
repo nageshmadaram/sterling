@@ -73,6 +73,19 @@ def _read(fd,scope,day):
     return doc
 
 
+async def _disk(func,*args):
+    """Do not close the pinned descriptor while a cancelled thread uses it."""
+    task=asyncio.create_task(asyncio.to_thread(func,*args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        try:
+            await task
+        except Exception:
+            pass
+        raise
+
+
 def _save(fd,doc):
     raw=json.dumps(doc,allow_nan=False,separators=(",",":")).encode()
     fs=os.fstatvfs(fd)
@@ -265,7 +278,7 @@ def public(doc,day,reason=None):
     if doc is None:
         return {**base,"status":"NOT_RETAINED","report":None}
     pending=set(doc["listings"])-set(doc["bars"])-set(doc["errors"])
-    return {**base,"status":"RECOVERING" if pending else "PARTIAL" if doc["errors"] or doc["unsupported"] else "COMPLETE",
+    return {**base,"status":"RECOVERING" if pending else "FINALIZATION_PENDING" if doc["report"] is None else "PARTIAL" if doc["errors"] or doc["unsupported"] or doc["quarantined_count"] else "COMPLETE",
             "membership":doc["membership"],"membership_as_of":doc["membership_as_of"],
             "universe_fingerprint":doc["universe_fingerprint"],"classification_digest":doc["classification_digest"],
             "candidate_count":doc["candidate_count"],"supported_count":len(doc["supported"]),
@@ -322,7 +335,7 @@ async def recover(user,day,account,*,retry_failed=False):
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             return public(None,day,"DYNAMIC_RECOVERY_BUSY")
-        doc=await asyncio.to_thread(_read,fd,scope,day)
+        doc=await _disk(_read,fd,scope,day)
         fs=os.fstatvfs(fd)
         if fs.f_bavail*fs.f_frsize<MIN_FREE+MAX_BYTES:
             return public(doc,day,"DYNAMIC_STORAGE_RESERVE")
@@ -338,11 +351,13 @@ async def recover(user,day,account,*,retry_failed=False):
                 except ValueError:
                     classification=None
             doc=freeze(scope,day,catalog,config,classification,now)
-            await asyncio.to_thread(_prune,fd)
-            await asyncio.to_thread(_save,fd,doc)
+            if not signals._account_matches(user.user_id,account,stamp,client):
+                return public(None,day,"ACCOUNT_CHANGED")
+            await _disk(_prune,fd)
+            await _disk(_save,fd,doc)
         else:
             # No market catalog or broker access for an already finalized archive.
-            if not retry_failed and not (set(doc["listings"])-set(doc["bars"])-set(doc["errors"])) and doc["report"] is not None:
+            if (not retry_failed or not doc["errors"]) and not (set(doc["listings"])-set(doc["bars"])-set(doc["errors"])) and doc["report"] is not None:
                 return public(doc,day)
             client=await signals.accounts.acquire_client(acct)
             # A frozen token map cannot silently follow a later trading day's
@@ -364,7 +379,7 @@ async def recover(user,day,account,*,retry_failed=False):
                 if not signals._account_matches(user.user_id,account,stamp,client):
                     return key,None,None
                 await signals._pace_historical_request()
-                if not signals._historical_recovery_window(datetime.now(IST)):
+                if not signals._account_matches(user.user_id,account,stamp,client) or not signals._historical_recovery_window(datetime.now(IST)):
                     return key,None,None
                 try:
                     response=await asyncio.wait_for(client.get_historical(doc["listings"][key]["token"],"minute",
@@ -382,12 +397,14 @@ async def recover(user,day,account,*,retry_failed=False):
             elif error:
                 doc["errors"][key]=error
         # Checkpoint each batch before potentially expensive final evaluation.
-        await asyncio.to_thread(_save,fd,doc)
+        await _disk(_save,fd,doc)
         if not (set(doc["listings"])-set(doc["bars"])-set(doc["errors"])):
-            doc["report"]=await asyncio.to_thread(replay,doc)
+            if not signals._historical_recovery_window(datetime.now(IST)):
+                return public(doc,day,"HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET")
+            doc["report"]=await _disk(replay,doc)
             if not signals._account_matches(user.user_id,account,stamp,client):
                 return public(None,day,"ACCOUNT_CHANGED")
-            await asyncio.to_thread(_save,fd,doc)
+            await _disk(_save,fd,doc)
         return public(doc,day)
     except (OSError,ValueError,TypeError,KeyError,LookupError):
         return public(None,day,"DYNAMIC_RECOVERY_UNAVAILABLE")
