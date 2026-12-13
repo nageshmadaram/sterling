@@ -850,6 +850,7 @@ class TickerRejectionContinuity(unittest.TestCase):
         session=UnifiedPaperSession.__new__(UnifiedPaperSession)
         session.original=Mock(day="2026-12-11",token_to_key={1:"a"})
         session.last_ticker_receipt=-1
+        session.last_ticker_boundary=-1
         session.ticker_observations=0
         session.ticker_rejected=0
         session._consume_ticks([{"token":1,"received_ms":received,
@@ -1588,3 +1589,41 @@ class ReplayShardEvidence(unittest.TestCase):
                 mutate(q,k,b)
                 with self.assertRaises(ValueError):
                     validate_batch_evidence(q,k,b,t(0),t(4))
+
+
+class TickerBatchBoundary(unittest.TestCase):
+    """Receipt chronology fixtures; no market-performance evidence."""
+    def test_late_batch_cannot_rewrite_a_completed_observation(self):
+        from datetime import timedelta
+        from app.services.stepup_unified_session import UnifiedPaperSession
+        from app.services.stepup_dynamic_book import ms
+        now=datetime(2026,12,11,10,tzinfo=IST)
+        at=ms(now)
+        session=UnifiedPaperSession.__new__(UnifiedPaperSession)
+        session.original=Mock(token_to_key={1:"a"})
+        session.last_ticker_receipt=-1
+        session.last_ticker_boundary=-1
+        session.ticker_observations=session.ticker_rejected=0
+        event=lambda stamp:{"token":1,"received_ms":stamp,"tick":{},"opening":None}
+        later=now+timedelta(seconds=1)
+        with patch("app.services.stepup_unified_session.observe_record") as observe:
+            session._consume_ticks([],now,True)
+            self.assertEqual(session.last_ticker_boundary,at)
+            for batch in ([event(at-1)], [event(at+1),event(at-1)],
+                          [event(at+1001)], [event(at+2),event(at+1)]):
+                with self.subTest(batch=batch),self.assertRaises(ValueError):
+                    session._consume_ticks(batch,later,False)
+                self.assertEqual(session.last_ticker_boundary,at)
+                self.assertEqual(session.ticker_observations,0)
+                self.assertTrue(session.ticker_connected)
+                observe.assert_not_called()
+                session.original.invalidate_seeded.assert_not_called()
+            # Same millisecond is allowed because receipt times are truncated.
+            session._consume_ticks([event(at),event(at+1)],later,True)
+            self.assertEqual(observe.call_count,2)
+            self.assertEqual(session.ticker_observations,2)
+            self.assertEqual(session.last_ticker_boundary,at+1000)
+            with self.assertRaises(ValueError):
+                session._consume_ticks([],now,True)
+            with self.assertRaises(ValueError):
+                session._consume_ticks([event(at+999)],later,True)
