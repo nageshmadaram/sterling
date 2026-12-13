@@ -14,6 +14,7 @@ type Reconstructed={source:'original_unified_capture_replay';rows:Row[];candidat
 type History={reconstructed_history?:Reconstructed|null;reconstruction_reason?:string|null;adopted_history?:{events:LifecycleEvent[];reason:string|null;capacity_reached:boolean};audit?:AuditRow[];audit_capacity_reached?:boolean;session_date:string;rows:Row[];reason:string|null;live_execution:false;research_only:true;active_state_restorable:false;capacity_reached:boolean};
 const dateIst=(offset=0)=>new Date(Date.now()+330*60000+offset*86400000).toISOString().slice(0,10);
 const px=(v:number)=>Number.isFinite(v)?v.toFixed(2):'—';
+const activeArchiveWindow=()=>{const d=new Date(Date.now()+330*60000),m=d.getUTCHours()*60+d.getUTCMinutes();return d.getUTCDay()>=1&&d.getUTCDay()<=5&&m>=9*60&&m<15*60+31;};
 export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sectoral'}){
   const broker=useKiteStatus();
   const sim=useIsSimulation();
@@ -21,7 +22,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   const enabled=!sim&&!!account&&day>=dateIst(-89)&&day<=dateIst();
   const q=useQuery<History>({queryKey:['stepup-observed-history',account,day],
     queryFn:({signal})=>api.get<History>('/api/v1/stepup/next-observed-history?'+new URLSearchParams({account_id:account,session_date:day}),{signal}),
-    enabled,retry:false,refetchInterval:day===dateIst()?30000:false,gcTime:30*60_000,staleTime:day===dateIst()?0:5*60_000,refetchOnWindowFocus:day===dateIst()});
+    enabled,retry:false,refetchInterval:day===dateIst()&&activeArchiveWindow()?30000:false,gcTime:30*60_000,staleTime:day===dateIst()&&activeArchiveWindow()?0:5*60_000,refetchOnWindowFocus:day===dateIst()&&activeArchiveWindow()});
   const result=enabled&&!q.isError&&q.data?.session_date===day&&q.data.research_only===true&&q.data.live_execution===false&&q.data.active_state_restorable===false?q.data:undefined;
   const [showDetails,setShowDetails]=useState(false);
   const rows=(result?.rows??[]).filter(r=>r.mode===mode&&r.actionable===false&&r.outcome==='NOT_TRACKED').sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at)||(a.rank??Infinity)-(b.rank??Infinity)||a.key.localeCompare(b.key));
@@ -80,7 +81,7 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
   const enabled=!sim&&!!account&&from>=dateIst(-89)&&from<=to&&to<=dateIst();
   const q=useQuery<RangeResponse>({queryKey:['stepup-history-range',account,from,to,mode,offset],
     queryFn:({signal})=>api.get<RangeResponse>('/api/v1/stepup/next-observed-history-range?'+new URLSearchParams({account_id:account,from_date:from,to_date:to,mode,offset:String(offset)}),{signal}),
-    enabled,retry:false,gcTime:30*60_000,staleTime:to===dateIst()?0:5*60_000,refetchOnWindowFocus:to===dateIst(),refetchInterval:to===dateIst()?30000:false});
+    enabled,retry:false,gcTime:30*60_000,staleTime:to===dateIst()&&activeArchiveWindow()?0:5*60_000,refetchOnWindowFocus:to===dateIst()&&activeArchiveWindow(),refetchInterval:to===dateIst()&&activeArchiveWindow()?30000:false});
   const result=enabled&&!q.isError&&q.data?.from_date===from&&q.data.to_date===to&&q.data.mode===mode&&q.data.offset===offset&&q.data.live_execution===false?q.data:undefined;
   const batch=(result?.days??[]).filter(d=>d.prior_trading_session===true&&d.minute_proxy_symbols!==42).slice(0,5);
   async function recoverBatch(){
