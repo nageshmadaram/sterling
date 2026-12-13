@@ -812,6 +812,37 @@ class TickerRejectionContinuity(unittest.TestCase):
         session.original.invalidate_listing.assert_called_once_with(
             1,"Invalid ticker observation; observed ladder path uncertain",received)
 
+    def test_malformed_price_and_future_clock_rejected_before_observe(self):
+        from app.services.stepup_next_dynamic_ticker import observe_record
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        epoch=int(now.timestamp())
+        received=epoch*1000
+        book=Mock(day="2026-12-11")
+        for price in (None, True, "100", 0, -1, float("nan"), float("inf")):
+            with self.subTest(price=price):
+                with self.assertRaisesRegex(ValueError,"Invalid ticker price"):
+                    observe_record(book,1,{"last_trade_time":epoch,"last_price":price},
+                                   None,received)
+        with self.assertRaisesRegex(ValueError,"future source clock"):
+            observe_record(book,1,{"last_trade_time":epoch+1,"last_price":100},
+                           None,received)
+        book.observe.assert_not_called()
+
+    def test_scanner_malformed_price_invalidates_listing(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        epoch=int(now.timestamp())
+        received=epoch*1000
+        book=Mock(day="2026-12-11",overflow=False)
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(1,{"last_trade_time":epoch,"last_price":None},None,received)]),
+               "ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account"}):
+            drain("owner",state,now)
+        book.observe.assert_not_called()
+        book.invalidate_listing.assert_called_once_with(
+            1,"Invalid ticker observation; observed ladder path uncertain",received)
+
     def test_overflow_marks_seeded_paths_interrupted(self):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         book=Mock(day="2026-12-11",overflow=True)
