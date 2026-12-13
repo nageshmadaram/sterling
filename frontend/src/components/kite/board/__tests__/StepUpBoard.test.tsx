@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
+import { StepUpObservedHistory } from '../StepUpObservedHistory';
 import { StepUpResearchPane, StepUpSettingsPanel } from '../StepUpNextPane';
 
 const mockResync = vi.fn();
@@ -276,4 +277,37 @@ it('keeps classification, research and runtime verification in independent StepU
   expect(screen.getAllByText('Runtime verification').length).toBeGreaterThan(0);
   expect(mockGet.mock.calls.some(([path])=>String(path).includes('next-runtime-status'))).toBe(false);
   expect(mockGet.mock.calls.some(([path])=>String(path).includes('dynamic-scan'))).toBe(false);
+});
+
+describe('compact StepUp history',()=>{
+  it('renders one board, deduplicates replay IDs, paginates and switches layouts without refetching',async()=>{
+    const day=new Date(Date.now()+330*60000-86400000).toISOString().slice(0,10);
+    const records=Array.from({length:12},(_,i)=>({
+      symbol:'STOCK'+String(i).padStart(2,'0'),signal_id:day+':'+i,status:'HISTORICAL',evidence_kind:'MINUTE_CLOSE_PROXY',
+      replayed:true,data_eligible:false,watch_side:i%2?'PE':'CE',qualified_at:day+'T10:'+String(i).padStart(2,'0')+':00+05:30',
+      ltp:100,entry:100,stop:98,target:104,outcome:'TARGET_CLOSE_PROXY'
+    }));
+    mockGet.mockImplementation(async(path:string)=>{
+      if(path.includes('next-observed-history?'))return {session_date:day,rows:[],reason:'NO_RECORDED_EVIDENCE',live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false};
+      if(path.includes('/stepup/signals?'))return {session_date:day,next_strategy:{research_only:true,live_execution:false,option_economics_verified:false,profitability_verified:false,minute_proxy_symbols:42,minute_proxy_signals:[...records,records[0]]}};
+      throw Error('Unexpected request '+path);
+    });
+    const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    const {container}=render(<QueryClientProvider client={qc}><StepUpObservedHistory day={day} mode="unified"/></QueryClientProvider>);
+    await screen.findByText('12 signals');
+    expect(screen.getAllByRole('region',{name:'Historical signals'})).toHaveLength(1);
+    expect(screen.getAllByRole('row')).toHaveLength(11);
+    expect(screen.getByText('1–10 of 12')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Next'}));
+    expect(screen.getByText('11–12 of 12')).toBeTruthy();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button',{name:'Switch to card view'}));
+    expect(screen.queryByRole('table',{name:'Historical signal list'})).toBeNull();
+    expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(2);
+    expect(screen.getByText('11–12 of 12')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox',{name:'Search historical signals'}),{target:{value:'STOCK00'}});
+    expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(1);
+    expect(screen.getByText('1–1 of 1')).toBeTruthy();
+    expect(mockGet.mock.calls.filter(([p])=>String(p).includes('/stepup/signals?'))).toHaveLength(1);
+  });
 });
