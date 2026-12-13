@@ -534,3 +534,46 @@ original-source tape view returns only previously emitted legacy qualification
 records; never equate them with Unified eligibility. Full historical Unified
 backfill requires the original point-in-time context/ticker captures and
 source; it must not substitute today's universe or fabricated observations.
+
+### Full-universe manual candidate evaluation and rank ablation
+
+The manual original Unified lane now evaluates every ranked qualified
+underlying, rather than limiting option depth requests to five. Top five
+remains the display highlight and frozen original paper comparator. Existing
+held and pending contracts are requested first; broker requests are bounded
+to 500 contracts each and use the existing account quote gate. Missing or
+stale depth stays unavailable; the later same-transition/contract recheck,
+premium entry filter, spread/cost limits and portfolio protection are
+unchanged. The change increases potential quote workload and may reduce
+freshness if the broker cannot support it; verify real cadence and coverage.
+
+The existing read-only Runtime verification panel shows the last completed
+underlying evaluation, discovered/selected/unique candidate counts, actual
+observations, reference and classification coverage, gate reasons and
+genuine ticker ingress counts. Pre-open configuration validation does not
+initialize the modeled lifecycle. Ticker subscription transport failure is
+retryable and never interpreted as enrollment. A parsed event is not proof
+of opening initialization. Closed market observations are not zero signals.
+
+For a **new completed original-source capture** pinned to source that
+contains this command, keep the default top-five baseline and run, using
+that exact pinned interpreter and source:
+
+```bash
+STERLING_LIVE_EXECUTION=0 python -m scripts.run_stepup_unified_research rank-compare --capture /absolute/completed/capture --output /private/new-rank-comparison.json
+```
+
+The command reproduces the original report and changes only
+`friction.unified_rank_limit` to `"all"` in an alternative replay. The
+result includes matched opportunity attribution across identical capital,
+costs and observed frames. Missing alternative contract requests, incomplete
+liquidation and coverage failures remain explicit. No automatic settings
+promotion, broker calls or order execution. This command cannot make an older
+capture pin execute newer logic or turn legacy quote-only observations into
+original ticker evidence.
+
+A PHP performance comparison requires contemporaneous matched reference
+and original Unified captures and a common instrument/contract universe and
+cost model; the 10 December legacy quote-only tape cannot establish the
+current Unified policy's performance. No comparison result has been measured.
+No GitHub CI trigger is required for this development work.
