@@ -66,8 +66,9 @@ def empty(reason):
 def unavailable(state,reason):
     """Retain prior signal evidence, never label it current."""
     prior=state.get("manual_unified",{}).get("report",{})
-    return {**prior,**empty(reason),"positions":prior.get("positions",[]),
-            "recent_events":prior.get("recent_events",[]),"last_observed_at":prior.get("received_at")}
+    return {**empty(reason),"positions":prior.get("positions",[]),
+            "recent_events":prior.get("recent_events",[]),
+            "last_observed_at":prior.get("received_at",prior.get("last_observed_at"))}
 
 def report(lane,gates,receipt):
     positions=[]
