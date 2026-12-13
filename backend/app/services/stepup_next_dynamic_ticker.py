@@ -128,6 +128,36 @@ def on_ticker_ticks(user_id, account_id, ticks, *, unix_ms):
             ohlc.get("open") if isinstance(ohlc, dict) else None, unix_ms))
 
 
+def check_membership(state,status,now):
+    """Never retain an assumed continuous ladder after a token disappears.
+    
+    Local subscription membership is not broker acknowledgment; genuine ticks
+    remain necessary for opening evidence. An absent token is nevertheless
+    sufficient to revoke continuity for that token.
+    """
+    if status.get("account_id")!=state["account"] or status.get("connected") is not True:
+        return set()
+    missing=set(state["book"].token_to_key)-set(status.get("subscribed") or [])
+    if not missing:
+        return missing
+    was_subscribed=state["subscribed"]
+    for token in missing:
+        symbol,book=state["book"].books[state["book"].token_to_key[token]]
+        evidence=book.symbols.get(symbol)
+        if evidence is not None and symbol not in book.invalid:
+            book._settle_signals(symbol,evidence.price,int(now.timestamp()*1000),gap=True)
+            book.invalid[symbol]="Ticker subscription removed; observed ladder path interrupted"
+    if was_subscribed:
+        state["subscription_issue"]="TICKER_SUBSCRIPTION_MEMBERSHIP_LOST"
+    # Discard queued observations across the ambiguous interval.
+    if was_subscribed or any(token in missing for token,_,_,_ in state["queue"]):
+        kept=[item for item in state["queue"] if item[0] not in missing]
+        state["queue"].clear()
+        state["queue"].extend(kept)
+    state["subscribed"]=False
+    return missing
+
+
 async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, subscribe):
     from app.services.exchanges.kite import ticker_manager
     state = _collectors.get(user_id)
@@ -154,7 +184,8 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
             _collectors[user_id]=state
     tokens = list(state["book"].token_to_key)
     status = ticker_manager.status(user_id)
-    subscribed = set(status.get("subscribed") or [])
+    subscribed = set(status.get("subscribed") or []) if status.get("account_id")==account_id else set()
+    check_membership(state,status,datetime.now(IST))
     # Conservative local per-socket budget; actual entitlement still requires verification.
     if subscribe and tokens and len(set(tokens)|subscribed)>3000:
         state["subscription_issue"]="SHARED_TICKER_CAPACITY_EXCEEDED"
@@ -182,7 +213,8 @@ def drain(user_id, state, now):
     book = state["book"]
     queue = state["queue"]
     status = ticker_manager.status(user_id)
-    blocked = (not state["subscribed"] or status.get("connected") is not True
+    missing=check_membership(state,status,now)
+    blocked = (bool(missing) or not state["subscribed"] or status.get("connected") is not True
                or status.get("account_id") != state["account"])
     connected=status.get("connected") is True and status.get("account_id")==state["account"]
     if connected:
