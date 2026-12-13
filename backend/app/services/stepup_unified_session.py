@@ -16,6 +16,13 @@ from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, obser
 from app.services.stepup_next_qualification import select_original
 
 
+def revalidate_unified_rank(decision, key, latest_keys):
+    """Do not retain an entry outside the receipt-time Unified top five."""
+    if decision["qualified"] and key not in latest_keys:
+        return {"qualified":False,"reason":"UNIFIED_RANK_CHANGED"}
+    return decision
+
+
 class UnifiedPaperSession:
     def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", **friction):
         self.day=date.fromisoformat(day)
@@ -208,6 +215,7 @@ class UnifiedPaperSession:
         # Receipt checks are veto-only. A newly admitted candidate cannot
         # exploit a quote that was requested before it qualified.
         by_key={r["symbol"]:r for r in checked["raw_watches"]}
+        latest_unified_keys={r["symbol"] for r in checked["lanes"]["unified"]}
         admitted=[]
         for r in evaluated["raw_watches"]:
             latest=by_key.get(r["symbol"])
@@ -215,6 +223,8 @@ class UnifiedPaperSession:
                 continue
             decisions={p:{"qualified":r["decisions"][p]["qualified"] and latest["decisions"][p]["qualified"],
                           "reason":latest["decisions"][p]["reason"]} for p in self.policies}
+            if self.original is not None:
+                decisions["unified"]=revalidate_unified_rank(decisions["unified"],r["symbol"],latest_unified_keys)
             admitted.append({**latest,"decisions":decisions})
         kept={r["symbol"]:r for r in admitted}
         checked["raw_watches"]=admitted
