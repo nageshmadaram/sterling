@@ -610,3 +610,61 @@ class QualificationAuditContract(unittest.TestCase):
             self.assertEqual(h.load("a"*24,day)["audit"][0]["unified"]["stage"],6)
             self.assertEqual(h.load("b"*24,day)["audit"],[])
             self.assertFalse(saved["live_execution"])
+
+class UnifiedSnapshotRead(unittest.TestCase):
+    def test_snapshot_read_never_calls_scanner_and_rejects_stale_or_wrong_account(self):
+        from app.services import stepup_dynamic_scan as scan
+        from types import SimpleNamespace
+        from datetime import timedelta
+        now=datetime(2026,12,14,10,0,tzinfo=IST)
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="account",last_login_at_ms=7)
+        snapshot={"session_date":"2026-12-14","market_open":True,
+                  "evaluated_at":now.isoformat(),"live_execution":False}
+        state={"identity":("2026-12-14",7),"read_snapshot":snapshot}
+        ready={"worker_enrolled":True,"ticker_connected":True,"overflow":False}
+        with patch.object(scan,"datetime",wraps=datetime) as clock, \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(scan.universe,"config_key",return_value="owner-account"), \
+             patch.object(scan,"runtime_status",return_value=ready) as runtime, \
+             patch.object(scan,"scan",new_callable=AsyncMock) as scanner, \
+             patch.dict(scan._states,{"owner-account":state},clear=True):
+            clock.now.return_value=now
+            self.assertEqual(scan.read_unified_snapshot(user,"account"),snapshot)
+            self.assertEqual(scan.read_unified_snapshot(user,"wrong")["reason"],"ACCOUNT_CHANGED")
+            runtime.return_value={**ready,"ticker_connected":False}
+            self.assertEqual(scan.read_unified_snapshot(user,"account")["reason"],"BACKGROUND_TICKER_NOT_READY")
+            clock.now.return_value=now+timedelta(seconds=21)
+            self.assertEqual(scan.read_unified_snapshot(user,"account")["reason"],"BACKGROUND_SNAPSHOT_STALE")
+            scanner.assert_not_called()
+
+
+class CoreObservationBoundary(unittest.TestCase):
+    def test_core_transition_is_visible_before_momentum_gate_but_never_actionable(self):
+        from app.services.stepup_dynamic_scan import core_observations
+        from datetime import timedelta
+        now=datetime(2026,12,14,10,0,tzinfo=IST)
+        key="NSE:RELIANCE"
+        row={"data_eligible":True,"direction":"BUY","transitions":1,
+             "trigger_time":"09:59:55","received_at":now.isoformat(),
+             "ltp":101,"entry":100,"stop":97,"target":110,"reward_risk":None,
+             "status":"WAIT","reason":"Directional momentum not confirmed"}
+        catalog={key:{"symbol":"RELIANCE"}}
+        audit=[{"key":key,"unified":{"stage":2,"state":"NOT_QUALIFIED",
+                    "reason":"Directional momentum not confirmed"}}]
+        def read(value,**kwargs):
+            return core_observations({key:value},catalog,audit,now,
+                        **({"feed_blocked":False,"market_open":True}|kwargs))
+        result=read(row)
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["stage"],2)
+        self.assertEqual(result[0]["watch_side"],"CE")
+        self.assertFalse(result[0]["actionable"])
+        self.assertFalse(result[0]["live_execution"])
+        self.assertEqual(read({**row,"transitions":0}),[])
+        self.assertEqual(read({**row,"data_eligible":False}),[])
+        self.assertEqual(read({**row,"received_at":(now-timedelta(seconds=11)).isoformat()}),[])
+        self.assertEqual(read(row,feed_blocked=True),[])
+        self.assertEqual(read(row,market_open=False),[])

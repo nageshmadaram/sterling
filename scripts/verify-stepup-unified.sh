@@ -28,6 +28,8 @@ import importlib
 from pathlib import Path
 paths=sorted(Path("backend/app/services").glob("stepup_unified*.py"))
 paths+=list(map(Path,("backend/app/services/stepup_dynamic_scan.py",
+    "backend/app/services/stepup_dynamic_minute_history.py","backend/app/services/stepup_minute_history_cache.py",
+    "backend/scripts/recover_stepup_dynamic_history.py",
     "backend/app/services/stepup_dynamic_book.py","backend/app/services/stepup_market_breadth.py",
     "backend/app/services/stepup_next.py","backend/app/services/stepup_next_dynamic_ticker.py",
     "backend/app/services/stepup_next_qualification.py","backend/app/services/stepup_next_observed_history.py",
@@ -53,6 +55,8 @@ assert routes["/stepup/next-observed-history"]=={"GET"}
 assert routes["/stepup/next-runtime-status"]=={"GET"}
 assert routes["/stepup/next-observed-history-range"]=={"GET"}
 assert routes["/stepup/next-legacy-records"]=={"GET"}
+assert routes["/stepup/dynamic-minute-history"]=={"GET"}
+assert routes["/stepup/dynamic-minute-history/recover"]=={"POST"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
@@ -61,6 +65,7 @@ PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_adopted.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_manual_signals.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_signal_history.py -v
+"$STERLING_PYTHON" -m pytest -q -p no:cacheprovider backend/tests/unit/test_stepup_dynamic_minute_history.py backend/tests/unit/test_stepup_signals.py
 (cd frontend && npm run build)
 echo "UNIFIED_BUILD=PASS"
 echo "SOURCE_REVISION=$(git rev-parse HEAD)"

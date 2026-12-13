@@ -11,7 +11,8 @@ type Preview={status:string;reason:string;contract:{key:string;expiry:string;str
 type Watch={rank?:number;sector_rank?:number;highlighted?:boolean;key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;received_at:string;trigger_time:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;option_preview?:Preview};
 type ManualPosition={key:string;contract:string;side:'CE'|'PE';quantity:number;entry_proxy:number;entry_at:number;stop_net_inr:number;initial_risk_inr:number;stage:string;peak_net_inr:number;exit_reason:string|null;target_extension?:{decision:string|null;profit_floor_net_inr:number|null}};
 type ManualSignal={schema:string;state:string;received_at?:string;positions:ManualPosition[];recent_events:{kind:string;receipt_ms:number;signal_id:[string,number];reason?:string;contract?:{key:string};trade?:{contract:string;net:number;exit_reason:string}}[];candidate_gates:{key:string;side:string;contract:string|null;state:string;reason:string|null}[];live_execution:false;broker_positions:false};
-type Scan={adopted_unified?:ManualSignal|null;unified?:{qualified_all?:{unified:Watch[];sectoral:Watch[]};audit?:AuditRow[]};evaluated_at?:string;signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
+type CoreObservation={key:string;symbol:string;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;received_at:string;trigger_time:string;transitions:number;stage:number|null;state:string;reason:string;actionable:false;live_execution:false};
+type Scan={adopted_unified?:ManualSignal|null;unified?:{qualified_all?:{unified:Watch[];sectoral:Watch[]};raw_watches?:Watch[];core_observations?:CoreObservation[];audit?:AuditRow[]};evaluated_at?:string;signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
 type UniverseEvidence={evaluated_at:string;catalog_count:number;selected_count:number;scanner_count:number;reference_count:number;requested_listing_count:number;identity_quarantined:number;classification_issue:string|null;sector_mapping_coverage:number|null;market_open:boolean;observed_listing_count:number|null;fresh_reference_count:number|null;raw_watch_count:number|null;unified_qualified_count:number|null;sectoral_qualified_count:number|null;feed_blocked:boolean;adopted_state:string|null;adopted_config_status?:string|null;adopted_history_status:string|null;unified_gate_reasons?:Record<string,number>;sectoral_gate_reasons?:Record<string,number>};
 type RuntimeEvidence={universe_evidence?:UniverseEvidence|null;subscription_issue?:string|null;unsupported_candidates?:number|null;ticker_ingress_counts?:Record<string,number>|null;schema:string;runtime_source_commit:string|null;checked_at:string;session_date:string;market_phase:string;account_ready:boolean;worker_enrolled:boolean;ticker_connected:boolean;supervisor_last_cycle_at:string|null;context_last_receipt_at:string|null;context_batch_span_seconds:number|null;observed_history_status:string|null;expected_tokens:number;opening_observed:number;invalid_openings:number;queue_depth:number;overflow:boolean;reason:string|null;live_execution:false;profitability_verified:false};
 const px=(v:number|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
@@ -26,8 +27,8 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
   const q=useQuery<Scan>({
     queryKey:['stepup-original-scan',account,mode],
-    queryFn:({signal})=>api.get<Scan>('/api/v1/stepup/dynamic-scan?'+new URLSearchParams({account_id:account,source:'original',mode}),{signal}),
-    enabled,retry:false,refetchInterval:5000,gcTime:0,refetchOnWindowFocus:true
+    queryFn:({signal})=>api.get<Scan>('/api/v1/stepup/dynamic-scan?'+new URLSearchParams({account_id:account,source:'original',mode,...(mode==='unified'?{snapshot_only:'true'}:{})}),{signal}),
+    enabled,retry:false,refetchInterval:mode==='unified'?(()=>{const ist=new Date(Date.now()+330*60_000);const minutes=ist.getUTCHours()*60+ist.getUTCMinutes();return ist.getUTCDay()>=1&&ist.getUTCDay()<=5&&minutes>=9*60&&minutes<15*60+30?5000:false;}):5000,gcTime:mode==='unified'?5*60_000:0,refetchOnWindowFocus:true
   });
   const data=enabled&&!q.isError&&q.data?.signal_source==='original'&&q.data.mode===mode&&q.data.live_execution===false&&now-q.dataUpdatedAt<=20000?q.data:undefined;
   const coverage=data?.original_ticker;
@@ -36,6 +37,8 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
   const full=data?.unified?.qualified_all?.[auditMode];
   const previews=new Map((data?.watches??[]).map(r=>[r.key,r]));
   const watches=data?.market_open&&coverage&&!coverage.feed_blocked?(full??data.watches??[]).filter(r=>fresh(r)&&(side==='ALL'||r.watch_side===side)).map(r=>{const old=previews.get(r.key);return {...r,option_preview:old&&old.received_at===r.received_at&&old.watch_side===r.watch_side?old.option_preview:undefined};}):[];
+  const raw=mode==='unified'&&data?.market_open?(data.unified?.raw_watches??[]).filter(r=>side==='ALL'||r.watch_side===side):[];
+  const core=mode==='unified'&&data?.market_open&&coverage&&!coverage.feed_blocked?(data.unified?.core_observations??[]).filter(r=>r.actionable===false&&r.live_execution===false&&now-Date.parse(r.received_at)>=0&&now-Date.parse(r.received_at)<=10000&&(side==='ALL'||r.watch_side===side)):[];
   const adopted=mode==='unified'&&data?.adopted_unified?.schema==='stepup-unified-manual-signals-v1'&&data.adopted_unified.live_execution===false?data.adopted_unified:undefined;
   const adoptedFresh=adopted?.state==='OBSERVED'&&!!adopted.received_at&&now-Date.parse(adopted.received_at)>=0&&now-Date.parse(adopted.received_at)<=30000;
   const audit=data?.market_open&&data.evaluated_at&&data.evaluated_at.slice(11,16)<'15:00'?data.unified?.audit:undefined;
@@ -82,6 +85,20 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
         </details></article>;
       }):null}
     </div>
+    {mode==='unified'&&data?.market_open&&<details className="stepup-watch-details">
+      <summary>Core ladder transitions · {data.unified?.core_observations?core.length:'Unavailable'}</summary>
+      <p className="stepup-next-message">Fresh underlying transitions before additional qualification. Not PHP parity, option recommendations or entry signals.</p>
+      {core.map(r=><div className="stepup-qualified-detail" key={r.key}>
+        <strong>{r.symbol} · {r.watch_side}</strong> · {r.trigger_time} IST · Entry {px(r.entry)} · Stop {px(r.stop)} · Target {px(r.target)} · {r.stage==null?'Evidence unavailable':'Stage '+r.stage} · {r.reason}
+      </div>)}
+    </details>}
+    {mode==='unified'&&data?.market_open&&<section aria-label="Original StepUp candidates">
+      <div className="stepup-audit-heading"><strong>Ticker-confirmed underlying watches</strong><span className="stepup-sub">{raw.length} · before market/sector qualification</span></div>
+      <p className="stepup-next-message">Underlying observations only. No option entry or execution authority. Qualification reasons are shown in the audit.</p>
+      {raw.map(r=><div className="stepup-qualified-detail" key={r.key}>
+        <strong>{r.symbol} · {r.watch_side}</strong> · {fresh(r)?'Observed':'Stale — historical observation only'} · Entry {px(r.entry)} · Stop {px(r.stop)} · Target {px(r.target)} · {audit?.find(a=>a.key===r.key)?.unified.reason??'Qualification evidence unavailable'}
+      </div>)}
+    </section>}
     <StepUpQualificationAudit rows={audit} mode={auditMode}/>
   </div>;
 }

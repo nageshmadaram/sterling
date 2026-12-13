@@ -71,7 +71,8 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     if (scoped) headers.set(VIEW_HEADER, 'simulation');
     // A suspended mobile request can otherwise keep a query fetching forever.
     // Bound reads only; an order timeout must not imply the broker rejected it.
-    const controller = (!options?.method || options.method.toUpperCase() === 'GET') ? new AbortController() : null;
+    const historicalRecovery = path.startsWith('/api/v1/stepup/dynamic-minute-history/recover?') && options?.method?.toUpperCase()==='POST';
+    const controller = (!options?.method || options.method.toUpperCase() === 'GET' || historicalRecovery) ? new AbortController() : null;
     let timedOut = false;
     const cancel = () => controller?.abort(options?.signal?.reason);
     if(controller && options?.signal){
@@ -83,7 +84,7 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     // Bound that read separately; ordinary live trading reads remain at 20s.
     // A stalled preferences read must not block the entire verified app for
     // 20 seconds; the preference gate can use same-owner cache and retry later.
-    const timeoutMs = path.startsWith('/api/v1/media/tv/epg?') ? 50_000
+    const timeoutMs = historicalRecovery ? 120_000 : path.startsWith('/api/v1/media/tv/epg?') ? 50_000
       : path.startsWith('/api/v1/stepup/signals?') && new URLSearchParams(path.split('?')[1]).has('history_date') ? 90_000
       : path === '/api/v1/auth/preferences' ? 6_000 : 20_000;
     const timer = controller ? setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs) : null;

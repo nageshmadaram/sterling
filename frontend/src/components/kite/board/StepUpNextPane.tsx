@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
 import { StepUpQualifiedPane, StepUpRuntimeSettings } from './StepUpQualifiedPane';
@@ -165,7 +165,15 @@ function StepUpSessionDate({value,min,max,today,label,onChange}:{value:string;mi
 
 export function StepUpNextPane(){
   const [mode,setMode]=useState<'unified'|'sector'>('unified');
-  const today=todayIst();
+  const [wallClock,setWallClock]=useState(Date.now);
+  useEffect(()=>{const timer=window.setInterval(()=>setWallClock(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
+  const ist=new Date(wallClock+330*60000);
+  const today=ist.toISOString().slice(0,10);
+  const minutes=ist.getUTCHours()*60+ist.getUTCMinutes();
+  // This is a display window only, never authority to trade. The backend
+  // calendar remains authoritative for market status and recovery.
+  const regularWindow=ist.getUTCDay()>=1&&ist.getUTCDay()<=5&&minutes>=9*60&&minutes<15*60+30;
+  const [recordedOpen,setRecordedOpen]=useState(false);
   const min=new Date(Date.parse(today+'T00:00:00Z')-89*86400000).toISOString().slice(0,10);
   const [selection,setSelection]=useState<'live'|'single'|'range'>('live');
   const [day,setDay]=useState(today);
@@ -179,9 +187,10 @@ export function StepUpNextPane(){
       <button type="button" role="tab" id="stepup-mode-sector" aria-controls="stepup-mode-content" aria-selected={mode==='sector'} onClick={()=>setMode('sector')}>Sectoral</button>
     </div>
     <div className="stepup-signal-toolbar">
-      <button type="button" className="stepup-btn" aria-pressed={selection==='live'} onClick={()=>setSelection('live')}>Today · Live</button>
+      <button type="button" className="stepup-btn" aria-pressed={selection==='live'} onClick={()=>setSelection('live')}>{regularWindow?'Today · Live':'Today · Recorded'}</button>
       <button type="button" className="stepup-btn" aria-pressed={selection==='single'} onClick={()=>setSelection('single')}>Single date</button>
       <button type="button" className="stepup-btn" aria-pressed={selection==='range'} onClick={()=>setSelection('range')}>Date range</button>
+      <button type="button" className="stepup-btn" onClick={()=>{setFrom(new Date(Date.parse(today+'T00:00:00Z')-7*86400000).toISOString().slice(0,10));setTo(new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10));setSelection('range');}}>Recent sessions</button>
     </div>
     {selection==='single'&&<div className="stepup-signal-toolbar">
       <label>Session <StepUpSessionDate label="Recorded session date" min={min} max={today} today={today} value={day} onChange={setDay}/></label>
@@ -191,7 +200,7 @@ export function StepUpNextPane(){
       <label>To <StepUpSessionDate label="To date" min={from||min} max={today} today={today} value={to} onChange={setTo}/></label>
     </div>}
     <div id="stepup-mode-content" role="tabpanel" aria-labelledby={'stepup-mode-'+mode}>
-      {selection==='live'?<><StepUpQualifiedPane mode={mode}/><details><summary>Today · recorded signals</summary><StepUpObservedHistory day={today} mode={historyMode}/></details></>:
+      {selection==='live'?(regularWindow?<><StepUpQualifiedPane mode={mode}/><details open={recordedOpen} onToggle={e=>setRecordedOpen(e.currentTarget.open)}><summary>Today · recorded signals</summary>{recordedOpen&&<StepUpObservedHistory day={today} mode={historyMode}/>}</details></>:<StepUpObservedHistory day={today} mode={historyMode}/>):
        selection==='single'?<StepUpObservedHistory day={day} mode={historyMode}/>:
        rangeValid?<StepUpObservedRange key={from+to+historyMode} from={from} to={to} mode={historyMode}/>:<p role="status">Choose a valid date range within the last 90 calendar days.</p>}
     </div>

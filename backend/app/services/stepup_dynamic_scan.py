@@ -61,6 +61,41 @@ async def retire_state(state):
     return await flush_manual_history(state,state["quote_scope"],state["identity"][0])
 
 
+def core_observations(rows, catalog, audit, now, *, feed_blocked, market_open):
+    """Expose actual fresh ladder transitions before the additional gates.
+
+    Not PHP parity, a qualified watch, a contract selection or an option entry.
+    Do not count the opening seed as a transition or resurrect invalid paths.
+    """
+    from math import isfinite
+    if feed_blocked or not market_open or now.hour*60+now.minute>=900:
+        return []
+    reasons={r["key"]:r["unified"] for r in audit}
+    out=[]
+    for key,row in rows.items():
+        if (key not in catalog or row.get("data_eligible") is not True
+                or row.get("direction") not in ("BUY","SELL")
+                or type(row.get("transitions")) is not int or row["transitions"]<=0
+                or not row.get("trigger_time")):
+            continue
+        try:
+            age=ms(now)-ms(clock(row["received_at"]))
+            levels=[row[k] for k in ("ltp","entry","stop","target")]
+            if not 0<=age<=10_000 or not all(type(v) in (int,float) and isfinite(v) and v>0 for v in levels):
+                continue
+        except (ValueError,TypeError,KeyError,OverflowError):
+            continue
+        decision=reasons.get(key,{})
+        out.append({**{k:row.get(k) for k in ("direction","ltp","entry","stop","target",
+                      "received_at","trigger_time","transitions","reward_risk")},
+                    "key":key,"symbol":catalog[key]["symbol"],
+                    "watch_side":"CE" if row["direction"]=="BUY" else "PE",
+                    "stage":decision.get("stage"),"state":decision.get("state","UNAVAILABLE"),
+                    "reason":decision.get("reason","Qualification evidence unavailable"),
+                    "actionable":False,"live_execution":False})
+    return sorted(out,key=lambda r:(r["trigger_time"],r["key"]),reverse=True)
+
+
 async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
     if source not in ("experimental", "original"):
         raise HTTPException(422,"INVALID_SIGNAL_SOURCE")
@@ -308,6 +343,8 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     blocked={"stage":None,"state":"UNAVAILABLE","reason":latest["unsupported"][row["key"]]}
                     row["unified"]=row["sectoral"]=blocked
                 row["symbol"]=catalog[row["key"]]["symbol"]
+            unified["core_observations"]=core_observations(latest["rows"],catalog,unified["audit"],now,
+                feed_blocked=latest["feed_blocked"],market_open=open_now)
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
         qualification_observed_at=now.isoformat()
@@ -491,7 +528,48 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "adopted_config_status":adopted_config_status,
                 "adopted_history_status":result["adopted_history_status"],
             }
+        # Publish only completed, supervisor-owned Unified evaluations.
+        # The read endpoint never enters the scanner lock or acquires a broker client.
+        if source=="original" and mode=="unified" and not include_previews:
+            state["read_snapshot"]=result
         return result
+
+
+def read_unified_snapshot(user, account_id):
+    """Return the last completed account-scoped evaluation, without scanning."""
+    now=datetime.now(IST)
+    day=now.date().isoformat()
+    open_now=(session_phase(now,exchange="NSE")=="continuous")
+    empty={"session_date":day,"market_open":open_now,"evaluated_at":None,
+           "signal_source":"original","mode":"unified","watches":[],
+           "original_ticker":None,"adopted_unified":None,"unified":None,
+           "fresh_count":0,"reference_count":0,"classification_issue":None,
+           "live_execution":False,"research_only":True,"profitability_verified":False}
+    acct,reason=stepup_signals._connection_reason(user)
+    if acct is None or str(acct.id)!=account_id or reason:
+        return {**empty,"reason":reason or "ACCOUNT_CHANGED"}
+    stamp=acct.last_login_at_ms
+    if not stepup_signals._account_matches(user.user_id,account_id,stamp):
+        return {**empty,"reason":"ACCOUNT_CHANGED"}
+    if not open_now:
+        return {**empty,"reason":"MARKET_CLOSED_USE_RECORDED_HISTORY"}
+    key=universe.config_key(user.user_id,account_id)
+    state=_states.get(key)
+    if not state or state["identity"][:2]!=(day,stamp):
+        return {**empty,"reason":"WAITING_FOR_BACKGROUND_SNAPSHOT"}
+    snapshot=state.get("read_snapshot")
+    if not snapshot or not snapshot.get("market_open"):
+        return {**empty,"reason":"WAITING_FOR_BACKGROUND_SNAPSHOT"}
+    try:
+        age=ms(now)-ms(clock(snapshot["evaluated_at"]))
+    except (ValueError,TypeError,KeyError,OverflowError):
+        return {**empty,"reason":"BACKGROUND_SNAPSHOT_INVALID"}
+    if not 0<=age<=20_000:
+        return {**empty,"reason":"BACKGROUND_SNAPSHOT_STALE"}
+    status=runtime_status(user,account_id)
+    if not status["worker_enrolled"] or not status["ticker_connected"] or status["overflow"] or status.get("subscription_issue"):
+        return {**empty,"reason":"BACKGROUND_TICKER_NOT_READY"}
+    return snapshot
 
 
 def runtime_status(user, account_id):
