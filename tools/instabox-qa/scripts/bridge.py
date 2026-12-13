@@ -87,14 +87,23 @@ def parse_request(raw):
             result[key] = value
         return result
     d = json.loads(raw, object_pairs_hook=unique)
-    if not isinstance(d, dict) or set(d) != {"schema", "id", "action"}:
+    if not isinstance(d, dict):
+        raise ValueError("invalid request fields")
+    action = d.get("action")
+    keys = {"schema", "id", "action"}
+    if action == "snapback_replay":
+        keys.add("dataset_sha256")
+    if set(d) != keys:
         raise ValueError("invalid request fields")
     if type(d["schema"]) is not int or d["schema"] != 1:
         raise ValueError("invalid schema")
     if not isinstance(d["id"], str) or not JOB.fullmatch(d["id"]):
         raise ValueError("invalid job id")
-    if d["action"] != "sync_qa":
+    if action not in ("sync_qa", "snapback_synthetic", "snapback_replay"):
         raise ValueError("unsupported action")
+    if action == "snapback_replay" and (not isinstance(d["dataset_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", d["dataset_sha256"])):
+        raise ValueError("invalid dataset identity")
     return d
 
 def write_json(path, value):
@@ -165,6 +174,8 @@ def main(root, sha):
             if not SHA.fullmatch(sha) or r["job_id"] != job["id"]:
                 raise ValueError("invalid local receipt")
             git("merge-base", "--is-ancestor", sha, "origin/main")
+            if parse_request(git("show", sha + ":" + REQUEST)) != job:
+                raise ValueError("job ID reused for a different request")
             try:
                 publish(r)
             except (OSError, ValueError, sp.SubprocessError):
@@ -209,6 +220,28 @@ def main(root, sha):
                 r["stage"] = "qa"
                 run(["bash", "-o", "pipefail", "-c", QA_PIPE,
                      "--", sha, *SSH, QA], 740)
+                if job["action"] != "sync_qa":
+                    r["stage"] = "replay"
+                    # Large inputs and durable checkpoints live beside the
+                    # canonical checkout (on the mounted Sterling card).
+                    research = root.parent / "Sterling-InstaBox-Research"
+                    research.mkdir(mode=0o700, exist_ok=True)
+                    if research.is_symlink() or research.stat().st_uid != os.getuid() or research.stat().st_mode & 0o077:
+                        raise ValueError("research directory must be private and owned by operator")
+                    # Independent shallow checkout; no production worktree,
+                    # runtime env, Git index or local modifications copied.
+                    with tempfile.TemporaryDirectory(prefix=".source-", dir=research) as temp:
+                        run(["bash", "-o", "pipefail", "-c", SYNC_PIPE, "--", sha,
+                             "env", "HOME="+temp, "XDG_STATE_HOME="+temp+"/state",
+                             "bash", "-c", REMOTE, "--", sha], 510)
+                        result = Path(temp) / "aggregate.json"
+                        run(["timeout", "--kill-after=15s", "45m", sys.executable, "-I",
+                             temp+"/sterling/tools/instabox-qa/scripts/replay-job.py",
+                             job["action"], job["id"], job.get("dataset_sha256", "-"),
+                             str(research), str(result)], 2720)
+                        if result.stat().st_size > 16384:
+                            raise ValueError("unexpected aggregate size")
+                        r["research_result"] = json.loads(result.read_text())
                 r["stage"] = "complete"
                 r["status"] = "passed"
         except (OSError, ValueError, sp.SubprocessError) as exc:
