@@ -23,7 +23,7 @@ class ReconstructedHistoryTests(unittest.TestCase):
                                 original=object(),ticker_connected=True,
                                 pending_frame=(stamp,{},evaluated,{},{}))
         manifest={"schema":exporter.ORIGINAL_VERSION,"day":day,"source_commit":"a"*40,
-                  "account_scope":"b"*24,"live_execution":False,"classification":{}}
+                  "account_scope":"b"*24,"live_execution":False,"classification":{},"master_sha256":"e"*64}
         report={"capture_completed":True,"signal_source":"original","manifest_sha256":"c"*64,
                 "frames_sha256":"d"*64,"ticker_supported":60,"ticker_seeded":60,"frames":1,
                 "first_receipt":stamp.isoformat(),"last_receipt":stamp.isoformat(),
@@ -33,9 +33,9 @@ class ReconstructedHistoryTests(unittest.TestCase):
             collect(session,stamp)
             collect(session,stamp)
             return report
-        with patch.object(exporter,"read",side_effect=[manifest,report]), \
+        with patch.object(exporter,"read",side_effect=[manifest,report,report]), \
              patch.object(exporter,"replay_with_qualifications",side_effect=replay), \
-             patch.object(exporter,"digest",side_effect=["c"*64,"d"*64]), \
+             patch.object(exporter,"digest",side_effect=["c"*64,"d"*64,"e"*64]), \
              patch.object(exporter,"issues_for_coverage",return_value=[]), \
              patch.object(Path,"resolve",return_value=Path("/capture")):
             doc=exporter.recover("/capture")
