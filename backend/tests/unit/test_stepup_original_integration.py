@@ -1988,3 +1988,85 @@ class MatchedUnifiedChallenger(unittest.TestCase):
         self.assertEqual(lane["baseline_observed_net_expectancy"],5)
         self.assertEqual(lane["challenger_observed_net_expectancy"],15)
         self.assertEqual(lane["worst_challenger_mark_drawdown"],3)
+
+
+class ProspectiveUnifiedChallenger(unittest.TestCase):
+    """Concurrent paper lanes, using synthetic configuration and clocks only."""
+    def test_only_predeclared_controls_change(self):
+        from app.services.stepup_unified_session import prospective_friction
+        baseline={"slippage_bps":5,"premium_risk_fraction":.2,"max_spread_fraction":.1}
+        entry={"max_intent_age_ms":30000,"min_bid_return":.01,
+               "max_ask_return":.05,"min_remaining_rr":1.5}
+        self.assertIsNone(prospective_friction(baseline,None,"original"))
+        self.assertEqual(prospective_friction(baseline,{"entry_controls":entry},"original"),
+                         {**baseline,"entry_controls":entry})
+        self.assertNotIn("entry_controls",baseline)
+        for controls in ({},{"slippage_bps":10},{"premium_risk_fraction":.3},
+                         {"entry_controls":None},{"entry_controls":{}}):
+            with self.subTest(controls=controls),self.assertRaises(ValueError):
+                prospective_friction(baseline,controls,"original")
+        with self.assertRaises(ValueError):
+            prospective_friction(baseline,{"entry_controls":entry},"experimental")
+
+    def test_concurrent_lanes_are_independent_and_keep_required_depth(self):
+        from datetime import timedelta
+        from app.services.stepup_unified_session import UnifiedPaperSession
+        from app.services.stepup_unified_portfolio import Limits, Commitment
+        from app.services.stepup_unified_paper import Intent
+        limits=Limits(capital=10000,max_positions=1,per_position_cash_fraction=.2,
+            aggregate_cash_fraction=.2,sector_cash_fraction=.2,
+            direction_cash_fraction=.2,max_session_loss_fraction=.1)
+        entry={"max_intent_age_ms":30000,"min_bid_return":.01,
+               "max_ask_return":.05,"min_remaining_rr":1.5}
+        session=UnifiedPaperSession("2026-12-11",{},[],set(),["NSE","NFO"],limits,
+            signal_source="original",slippage_scenarios=[5,10],
+            premium_risk_fraction=.2,max_spread_fraction=.1,
+            prospective_challenger={"entry_controls":entry})
+        self.assertEqual(set(session.challenger_lanes),{"unified@5bps","unified@10bps"})
+        trial=session.challenger_lanes["unified@5bps"]
+        base=session.lanes["unified@5bps"]
+        self.assertIsNot(base,trial)
+        self.assertIsNone(base.entry_controls)
+        self.assertEqual(trial.entry_controls,entry)
+        self.assertEqual(trial.slippage_bps,base.slippage_bps)
+        self.assertEqual(trial.limits,base.limits)
+        key="NFO:TEST"
+        c={"key":key,"exchange":"NFO","side":"CE","expiry":"2026-12-31",
+           "strike":100,"lot_size":1,"instrument_token":1}
+        start=datetime(2026,12,11,10,tzinfo=IST)
+        from app.services.stepup_dynamic_book import ms
+        trial.pending["TEST"]=Intent("NSE:TEST",("TEST",1),c,
+            Commitment("TEST",None,"CE",100),ms(start)-1000)
+        self.assertFalse(base.pending)
+        self.assertEqual(session.observe_underlyings({},start,ticker_events=[],
+            ticker_connected=True),[key])
+        session.receive_options({},start+timedelta(seconds=1),
+            start+timedelta(seconds=2),ticker_events=[],ticker_connected=True)
+        report=session.finish()
+        self.assertEqual(report["missing_required_option_quotes"],1)
+        self.assertEqual(set(report["prospective_challenger"]["policies"]),
+                         {"unified@5bps","unified@10bps"})
+        self.assertFalse(report["prospective_challenger"]["profitability_verified"])
+
+    def test_predeclared_report_matches_only_configured_lanes(self):
+        from scripts.compare_stepup_unified_sessions import prospective_session,summarize_paired
+        from copy import deepcopy
+        base,trial=MatchedUnifiedChallenger().reports()
+        controls={"entry_controls":{"max_intent_age_ms":30000}}
+        base["prospective_challenger"]={"controls":controls,
+            "policies":{"unified":trial["policies"]["unified"]},"research_only":True,
+            "profitability_verified":False,"promotion_eligible":False}
+        with patch("scripts.compare_stepup_unified_sessions.issues_for_coverage",return_value=[]):
+            paired=prospective_session(base,controls,[])
+            report=summarize_paired({"2026-12-11":paired},{"friction":{}},prospective=True)
+            self.assertTrue(report["predeclared_at_capture"])
+            self.assertFalse(report["retrospective_only"])
+            self.assertEqual(report["lanes"]["unified"]["complete_matched_net_delta"],5)
+            self.assertFalse(report["profitability_verified"])
+            for invalid in (None,{},{"trailing_controls":None}):
+                with self.assertRaises(ValueError):
+                    prospective_session(base,invalid,[])
+            changed=deepcopy(base)
+            changed["prospective_challenger"]["policies"]["stock"]=trial["policies"]["stock"]
+            with self.assertRaisesRegex(ValueError,"lane mismatch"):
+                prospective_session(changed,controls,[])
