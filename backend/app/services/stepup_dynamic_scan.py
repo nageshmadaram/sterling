@@ -18,6 +18,7 @@ from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services import stepup_next_observed_history as observed_history
 from app.services.stepup_next_qualification import select_original
 from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS
+from app.services import stepup_unified_manual_signals as manual
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -149,7 +150,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         # Read-only option economics are deliberately separate from the raw
         # directional qualification. Cache only within a single observed frame.
         option_previews={}
-        if include_previews and (mode=="unified" or source=="original") and watches and open_now:
+        if include_previews and (mode=="unified" or source=="original") and watches and open_now and not (source=="original" and mode=="unified"):
             preview_identity=(source,mode,book.last_receipt,tuple((r["key"],r["transitions"]) for r in watches))
             if new_frame or state.get("preview_identity")!=preview_identity:
                 state["preview_identity"]=preview_identity
@@ -272,7 +273,67 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
+        # Adopted manual signals use the real original scanner's same
+        # account-scoped context and ticker, not the separate research observer.
+        adopted=None
+        if source=="original" and mode=="unified":
+            adopted=manual.empty("MARKET_CLOSED")
+            if open_now:
+                current,reason=manual.prepare(state,quote_scope)
+                adopted=manual.empty(reason) if reason else current["report"]
+                if current is not None and (book.last_receipt>current["at"] or
+                        time.monotonic()-current.get("attempt",-1e9)>=INTERVAL):
+                    current["at"]=book.last_receipt
+                    current["attempt"]=time.monotonic()
+                    # When context is unavailable still request already-held
+                    # contracts; no new signal is introduced from stale rows.
+                    choices=checked["unified"] if not latest["feed_blocked"] and now.hour*60+now.minute<900 else []
+                    try:
+                        master,_,_=await client.get_strategy_instrument_catalog()
+                        selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
+                        started=datetime.now(IST)
+                        quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
+                        receipt=datetime.now(IST)
+                        if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                            raise HTTPException(409,"ACCOUNT_CHANGED")
+                        if universe.revision(universe.load_config(key))!=identity[3]:
+                            raise HTTPException(409,"UNIVERSE_CHANGED_RELOAD")
+                        rechecked=ticker_book.snapshot(user.user_id,ticker_state,receipt,market_open=session_phase(receipt,exchange="NSE")=="continuous")
+                        latest_rows=book.rows(receipt)
+                        final=select_original(rechecked["rows"],latest_rows,plan,sectors,market,
+                              trackers=state["original_trackers"],at=evaluation_at)
+                        if rechecked["feed_blocked"]:
+                            final={**final,"unified":[],"raw_watches":[]}
+                        # Check selected contract still matches the later spot.
+                        for r in final["unified"]:
+                            c=selected_contracts.get(r["key"])
+                            fresh_c=select_contract(catalog[r["key"]],r,index_master(master),date.fromisoformat(day),config["segments"]) if c else None
+                            if c and (not fresh_c or fresh_c["instrument_token"]!=c["instrument_token"] or fresh_c["key"]!=c["key"]):
+                                selected_contracts[r["key"]]=None
+                        observed=clock(state["last_context_receipt_at"]) if state.get("last_context_receipt_at") else started
+                        if receipt.date().isoformat()!=day or not isinstance(quotes,dict):
+                            raise ValueError("invalid option frame")
+                        adopted=manual.evaluate_frame(current,choices,final,rechecked["rows"],selected_contracts,required,quotes,
+                            observed,started,receipt,book,plan,ticker_state["book"].observed_outcomes())
+                    except HTTPException:
+                        raise
+                    except Exception:
+                        current["blocked"]=True
+                        adopted=manual.empty("ADOPTED_FRAME_UNAVAILABLE")
+                        # Preserve prior lifecycle evidence with an explicit stale label.
+                        adopted.update(positions=current["report"].get("positions",[]),recent_events=current["report"].get("recent_events",[]))
+                        current["report"]=adopted
+                if current is not None and adopted.get("received_at"):
+                    try:
+                        if not 0<=ms(datetime.now(IST))-ms(clock(adopted["received_at"]))<=30_000:
+                            adopted={**adopted,"state":"STALE_INPUT"}
+                    except (ValueError,TypeError):
+                        adopted={**adopted,"state":"STALE_INPUT"}
+                if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                    raise HTTPException(409,"ACCOUNT_CHANGED")
+                now=datetime.now(IST)
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+                "adopted_unified":adopted,
                 "runtime_source_commit":running_sha(),
                 "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),
                 "context_last_receipt_at":state.get("last_context_receipt_at"),

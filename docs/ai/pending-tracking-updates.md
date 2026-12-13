@@ -1307,3 +1307,25 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile with real tracker when available."
 }
 ```
+
+
+## Adopted production Unified signals — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-production-signals-20261213",
+  "status": "pending",
+  "title": "Integrate adopted logic into actual Unified signal workspace",
+  "branch": "fix/stepup-unified-production-signals-20261213",
+  "scope": "Production manual signals only; original underlying watches and independent capture preserved.",
+  "blocker": "Authenticated broker runtime, scoped local settings and actual signal outcomes unverified; no actual order changes.",
+  "verification": [
+    "Verify focused imports and invariants, build frontend.",
+    "Install exact frozen settings in private account-scoped state file and verify live market source/cadence."
+  ],
+  "validation": [
+    "Candidate source only; no market claims."
+  ],
+  "reconciliation": "Reconcile local tracker when available."
+}
+```

@@ -9,7 +9,9 @@ import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit
 type Mode='unified'|'sector';
 type Preview={status:string;reason:string;contract:{key:string;expiry:string;strike:number;lot_size:number}|null;bid?:number;ask?:number;quote_time?:string;one_lot_cash_inr?:number;round_trip_friction_inr?:number};
 type Watch={rank?:number;sector_rank?:number;highlighted?:boolean;key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;received_at:string;trigger_time:string|null;market_state?:string;sector_state?:string;qualification_reason?:string;option_preview?:Preview};
-type Scan={unified?:{qualified_all?:{unified:Watch[];sectoral:Watch[]};audit?:AuditRow[]};evaluated_at?:string;signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
+type ManualPosition={key:string;contract:string;side:'CE'|'PE';quantity:number;entry_proxy:number;entry_at:number;stop_net_inr:number;initial_risk_inr:number;stage:string;peak_net_inr:number;exit_reason:string|null;target_extension?:{decision:string|null;profit_floor_net_inr:number|null}};
+type ManualSignal={schema:string;state:string;received_at?:string;positions:ManualPosition[];recent_events:{kind:string;receipt_ms:number;signal_id:[string,number];reason?:string;contract?:{key:string};trade?:{contract:string;net:number;exit_reason:string}}[];candidate_gates:{key:string;side:string;contract:string|null;state:string;reason:string|null}[];live_execution:false;broker_positions:false};
+type Scan={adopted_unified?:ManualSignal|null;unified?:{qualified_all?:{unified:Watch[];sectoral:Watch[]};audit?:AuditRow[]};evaluated_at?:string;signal_source:string;mode:Mode;market_open:boolean;reason:string|null;watches:Watch[];original_ticker:{expected:number;supported:number;observed:number;unsupported:Record<string,string>;invalid?:Record<string,string>;opening_missing?:number;subscription_issue?:string|null;queue_depth?:number;feed_blocked:boolean;raw_watch_count:number}|null;fresh_count:number;reference_count:number;classification_issue:string|null;live_execution:boolean};
 type RuntimeEvidence={schema:string;runtime_source_commit:string|null;checked_at:string;session_date:string;market_phase:string;account_ready:boolean;worker_enrolled:boolean;ticker_connected:boolean;supervisor_last_cycle_at:string|null;context_last_receipt_at:string|null;context_batch_span_seconds:number|null;observed_history_status:string|null;expected_tokens:number;opening_observed:number;invalid_openings:number;queue_depth:number;overflow:boolean;reason:string|null;live_execution:false;profitability_verified:false};
 const px=(v:number|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
 
@@ -33,6 +35,8 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
   const full=data?.unified?.qualified_all?.[auditMode];
   const previews=new Map((data?.watches??[]).map(r=>[r.key,r]));
   const watches=data?.market_open&&coverage&&!coverage.feed_blocked?(full??data.watches??[]).filter(r=>fresh(r)&&(side==='ALL'||r.watch_side===side)).map(r=>{const old=previews.get(r.key);return {...r,option_preview:old&&old.received_at===r.received_at&&old.watch_side===r.watch_side?old.option_preview:undefined};}):[];
+  const adopted=mode==='unified'&&data?.adopted_unified?.schema==='stepup-unified-manual-signals-v1'&&data.adopted_unified.live_execution===false?data.adopted_unified:undefined;
+  const adoptedFresh=adopted?.state==='OBSERVED'&&!!adopted.received_at&&now-Date.parse(adopted.received_at)>=0&&now-Date.parse(adopted.received_at)<=30000;
   const audit=data?.market_open&&data.evaluated_at&&data.evaluated_at.slice(11,16)<'15:00'?data.unified?.audit:undefined;
   const message=!enabled?'Connect a real Kite account.':q.isError?'Scanner unavailable; no cached watches are shown.':!data?'Waiting for fresh broker observations.':!data.market_open?'Market closed. The backend prepares the scanner before the next regular session.':coverage?.feed_blocked?'Ticker evidence incomplete. No qualified watches.':coverage?.opening_missing===coverage?.supported&&!!coverage?.supported?'Opening evidence missing. A complete new session is required.':data.reason??(!watches.length?'No currently qualified watches.':'');
   return <div className="stepup-signal-content">
@@ -42,7 +46,19 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
     {message&&<p className="stepup-next-message" role="status">{message}</p>}
     {coverage?.subscription_issue&&<p role="status">{coverage.subscription_issue}</p>}
     {data?.classification_issue&&<p role="status">Sector classification unavailable or invalid. Context-dependent watches may be withheld.</p>}
-    <div className="stepup-audit-heading"><strong>Qualified signals</strong><span className="stepup-sub">{watches.length} shown{full?" · all ranked qualifications":" · complete ranking unavailable"}</span></div>
+    {mode==='unified'&&<section aria-label="Adopted Unified manual signals">
+      <div className="stepup-audit-heading"><strong>Unified option signals</strong><span className="stepup-sub">{adoptedFresh?'Observed':'Unavailable / stale'}</span></div>
+      <p className="stepup-next-message">Real market data · modeled signal entries and net protection · not broker positions or automatic orders.</p>
+      {!adoptedFresh&&<p role="status">{adopted?.state??'Waiting for adopted configuration'}</p>}
+      {adoptedFresh&&adopted?.positions.filter(p=>side==='ALL'||p.side===side).map(p=><article className="stepup-qualified-card" key={p.key}>
+        <div className="stepup-qualified-head"><strong>{p.contract} · {p.side}</strong><span>{p.exit_reason?'EXIT SIGNAL':'ENTRY OBSERVED'}</span></div>
+        <div className="stepup-qualified-levels"><span>Modeled entry <strong>{px(p.entry_proxy)}</strong></span><span>Net stop ₹<strong>{px(p.stop_net_inr)}</strong></span><span>Stage <strong>{p.stage}</strong></span></div>
+        <div className="stepup-qualified-detail">{p.exit_reason??p.target_extension?.decision??'Initial / trailing protection active'} · {p.quantity} qty</div>
+      </article>)}
+      {adoptedFresh&&adopted?.candidate_gates.filter(p=>side==='ALL'||p.side===side).map(p=><div className="stepup-qualified-detail" key={p.key}>{p.key} · {p.contract??p.side} · {p.reason??'Premium confirmed; entry still requires later depth and portfolio checks'}</div>)}
+      {adoptedFresh&&adopted?.recent_events.slice().reverse().map((e,i)=><div className="stepup-qualified-detail" key={e.receipt_ms+'-'+i}>{new Date(e.receipt_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} · {e.contract?.key??e.trade?.contract??e.signal_id[0]} · {e.kind==='PAPER_OPEN'?'ENTRY OBSERVED':e.kind==='PAPER_CLOSED'?'EXIT OBSERVED':e.kind} {e.reason??e.trade?.exit_reason??''}</div>)}
+    </section>}
+    <div className="stepup-audit-heading"><strong>{mode==='unified'?'Underlying qualification watches':'Qualified signals'}</strong><span className="stepup-sub">{watches.length} shown{full?" · all ranked qualifications":" · complete ranking unavailable"}</span></div>
     <div className="stepup-qualified-grid" aria-label="Qualified StepUp Next watches">
       {watches.length?watches.map(r=>{
         const p=r.option_preview, contract=p?.contract;
