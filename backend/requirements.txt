@@ -40,3 +40,7 @@ apprise==2.1.0
 
 # Isolated, user-initiated Kite login with a human-entered TOTP (Chrome required).
 playwright>=1.65.2,<2
+
+# Historical replay calendar storage and optional Redis cache
+aiosqlite>=0.20,<1
+redis>=5,<7

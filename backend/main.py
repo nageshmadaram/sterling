@@ -622,6 +622,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    from app.core.replay_compression import ReplayCompression
+    app.add_middleware(ReplayCompression)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
