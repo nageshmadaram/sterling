@@ -5,9 +5,9 @@ This is an explicit, research-only first lane. It reuses the existing scalp repl
 On the Ubuntu host, optionally export using the existing authenticated historical backtest:
 ```sh
 cd ~/Sterling/backend
-.venv/bin/python scripts/backtest_snapback_timeframes.py --export-offline "$HOME/snapback-offline.json"
+.venv/bin/python scripts/backtest_snapback_timeframes.py --export-only --export-offline "$HOME/snapback-offline.json"
 ```
-Use a new filename. This still executes the original research script, including its historical data acquisition and other configured modes. Only accepted synchronized scalp contract tapes are exported; omissions are explicit. Verify your market-data license permits transferring historical data to the remote environment before doing so.
+Use a new filename. Export-only mode requests the historical scalp data without running local swing or intraday replays. Only accepted synchronized scalp contract tapes are exported; omissions are explicit. Verify your market-data license permits transferring historical data to the remote environment before doing so.
 
 On a clean InstaBox checkout of the same commit, provision the existing backend Python dependencies (no production .env). Transfer only the exported JSON with the configured SSH alias, if authorized. Then:
 ```sh
@@ -27,6 +27,6 @@ From Ubuntu, after confirming the data license permits remote processing:
 
     python3 tools/instabox-qa/scripts/run-snapback.py --allow-market-data-transfer "$HOME/snapback-offline.json" "$HOME/sterling-research-results"
 
-The transport uploads a SHA-256-checked dataset, restores any previously downloaded immutable checkpoints, executes the fixed offline worker for up to 45 minutes, and downloads validated checkpoint files even after a nonzero worker exit. Local timeout is 47 minutes. A failed download preserves the prior local archive; repeat the same command to resume. The local archive is the durable recovery copy. Checkpoint sync happens at the end of each bounded run, not continuously, so a sudden provider loss before download can still lose new work. No new job submission is implied by a zero exit without a summary. The remote repository and dependency environment are provisioned separately; this transport does not clone or install packages automatically. Only one worker per job is allowed; parallel research across jobs is not yet resource scheduled.
+The transport uploads a SHA-256-checked dataset, restores any previously downloaded immutable checkpoints, executes the fixed offline worker for up to 45 minutes, and downloads validated checkpoint files even after a nonzero worker exit. Local timeout is 47 minutes. A failed download preserves the prior local archive; repeat the same command to resume. The local archive is the durable recovery copy. Checkpoint sync happens at the end of each bounded run, not continuously, so a sudden provider loss before download can still lose new work. No new job submission is implied by a zero exit without a summary. The remote repository and dependency environment are provisioned separately; this transport does not clone or install packages automatically. One compute worker is allowed across the dedicated instance, with a 128 MiB input limit and one BLAS thread per library. Parallel research remains unimplemented.
 
 Inspect the local job directory for execution.log and checkpoints.tar. The archive is validated as a fixed set of regular JSON files; no arbitrary archive extraction is performed. The output is diagnostic and cannot authorize live trades.

@@ -261,13 +261,13 @@ def local(dataset, output, allow_transfer):
     raw = dataset.read_bytes()
     worker.validate_dataset(json.loads(raw))
     sha, digest = checkout_sha(), hashlib.sha256(raw).hexdigest()
-    del raw
     job = output / (sha + "-" + digest)
     with lock_job(job):
         archive = job / "checkpoints.tar"
-        with dataset.open("rb") as source:
-            if ssh_action("upload", sha, digest, stdin=source, timeout=300):
-                raise RuntimeError("Dataset upload failed")
+        # Send the same bytes that were validated; never reopen a mutable input.
+        if ssh_action("upload", sha, digest, input=raw, timeout=300):
+            raise RuntimeError("Dataset upload failed")
+        del raw
         if archive.exists():
             for _ in archive_members(archive, sha, digest):
                 pass
