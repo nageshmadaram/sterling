@@ -4,7 +4,7 @@ import {api} from '../../../utils/api';
 import './StepUpQualifiedPane.css';
 
 type Candidate={signal_id:string;key:string;symbol:string;watch_side:'CE'|'PE';qualified_at:string;ltp:number;entry:number;stop:number;target:number;outcome:string;context_state:string;context_reason:string;rank:number|null;actionable:false;live_execution:false};
-type Report={rows:Candidate[];row_count:number;row_cap_reached:boolean;candidate_covered:number;reference_covered:number;context_counts:Record<string,number>;context_reasons:Record<string,number>;gate_audit_by_symbol:Record<string,{transitions:number;confirmation_pending:number;momentum_failed:number;reward_risk_failed:number;minute_candidates:number}>;research_only:true;actionable:false;live_execution:false};
+type Report={rows:Candidate[];row_count:number;row_cap_reached:boolean;candidate_covered:number;reference_covered:number;context_counts:Record<string,number>;context_reasons:Record<string,number>;replay_errors?:Record<string,string>;gate_audit_by_symbol:Record<string,{transitions:number;confirmation_pending:number;momentum_failed:number;reward_risk_failed:number;minute_candidates:number}>;research_only:true;actionable:false;live_execution:false};
 type Result={session_date:string;source:string;status:string;reason:string|null;research_only:true;actionable:false;live_execution:false;unified_live_qualified:false;option_economics_verified:false;profitability_verified:false;membership?:string;membership_as_of?:string;candidate_count?:number;supported_count?:number;unsupported?:Record<string,string>;quarantined_count?:number;requested_count?:number;covered_count?:number;reference_count?:number;pending_count?:number;errors?:Record<string,string>;report:Report|null};
 const path='/api/v1/stepup/dynamic-minute-history';
 const params=(account:string,day:string)=>new URLSearchParams({account_id:account,session_date:day});
@@ -67,6 +67,7 @@ export function StepUpDynamicMinuteHistory({account,day,connected}:{account:stri
     {report&&<>
       <div className="stepup-qualified-levels"><span>Candidate coverage <strong>{report.candidate_covered}/{r?.supported_count}</strong></span><span>Market references <strong>{report.reference_covered}/{r?.reference_count}</strong></span><span>Underlying candidates <strong>{report.row_count}</strong></span><span>Context proxy passed <strong>{report.context_counts.QUALIFIED_PROXY??0}</strong></span></div>
       {report.row_cap_reached&&<p role="status">Row display cap reached. Aggregate counts include all reconstructed candidates.</p>}
+      {!!Object.keys(report.replay_errors??{}).length&&<details><summary>Incomplete ladder replay · {Object.keys(report.replay_errors??{}).length} instruments</summary>{Object.entries(report.replay_errors??{}).map(([k,v])=><div key={k}>{k} · {v}</div>)}</details>}
       <div className="stepup-controls">
         <input className="stepup-input" type="search" aria-label="Search dynamic historical candidates" placeholder="Search symbol" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
         <select className="stepup-input" aria-label="Context outcome" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setPage(0);}}>
