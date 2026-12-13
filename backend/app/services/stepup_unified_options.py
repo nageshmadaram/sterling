@@ -5,6 +5,7 @@ No premium target, theoretical option price, assumed fills or order routes.
 A preview does not establish affordability, portfolio admission or execution.
 """
 from collections import defaultdict
+from datetime import date
 from math import isfinite
 from app.services.strategy_universe import expiry_of, positive, token_of
 from app.services.stepup_dynamic_book import clock, ms
@@ -46,6 +47,7 @@ def select_pair(item, spot, master, day, segments):
             continue
         pairs[(ex,name,expiry,strike)][typ].append(r)
     candidates = [(k,v) for k,v in pairs.items() if len(v["CE"]) == len(v["PE"]) == 1
+                  and v["CE"][0]["lot_size"] == v["PE"][0]["lot_size"]
                   and v["CE"][0]["instrument_token"] != v["PE"][0]["instrument_token"]
                   and v["CE"][0]["tradingsymbol"] != v["PE"][0]["tradingsymbol"]]
     if not candidates:
@@ -62,15 +64,38 @@ def select_contract(item, watch, master, day, segments):
     return select_pair(item,watch.get("ltp"),master,day,segments).get(side) if side else None
 
 
+def valid_contract_identity(contract):
+    """Validate the complete immutable identity before comparing contracts."""
+    if not isinstance(contract,dict):
+        return False
+    exchange=contract.get("exchange")
+    key=contract.get("key")
+    expiry=contract.get("expiry")
+    lot=contract.get("lot_size")
+    if (exchange not in ("NFO","BFO") or not isinstance(key,str)
+            or not key.startswith(exchange+":") or not key[len(exchange)+1:].strip()
+            or contract.get("side") not in ("CE","PE")
+            or not positive(contract.get("strike"))
+            or type(lot) is not int or lot<=0 or token_of(contract) is None
+            or not isinstance(expiry,str)):
+        return False
+    try:
+        return date.fromisoformat(expiry).isoformat()==expiry
+    except ValueError:
+        return False
+
+
 def same_contract(previous, current):
-    """Compare immutable listed contract identity, not the moving selection spot."""
+    """Compare valid immutable listed identity, not the moving selection spot."""
     fields=("key","exchange","side","expiry","strike","lot_size","instrument_token")
-    return (isinstance(previous,dict) and isinstance(current,dict)
-            and all(k in previous and k in current and previous[k]==current[k] for k in fields))
+    return (valid_contract_identity(previous) and valid_contract_identity(current)
+            and all(previous[k]==current[k] for k in fields))
 
 
 def add_required_contract(required, contract):
     """Merge a listed option into a quote request without masking conflicts."""
+    if not valid_contract_identity(contract):
+        raise ValueError("invalid required option contract identity")
     key=contract["key"]
     if key in required and not same_contract(required[key],contract):
         raise ValueError("contract key identity conflict")
