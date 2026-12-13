@@ -156,6 +156,13 @@ export function StepUpResearchPane({ data, sessionDate, blocked, loading, market
 }
 
 const todayIst = () => new Date(Date.now()+330*60000).toISOString().slice(0,10);
+function StepUpSessionDate({value,min,max,today,label,onChange}:{value:string;min:string;max:string;today:string;label:string;onChange:(v:string)=>void}){
+  return <span className={"stepup-date-control"+(value===today?" stepup-date-today":"")}>
+    <input type="date" className="stepup-input" aria-label={label} min={min} max={max} value={value} onChange={e=>onChange(e.target.value)}/>
+    {value===today&&<span className="stepup-date-today-label" aria-hidden="true">Today</span>}
+  </span>;
+}
+
 export function StepUpNextPane(){
   const [mode,setMode]=useState<'unified'|'sector'>('unified');
   const today=todayIst();
@@ -177,11 +184,11 @@ export function StepUpNextPane(){
       <button type="button" className="stepup-btn" aria-pressed={selection==='range'} onClick={()=>setSelection('range')}>Date range</button>
     </div>
     {selection==='single'&&<div className="stepup-signal-toolbar">
-      <label>{day===today?'Today':'Session'} <input type="date" className="stepup-input" aria-label="Recorded session date" min={min} max={today} value={day} onChange={e=>setDay(e.target.value)}/></label>
+      <label>Session <StepUpSessionDate label="Recorded session date" min={min} max={today} today={today} value={day} onChange={setDay}/></label>
     </div>}
     {selection==='range'&&<div className="stepup-signal-toolbar">
-      <label>From{from===today?' · Today':''} <input type="date" className="stepup-input" aria-label="From date" min={min} max={to||today} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-      <label>To{to===today?' · Today':''} <input type="date" className="stepup-input" aria-label="To date" min={from||min} max={today} value={to} onChange={e=>setTo(e.target.value)}/></label>
+      <label>From <StepUpSessionDate label="From date" min={min} max={to||today} today={today} value={from} onChange={setFrom}/></label>
+      <label>To <StepUpSessionDate label="To date" min={from||min} max={today} today={today} value={to} onChange={setTo}/></label>
     </div>}
     <div id="stepup-mode-content" role="tabpanel" aria-labelledby={'stepup-mode-'+mode}>
       {selection==='live'?<><StepUpQualifiedPane mode={mode}/><details><summary>Today · recorded signals</summary><StepUpObservedHistory day={today} mode={historyMode}/></details></>:

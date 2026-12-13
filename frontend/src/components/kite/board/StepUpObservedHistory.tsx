@@ -26,7 +26,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">Recorded history unavailable.</p>:q.isFetching&&!result?<p role="status">Loading recorded qualifications…</p>:null}
     {result?.capacity_reached&&<p role="status">History storage cap reached; later observations may be absent.</p>}
     {result?.reason&&result.reason!=='NO_RECORDED_QUALIFICATIONS'&&result.reason!=='NO_RECORDED_EVIDENCE'&&<p role="status">{result.reason}</p>}
-    {mode==='unified'&&result&&<><div className="stepup-audit-heading"><strong>Recorded Unified option signals</strong><span className="stepup-sub">{result.adopted_history?.events.filter(e=>e.kind==='PAPER_OPEN').length??'—'} entries</span></div>
+    {mode==='unified'&&result&&<><div className="stepup-audit-heading"><strong>Recorded Unified option signals</strong><span className="stepup-sub">{result.adopted_history?.reason===null?result.adopted_history.events.filter(e=>e.kind==='PAPER_OPEN').length:'—'} entries</span></div>
       {result.adopted_history?.capacity_reached&&<p role="status">Option signal archive reached its storage limit.</p>}
       {result.adopted_history?.events.length?<div className="stepup-qualified-grid">{[...result.adopted_history.events].reverse().map(e=><article className="stepup-qualified-card" key={e.id}>
         <strong>{e.contract?.key??e.trade?.contract??e.signal_id[0]}</strong>
@@ -34,7 +34,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
         {e.premium_proxy!=null&&<span>Modeled entry {px(e.premium_proxy)}</span>}
         {e.trade&&<span>Modeled net ₹{px(e.trade.net)} · {e.trade.exit_reason}</span>}
         {e.reason&&<span>{e.reason}</span>}
-      </article>)}</div>:<p className="stepup-empty">No adopted option-signal record for this date.</p>}</>}
+      </article>)}</div>:<p className="stepup-empty">{result.adopted_history?.reason==='ADOPTED_HISTORY_UNAVAILABLE'?'Adopted archive unavailable; entry count unknown.':result.adopted_history?.reason===null?'No recorded entry events for this date.':'No retained adopted option-signal evidence for this date.'}</p>}</>}
     <div className="stepup-audit-heading"><strong>Recorded underlying qualifications</strong><span className="stepup-sub">{result?.rows.length||result?.audit?.length?rows.length:'—'} · rank at observation</span></div>
     <div className="stepup-qualified-grid">{rows.map(r=><article className={"stepup-qualified-card"+(r.highlighted?" stepup-ranked-highlight":"")} key={r.observation_id}>
       <div className="stepup-qualified-head"><div><strong>{r.rank!=null&&<span className="stepup-rank">#{r.rank} </span>}{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'Unclassified'}</span></div><strong className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side} · Historical</strong></div>

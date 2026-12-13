@@ -52,6 +52,7 @@ assert routes["/stepup/dynamic-scan"]=={"GET"}
 assert routes["/stepup/next-observed-history"]=={"GET"}
 assert routes["/stepup/next-runtime-status"]=={"GET"}
 assert routes["/stepup/next-observed-history-range"]=={"GET"}
+assert routes["/stepup/next-legacy-records"]=={"GET"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
