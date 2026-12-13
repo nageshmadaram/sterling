@@ -486,8 +486,8 @@ async def get_range(user,start,end,account_id,offset=0,mode="unified"):
                     try:
                         retained=minute_cache.load(scope,day)
                         if retained is not None:
-                            minute_symbols=len(retained)
-                            minute_count=sum(map(len,retained.values()))
+                            minute_symbols=len(retained['records'])
+                            minute_count=sum(map(len,retained['records'].values()))
                     except (OSError,ValueError,TypeError,KeyError,AttributeError):
                         pass
             days.append({"day":day,"qualified_count":count,"audit_count":audit,"adopted_entries":manual_count,
