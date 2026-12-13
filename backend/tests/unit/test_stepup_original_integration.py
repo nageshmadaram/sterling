@@ -77,7 +77,7 @@ class OriginalIntegration(unittest.TestCase):
         self.assertIsNone(sample.session_open)
 
     def test_stream_disconnect_does_not_resume_unknown_path(self):
-        book=Mock(day="2026-12-11",overflow=False)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque(),"ever_connected":True,"disconnect_pending":False}
         now=datetime(2026,12,11,10,0,tzinfo=IST)
@@ -88,7 +88,7 @@ class OriginalIntegration(unittest.TestCase):
             on_stream_status("owner","account",True)
             self.assertTrue(state["disconnect_pending"])
             with patch("app.services.exchanges.kite.ticker_manager.status",
-                       return_value={"connected":True,"account_id":"account"}):
+                       return_value={"connected":True,"account_id":"account","subscribed":[1]}):
                 drain("owner",state,now)
         book.invalidate_seeded.assert_called_once_with(
             "Ticker disconnected; observed ladder path interrupted",int(now.timestamp()*1000))
@@ -96,12 +96,12 @@ class OriginalIntegration(unittest.TestCase):
     def test_ticker_queue_does_not_process_future_receipt(self):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         future=int(now.timestamp()*1000)+1
-        book=Mock(day="2026-12-11",overflow=False)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque([(1,{},None,future)]),
                "ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
-                   return_value={"connected":True,"account_id":"account"}):
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
             self.assertFalse(drain("owner",state,now))
         self.assertEqual(len(state["queue"]),1)
         book.observe.assert_not_called()
@@ -787,12 +787,12 @@ class TickerRejectionContinuity(unittest.TestCase):
     def test_scanner_rejection_invalidates_affected_token(self):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         received=int(now.timestamp()*1000)
-        book=Mock(day="2026-12-11",overflow=False)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque([(1,{},None,received)]),
                "ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
-                   return_value={"connected":True,"account_id":"account"}):
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
             drain("owner",state,now)
         book.invalidate_listing.assert_called_once_with(
             1,"Invalid ticker observation; observed ladder path uncertain",received)
@@ -832,24 +832,41 @@ class TickerRejectionContinuity(unittest.TestCase):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         epoch=int(now.timestamp())
         received=epoch*1000
-        book=Mock(day="2026-12-11",overflow=False)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque([(1,{"last_trade_time":epoch,"last_price":None},None,received)]),
                "ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
-                   return_value={"connected":True,"account_id":"account"}):
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
             drain("owner",state,now)
         book.observe.assert_not_called()
         book.invalidate_listing.assert_called_once_with(
             1,"Invalid ticker observation; observed ladder path uncertain",received)
 
+    def test_partial_subscription_blocks_and_discards_missing_listing_queue(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        received=int(now.timestamp()*1000)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a",2:"b"})
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(2,{},None,received)]),
+               "ever_connected":True,"disconnect_pending":False}
+        with patch("app.services.exchanges.kite.ticker_manager.status",
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
+            self.assertTrue(drain("owner",state,now))
+        self.assertFalse(state["subscribed"])
+        self.assertFalse(state["queue"])
+        book.invalidate_listing.assert_called_once_with(
+            2,"Ticker subscription missing; observed ladder path interrupted",received)
+        book.invalidate_seeded.assert_not_called()
+        book.observe.assert_not_called()
+
     def test_overflow_marks_seeded_paths_interrupted(self):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
-        book=Mock(day="2026-12-11",overflow=True)
+        book=Mock(day="2026-12-11",overflow=True,token_to_key={1:"a"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque(),"ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
-                   return_value={"connected":True,"account_id":"account"}):
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
             self.assertTrue(drain("owner",state,now))
         book.invalidate_seeded.assert_called_once_with(
             "Ticker queue overflow; observed ladder path interrupted",int(now.timestamp()*1000))
