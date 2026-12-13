@@ -3,13 +3,13 @@ import {useQuery} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
-import type {StepUpHistoryResponse,StepUpHistoricalWatch} from '../../../hooks/useStepUp';
 import './StepUpQualifiedPane.css';
 import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit';
 
 type Row={rank?:number;sector_rank?:number;highlighted?:boolean;observation_id:string;mode:'unified'|'sectoral';key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;qualified_at:string;received_at:string;actionable:false;outcome:'NOT_TRACKED'};
 type LifecycleEvent={id:string;kind:string;receipt_ms:number;signal_id:[string,number];reason?:string;contract?:{key:string;side:string;lot_size:number};premium_proxy?:number;trade?:{contract:string;side:string;net:number;buy_price_proxy:number;sell_price_proxy:number;exit_reason:string}};
-type History={adopted_history?:{events:LifecycleEvent[];reason:string|null;capacity_reached:boolean};audit?:AuditRow[];audit_capacity_reached?:boolean;session_date:string;rows:Row[];reason:string|null;live_execution:false;research_only:true;active_state_restorable:false;capacity_reached:boolean};
+type Reconstructed={source:'original_unified_capture_replay';rows:Row[];candidate_count:number;ticker_supported:number;ticker_seeded:number;frames:number;capacity_reached:boolean;capture_issues:string[];source_commit:string;live_execution:false;actionable:false};
+type History={reconstructed_history?:Reconstructed|null;reconstruction_reason?:string|null;adopted_history?:{events:LifecycleEvent[];reason:string|null;capacity_reached:boolean};audit?:AuditRow[];audit_capacity_reached?:boolean;session_date:string;rows:Row[];reason:string|null;live_execution:false;research_only:true;active_state_restorable:false;capacity_reached:boolean};
 const dateIst=(offset=0)=>new Date(Date.now()+330*60000+offset*86400000).toISOString().slice(0,10);
 const px=(v:number)=>Number.isFinite(v)?v.toFixed(2):'—';
 export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sectoral'}){
@@ -42,7 +42,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   }
   return <div className="stepup-signal-content">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
-    {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} account={account} mode={mode} result={result} rows={rows} connected={broker.data?.connected===true}/>}
+    {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} mode={mode} result={result} rows={rows}/>}
     {result&&<details key={account+day} className="stepup-watch-details" onToggle={e=>setShowDetails(e.currentTarget.open)}>
       <summary>Data details</summary>
       {showDetails&&<>
@@ -52,7 +52,6 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
       {result.reason&&<p className="stepup-sub">{result.reason}</p>}
       {mode==='unified'&&result.adopted_history?.reason&&<p className="stepup-sub">{result.adopted_history.reason}</p>}
       <StepUpQualificationAudit key={day+mode} rows={result.audit?.length?result.audit:undefined} mode={mode} historical capacity={result.audit_capacity_reached}/>
-      {mode==='unified'&&day<dateIst()&&!rows.length&&<LegacyRecords key={day+account} day={day} account={account}/>}
       </>}
     </details>}
   </div>;
@@ -92,45 +91,16 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
 }
 
 
-type LegacyRow={signal_id:string;symbol:string;qualified_at:string;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number};
-type LegacyResponse={session_date:string;rows:LegacyRow[];reason:string|null;partial:boolean;source:string;unified_qualified:false;live_execution:false};
-function LegacyRecords({day,account}:{day:string;account:string}){
-  const [open,setOpen]=useState(false);
-  const q=useQuery<LegacyResponse>({queryKey:['stepup-retained-legacy-records',account,day],
-    queryFn:({signal})=>api.get<LegacyResponse>('/api/v1/stepup/next-legacy-records?'+new URLSearchParams({account_id:account,session_date:day}),{signal}),
-    enabled:open,retry:false,gcTime:0,refetchOnWindowFocus:false});
-  const result=open&&!q.isError&&q.data?.session_date===day&&q.data.source==='legacy_original_ticker_qualification'&&q.data.unified_qualified===false&&q.data.live_execution===false?q.data:undefined;
-  return <section className="stepup-signal-content">
-    <button type="button" className="stepup-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide':'Inspect'} retained original StepUp signals</button>
-    {open&&<><p className="stepup-next-message">Older original-source ticker records only. Historical Unified market/sector qualification and adopted option logic are not established for these records.</p>
-      {q.isError?<p role="status">Original tape unavailable.</p>:q.isFetching&&!result?<p role="status">Checking retained tape…</p>:null}
-      {result?.reason&&<p role="status">{result.reason}</p>}
-      {result?.partial&&<p role="status">Bounded inspection; additional records may exist.</p>}
-      {result?.rows.map(r=><article className="stepup-qualified-card" key={r.signal_id}><div className="stepup-qualified-head"><strong>{r.symbol}</strong><span>{r.watch_side} · Original source</span></div>
-        <div className="stepup-qualified-levels"><span>Entry <strong>{px(r.entry)}</strong></span><span>Stop <strong>{px(r.stop)}</strong></span><span>Target <strong>{px(r.target)}</strong></span></div>
-        <div className="stepup-qualified-detail">{r.qualified_at.slice(11,19)} IST · Underlying only</div>
-      </article>)}</>}
-  </section>;
-}
-
-// Explicit historical research fallback. Never publish into observed or adopted archives.
-const minuteOutcomes:Record<string,string>={STOP_CLOSE_PROXY:'Stop at minute close',TARGET_CLOSE_PROXY:'Target at minute close',SESSION_END_CLOSE_PROXY:'Neither level observed at close',PENDING:'Outcome pending'};
-function validMinuteRow(row:StepUpHistoricalWatch,day:string){
-  return row.status==='HISTORICAL'&&row.evidence_kind==='MINUTE_CLOSE_PROXY'&&row.replayed===true&&row.data_eligible===false&&
-    (row.watch_side==='CE'||row.watch_side==='PE')&&typeof row.signal_id==='string'&&row.signal_id.startsWith(day+':')&&
-    typeof row.qualified_at==='string'&&row.qualified_at.startsWith(day+'T')&&
-    [row.ltp,row.entry,row.stop,row.target].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0);
-}
 type DisplaySignal={id:string;symbol:string;side:'CE'|'PE'|null;time:string;ltp?:number|null;entry?:number|null;stop?:number|null;target?:number|null;outcome:string;detail?:string;contract?:string};
-type HistorySource='options'|'qualified'|'replay';
-const sourceLabels:Record<HistorySource,string>={options:'Unified modeled option entries',qualified:'Qualified underlying',replay:'Original StepUp replay · underlying'};
+type HistorySource='options'|'qualified'|'reconstructed';
+const sourceLabels:Record<HistorySource,string>={options:'Unified modeled option entries',qualified:'Qualified underlying',reconstructed:'Reconstructed Unified · underlying'};
 const pageSize=10;
 const displayPrice=(v:number|null|undefined)=>typeof v==='number'?px(v):'—';
 function uniqueSignals(rows:DisplaySignal[]){
   const seen=new Set<string>();
   return rows.filter(r=>{if(seen.has(r.id))return false;seen.add(r.id);return true;});
 }
-function HistorySignals({day,account,mode,result,rows,connected}:{day:string;account:string;mode:'unified'|'sectoral';result:History;rows:Row[];connected:boolean}){
+function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'sectoral';result:History;rows:Row[]}){
   const [layout,setLayout]=useState<'list'|'cards'>('list');
   const [chosen,setChosen]=useState<HistorySource|null>(null);
   const [search,setSearch]=useState('');
@@ -138,17 +108,10 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const [page,setPage]=useState(0);
   const events=mode==='unified'?(result.adopted_history?.events??[]):[];
   const opens=events.filter(e=>e.kind==='PAPER_OPEN');
-  const replayAvailable=mode==='unified'&&day<dateIst();
-  const defaultSource:HistorySource=opens.length?'options':rows.length?'qualified':replayAvailable?'replay':'qualified';
-  const source=chosen==='options'&&!opens.length?defaultSource:chosen??defaultSource;
-  const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
-    queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
-    enabled:source==='replay'&&replayAvailable&&connected,retry:false,staleTime:5*60_000,gcTime:5*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
-  const response=!q.isError&&q.data?.session_date===day?q.data:undefined;
-  const data=response?.next_strategy;
-  const valid=data?.research_only===true&&data.live_execution===false&&data.option_economics_verified===false&&data.profitability_verified===false?data:undefined;
-  const candidates=valid?.minute_proxy_signals??[];
-  const replayRows=candidates.filter(r=>validMinuteRow(r,day)).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at));
+  const capture=result.reconstructed_history;
+  const reconstructedAvailable=mode==='unified'&&!!capture&&capture.source==='original_unified_capture_replay'&&capture.live_execution===false&&capture.actionable===false;
+  const defaultSource:HistorySource=opens.length?'options':rows.length?'qualified':reconstructedAvailable?'reconstructed':'qualified';
+  const source=chosen==='options'&&!opens.length||chosen==='reconstructed'&&!reconstructedAvailable?defaultSource:chosen??defaultSource;
   const closed=new Map(events.filter(e=>e.kind==='PAPER_CLOSED').map(e=>[JSON.stringify(e.signal_id),e]));
   const unresolved=new Map(events.filter(e=>e.kind==='PAPER_UNRESOLVED').map(e=>[JSON.stringify(e.signal_id),e]));
   const optionRows:DisplaySignal[]=[...opens].sort((a,b)=>b.receipt_ms-a.receipt_ms).map(e=>{
@@ -157,16 +120,15 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
     return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??(unresolved.has(JSON.stringify(e.signal_id))?'Unresolved — no observed exit':'Entry observed (modeled)'),detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):unresolved.get(JSON.stringify(e.signal_id))?.reason};
   });
   const qualifiedRows:DisplaySignal[]=rows.map(r=>({id:r.observation_id,symbol:r.symbol,contract:r.key,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Not tracked',detail:(r.rank!=null?'Rank #'+r.rank+' · ':'')+'R/R '+px(r.reward_risk)}));
-  const reconstructed:DisplaySignal[]=replayRows.map(r=>({id:r.signal_id!,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:minuteOutcomes[r.outcome??'']??'Unavailable',detail:r.outcome_at?r.outcome_at.slice(11,19)+' IST':undefined}));
+  const reconstructed:DisplaySignal[]=(reconstructedAvailable?capture!.rows:[]).filter(r=>r.mode===mode&&r.actionable===false&&r.outcome==='NOT_TRACKED'&&r.qualified_at.startsWith(day+'T')).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at)).map(r=>({id:r.observation_id,symbol:r.symbol,contract:r.key,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Reconstructed · not tracked',detail:(r.rank!=null?'Rank #'+r.rank+' · ':'')+'R/R '+px(r.reward_risk)}));
   const all=uniqueSignals(source==='options'?optionRows:source==='qualified'?qualifiedRows:reconstructed);
   const filtered=all.filter(r=>(side==='ALL'||side===r.side)&&(r.symbol+' '+(r.contract??'')).toUpperCase().includes(search.trim().toUpperCase()));
   const last=Math.max(0,Math.ceil(filtered.length/pageSize)-1), current=Math.min(page,last);
   const visible=filtered.slice(current*pageSize,(current+1)*pageSize);
-  const sources:HistorySource[]=[...(opens.length?['options' as const]:[]),'qualified',...(replayAvailable?['replay' as const]:[])];
-  const status=source==='replay'?(q.isFetching&&!valid?'Loading signals…':q.isError?'History request failed.':!connected&&!valid?'Connect Kite to load history.':response&&!valid?'History unavailable.':!valid?'Loading signals…':null):null;
+  const sources:HistorySource[]=[...(opens.length?['options' as const]:[]),'qualified',...(reconstructedAvailable?['reconstructed' as const]:[])];
   return <section aria-label="Historical signals" className="stepup-signal-content">
     <div className="stepup-signal-toolbar">
-      <strong>{source==='replay'&&(!valid||(!all.length&&(valid.minute_proxy_symbols!==42||candidates.length>0||Object.keys(valid.minute_proxy_errors??{}).length>0)))?'Signals —':source==='qualified'&&!rows.length&&!result.audit?.length?'Signals —':all.length+' signals'}</strong>
+      <strong>{source==='qualified'&&!rows.length&&!result.audit?.length?'Signals —':all.length+' signals'}</strong>
       {sources.length>1?<select className="stepup-input" aria-label="Signal source" value={source} onChange={e=>{setChosen(e.target.value as HistorySource);setPage(0);}}>{sources.map(v=><option key={v} value={v}>{sourceLabels[v]}</option>)}</select>:<span className="stepup-sub">{sourceLabels[source]}</span>}
       <button type="button" className="stepup-btn" aria-label={layout==='list'?'Switch to card view':'Switch to list view'} title={layout==='list'?'Card view':'List view'} onClick={()=>setLayout(layout==='list'?'cards':'list')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">{layout==='list'?<><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></>:<><path d="M1 3h14M1 8h14M1 13h14"/></>}</svg>
@@ -177,11 +139,11 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
       {(['ALL','CE','PE'] as const).map(v=><button type="button" key={v} className="stepup-btn" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
     </div>
     {(result.capacity_reached||(source==='options'&&result.adopted_history?.capacity_reached))&&<span className="stepup-sub">Partial archive</span>}
-    {status&&<p role="status">{status}</p>}
-    {source==='replay'&&q.isError&&<button type="button" className="stepup-btn" disabled={q.isFetching||!connected} onClick={()=>void q.refetch()}>Retry</button>}
-    {source==='replay'&&valid&&<span className="stepup-sub">{valid.minute_proxy_symbols??'—'}/42 covered · Not Unified-qualified{Object.keys(valid.minute_proxy_errors??{}).length?' · Partial data':''}{replayRows.length!==candidates.length?' · Invalid records excluded':''}</span>}
-    {source==='qualified'&&!rows.length&&<p className="stepup-empty">No recorded qualifications available.</p>}
-    {source==='replay'&&valid&&!all.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42&&candidates.length===0&&!Object.keys(valid.minute_proxy_errors??{}).length?'No replay signals.':'Signal evidence incomplete.'}</p>}
+    {source==='reconstructed'&&capture&&<span className="stepup-sub">{capture.candidate_count} eligible candidates · Opening ticker coverage {capture.ticker_seeded}/{capture.ticker_supported} · {capture.frames} captured frames · Replayed Unified qualification, not recorded live signals or fills{capture.capacity_reached||capture.capture_issues.length?' · Partial evidence':''}</span>}
+    {source==='reconstructed'&&capture?.capture_issues.length? <p className="stepup-sub">{capture.capture_issues.join(' · ')}</p>:null}
+    {source==='qualified'&&!rows.length&&<p className="stepup-empty">{result.audit?.length?'No qualified observations recorded; inspect the stage audit.':'Unified historical evidence unavailable for this session. No zero-signal conclusion can be made.'}</p>}
+    {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Legacy fixed-universe signals are available only in Settings → Legacy ticker / minute history.</p>}
+    {source==='reconstructed'&&!all.length&&<p className="stepup-empty">No qualifications recovered from the retained capture. Coverage limitations may apply.</p>}
     {all.length>0&&!filtered.length&&<p className="stepup-empty">No matching signals.</p>}
     {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap"><table className="stepup-table" aria-label="Historical signal list">
       <thead><tr><th>Symbol</th><th>LTP</th><th>Signal</th><th>Entry</th><th>Target</th><th>SL</th><th>Outcome</th></tr></thead>
