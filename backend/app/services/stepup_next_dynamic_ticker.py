@@ -162,6 +162,8 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
                                  or not set(tokens) <= subscribed):
         response = await ticker_manager.subscribe(user_id, tokens, mode="full", owner=OWNER)
         state["subscribed"] = response.get("ok") is True
+        if not state["subscribed"]:
+            state["subscription_issue"]="TICKER_SUBSCRIPTION_REQUEST_REJECTED"
     return state
 
 
