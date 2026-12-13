@@ -1901,3 +1901,90 @@ class StrictOptionPairIdentity(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"invalid required option contract identity"):
                     add_required_contract(required,invalid)
                 self.assertEqual(required,{})
+
+
+class MatchedUnifiedChallenger(unittest.TestCase):
+    """Synthetic report/accounting fixtures; not economic evidence."""
+    def test_fixed_cost_and_risk_settings_are_required(self):
+        from scripts.compare_stepup_unified_sessions import validate_challenger_settings
+        from copy import deepcopy
+        baseline={"limits":{"capital":10000},"friction":{"slippage_bps":5,
+                  "premium_risk_fraction":.2,"max_spread_fraction":.1}}
+        trial=deepcopy(baseline)
+        trial["friction"]["entry_controls"]={"max_intent_age_ms":30000}
+        validate_challenger_settings(baseline,trial)
+        for changes in (
+            {"limits":{"capital":20000}},
+            {"friction":{**trial["friction"],"slippage_bps":10}},
+            {"friction":{**trial["friction"],"premium_risk_fraction":.3}},
+            {"friction":{**trial["friction"],"max_spread_fraction":.2}},
+            {"extra":True},
+        ):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                validate_challenger_settings(baseline,{**trial,**changes})
+        with self.assertRaisesRegex(ValueError,"identical"):
+            validate_challenger_settings(baseline,baseline)
+
+    def reports(self):
+        from copy import deepcopy
+        lane={"slippage_bps":5,"closed_trades":2,"net_closed_pnl":10,
+              "complete_net_pnl":10,"complete_mark_drawdown":4,
+              "unresolved_positions":0,"missing_mark_frames":0,"modeled_charges":2}
+        original={"frames":10,"frames_sha256":"a"*64,"manifest_sha256":"b"*64,
+                  "first_receipt":"first","last_receipt":"last",
+                  "policies":{"unified":lane,"stock":dict(lane)},
+                  "missing_required_option_quotes":0}
+        trial=deepcopy(original)
+        trial["unobserved_alternative_contract_requests"]=0
+        trial["policies"]["unified"].update(closed_trades=1,net_closed_pnl=15,
+                                            complete_net_pnl=15,complete_mark_drawdown=3)
+        return original,trial
+
+    def test_paired_session_rejects_different_capture_or_cost(self):
+        from scripts.compare_stepup_unified_sessions import paired_session
+        from copy import deepcopy
+        base,trial=self.reports()
+        for field,value in (("frames",11),("frames_sha256","c"*64),
+                           ("manifest_sha256","d"*64),("first_receipt","changed"),
+                           ("last_receipt","changed"),("policies",{})):
+            with self.subTest(field=field),self.assertRaisesRegex(ValueError,"does not match"):
+                paired_session(base,{**trial,field:value},[])
+        altered=deepcopy(trial)
+        altered["policies"]["unified"]["slippage_bps"]=10
+        with patch("scripts.compare_stepup_unified_sessions.issues_for_coverage",return_value=[]):
+            with self.assertRaisesRegex(ValueError,"slippage mismatch"):
+                paired_session(base,altered,[])
+
+    def test_incomplete_days_do_not_become_complete_net_improvement(self):
+        from scripts.compare_stepup_unified_sessions import paired_session,summarize_paired
+        base,trial=self.reports()
+        with patch("scripts.compare_stepup_unified_sessions.issues_for_coverage",return_value=[]):
+            good=paired_session(base,trial,[])
+            self.assertEqual(set(good["lanes"]),{"unified"})
+            self.assertEqual(good["lanes"]["unified"]["complete_matched_net_delta"],5)
+            trial["unobserved_alternative_contract_requests"]=2
+            bad=paired_session(base,trial,[])
+            self.assertIsNone(bad["lanes"]["unified"]["complete_matched_net_delta"])
+            self.assertIn("UNOBSERVED_CHALLENGER_CONTRACTS",bad["lanes"]["unified"]["issues"])
+            trial["unobserved_alternative_contract_requests"]=0
+            trial["policies"]["unified"]["unresolved_positions"]=1
+            unresolved=paired_session(base,trial,[])
+            self.assertIsNone(unresolved["lanes"]["unified"]["complete_matched_net_delta"])
+            self.assertIn("INCOMPLETE_MATCHED_LIQUIDATION",unresolved["lanes"]["unified"]["issues"])
+            flagged=paired_session(base,trial,["OBSERVATION_GAP_OVER_30S"])
+            self.assertIn("OBSERVATION_GAP_OVER_30S",flagged["lanes"]["unified"]["issues"])
+        report=summarize_paired({"2026-12-10":good,"2026-12-11":bad},{"friction":{}})
+        lane=report["lanes"]["unified"]
+        self.assertEqual(lane["observed_closed_net_delta"],10)
+        self.assertEqual(lane["complete_sessions"],1)
+        self.assertIsNone(lane["complete_matched_net_delta"])
+        self.assertIsNone(lane["worst_challenger_mark_drawdown"])
+        self.assertEqual(report["unobserved_challenger_contract_requests"],2)
+        self.assertFalse(report["profitability_verified"])
+        self.assertFalse(report["promotion_eligible"])
+        report=summarize_paired({"2026-12-10":good,"2026-12-11":good},{"friction":{}})
+        lane=report["lanes"]["unified"]
+        self.assertEqual(lane["complete_matched_net_delta"],10)
+        self.assertEqual(lane["baseline_observed_net_expectancy"],5)
+        self.assertEqual(lane["challenger_observed_net_expectancy"],15)
+        self.assertEqual(lane["worst_challenger_mark_drawdown"],3)
