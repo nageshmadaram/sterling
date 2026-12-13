@@ -76,7 +76,8 @@ def prepare(source, output, *, minimum_free_bytes=None):
              "qualification":"Reproduced paper quote proxies, not actual fills or validated returns."}
     if result.get("signal_source")=="original":
         summary.update({k:result[k] for k in ("signal_source","underlying_exit_model","option_risk_model","ticker_supported","ticker_seeded",
-            "ticker_observations","ticker_rejected","ticker_blocked_frames","ticker_unsupported")})
+            "ticker_observations","ticker_rejected","ticker_blocked_frames","ticker_unsupported",
+            "ticker_invalid_seeded","ticker_invalid_paths")})
     else:
         summary["signal_source"]="experimental"
     for name,p in result["policies"].items():
