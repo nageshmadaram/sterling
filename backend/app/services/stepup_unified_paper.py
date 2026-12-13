@@ -233,6 +233,10 @@ class PaperLane:
                     row=rows.get(p.intent.key,{})
                     if row.get("data_eligible") is not True or not positive(row.get("ltp")):
                         self.exit(p,"UNDERLYING_DATA_UNAVAILABLE",at)
+            # A known stale premium path can trigger liquidation before the
+            # next request, rather than spending another capture cycle.
+            if p.exit_reason is None and at-p.last_quote>30_000:
+                self.exit(p,"OPTION_DEPTH_STALE",at)
 
     def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
