@@ -1126,6 +1126,21 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
 MIN_FRONTEND_RELEASE_FREE_BYTES = 2 * 1024 ** 3
 
 
+def configure_card_build_env():
+    # A retained standalone checkout is not a managed installation. Once the
+    # host card marker exists, never fall back to HOME or /tmp on failure.
+    marker=Path.home()/'.config/sterling/storage-card.json'
+    if not marker.exists() and not marker.is_symlink():
+        return
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('_sterling_card_build_env',ROOT/'scripts/sterling_card_build_env.py')
+    if spec is None or spec.loader is None:
+        raise ValueError('card environment helper unavailable')
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.configure(ROOT)
+
+
 def require_release_headroom():
     """Reject storage-consuming bootstrap, Git fetches and frontend builds.
 
@@ -1134,13 +1149,7 @@ def require_release_headroom():
     takes precedence over updating the presentation layer.
     """
     try:
-        import importlib.util
-        spec=importlib.util.spec_from_file_location('_sterling_card_build_env',ROOT/'scripts/sterling_card_build_env.py')
-        if spec is None or spec.loader is None:
-            raise ValueError('card environment helper unavailable')
-        module=importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.configure(ROOT)
+        configure_card_build_env()
         free_bytes=shutil.disk_usage(STATE).free
     except (OSError,ValueError,subprocess.SubprocessError) as error:
         raise ReleaseStorageBlocked('Cannot verify disk headroom for UI update') from error
@@ -1723,6 +1732,7 @@ class Stack:
         save_state(self.status)
 
     def run(self):
+        configure_card_build_env()
         self.startup_stage('preparing runtime')
         self.python=ensure_runtime(self.args.skip_build)
         if self.args.provider=='local':
