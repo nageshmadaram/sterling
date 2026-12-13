@@ -897,6 +897,17 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
 })
+# Exact reviewed research bridge blobs, invoked separately by the deployment worker.
+# These are not loaded by the web publisher or broker backend. Never exempt
+# the whole tools tree or implicitly approve a later executable revision.
+_REVIEWED_RESEARCH_BRIDGE_BLOBS = {
+    'tools/instabox-qa/BRIDGE.md': '2ce3cd1bcc6312f6338213dba3e6795d588ee070',
+    'tools/instabox-qa/requests/current.json': '71bc3f17d540318a999c157f46723f939679583f',
+    'tools/instabox-qa/scripts/bridge.py': '0b056bf9b6e93e64b8d8d53edfa2871d2b896f37',
+    'tools/instabox-qa/scripts/replay-job.py': '8167210dc10b006e33a6a3843f355ccfa3f74700',
+    'tools/instabox-qa/tests/test_bridge.py': '656e23ca0c6200608c33464c4133a34975c96696',
+    'tools/instabox-qa/tests/test_replay_job.py': '9a002406ac822385bfb67f17e72bf6706b8bf8b1',
+}
 # Exact reviewed test files only: never exempt backend/tests wholesale or
 # ignore backend configuration, dependencies, application code or new paths.
 _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
@@ -1068,6 +1079,14 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                 return reject('UNREVIEWED_GATEWAY_CHANGE')
             if not _verified_running_mfa_gateway():
                 return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
+        if path in _REVIEWED_RESEARCH_BRIDGE_BLOBS:
+            entry=git('ls-tree','--full-tree',ui_sha,'--',path)
+            expected=_REVIEWED_RESEARCH_BRIDGE_BLOBS[path].encode()
+            if not entry or entry.rstrip(b'\n') not in {
+                    b'100644 blob '+expected+b'\t'+path.encode(),
+                    b'100755 blob '+expected+b'\t'+path.encode()}:
+                return reject('UNREVIEWED_RESEARCH_BRIDGE_BLOB_'+path)
             continue
         if path in _BACKEND_PRESENTATION_TEMPLATES:
             # Verified above against immutable Git blobs and installed HTML.

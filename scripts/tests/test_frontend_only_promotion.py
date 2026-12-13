@@ -730,3 +730,20 @@ def test_approved_media_activation_keeps_trading_service_unchanged():
                       'STERLING_LIVE_EXECUTION=true', 'git reset --hard',
                       'git clean -fd'):
         assert forbidden not in script
+
+
+@pytest.mark.parametrize('mutation',['reviewed','changed','symlink','unknown','backend'])
+def test_reviewed_research_bridge_does_not_require_backend_restart(history,monkeypatch,mutation):
+    repo,old,_=history
+    path='tools/instabox-qa/scripts/bridge.py'
+    write(repo,path,'# isolated research fixture\\n')
+    reviewed=git(repo,'hash-object',path)
+    monkeypatch.setattr(stack,'_REVIEWED_RESEARCH_BRIDGE_BLOBS',{path:reviewed})
+    if mutation=='changed':write(repo,path,'# unreviewed revision\\n')
+    if mutation=='symlink':
+        (repo/path).unlink()
+        (repo/path).symlink_to(repo/'backend/main.py')
+    if mutation=='unknown':write(repo,'tools/instabox-qa/scripts/unknown.py','# unknown\\n')
+    if mutation=='backend':write(repo,'backend/main.py','API=\"changed\"\\n')
+    target=commit(repo,'research compatibility '+mutation)
+    assert stack.frontend_only_release_compatible(target,old) is (mutation=='reviewed')
