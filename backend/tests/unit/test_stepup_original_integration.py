@@ -1045,6 +1045,22 @@ class PaperExitPriority(unittest.TestCase):
             self.assertEqual(set(lane.pending),{"NEW"})
 
 
+class UnifiedRankRevalidation(unittest.TestCase):
+    """Rank boundary checks without fabricated market performance."""
+    def test_only_continuously_ranked_entries_survive(self):
+        from app.services.stepup_unified_session import revalidate_unified_rank
+        prior={"A","B","C","D","E"}
+        latest={"B","C","D","E","F"}
+        decision={"qualified":True,"reason":"MARKET_SECTOR_ALIGNMENT"}
+        for key in ("A","F","G"):
+            self.assertEqual(revalidate_unified_rank(decision,key,prior & latest),
+                             {"qualified":False,"reason":"UNIFIED_RANK_CHANGED"})
+        for key in ("B","C","D","E"):
+            self.assertEqual(revalidate_unified_rank(decision,key,prior & latest),decision)
+        blocked={"qualified":False,"reason":"OWN_CONTEXT_UNCONFIRMED"}
+        self.assertEqual(revalidate_unified_rank(blocked,"B",prior & latest),blocked)
+
+
 class PaperEntryChallenger(unittest.TestCase):
     """Synthetic unit controls, not market performance or fill evidence."""
     def setUp(self):
