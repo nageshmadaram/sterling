@@ -132,6 +132,40 @@ def filter_batch_quotes(result, requested, received):
     return accepted,rejected
 
 
+def validate_batch_evidence(quotes, requested, batches, started, received):
+    """Reconcile recorded accepted quotes against their actual request shards."""
+    if (not isinstance(quotes,dict) or not isinstance(requested,list)
+            or any(not isinstance(k,str) or not k for k in requested)
+            or requested!=sorted(set(requested))
+            or not isinstance(batches,list) or not set(quotes)<=set(requested)
+            or started>received):
+        raise ValueError("invalid batch evidence identity")
+    chunks=[requested[i:i+500] for i in range(0,len(requested),500)]
+    if len(chunks)!=len(batches) or (not chunks and started!=received):
+        raise ValueError("invalid batch evidence count")
+    prior=started
+    for i,(chunk,batch) in enumerate(zip(chunks,batches)):
+        if not isinstance(batch,dict):
+            raise ValueError("invalid batch evidence record")
+        before,after=clock(batch["started"]),clock(batch["received"])
+        if not prior<=before<=after<=received or (i==0 and before!=started):
+            raise ValueError("noncausal batch evidence clock")
+        prior=after
+        for field in ("requested","returned","accepted","rejected_clock_or_shape"):
+            if type(batch.get(field)) is not int or batch[field]<0:
+                raise ValueError("invalid batch evidence counter")
+        subset={k:quotes[k] for k in chunk if k in quotes}
+        accepted,rejected=filter_batch_quotes(subset,chunk,after)
+        if (batch["requested"]!=len(chunk) or batch["accepted"]!=len(subset)
+                or rejected or accepted!=subset
+                or batch["accepted"]+batch["rejected_clock_or_shape"]>min(len(chunk),batch["returned"])
+                or (batch.get("error") is not None and
+                    (batch["returned"] or batch["accepted"] or batch["rejected_clock_or_shape"]))):
+            raise ValueError("batch quote evidence does not reconcile")
+    if prior!=received:
+        raise ValueError("final batch receipt mismatch")
+
+
 async def capture(args):
     from app.services.exchanges.kite import accounts
     from scripts.stepup_capture_scope import select_account, account_scope
@@ -372,7 +406,8 @@ def reproduce(source, *, completed, alternative_settings=None):
     if digest(master_path)!=manifest["master_sha256"]:
         raise ValueError("capture instrument master fingerprint mismatch")
     alternate=alternative_settings is not None
-    session,_=make_session({**manifest,"settings":alternative_settings} if alternate else manifest,read(master_path))
+    session,catalog=make_session({**manifest,"settings":alternative_settings} if alternate else manifest,read(master_path))
+    qmap={k:catalog[k]["quote_key"] for k in session.plan["scan_keys"]}
     unavailable_alternate_requests=0
     known=clock(manifest["master_received"])
     with frames.open(encoding="utf-8") as log:
@@ -387,6 +422,19 @@ def reproduce(source, *, completed, alternative_settings=None):
             o_start,o_receipt=clock(rec["option_started"]),clock(rec["option_received"])
             if not known<=u_start<=u_receipt<=o_start<=o_receipt:
                 raise ValueError("capture clock mismatch")
+            known=o_receipt
+            underlyings=rec["underlyings"]
+            if not isinstance(underlyings,dict) or set(underlyings)!=set(qmap):
+                raise ValueError("recorded underlying universe mismatch")
+            raw={}
+            for k,v in underlyings.items():
+                if v is None:
+                    continue
+                quote_key=qmap[k]
+                if quote_key in raw and raw[quote_key]!=v:
+                    raise ValueError("conflicting underlying quote aliases")
+                raw[quote_key]=v
+            validate_batch_evidence(raw,sorted(set(qmap.values())),rec["underlying_batches"],u_start,u_receipt)
             usable=(u_receipt-u_start).total_seconds()<=10
             if rec["underlying_usable"] is not usable:
                 raise ValueError("capture usability mismatch")
@@ -396,11 +444,10 @@ def reproduce(source, *, completed, alternative_settings=None):
             recorded=rec["requested_options"]
             if not alternate and requested!=recorded:
                 raise ValueError("recorded contract requests differ from frozen replay")
-            if not isinstance(recorded,list) or len(recorded)!=len(set(recorded)):
-                raise ValueError("invalid recorded contract request identity")
+            validate_batch_evidence(rec["options"],recorded,rec["option_batches"],o_start,o_receipt)
             unavailable_alternate_requests+=len(set(requested)-set(recorded))
             # Only recorded/requested quotes can support a paper fill.
-            quotes={k:v for k,v in rec["options"].items() if k in recorded}
+            quotes={k:v for k,v in rec["options"].items() if k in requested}
             session.receive_options(quotes,o_start,o_receipt,**option_ticks)
     if (digest(frames)!=before or digest(source/"manifest.json")!=manifest_hash
             or digest(master_path)!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]):
