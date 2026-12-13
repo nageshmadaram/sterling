@@ -44,6 +44,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
     </article>)}</div>
     {result&&!rows.length&&<p className="stepup-empty">{result.audit?.length?"No qualified observations recorded for this mode; see stage audit below.":"Historical evidence unavailable for this session. No zero-signal conclusion can be made."}</p>}
     <StepUpQualificationAudit key={day+mode} rows={result?.audit?.length?result.audit:undefined} mode={mode} historical capacity={result?.audit_capacity_reached}/>
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&!rows.length&&<LegacyRecords key={day+account} day={day} account={account}/>}
   </div>;
 }
 
@@ -78,4 +79,26 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
       <button type="button" className="stepup-btn" disabled={result.next_offset===null} onClick={()=>{setSelected('');if(result.next_offset!==null)setOffset(result.next_offset);}}>Older</button>
     </div>}
   </div>;
+}
+
+
+type LegacyRow={signal_id:string;symbol:string;qualified_at:string;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number};
+type LegacyResponse={session_date:string;rows:LegacyRow[];reason:string|null;partial:boolean;source:string;unified_qualified:false;live_execution:false};
+function LegacyRecords({day,account}:{day:string;account:string}){
+  const [open,setOpen]=useState(false);
+  const q=useQuery<LegacyResponse>({queryKey:['stepup-retained-legacy-records',account,day],
+    queryFn:({signal})=>api.get<LegacyResponse>('/api/v1/stepup/next-legacy-records?'+new URLSearchParams({account_id:account,session_date:day}),{signal}),
+    enabled:open,retry:false,gcTime:0,refetchOnWindowFocus:false});
+  const result=open&&!q.isError&&q.data?.session_date===day&&q.data.source==='legacy_original_ticker_qualification'&&q.data.unified_qualified===false&&q.data.live_execution===false?q.data:undefined;
+  return <section className="stepup-signal-content">
+    <button type="button" className="stepup-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide':'Inspect'} retained original StepUp signals</button>
+    {open&&<><p className="stepup-next-message">Older original-source ticker records only. Historical Unified market/sector qualification and adopted option logic are not established for these records.</p>
+      {q.isError?<p role="status">Original tape unavailable.</p>:q.isFetching&&!result?<p role="status">Checking retained tape…</p>:null}
+      {result?.reason&&<p role="status">{result.reason}</p>}
+      {result?.partial&&<p role="status">Bounded inspection; additional records may exist.</p>}
+      {result?.rows.map(r=><article className="stepup-qualified-card" key={r.signal_id}><div className="stepup-qualified-head"><strong>{r.symbol}</strong><span>{r.watch_side} · Original source</span></div>
+        <div className="stepup-qualified-levels"><span>Entry <strong>{px(r.entry)}</strong></span><span>Stop <strong>{px(r.stop)}</strong></span><span>Target <strong>{px(r.target)}</strong></span></div>
+        <div className="stepup-qualified-detail">{r.qualified_at.slice(11,19)} IST · Underlying only</div>
+      </article>)}</>}
+  </section>;
 }

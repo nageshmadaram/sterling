@@ -174,6 +174,17 @@ async def get_next_observed_history_range(
     return await stepup_next_observed_history.get_range(user,from_date,to_date,account_id,offset,mode)
 
 
+@router.get("/next-legacy-records")
+async def get_next_legacy_records(
+    response: Response,
+    session_date: str = Query(..., min_length=10, max_length=10),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, private"
+    return await stepup_next_observed_history.get_legacy_records(user,session_date,account_id)
+
+
 @router.get("/next-runtime-status")
 async def get_next_runtime_status(
     response: Response,

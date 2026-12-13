@@ -517,3 +517,20 @@ In-memory signal lifecycle does not survive process restart; no historical
 reconstruction or actual fill assumption. Research capture/observer remain
 separate and unchanged. The additional targeted option requests may affect
 shared request cadence; verify actual market coverage before relying on it.
+
+
+### Unified session history (single date and date ranges)
+
+The dynamic observed archive was introduced after the 11 December 2026
+market session. Absence of earlier files is not evidence of no signals.
+Both authenticated and headless original scanner calls now save the same
+qualification observations before later option requests. Adopted Unified
+lifecycle events have a separate durable SD-card archive; they are historical
+modeled signals, not broker fills or restorable positions. Date ranges page
+calendar days in groups of seven, with missing observations represented by
+null counts rather than zero. Today's recorded history remains separate from
+fresh live signals. For older sessions, the explicitly selected retained
+original-source tape view returns only previously emitted legacy qualification
+records; never equate them with Unified eligibility. Full historical Unified
+backfill requires the original point-in-time context/ticker captures and
+source; it must not substitute today's universe or fabricated observations.
