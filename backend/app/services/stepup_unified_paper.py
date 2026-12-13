@@ -7,6 +7,7 @@ simulated entry or exit. No broker writes, invented premiums, or order routes.
 from dataclasses import dataclass
 from collections import Counter
 from datetime import time
+from math import isclose
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection, validate_trailing_controls
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
@@ -97,9 +98,14 @@ def entry_confirmation_reason(intent, current, at, controls):
     bid,ask=current.get("bid"),current.get("ask")
     if not all(number(v) and v>0 for v in (bid,ask,intent.reference_bid,intent.reference_ask)):
         return "PREMIUM_MOMENTUM_UNAVAILABLE"
-    if bid/intent.reference_bid-1<controls["min_bid_return"]:
+    bid_return=(bid-intent.reference_bid)/intent.reference_bid
+    ask_return=(ask-intent.reference_ask)/intent.reference_ask
+    minimum,maximum=controls["min_bid_return"],controls["max_ask_return"]
+    if not all(number(v) for v in (bid_return,ask_return)):
+        return "PREMIUM_MOMENTUM_UNAVAILABLE"
+    if bid_return<minimum and not isclose(bid_return,minimum,rel_tol=1e-12,abs_tol=1e-12):
         return "PREMIUM_MOMENTUM_UNCONFIRMED"
-    if ask/intent.reference_ask-1>controls["max_ask_return"]:
+    if ask_return>maximum and not isclose(ask_return,maximum,rel_tol=1e-12,abs_tol=1e-12):
         return "PREMIUM_ENTRY_EXHAUSTED"
     return None
 
