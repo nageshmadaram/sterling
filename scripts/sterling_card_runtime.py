@@ -10,6 +10,7 @@ import stat
 
 from sterling_storage_card import load_config, StorageError
 from sterling_card_workspace import require_workspace_paths
+from sterling_scratch_budget import require_scratch_budget
 
 def configure_runtime(root, component, env=None):
     env = os.environ if env is None else env
@@ -23,6 +24,10 @@ def configure_runtime(root, component, env=None):
     base=root/".runtime"/"service-storage"/component
     paths={name:base/name for name in ("tmp","cache")}
     require_workspace_paths(config,[root,base,*paths.values()])
+    # Keep the safety-critical backend restart path available; its usage is
+    # reported separately. New builds and deployments are admission-bounded.
+    if component != "backend":
+        require_scratch_budget(base)
     for path in (base,*paths.values()):
         path.mkdir(mode=0o700,parents=True,exist_ok=True)
         info=path.lstat()
