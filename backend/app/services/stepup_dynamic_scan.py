@@ -294,10 +294,25 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         # Adopted manual signals use the real original scanner's same
         # account-scoped context and ticker, not the separate research observer.
         adopted=None
+        adopted_config_status=None
         if source=="original" and mode=="unified":
             adopted=manual.empty("MARKET_CLOSED")
+            if not open_now:
+                # Validate account-specific settings before the opening window;
+                # do not initialize the session's signal/position lifecycle.
+                try:
+                    settings,_=manual.config_for(quote_scope)
+                except (OSError,ValueError,TypeError,KeyError):
+                    adopted_config_status="ADOPTED_CONFIG_UNAVAILABLE"
+                else:
+                    try:
+                        manual.build(settings)
+                        adopted_config_status="READY"
+                    except (ValueError,TypeError,KeyError):
+                        adopted_config_status="ADOPTED_CONFIG_INVALID"
             if open_now:
                 current,reason=manual.prepare(state,quote_scope)
+                adopted_config_status=reason or "READY"
                 adopted=manual.unavailable(state,reason) if reason else current["report"]
                 if current is not None and (book.last_receipt>current["at"] or
                         time.monotonic()-current.get("attempt",-1e9)>=INTERVAL):
@@ -448,6 +463,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "unified_gate_reasons":dict(Counter(r["unified"]["reason"] for r in unified["audit"])),
                 "sectoral_gate_reasons":dict(Counter(r["sectoral"]["reason"] for r in unified["audit"])),
                 "adopted_state":adopted["state"] if adopted is not None else None,
+                "adopted_config_status":adopted_config_status,
                 "adopted_history_status":result["adopted_history_status"],
             }
         return result
