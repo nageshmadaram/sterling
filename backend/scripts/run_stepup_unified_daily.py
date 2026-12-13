@@ -265,16 +265,24 @@ def run(config):
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
         summary=run_dir/"summary.json"
-        subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
-                        "--capture",str(capture),"--output",str(summary)],env=env,check=True)
+        summary_result=subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
+                        "--capture",str(capture),"--output",str(summary)],env=env,check=False)
+        summary_failed=summary_result.returncode!=0
+        if summary_failed:
+            print("UNIFIED_SUMMARY=FAILED", "EXIT_CODE="+str(summary_result.returncode),flush=True)
         # The research process never publishes into production by default.
         # An explicit operator-selected state root enables atomic no-overwrite
         # publication only for this verified scope.
         publication_failed=False
         try:
-            if config.get("publish_state_root"):
+            if not summary_failed and config.get("publish_state_root"):
                 dest=Path(config["publish_state_root"]).expanduser().resolve(strict=True)/"data"/"stepup-unified"/scope
+                from app.services.stepup_next_observed_history import _verify_card_path
+                _verify_card_path(dest)
                 dest=require_private_directory(dest)
+                _verify_card_path(dest)
+                if shutil.disk_usage(dest).free<reserve+summary.stat().st_size:
+                    raise ValueError("summary publication storage reserve")
                 target=dest/(day+".json")
                 temp=dest/("."+day+"."+str(os.getpid())+".tmp")
                 try:
@@ -293,7 +301,7 @@ def run(config):
         except (OSError,ValueError) as exc:
             publication_failed=True
             print("UNIFIED_SUMMARY_PUBLICATION=FAILED",type(exc).__name__,flush=True)
-        print("UNIFIED_DAILY=CAPTURE_AND_SUMMARY_COMPLETE",day,"LIVE_EXECUTION=FALSE",flush=True)
+        print("UNIFIED_DAILY=CAPTURE_COMPLETE",day,"SUMMARY_OK="+str(not summary_failed),"LIVE_EXECUTION=FALSE",flush=True)
         reconstruction_failed=False
         rank_failed=False
         if config.get("signal_source","original")=="original":
@@ -320,7 +328,7 @@ def run(config):
                   "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
         # Failed reference collection is independent of original evidence;
         # failed post-processing is visible in systemd without deleting data.
-        if publication_failed or reconstruction_failed or rank_failed:
+        if summary_failed or publication_failed or reconstruction_failed or rank_failed:
             raise ValueError("completed capture has incomplete post-processing")
         print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
 
