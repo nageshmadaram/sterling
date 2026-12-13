@@ -30,3 +30,16 @@ From Ubuntu, after confirming the data license permits remote processing:
 The transport uploads a SHA-256-checked dataset, restores any previously downloaded immutable checkpoints, executes the fixed offline worker for up to 45 minutes, and downloads validated checkpoint files even after a nonzero worker exit. Local timeout is 47 minutes. A failed download preserves the prior local archive; repeat the same command to resume. The local archive is the durable recovery copy. Checkpoint sync happens at the end of each bounded run, not continuously, so a sudden provider loss before download can still lose new work. No new job submission is implied by a zero exit without a summary. The remote repository and dependency environment are provisioned separately; this transport does not clone or install packages automatically. One compute worker is allowed across the dedicated instance, with a 128 MiB input limit and one BLAS thread per library. Parallel research remains unimplemented.
 
 Inspect the local job directory for execution.log and checkpoints.tar. The archive is validated as a fixed set of regular JSON files; no arbitrary archive extraction is performed. The output is diagnostic and cannot authorize live trades.
+
+
+## Provision the dedicated research environment
+
+InstaBox must have CPython 3.12 with venv support, Git, and separately configured read-only GitHub repository access. The operator's Ubuntu SSH configuration must contain the verified `sterling-instabox` alias (see README). No credential is committed or forwarded.
+
+From the exact committed research checkout on Ubuntu:
+
+    bash tools/instabox-qa/scripts/provision.sh
+
+This submits only the committed provisioning script and its source SHA. It creates a shallow detached checkout at ~/sterling when absent, refuses a different revision, dirty checkout, production runtime, or unrecognized existing virtual environment, installs the pinned backend dependency lock, runs pip check, then executes the offline dataset and transport tests plus a synthetic-only replay/recovery smoke test. The output must include PROVISION_VERIFIED=<exact SHA> and OFFLINE_SYNTHETIC_SMOKE=PASS before attempting real market-data research. This validates a synthetic computation path, not profitability or production readiness.
+
+A different existing checkout must be reviewed and updated manually; no automatic source overwrite or production deployment is performed. Provisioning shares the research compute lock and has a 40-minute operator timeout.

@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Synthetic-only integration smoke; no market data or broker connections."""
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKER = ROOT / "backend/scripts/offline_snapback_replay.py"
+
+
+def checked(*args):
+    subprocess.run([sys.executable, "-I", *map(str, args)], check=True)
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def main():
+    checked("-m", "unittest", "discover", "-s", ROOT / "backend/tests", "-p", "test_offline_snapback_dataset.py")
+    checked("-m", "unittest", "discover", "-s", ROOT / "tools/instabox-qa/tests", "-p", "test_transport.py")
+    start = datetime(2026, 12, 10, 9, 15, tzinfo=timezone(timedelta(hours=5, minutes=30))).timestamp()
+    rows = [[start + i * 60, 100, 101, 99, 100, 100] for i in range(375)]
+    data = {"schema": "sterling-snapback-offline-v1", "source": "SYNTHETIC_TEST", "omissions": [],
+            "contracts": [{"underlying": "SYNTHETIC", "option_symbol": "SYNTHETIC26DEC100PE",
+                           "option_type": "PE", "lot_size": 25,
+                           "underlying_rows": rows, "option_rows": rows}]}
+    with tempfile.TemporaryDirectory(prefix="sterling-instabox-smoke-") as temp:
+        path = Path(temp)
+        dataset = path / "dataset.json"
+        dataset.write_text(json.dumps(data, allow_nan=False))
+        out = path / "results"
+        checked(WORKER, dataset, out)
+        summaries = list(out.glob("*/summary.json"))
+        require(len(summaries) == 1, "Expected one research summary")
+        report = json.loads(summaries[0].read_text())
+        require(report["research_only"] is True and report["promotion_eligible"] is False
+                and report["live_trading_authorized"] is False, "Unsafe report flags")
+        require(report["identity"]["dataset_sha256"] == hashlib.sha256(dataset.read_bytes()).hexdigest(), "Dataset identity mismatch")
+        require(report["identity"]["source_classification"] == "SYNTHETIC_TEST", "Incorrect data classification")
+        require(report["all_contract_replays_closed"] is True and report["contracts"] == 1, "Incomplete smoke replay")
+        require({r["policy"] for r in report["results"]} == {"baseline", "snapback_intraday_cost_feasible_v1"}
+                and len(report["results"]) == 2, "Expected both research policies")
+        files = [p for p in summaries[0].parent.glob("*.json") if p.name != "summary.json"]
+        require(len(files) == 2, "Expected two immutable checkpoints")
+        before = {p: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns) for p in files}
+        checked(WORKER, dataset, out)
+        after = {p: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns) for p in files}
+        require(before == after, "Checkpoint recovery rewrote completed work")
+    print("OFFLINE_SYNTHETIC_SMOKE=PASS; profitability and live trading remain unverified")
+
+
+if __name__ == "__main__":
+    main()
