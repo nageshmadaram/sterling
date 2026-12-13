@@ -1957,6 +1957,19 @@ def main():
     parser.add_argument('--rotate-hours',type=float,default=0)
     args=parser.parse_args()
     if not 1024 <= args.port <= 65535 or args.rotate_hours < 0:parser.error('Use a port from 1024–65535 and a non-negative rotation interval')
+    if args.command not in ("status","urls","stop"):
+        # Check storage before creating runtime state or installing/building.
+        # Import by adjacent file so pinned supervisor launches do not resolve
+        # the backend's different scripts package.
+        import importlib.util
+        import sys
+        script_dir=str(ROOT/"scripts")
+        sys.path.insert(0,script_dir)
+        try:
+            from sterling_card_runtime import configure_runtime
+            configure_runtime(ROOT,"web")
+        finally:
+            sys.path.remove(script_dir)
     STATE.mkdir(parents=True,exist_ok=True);os.chmod(STATE,0o700)
     if args.hostname:
         parsed=urlsplit(args.hostname)
