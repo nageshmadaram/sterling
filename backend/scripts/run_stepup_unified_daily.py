@@ -93,6 +93,10 @@ def preflight(config, *, require_authorization=True):
         raise ValueError("research config object required")
     if config.get("signal_source","original") not in ("original","experimental"):
         raise ValueError("invalid research signal source")
+    if type(config.get("php_reference_authorized",False)) is not bool:
+        raise ValueError("explicit boolean PHP reference authorization required")
+    if config.get("php_reference_authorized") and (not os.environ.get("STERLING_CARD") or config.get("signal_source","original")!="original"):
+        raise ValueError("PHP reference requires managed original-source research")
     if type(config.get("authorized")) is not bool:
         raise ValueError("explicit boolean market data authorization required")
     if require_authorization and config["authorized"] is not True:
@@ -227,7 +231,37 @@ def run(config):
         for k,arg in (("classification","--classification"),("universe_config","--universe-config")):
             if config.get(k):
                 command.extend([arg,str(Path(config[k]).expanduser().resolve(strict=True))])
-        subprocess.run(command,env=env,check=True)
+        reference=None
+        if config.get("php_reference_authorized") is True:
+            try:
+                reference=subprocess.Popen([sys.executable,"-m","scripts.capture_stepup_unified_php",
+                    "--output",str(run_dir/"php-reference"),"--end",
+                    datetime.combine(now.date(),time(15,30),tzinfo=IST).isoformat(),
+                    "--minimum-free-bytes",str(reserve),"--authorized"],env=env)
+            except OSError as exc:
+                print("UNIFIED_PHP_REFERENCE_START_FAILED",type(exc).__name__,flush=True)
+        try:
+            subprocess.run(command,env=env,check=True)
+        except BaseException:
+            if reference is not None and reference.poll() is None:
+                reference.terminate()
+                try:
+                    reference.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    reference.kill()
+                    reference.wait()
+            raise
+        if reference is not None:
+            try:
+                ref_rc=reference.wait(timeout=40)
+            except subprocess.TimeoutExpired:
+                reference.terminate()
+                try:
+                    ref_rc=reference.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    reference.kill()
+                    ref_rc=reference.wait()
+            print("UNIFIED_PHP_REFERENCE_EXIT_CODE="+str(ref_rc),flush=True)
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
         summary=run_dir/"summary.json"
@@ -236,25 +270,32 @@ def run(config):
         # The research process never publishes into production by default.
         # An explicit operator-selected state root enables atomic no-overwrite
         # publication only for this verified scope.
-        if config.get("publish_state_root"):
-            dest=Path(config["publish_state_root"]).expanduser().resolve(strict=True)/"data"/"stepup-unified"/scope
-            dest=require_private_directory(dest)
-            target=dest/(day+".json")
-            temp=dest/("."+day+"."+str(os.getpid())+".tmp")
-            try:
-                with temp.open("xb") as f:
-                    f.write(summary.read_bytes())
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.link(temp,target)
-                fd=os.open(dest,os.O_RDONLY|os.O_DIRECTORY)
+        publication_failed=False
+        try:
+            if config.get("publish_state_root"):
+                dest=Path(config["publish_state_root"]).expanduser().resolve(strict=True)/"data"/"stepup-unified"/scope
+                dest=require_private_directory(dest)
+                target=dest/(day+".json")
+                temp=dest/("."+day+"."+str(os.getpid())+".tmp")
                 try:
-                    os.fsync(fd)
+                    with temp.open("xb") as f:
+                        f.write(summary.read_bytes())
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.link(temp,target)
+                    fd=os.open(dest,os.O_RDONLY|os.O_DIRECTORY)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
                 finally:
-                    os.close(fd)
-            finally:
-                temp.unlink(missing_ok=True)
-        print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
+                    temp.unlink(missing_ok=True)
+        except (OSError,ValueError) as exc:
+            publication_failed=True
+            print("UNIFIED_SUMMARY_PUBLICATION=FAILED",type(exc).__name__,flush=True)
+        print("UNIFIED_DAILY=CAPTURE_AND_SUMMARY_COMPLETE",day,"LIVE_EXECUTION=FALSE",flush=True)
+        reconstruction_failed=False
+        rank_failed=False
         if config.get("signal_source","original")=="original":
             command=[sys.executable,"-m","scripts.export_stepup_unified_reconstructed_history",
                      "--capture",str(capture),"--output",str(run_dir/"reconstructed-history.json"),
@@ -262,6 +303,7 @@ def run(config):
             if config.get("publish_state_root"):
                 command.extend(["--publish-state-root",str(Path(config["publish_state_root"]).expanduser().resolve(strict=True))])
             result=subprocess.run(command,env=env,check=False)
+            reconstruction_failed=result.returncode!=0
             print("UNIFIED_RECONSTRUCTION="+("COMPLETE" if result.returncode==0 else "FAILED"),
                   "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
         # The completed capture/summary survives any offline comparison failure.
@@ -273,8 +315,14 @@ def run(config):
             result=subprocess.run([sys.executable,"-m","scripts.run_stepup_unified_research",
                 "rank-compare","--capture",str(capture),"--output",str(destination),
                 "--minimum-free-bytes",str(reserve)],env=env,check=False)
+            rank_failed=result.returncode!=0
             print("UNIFIED_RANK_COMPARE="+("COMPLETE" if result.returncode==0 else "FAILED"),
                   "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
+        # Failed reference collection is independent of original evidence;
+        # failed post-processing is visible in systemd without deleting data.
+        if publication_failed or reconstruction_failed or rank_failed:
+            raise ValueError("completed capture has incomplete post-processing")
+        print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
 
 
 def main():
