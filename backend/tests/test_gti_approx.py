@@ -39,3 +39,36 @@ def test_warmup_blocks_signals():
 def test_nearest_target_or_fallback():
     assert _target(1,100,90,[(120,125),None,None,None],[],20)==(120,"zone")
     assert _target(1,100,90,[(105,110),None,(120,125),None],[],20)==(117,"RR")
+
+
+@pytest.mark.parametrize("side,opening,high,low,stop,target,expected",[
+    (-1,140,150,90,130,100.3,("SL",140)),
+    (1,80,120,75,90,110,("SL",80)),
+    (-1,95,150,90,130,100.3,("TP",95)),
+    (1,120,125,80,90,110,("TP",120)),
+    (1,100,120,80,90,110,("SL",90)),
+    (-1,119,150,90,130,100.3,("SL",130)),
+])
+def test_index_exit_gap_precedes_ambiguity(side,opening,high,low,stop,target,expected):
+    from app.engines.gti_approx import index_exit
+    assert index_exit(bar(datetime(2026,12,1,9,15,tzinfo=IST),opening,high,low,opening),side,stop,target)==expected
+
+def test_account_universe_suitability_no_fallback():
+    from app.services.gti_approx_universe import suitability
+    from app.services.strategy_universe import default_config
+    def item(key,symbol,kind="index"):
+        return dict(key=key,symbol=symbol,name=symbol,kind=kind,exchange="NSE",
+                    segments=["NSE","NFO"],quote_supported=True,option_eligible=True,
+                    default_selected=True,option_families=[dict(exchange="NFO",name=symbol,paired_options=True)])
+    cat={"NSE:NIFTY 50":item("NSE:NIFTY 50","NIFTY 50"),
+         "NSE:NIFTY BANK":item("NSE:NIFTY BANK","NIFTY BANK")}
+    c=default_config()
+    assert suitability(cat,c,{})["supported_keys"]==["NSE:NIFTY 50"]
+    assert suitability(cat,c,{})["unsupported_count"]==1
+    c["exclude"]=["NSE:NIFTY 50"]
+    result=suitability(cat,c,{})
+    assert result["supported_keys"]==[] and result["unsupported_count"]==1
+    c["exclude"]=[];c["mode"]="custom";c["include"]=["NSE:NIFTY BANK"]
+    assert suitability(cat,c,{})["supported_keys"]==[]
+    c["include"]=["NSE:NIFTY 50"];c["segments"]=["NSE"]
+    assert suitability(cat,c,{})["supported_keys"]==[]

@@ -103,6 +103,23 @@ def _target(side, entry, stop, zones, pocs, atr):
     return entry+side*1.7*risk, "RR"
 
 
+def index_exit(b, side, stop, target):
+    """Opening gaps precede intrabar ambiguity; otherwise ambiguous bars stop first."""
+    through_s=(b.open-stop)*side<=0
+    through_t=(b.open-target)*side>=0
+    if through_s:
+        return "SL", b.open
+    if through_t:
+        return "TP", b.open
+    hit_s=b.low<=stop if side==1 else b.high>=stop
+    hit_t=b.high>=target if side==1 else b.low<=target
+    if hit_s:
+        return "SL", stop
+    if hit_t:
+        return "TP", target
+    return None, None
+
+
 def replay(bars, *, interval, as_of):
     """Default compression, bias, A-close, B-3attack, capped stop and exits.
 
@@ -222,20 +239,10 @@ def replay(bars, *, interval, as_of):
             if active and i>active["entry_i"]:
                 side=active["direction"]
                 stop,target=active["stop"],active["target"]
-                hit_s=b.low<=stop if side==1 else b.high>=stop
-                hit_t=b.high>=target if side==1 else b.low<=target
-                through_t=(b.open-target)*side>=0
-                through_s=(b.open-stop)*side<=0
-                reason=price=None
-                if hit_s and hit_t:
-                    reason,price=("TP",target) if through_t else ("SL",stop)
-                elif hit_s:
-                    reason,price="SL",b.open if through_s else stop
-                elif hit_t:
-                    reason,price="TP",b.open if through_t else target
-                elif _minute(b)>=915:
+                reason,price=index_exit(b,side,stop,target)
+                if reason is None and _minute(b)>=915:
                     reason,price="TIME",b.close
-                elif _minute(b)+interval>=930:
+                elif reason is None and _minute(b)+interval>=930:
                     reason,price="EOD",b.close
                 if reason:
                     active.update(status="CLOSED",exit_reason=reason,exit_price=price,

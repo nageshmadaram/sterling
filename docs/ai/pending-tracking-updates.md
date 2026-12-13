@@ -1260,3 +1260,26 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile with real tracker when available; record candidate and validation status."
 }
 ```
+
+
+## GTI review corrections — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:gti-universe-gap-20261213",
+  "status": "pending",
+  "title": "Correct GTI account universe admission and gap exits",
+  "branch": "fix/gti-universe-gap-20261213",
+  "goal": "Resolve two post-integration review findings",
+  "scope": "Research-only admission, suitability display, index gap execution proxy, regression fixtures; no orders or authorization changes.",
+  "blocker": "Local tracker unavailable; actual broker data and historical parity not verified.",
+  "verification": [
+    "Run exact candidate GTI fixtures, focused StepUp checks and frontend build.",
+    "Verify account-excluded reference blocks research; do not certify historical coverage from current discovery."
+  ],
+  "validation": [
+    "Review findings reproduced from PR #1024; exact candidate verification pending."
+  ],
+  "reconciliation": "Reconcile real tracker when available."
+}
+```

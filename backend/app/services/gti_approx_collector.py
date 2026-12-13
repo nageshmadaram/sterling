@@ -42,7 +42,7 @@ async def capture_once(key,now):
     if mode is None or not api.regular(now.date()):
         return
     a=eligible(key)
-    user=SimpleNamespace(user_id=a.user_id)
+    user=SimpleNamespace(user_id=a.user_id,view="real")
     aid=str(a.id)
     if mode=="catalog":
         if await asyncio.to_thread(research.load,key,now.date()) is None:
@@ -59,7 +59,12 @@ async def capture_once(key,now):
     if not pending:
         return
     await asyncio.to_thread(archive.require_space)
-    client=await accounts.acquire_client(a)
+    ctx=await api.universe.context(user,aid)
+    item=api.universe.require_supported(ctx)
+    receipt=await asyncio.to_thread(research.selection_receipt,key,now.date(),snapshot[2])
+    if receipt is None or receipt["reference_key"]!=item["key"]:
+        raise ValueError("GTI catalog selection evidence missing or mismatched")
+    client=ctx[2]
     rows=await client.get_pcr_instrument_master("NFO")
     current=research.catalog(rows,now.date())
     for interval in pending:
@@ -67,7 +72,9 @@ async def capture_once(key,now):
         if stamp.date()!=now.date() or phase(stamp)!="archive":
             return
         base=await api.signals(Response(),now.date(),interval,aid,user)
+        base["catalog_selection"]=receipt
         doc=await archive.collect(client,base,snapshot,current,interval)
+        api.universe.recheck(user,aid,ctx)
         if eligible(key).id!=a.id or not accounts.client_is_current(client,user_id=a.user_id):
             raise ValueError("GTI broker identity changed")
         if datetime.now(IST).time()>=time(15,30):

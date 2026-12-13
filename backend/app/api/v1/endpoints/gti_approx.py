@@ -6,7 +6,8 @@ from app.core.auth import UserContext, get_current_user
 from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_for, special_session
 from app.engines.gti_approx import Bar, IST, replay
 from app.services.exchanges.kite import accounts
-from app.services import gti_approx_research as research, gti_approx_archive as archive
+from app.services import gti_approx_research as research, gti_approx_archive as archive, gti_approx_universe as universe
+from app.services.strategy_universe import family_name
 
 router = APIRouter(prefix="/gti-approx", tags=["gti-approx"])
 
@@ -53,6 +54,16 @@ def parse(payload, expected):
     return result
 
 
+@router.get("/universe")
+async def universe_suitability(response: Response,
+                               account_id: str=Query(...,min_length=1,max_length=128),
+                               user: UserContext=Depends(get_current_user)):
+    response.headers["Cache-Control"]="no-store, private"
+    ctx=await universe.context(user,account_id)
+    universe.recheck(user,account_id,ctx)
+    return ctx[-1]
+
+
 @router.get("/signals")
 async def signals(response: Response, session_date: date,
                   interval: int=Query(5, ge=3, le=5),
@@ -70,24 +81,29 @@ async def signals(response: Response, session_date: date,
     try:
         if not regular(session_date):
             raise ValueError("Selected date is not a regular NSE session")
+        ctx=await universe.context(user,account_id)
+        item=universe.require_supported(ctx)
+        client=ctx[2]
         if session_date<now.date():
             saved=await asyncio.to_thread(archive.load,research.scope(user.user_id,account_id),session_date,interval)
             if saved is not None:
-                _active(user,account_id)
+                universe.recheck(user,account_id,ctx)
+                if saved["base"].get("index_exit_model")!="opening_gap_first_v2":
+                    raise ValueError("Legacy archive predates gap correction; preserved but not eligible for current results")
                 return dict(**saved["base"],session_source="immutable_same_session_archive")
         start=session_date-timedelta(days=40)
         cutoff=min(now-timedelta(seconds=30),datetime.combine(session_date,time(15,30),IST))
         slots=expected_slots(start,session_date,cutoff,interval)
         if not any(t.date()==session_date for t in slots):
             raise ValueError("No confirmed selected-session candles yet")
-        client=await accounts.acquire_client(acct)
-        spot=await client.resolve_token("NIFTY 50","NSE")
+        spot=item["instrument_token"]
+        family=family_name(item["symbol"])
         master=await client.get_research_futures_universe("NFO")
         if master.get("source")!="authenticated_broker_instrument_master":
             raise ValueError("Futures master unavailable")
         # A single currently listed NIFTY future is a transparent proxy, NOT
         # TradingView's historical front-month continuous series.
-        futures=sorted((r for r in master["instruments"] if r.get("name")=="NIFTY"
+        futures=sorted((r for r in master["instruments"] if family_name(r.get("name"))==family
                         and r.get("expiry","")>=str(session_date)),
                        key=lambda r:(r["expiry"],r["tradingsymbol"]))
         if not futures or not spot:
@@ -104,10 +120,10 @@ async def signals(response: Response, session_date: date,
         if any(sum(b.volume for b in bars if b.time.date()==d)<=0 for d in {b.time.date() for b in bars}):
             raise ValueError("Missing nonzero futures volume")
         result=replay(bars,interval=interval,as_of=cutoff)
-        current=accounts.get_active(user.user_id)
-        if not current or str(current.id)!=account_id:
-            raise HTTPException(403,"Kite account changed")
+        universe.recheck(user,account_id,ctx)
         return dict(strategy="gti_approx",research_only=True,live_execution=False,
+                    index_exit_model="opening_gap_first_v2",universe=ctx[-1],
+                    reference_key=item["key"],
                     option_economics_verified=False,volume_source=contract,
                     volume_basis="single_listed_future_proxy_not_continuous",
                     session=result["sessions"][-1],as_of=cutoff.isoformat())
@@ -138,21 +154,27 @@ async def capture_catalog(response: Response,
     try:
         if not regular(now.date()) or now.time()>=time(11,20):
             raise ValueError("Capture on a regular session before 11:20 IST")
+        ctx=await universe.context(user,account_id)
+        universe.require_supported(ctx)
         existing=await asyncio.to_thread(research.load,key,now.date())
         if existing is None:
             await asyncio.to_thread(archive.require_space)
-            client=await accounts.acquire_client(acct)
+            client=ctx[2]
             rows=await client.get_pcr_instrument_master("NFO")
             captured=datetime.now(IST)
             if captured.date()!=now.date() or captured.time()>=time(11,20):
                 raise ValueError("Capture window elapsed")
             contracts=research.catalog(rows,captured.date())
-            _active(user,account_id)
-            existing=await asyncio.to_thread(research.save,key,captured,contracts)
-        _active(user,account_id)
+            selection=universe.capture_selection(user,account_id,ctx)
+            existing=await asyncio.to_thread(research.save,key,captured,contracts,selection=selection)
+        universe.recheck(user,account_id,ctx)
         stamp,contracts,digest=existing
+        receipt=await asyncio.to_thread(research.selection_receipt,key,stamp.date(),digest)
+        universe.recheck(user,account_id,ctx)
+        if receipt is None:
+            raise ValueError("Legacy catalog has no point-in-time selection evidence; preserved, not backfilled")
         return dict(captured_at=stamp.isoformat(),count=len(contracts),
-                    catalog_sha256=digest,research_only=True,live_execution=False)
+                    catalog_sha256=digest,catalog_selection=receipt,current_universe=ctx[-1],research_only=True,live_execution=False)
     except HTTPException:
         raise
     except (ValueError,KeyError,TypeError) as exc:
@@ -174,14 +196,25 @@ async def option_research(response: Response, session_date: date,
     if interval not in (3,5) or session_date>datetime.now(IST).date() or (datetime.now(IST).date()-session_date).days>90:
         raise HTTPException(400,"Invalid session or interval")
     try:
-        snapshot=await asyncio.to_thread(research.load,research.scope(user.user_id,account_id),session_date)
-        saved=await asyncio.to_thread(archive.load,research.scope(user.user_id,account_id),session_date,interval)
+        ctx=await universe.context(user,account_id)
+        item=universe.require_supported(ctx)
+        key=research.scope(user.user_id,account_id)
+        snapshot=await asyncio.to_thread(research.load,key,session_date)
+        receipt=await asyncio.to_thread(research.selection_receipt,key,session_date,snapshot[2]) if snapshot else None
+        if snapshot and (receipt is None or receipt["reference_key"]!=item["key"]):
+            raise ValueError("Catalog has no matching point-in-time reference selection; no modeled P&L")
+        saved=await asyncio.to_thread(archive.load,key,session_date,interval)
         if saved is not None:
+            if saved["base"].get("index_exit_model")!="opening_gap_first_v2":
+                raise ValueError("Legacy archive predates gap correction; preserved but not eligible for current results")
+            if receipt is None or saved["base"].get("catalog_selection")!=receipt:
+                raise ValueError("Archive selection evidence mismatch")
             result=archive.evaluate(saved,snapshot,fees,slippage)
-            _active(user,account_id)
+            universe.recheck(user,account_id,ctx)
             return dict(**saved["base"],session_source="immutable_same_session_archive",option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
         base=await signals(response,session_date,interval,account_id,user)
-        client=await accounts.acquire_client(acct)
+        universe.recheck(user,account_id,ctx)
+        client=ctx[2]
         current=[]
         if snapshot and base["session"]["signals"]:
             rows=await client.get_pcr_instrument_master("NFO")
@@ -189,8 +222,8 @@ async def option_research(response: Response, session_date: date,
         result=await research.evaluate(client,base["session"],snapshot,current,
                                        interval=interval,cutoff=datetime.fromisoformat(base["as_of"]),
                                        fees=fees,slippage=slippage)
-        _active(user,account_id)
-        return dict(**base,option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
+        universe.recheck(user,account_id,ctx)
+        return dict(**base,catalog_selection=receipt,option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
     except HTTPException:
         raise
     except (ValueError,KeyError,TypeError) as exc:

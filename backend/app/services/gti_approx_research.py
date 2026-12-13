@@ -62,12 +62,13 @@ def _database():
     conn=sqlite3.connect(path,timeout=3)
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS catalogs (scope TEXT NOT NULL, day TEXT NOT NULL, captured_at TEXT NOT NULL, payload TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(scope,day))")
+        conn.execute("CREATE TABLE IF NOT EXISTS catalog_selection (scope TEXT NOT NULL, day TEXT NOT NULL, catalog_digest TEXT NOT NULL, payload TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(scope,day))")
         return conn
     except BaseException:
         conn.close()
         raise
 
-def save(key, captured_at, contracts):
+def save(key, captured_at, contracts, *, selection=None):
     if captured_at.utcoffset() is None:
         raise ValueError("naive capture timestamp")
     captured_at=captured_at.astimezone(IST)
@@ -76,9 +77,20 @@ def save(key, captured_at, contracts):
         raise ValueError("catalog exceeds bound")
     day=captured_at.date()
     digest=sha256(payload.encode()).hexdigest()
+    selection_payload=None
+    if selection is not None:
+        selection_payload=json.dumps(selection,sort_keys=True,separators=(",",":"),allow_nan=False)
+        if len(selection_payload.encode())>MAX_BYTES:
+            raise ValueError("catalog selection exceeds bound")
     with closing(_database()) as conn, conn:
-        conn.execute("INSERT OR IGNORE INTO catalogs VALUES (?,?,?,?,?)",(key,str(day),captured_at.isoformat(),payload,digest))
-        conn.execute("DELETE FROM catalogs WHERE scope=? AND day<?",(key,str(day-timedelta(days=90))))
+        inserted=conn.execute("INSERT OR IGNORE INTO catalogs VALUES (?,?,?,?,?)",(key,str(day),captured_at.isoformat(),payload,digest))
+        # Never backfill selection into an existing legacy catalog.
+        if inserted.rowcount==1 and selection_payload is not None:
+            conn.execute("INSERT INTO catalog_selection VALUES (?,?,?,?,?)",
+                         (key,str(day),digest,selection_payload,sha256(selection_payload.encode()).hexdigest()))
+        old=str(day-timedelta(days=90))
+        conn.execute("DELETE FROM catalogs WHERE scope=? AND day<?",(key,old))
+        conn.execute("DELETE FROM catalog_selection WHERE scope=? AND day<?",(key,old))
     return load(key,day)
 
 def load(key, day):
@@ -97,6 +109,23 @@ def load(key, day):
         raise ValueError("invalid stored catalog")
     contracts=[Contract(**{**r,"expiry":date.fromisoformat(r["expiry"])}) for r in raw]
     return captured,contracts,digest
+
+def selection_receipt(key,day,catalog_digest):
+    """Return compact immutable selection provenance; never infer legacy evidence."""
+    with closing(_database()) as conn:
+        row=conn.execute("SELECT catalog_digest,payload,digest FROM catalog_selection WHERE scope=? AND day=?",(key,str(day))).fetchone()
+    if row is None:
+        return None
+    bound,payload,digest=row
+    if bound!=catalog_digest or len(payload.encode())>MAX_BYTES or sha256(payload.encode()).hexdigest()!=digest:
+        raise ValueError("catalog selection evidence mismatch")
+    doc=json.loads(payload)
+    if not isinstance(doc,dict):
+        raise ValueError("invalid selection evidence")
+    return dict(selection_sha256=digest,universe_revision=doc["universe_revision"],
+                universe_fingerprint=doc["universe_fingerprint"],reference_key=doc["reference_key"],
+                selected_count=len(doc["selected_keys"]),observed_at=doc["observed_at"])
+
 
 def minute_bars(payload,start,end,cutoff):
     if not isinstance(payload,dict) or not isinstance(payload.get("candles"),list):
