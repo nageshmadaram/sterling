@@ -1134,8 +1134,15 @@ def require_release_headroom():
     takes precedence over updating the presentation layer.
     """
     try:
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('_sterling_card_build_env',ROOT/'scripts/sterling_card_build_env.py')
+        if spec is None or spec.loader is None:
+            raise ValueError('card environment helper unavailable')
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.configure(ROOT)
         free_bytes=shutil.disk_usage(STATE).free
-    except (OSError,ValueError) as error:
+    except (OSError,ValueError,subprocess.SubprocessError) as error:
         raise ReleaseStorageBlocked('Cannot verify disk headroom for UI update') from error
     if free_bytes < MIN_FRONTEND_RELEASE_FREE_BYTES:
         raise ReleaseStorageBlocked('Insufficient disk headroom for UI update')
