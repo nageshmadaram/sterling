@@ -11,13 +11,56 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 
-from scripts.run_stepup_unified_daily import require_card_path
-
 ROOT=Path(__file__).resolve().parents[2]
 MIN_FREE=3*1024**3
+
+
+def require_card_path(path):
+    """Stdlib-only preflight: do not import application before test isolation."""
+    marker=Path.home()/".config/sterling/storage-card.json"
+    st=marker.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("unsafe card configuration")
+    mount=Path(json.loads(marker.read_text())["mountpoint"])
+    if not mount.is_absolute() or not mount.is_mount() or mount.resolve()!=mount:
+        raise ValueError("Sterling card unavailable")
+    target=path.resolve()
+    if not target.is_relative_to(mount):
+        raise ValueError("validation path outside Sterling card")
+    parent=target
+    while not parent.exists():
+        parent=parent.parent
+    if parent.stat().st_dev!=mount.stat().st_dev:
+        raise ValueError("validation path on wrong filesystem")
+
+
+SOURCE_IMPORT_CHECK = """
+import importlib
+from pathlib import Path
+paths=sorted(Path("app/services").glob("stepup_unified*.py"))
+paths+=list(map(Path,("app/services/stepup_dynamic_scan.py",
+    "app/services/stepup_dynamic_book.py","app/services/stepup_market_breadth.py",
+    "app/services/stepup_next.py","app/services/stepup_next_dynamic_ticker.py",
+    "app/services/stepup_next_qualification.py","app/services/stepup_next_observed_history.py",
+    "app/services/strategy_universe.py","app/services/strategy_universe_config.py",
+    "app/api/v1/endpoints/stepup.py","scripts/run_stepup_unified_research.py",
+    "scripts/run_stepup_unified_daily.py","scripts/publish_stepup_unified_summary.py",
+    "scripts/compare_stepup_unified_sessions.py")))
+for path in paths:
+    compile(path.read_text(encoding="utf-8"),str(path),"exec")
+    importlib.import_module(".".join(path.with_suffix("").parts))
+from app.api.v1.endpoints.stepup import router
+routes={r.path:set(r.methods or ()) for r in router.routes}
+for path in ("/stepup/unified-history","/stepup/dynamic-scan",
+             "/stepup/next-observed-history","/stepup/next-runtime-status"):
+    if routes.get(path)!={"GET"}:
+        raise ValueError("read-only route contract failed: "+path)
+print("UNIFIED_SOURCE_IMPORTS_AND_ROUTES=PASS",len(paths))
+"""
 
 
 def git(*args):
@@ -37,7 +80,8 @@ def select_tests(paths):
         (Path(p).name.startswith("test_stepup") and p.endswith(".py")
          or Path(p).name=="test_strategy_universe.py"))
     frontend=sorted(p.removeprefix("frontend/") for p in paths
-        if p.startswith("frontend/") and "stepup" in Path(p).name.lower()
+        if p.startswith("frontend/src/") and "stepup" in Path(p).name.lower()
+        and ".e2e." not in Path(p).name.lower()
         and re.search(r"\.(test|spec)\.[jt]sx?$",p))
     if "tests/unit/test_stepup_original_integration.py" not in backend:
         raise ValueError("current original Unified integration suite missing")
@@ -57,6 +101,7 @@ def run(commit,output):
         raise ValueError("STERLING_LIVE_EXECUTION=0 required")
     check_revision(commit)
     require_card_path(ROOT)
+    require_card_path(ROOT/"frontend/node_modules")
     if not output.is_absolute() or output.exists() or output.is_symlink():
         raise ValueError("absolute unused validation directory required")
     output=output.resolve()
@@ -73,6 +118,7 @@ def run(commit,output):
     # No inherited broker credentials, private dotenv paths, or operator DB.
     env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","LC_ALL","LC_CTYPE","TZ")}
     env.update(HOME=str(dirs["home"]),TMPDIR=str(dirs["tmp"]),
+        TMP=str(dirs["tmp"]),TEMP=str(dirs["tmp"]),
         XDG_CACHE_HOME=str(dirs["cache"]),XDG_CONFIG_HOME=str(dirs["config"]),
         XDG_DATA_HOME=str(dirs["data"]),npm_config_cache=str(dirs["cache"]/"npm"),
         STERLING_LIVE_EXECUTION="0",STERLING_UNDER_TEST="1",
@@ -81,9 +127,11 @@ def run(commit,output):
         PYTHONPATH=str(ROOT/"backend")+os.pathsep+str(ROOT),
         PYTHONDONTWRITEBYTECODE="1",PYTHONUNBUFFERED="1",GIT_OPTIONAL_LOCKS="0")
     stages=[
+        ("backend_imports",[sys.executable,"-c",SOURCE_IMPORT_CHECK],ROOT/"backend"),
         ("backend_stepup",[sys.executable,"-m","pytest","-q","-p","no:cacheprovider",*backend],ROOT/"backend"),
         ("frontend_stepup",[str(ROOT/"frontend/node_modules/.bin/vitest"),"run",*frontend],ROOT/"frontend"),
-        ("frontend_types",[str(ROOT/"frontend/node_modules/.bin/tsc"),"--noEmit"],ROOT/"frontend")]
+        ("frontend_types",[str(ROOT/"frontend/node_modules/.bin/tsc"),"--noEmit"],ROOT/"frontend"),
+        ("frontend_build",["npm","run","build","--","--outDir",str(output/"frontend-build")],ROOT/"frontend")]
     results={}
     for name,cmd,cwd in stages:
         card_check(output)
