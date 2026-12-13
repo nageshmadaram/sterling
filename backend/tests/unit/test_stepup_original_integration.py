@@ -96,12 +96,13 @@ class OriginalIntegration(unittest.TestCase):
     def test_ticker_queue_does_not_process_future_receipt(self):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         future=int(now.timestamp()*1000)+1
-        book=Mock(day="2026-12-11",overflow=False)
+        # Supply actual membership so the test isolates the receipt-time check.
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"NSE:RELIANCE"})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque([(1,{},None,future)]),
                "ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
-                   return_value={"connected":True,"account_id":"account"}):
+                   return_value={"connected":True,"account_id":"account","subscribed":[1]}):
             self.assertFalse(drain("owner",state,now))
         self.assertEqual(len(state["queue"]),1)
         book.observe.assert_not_called()
