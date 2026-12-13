@@ -32,3 +32,12 @@ class LifecycleArchiveTests(unittest.TestCase):
                 self.assertNotIn("scope",result)
                 self.assertEqual(archive.load("b"*24,day)["events"],[])
                 self.assertFalse(result["active_state_restorable"])
+
+    def test_unresolved_position_is_archived_without_price_or_pnl(self):
+        day="2026-12-14"
+        event={"policy":"unified","kind":"PAPER_UNRESOLVED","receipt_ms":int(datetime.fromisoformat(day+"T15:29:00+05:30").timestamp()*1000),"signal_id":["identity",1],"reason":"CAPTURE_ENDED","live_execution":False}
+        result=normalize(event,day)
+        self.assertEqual(result["kind"],"PAPER_UNRESOLVED")
+        self.assertEqual(result["reason"],"CAPTURE_ENDED")
+        self.assertNotIn("trade",result)
+        self.assertNotIn("premium_proxy",result)
