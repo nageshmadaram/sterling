@@ -14,4 +14,4 @@ fi
 root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 sha="$(git -C "$root" rev-parse --verify HEAD)"
 printf 'Testing committed Sterling QA toolkit at %s\n' "$sha"
-git -C "$root" archive --format=tar "$sha" tools/instabox-qa | ssh "${ssh_args[@]}" 'set -eu; umask 077; d=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; tar -xf - -C "$d"; cd "$d/tools/instabox-qa"; node --test tests/*.test.mjs'
+git -C "$root" archive --format=tar "$sha" tools/instabox-qa | ssh "${ssh_args[@]}" 'set -eu; umask 077; d=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; tar -xf - -C "$d"; cd "$d/tools/instabox-qa"; node -e "if(parseInt(process.versions.node)<20||(parseInt(process.versions.node)===20&&Number(process.versions.node.split(String.fromCharCode(46))[1])<11))process.exit(2)"; node --test tests/*.test.mjs'
