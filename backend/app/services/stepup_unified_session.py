@@ -10,7 +10,8 @@ from app.services.strategy_universe import token_of
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract, add_required_contract
-from app.services.stepup_unified_paper import PaperLane
+from app.services.stepup_unified_paper import PaperLane, validate_entry_controls
+from app.services.stepup_adaptive import validate_trailing_controls
 from app.services.stepup_unified_correlation import aligned_correlation
 from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
 from app.services.stepup_next_qualification import select_original
@@ -23,8 +24,27 @@ def revalidate_unified_rank(decision, key, eligible_keys):
     return decision
 
 
+def prospective_friction(friction, controls, signal_source):
+    """Only predeclared entry/trailing changes are permitted; no hidden risk changes."""
+    if controls is None:
+        return None
+    if signal_source!="original":
+        raise ValueError("prospective challenger requires original ticker source")
+    allowed={"entry_controls","trailing_controls"}
+    if not isinstance(controls,dict) or not controls or not set(controls)<=allowed:
+        raise ValueError("explicit prospective entry/trailing controls required")
+    result={**friction,**controls}
+    baseline=(validate_entry_controls(friction.get("entry_controls")),
+              validate_trailing_controls(friction.get("trailing_controls")))
+    challenger=(validate_entry_controls(result.get("entry_controls")),
+                validate_trailing_controls(result.get("trailing_controls")))
+    if challenger==baseline:
+        raise ValueError("prospective controls must differ from baseline")
+    return result
+
+
 class UnifiedPaperSession:
-    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", **friction):
+    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", prospective_challenger=None, **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,index_master(master),segments
         self.plan=scanner_plan(catalog,selected,segments=segments)
@@ -57,6 +77,15 @@ class UnifiedPaperSession:
                 raise ValueError("invalid or duplicate slippage scenarios")
             self.lanes={f"{p}@{bps:g}bps":PaperLane(p,limits,slippage_bps=bps,**friction)
                         for bps in sorted(slippage_scenarios) for p in self.policies}
+        trial=prospective_friction(friction,prospective_challenger,signal_source)
+        self.challenger_lanes={}
+        self.challenger_controls=None
+        if trial is not None:
+            self.challenger_controls={k:dict(v) if v is not None else None
+                                      for k,v in prospective_challenger.items()}
+            self.challenger_lanes={name:PaperLane("unified",limits,
+                **{**trial,"slippage_bps":lane.slippage_bps})
+                for name,lane in self.lanes.items() if lane.policy=="unified"}
         self.pending_frame=None
         self.last_option_receipt=-1
         self.finished=False
@@ -187,7 +216,7 @@ class UnifiedPaperSession:
         # request can trigger an earlier causal exit intent. Held contracts
         # remain required even when an exit has been queued.
         original_outcomes=self.original.observed_outcomes() if self.original is not None else None
-        for lane in self.lanes.values():
+        for lane in (*self.lanes.values(),*self.challenger_lanes.values()):
             lane.prepare_exits(signal_rows,receipt,original_outcomes=original_outcomes)
             for c in lane.required_contracts().values():
                 add(c)
@@ -269,7 +298,7 @@ class UnifiedPaperSession:
                     self.correlation_keys.get(b),ms(receipt),self.limits.min_paired_returns)
             return cache[pair]
         original_outcomes=self.original.observed_outcomes() if self.original is not None else None
-        for lane in self.lanes.values():
+        for lane in (*self.lanes.values(),*self.challenger_lanes.values()):
             lane.step(execution_rows,checked,current_selected,quotes,observed,started,receipt,correlation=correlation,
                       original_outcomes=original_outcomes)
         self.pending_frame=None
@@ -305,5 +334,9 @@ class UnifiedPaperSession:
                 "first_receipt":self.first_receipt,"last_receipt":self.last_receipt,
                 "underlying_audit":dict(self.book.audit),
                 "policies":{name:lane.finish() for name,lane in self.lanes.items()},
+                **({"prospective_challenger":{"controls":self.challenger_controls,
+                    "policies":{name:lane.finish() for name,lane in self.challenger_lanes.items()},
+                    "research_only":True,"profitability_verified":False,"promotion_eligible":False}}
+                    if self.challenger_lanes else {}),
                 "live_execution":False,"promotion_eligible":False,
                 "qualification":"Common observed inputs; paper-only research; missing depth is never fabricated."}
