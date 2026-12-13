@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 from datetime import date, datetime, timedelta
 import fcntl
+from hashlib import sha256
+from pathlib import Path
 import json
 import math
 import os
@@ -29,7 +31,7 @@ from app.services.stepup_unified import admit
 
 IST=card.IST
 SCHEMA="stepup-dynamic-minute-research-v1"
-POLICY="completed-close-context-v1:"+card.POLICY
+POLICY=sha256((card.POLICY+"\n").encode()+b"".join(p.read_bytes() for p in (Path(__file__),Path(__file__).with_name("stepup_market_breadth.py"),Path(__file__).with_name("stepup_unified.py"),Path(__file__).with_name("strategy_universe.py"),Path(__file__).with_name("stepup_classification.py")))).hexdigest()
 MAX_BYTES=16*1024*1024
 MAX_KEYS=1000
 MAX_ROWS=4096
@@ -46,8 +48,8 @@ def _day(day):
     return d
 
 
-def _open(scope,create=False):
-    return card._open(scope,create=create,namespace="stepup-dynamic-minute")
+def _open(scope,create=False, *, data_root=None):
+    return card._open(scope,create=create,namespace="stepup-dynamic-minute",data_root=data_root)
 
 
 def _read(fd,scope,day):
@@ -329,7 +331,7 @@ async def get(user,day,account):
     return public(doc,day)
 
 
-async def recover(user,day,account,*,retry_failed=False):
+async def recover(user,day,account,*,retry_failed=False,data_root=None):
     """One bounded batch per explicit request; no background worker or live calls."""
     acct,reason=signals._connection_reason(user)
     if acct is None or str(acct.id)!=account or reason:
@@ -343,7 +345,7 @@ async def recover(user,day,account,*,retry_failed=False):
             return public(None,day,"REGULAR_SESSION_REQUIRED")
         if not signals._historical_recovery_window(now):
             return public(None,day,"HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET")
-        fd=_open(scope,create=True)
+        fd=_open(scope,create=True,data_root=data_root) if data_root is not None else _open(scope,create=True)
     except (OSError,ValueError,TypeError,KeyError,LookupError):
         return public(None,day,"DYNAMIC_RECOVERY_PREFLIGHT_FAILED")
     try:
