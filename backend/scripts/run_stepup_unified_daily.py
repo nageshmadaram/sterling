@@ -163,6 +163,8 @@ def preflight(config):
     limits=Limits(**settings["limits"])
     friction=dict(settings["friction"])
     controls=friction.pop("prospective_challenger",None)
+    if "target_extension_controls" in friction:
+        raise ValueError("target extension requires a prospective challenger, not baseline friction")
     signal_source=config.get("signal_source","original")
     if signal_source!="original" and "max_signal_age_ms" in (friction.get("entry_controls") or {}):
         raise ValueError("original ticker required for signal age control")
