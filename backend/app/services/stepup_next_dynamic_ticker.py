@@ -138,6 +138,7 @@ def on_ticker_ticks(user_id, account_id, ticks, *, unix_ms):
 async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, subscribe):
     from app.services.exchanges.kite import ticker_manager
     state = _collectors.get(user_id)
+    continuity_tokens=set()
     if state is None or state["identity"] != identity or state["account"] != account_id:
         previous = state
         state = {"identity": identity, "account": account_id, "stamp": stamp,
@@ -148,6 +149,7 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
             # the unchanged, continuously subscribed candidates.
             retained=state["book"].retain_continuous(previous["book"])
             if retained:
+                continuity_tokens.update(retained)
                 state["queue"].extend(item for item in previous["queue"] if item[0] in retained)
                 state["ever_connected"]=previous.get("ever_connected",False)
                 state["disconnect_pending"]=previous.get("disconnect_pending",False)
@@ -162,8 +164,11 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     subscribed = set(status.get("subscribed") or [])
     # Detect a lost subscription before an immediate subscribe can conceal it.
     # Only previously requested listings have an established path to protect.
-    if state["subscribed"] and status.get("account_id")==account_id:
-        missing=set(tokens)-subscribed
+    if state["subscribed"]:
+        continuity_tokens.update(tokens)
+    if continuity_tokens:
+        missing=(continuity_tokens-subscribed if status.get("account_id")==account_id
+                 else continuity_tokens)
         if missing:
             received=int(datetime.now(IST).timestamp()*1000)
             for token in sorted(missing):
@@ -203,6 +208,11 @@ def drain(user_id, state, now):
         for token in sorted(missing):
             book.invalidate_listing(token,"Ticker subscription missing; observed ladder path interrupted",
                                     int(now.timestamp()*1000))
+        # Remove even not-yet-due observations so a later resubscribe cannot
+        # accidentally reuse queued observations from the interrupted path.
+        retained=[item for item in queue if item[0] not in missing]
+        queue.clear()
+        queue.extend(retained)
     if connected:
         state["ever_connected"]=True
     elif state.get("ever_connected"):
