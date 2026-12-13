@@ -326,6 +326,19 @@ def run(config):
             rank_failed=result.returncode!=0
             print("UNIFIED_RANK_COMPARE="+("COMPLETE" if result.returncode==0 else "FAILED"),
                   "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
+        # PHP is only an independent reference stream. A causal observation
+        # join can quantify comparable coverage, not model absent option fills.
+        if config.get("php_reference_authorized") is True:
+            reference_dir=run_dir/"php-reference"
+            if ((reference_dir/"summary.json").is_file()
+                    and (run_dir/"reconstructed-history.json").is_file()):
+                result=subprocess.run([sys.executable,"-m","scripts.compare_stepup_unified_php_observations",
+                    "--history",str(run_dir/"reconstructed-history.json"),
+                    "--reference",str(reference_dir),"--output",str(run_dir/"php-observation-overlap.json"),
+                    "--minimum-free-bytes",str(reserve)],env=env,check=False)
+                print("UNIFIED_PHP_OVERLAP_EXIT_CODE="+str(result.returncode),flush=True)
+            else:
+                print("UNIFIED_PHP_OVERLAP=EVIDENCE_UNAVAILABLE",flush=True)
         # Failed reference collection is independent of original evidence;
         # failed post-processing is visible in systemd without deleting data.
         if summary_failed or publication_failed or reconstruction_failed or rank_failed:
