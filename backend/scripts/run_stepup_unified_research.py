@@ -410,6 +410,9 @@ def reproduce(source, *, completed, alternative_settings=None):
     if digest(master_path)!=manifest["master_sha256"]:
         raise ValueError("capture instrument master fingerprint mismatch")
     alternate=alternative_settings is not None
+    if alternate and (manifest["settings"]["friction"].get("prospective_challenger") is not None
+                      or alternative_settings["friction"].get("prospective_challenger") is not None):
+        raise ValueError("prospective capture and retrospective sensitivity must remain separate")
     session,catalog=make_session({**manifest,"settings":alternative_settings} if alternate else manifest,read(master_path))
     qmap={k:catalog[k]["quote_key"] for k in session.plan["scan_keys"]}
     unavailable_alternate_requests=0
