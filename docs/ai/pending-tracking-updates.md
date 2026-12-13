@@ -1396,7 +1396,7 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "branch": "fix/stepup-compact-history-20261213",
   "goal": "Show a single bounded signal board per selected Unified session, not repeated explanation sections or an unbounded stack.",
   "scope": "Unified historical presentation only; preserve existing Sectoral history, PHP, strategy math, data, research timers and disabled live execution.",
-  "blocker": "Private KITE runtime tracker unavailable to repository connector. Actual repeated production DOM not captured. Initial CI 66 passed, 1 failed due to stale navigation selector; revised checks pending.",
+  "blocker": "Private KITE runtime tracker unavailable to repository connector. Actual repeated production DOM not captured. Production browser verification pending. Review P1 exchange identity finding addressed in both layouts.",
   "plan": [
     "Render a shared deduplicated source list and 10-row pages.",
     "Toggle PHP-style list and expandable cards without refetching.",
@@ -1408,7 +1408,7 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Select a different date or Date range and confirm only selected session is shown; verify Today and Sectoral unchanged."
   ],
   "validation": [
-    "Initial CI run 49120916267: 66 passed, 1 failed (old navigation test); new compact history test passed. Test selector and unchanged Sectoral empty-state assertion corrected. Revised CI and production browser verification pending."
+    "PR #1034. CI run 49126691884: 67/67 tests and production build passed after fixing stale navigation test. Subsequent P1 exchange identity correction and regression test committed; latest CI pending. Production browser verification pending."
   ],
   "reconciliation": "Find or create live KITE item, save PR and deployment evidence, and read back."
 }
