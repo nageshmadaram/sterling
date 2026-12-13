@@ -36,6 +36,7 @@ class UnifiedPaperSession:
         self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
         self.policies=POLICIES+("sectoral",) if self.original is not None else POLICIES
         self.last_ticker_receipt=-1
+        self.last_ticker_boundary=-1
         self.ticker_observations=0
         self.ticker_rejected=0
         self.ticker_blocked_frames=0
@@ -78,19 +79,30 @@ class UnifiedPaperSession:
             return
         if not isinstance(events,list) or type(connected) is not bool:
             raise ValueError("explicit ticker evidence required")
-        self.ticker_connected=connected
-        if not connected:
-            # An interrupted batch has no provable contiguous path. Do not
-            # settle a stop/target from an observation after an unknown gap.
-            self.original.invalidate_seeded("Ticker continuity unavailable in recorded frame",ms(receipt))
+        boundary=ms(receipt)
+        if boundary<self.last_ticker_boundary:
+            raise ValueError("noncausal ticker batch boundary")
+        # Validate the entire envelope before mutating the original ladder.
+        # Equal milliseconds are permitted at adjacent boundaries because
+        # the recorder's receipt clocks have millisecond resolution.
+        prior=max(self.last_ticker_receipt,self.last_ticker_boundary)
         for event in events:
             if not isinstance(event,dict) or set(event)!={"token","received_ms","tick","opening"}:
                 raise ValueError("invalid recorded ticker event")
             token, received=event["token"],event["received_ms"]
             if (type(token) is not int or token not in self.original.token_to_key or
-                    type(received) is not int or not self.last_ticker_receipt<=received<=ms(receipt)
+                    type(received) is not int or not prior<=received<=boundary
                     or not isinstance(event["tick"],dict)):
                 raise ValueError("noncausal or foreign ticker event")
+            prior=received
+        self.last_ticker_boundary=boundary
+        self.ticker_connected=connected
+        if not connected:
+            # An interrupted batch has no provable contiguous path. Do not
+            # settle a stop/target from an observation after an unknown gap.
+            self.original.invalidate_seeded("Ticker continuity unavailable in recorded frame",boundary)
+        for event in events:
+            token, received=event["token"],event["received_ms"]
             self.last_ticker_receipt=received
             self.ticker_observations+=1
             if not connected:
