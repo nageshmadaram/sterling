@@ -376,8 +376,10 @@ class PassiveRuntimeEvidence(unittest.TestCase):
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         identity=("2026-12-11",1,"universe","revision",None)
         state={"identity":identity,"supervisor_last_cycle_at":now.isoformat()}
+        catalog={"NSE:TEST":{"key":"NSE:TEST","quote_key":"NSE:TEST",
+            "symbol":"TEST","kind":"stock","instrument_token":1}}
         collector={"identity":identity,"account":"account","stamp":1,
-                   "book":DynamicNextTickerBook("2026-12-11",{},{"candidates":{}}),
+                   "book":DynamicNextTickerBook("2026-12-11",catalog,{"candidates":{"one":"NSE:TEST"}}),
                    "subscribed":True,"queue":deque()}
         with patch.dict(scan._states,{"scope":state},clear=True), \
              patch.dict(ticker._collectors,{"owner":collector},clear=True), \
@@ -386,12 +388,19 @@ class PassiveRuntimeEvidence(unittest.TestCase):
              patch.object(scan.universe,"config_key",return_value="scope"), \
              patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
              patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
-             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account"}), \
+             patch.object(ticker_manager,"status",return_value={"connected":True,"account_id":"account","subscribed":[1]}) as status, \
              patch.object(ticker,"drain") as drain, \
              patch.object(scan,"paced_quote",AsyncMock()) as quote:
             result=scan.runtime_status(user,"account")
+            status.return_value={"connected":True,"account_id":"account","subscribed":[]}
+            partial=scan.runtime_status(user,"account")
         self.assertTrue(result["worker_enrolled"])
         self.assertTrue(result["ticker_connected"])
+        self.assertEqual(result["subscribed_tokens"],1)
+        self.assertTrue(partial["ticker_transport_connected"])
+        self.assertFalse(partial["ticker_connected"])
+        self.assertEqual(partial["missing_subscription_tokens"],1)
+        self.assertEqual(partial["reason"],"TICKER_SUBSCRIPTION_INCOMPLETE")
         self.assertEqual(result["supervisor_last_cycle_at"],now.isoformat())
         self.assertNotIn("account_id",result)
         self.assertNotIn("user_id",result)
@@ -885,7 +894,7 @@ class TickerRejectionContinuity(unittest.TestCase):
         received=int(now.timestamp()*1000)
         book=Mock(day="2026-12-11",overflow=False,token_to_key={1:"a",2:"b"})
         state={"account":"account","book":book,"subscribed":True,
-               "queue":deque([(2,{},None,received)]),
+               "queue":deque([(2,{},None,received),(2,{},None,received+1)]),
                "ever_connected":True,"disconnect_pending":False}
         with patch("app.services.exchanges.kite.ticker_manager.status",
                    return_value={"connected":True,"account_id":"account","subscribed":[1]}):
@@ -907,6 +916,32 @@ class TickerRejectionContinuity(unittest.TestCase):
             self.assertTrue(drain("owner",state,now))
         book.invalidate_seeded.assert_called_once_with(
             "Ticker queue overflow; observed ladder path interrupted",int(now.timestamp()*1000))
+
+
+class SubscriptionReconfiguration(unittest.IsolatedAsyncioTestCase):
+    async def test_retained_listing_missing_subscription_is_invalidated_before_resubscribe(self):
+        from app.services.stepup_next_dynamic_ticker import prepare
+        from app.services.exchanges.kite import ticker_manager
+        day="2026-12-11"
+        item={"key":"NSE:TEST","quote_key":"NSE:TEST","symbol":"TEST",
+              "kind":"stock","instrument_token":1}
+        catalog={"NSE:TEST":item}
+        plan={"candidates":{"one":"NSE:TEST"}}
+        old=DynamicNextTickerBook(day,catalog,plan)
+        original=old.books["NSE:TEST"]
+        prior={"identity":("old",),"account":"account","stamp":1,
+               "book":old,"queue":deque([(1,{},None,1)]),
+               "subscribed":True,"ever_connected":True,"disconnect_pending":False}
+        with patch.dict(_collectors,{"owner":prior},clear=True), \
+             patch.object(ticker_manager,"status",return_value={"account_id":"account","connected":True,"subscribed":[]}), \
+             patch.object(ticker_manager,"subscribe",AsyncMock(return_value={"ok":True})) as subscribe, \
+             patch.object(DynamicNextTickerBook,"invalidate_listing") as invalidate:
+            state=await prepare("owner","account",1,day,catalog,plan,("new",),subscribe=True)
+        self.assertIs(state["book"].books["NSE:TEST"][1],original[1])
+        self.assertFalse(state["queue"])
+        self.assertEqual(invalidate.call_count,1)
+        self.assertEqual(invalidate.call_args.args[0],1)
+        subscribe.assert_awaited_once()
 
 
 class OptionDepthAttribution(unittest.TestCase):
