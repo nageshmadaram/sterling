@@ -89,3 +89,26 @@ market capture, live execution or production restart is part of this change.
 This scoped change is not OS-level write confinement: other manual entrypoints,
 existing services, package/build subprocesses, and mount-loss behavior still
 require host audit and verification. Do not claim project-wide enforcement.
+
+## Managed runtime/build cache enforcement (14 December preparation)
+
+Routine deployment on the configured card installs an owner-only environment
+file in `SterlingWork/config/card-runtime-cache.env` and small systemd
+drop-ins for the backend and web. These route TMPDIR/TMP/TEMP, npm, pip,
+uv and XDG cache paths to the verified encrypted volume without changing HOME,
+the application state root or broker database path. The immutable UI staging
+tool and web supervisor independently verify the managed workspace before
+build/bootstrap writes. Standalone non-managed installations are unchanged.
+
+The auxiliary InstaBox bridge no longer silently defaults to root-backed
+XDG state on a managed card host. Existing legacy receipts/disable markers
+are preserved and require an explicit state migration before remote jobs
+can resume. Research wrappers use card-backed XDG state as well.
+
+This is targeted managed-path enforcement, not a sandbox for every OS process
+or manually executed recovery command. Previously retained recovery/backup
+directories in the home filesystem are **not** deleted or moved by deploy.
+Their contents and redundancy must be checked separately before reclaiming
+space. OS journals, system packages and small service/bootstrap metadata
+remain host concerns. Actual running service environment and available
+space must be verified on the operator machine after deployment.

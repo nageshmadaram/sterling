@@ -118,6 +118,13 @@ def stage(sha: str, refname: str = 'origin/main') -> None:
         fail('could not resolve the approved presentation ref')
     if sha != ref:
         fail('approved presentation ref moved or mismatched requested SHA')
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('_sterling_card_build_env', ROOT/'scripts/sterling_card_build_env.py')
+    if spec is None or spec.loader is None:
+        fail('card environment helper unavailable')
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.configure(ROOT)
     if STATE.is_symlink() or RELEASES.is_symlink():
         fail('runtime staging directories may not be symlinks')
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)

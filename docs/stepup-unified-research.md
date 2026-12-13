@@ -621,3 +621,39 @@ installed research timer does not automatically adopt a new source pin.
 The 10 December legacy 42-instrument quote-only tape cannot establish
 historical full-universe Unified qualification. No exact reconstruction of
 that date or real-world profitability is claimed.
+
+## Daily readiness and independent PHP evidence
+
+After the routine deployment, the operator can explicitly repin the existing
+daily research service using:
+
+```sh
+bash scripts/sync-stepup-unified-research-on-card.sh
+```
+
+Optional `--php-reference-authorized` confirms automated access to the
+external PHP source is permitted. It enables a bounded source-only collector
+running beside the original capture, with no extra Kite quote requests.
+It preserves receipt clocks, parsed observations and deduplicated raw HTML,
+stops on source access/layout restrictions, and never feeds the trading
+strategy. Output is in the daily attempt's `php-reference/` directory.
+A causal join to genuine reconstructed history produces
+`php-observation-overlap.json`. This describes common-instrument valid
+observed transitions, not a matched option lifecycle or comparative net P&L.
+
+Optional `--adopted-day YYYY-MM-DD` re-freezes existing account-scoped manual
+overlay settings before the requested session; it requires identical
+non-overlay baseline settings, a clean exact source pin and validated
+overlays. It arms a replacement observer before stopping an obsolete inactive
+same-day observer timer. Missing or conflicting settings fail closed; no
+new strategy parameters are inferred. Old pins, plans, and configuration
+backups are preserved.
+
+A completed capture is retained even if summary generation/publication,
+reconstruction, ranking or authorized PHP processing fails. The independent
+steps are attempted and their failures are separately visible in systemd.
+No historical data, fill or profitability is fabricated. The all-rank replay
+uses the same captured candidate pairs; unobserved alternate held/pending
+contracts remain missing. A fair PHP-versus-Unified costed lifecycle
+comparison still requires matching common-instrument execution evidence and
+an equivalent execution policy.

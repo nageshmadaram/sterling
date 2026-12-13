@@ -33,7 +33,7 @@ if d.get("verified") is not True or d.get("mountpoint") != sys.argv[1]: sys.exit
   export STERLING_WORK
   for path in "$STERLING_WORK" "$STERLING_WORK/tmp" "$STERLING_WORK/cache" \
     "$STERLING_WORK/cache/npm" "$STERLING_WORK/cache/pip" "$STERLING_WORK/cache/uv" \
-    "$STERLING_WORK/config" "$STERLING_WORK/research"; do
+    "$STERLING_WORK/config" "$STERLING_WORK/research" "$STERLING_WORK/state"; do
     [[ ! -L "$path" ]] || return 2
     sterling_card_path "$(dirname -- "$path")" || return 2
     if [[ ! -d "$path" ]]; then mkdir -m 700 -- "$path" || return 2; fi
@@ -45,7 +45,7 @@ if d.get("verified") is not True or d.get("mountpoint") != sys.argv[1]: sys.exit
     }
   done
   export TMPDIR="$STERLING_WORK/tmp" TMP="$STERLING_WORK/tmp" TEMP="$STERLING_WORK/tmp"
-  export XDG_CACHE_HOME="$STERLING_WORK/cache"
+  export XDG_CACHE_HOME="$STERLING_WORK/cache" XDG_STATE_HOME="$STERLING_WORK/state"
   export npm_config_cache="$STERLING_WORK/cache/npm"
   export PIP_CACHE_DIR="$STERLING_WORK/cache/pip" UV_CACHE_DIR="$STERLING_WORK/cache/uv"
   export PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0
