@@ -924,9 +924,18 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     book = StepUpNextBook(session_date)
     loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
     await asyncio.to_thread(book.restore_history, loaded)
-    # Retain observations even if the broker session is expired. Minute
-    # reconstruction, unlike local tape access, requires a live entitlement.
-    if reason is None:
+    # Completed historical candles are immutable for normal reads. Keep the
+    # minute proxy separate from recorded observations and live runtime state.
+    from app.services import stepup_minute_history_cache as minute_cache
+    scope = stepup_tape.scope_digest(user.user_id, acct_id)
+    cached = (await asyncio.to_thread(minute_cache.load, scope, session_date, STEPUP_UNIVERSE_42)
+              if day < now.date() else None)
+    if cached is not None:
+        book.minute_proxy.update(cached)
+        book.minute_proxy_as_of.update({sym: session_date + "T15:30:00+05:30" for sym in cached})
+    # Retain observations even if the broker session is expired. Uncached
+    # minute reconstruction requires a live entitlement.
+    if reason is None and cached is None:
         try:
             client = await accounts.acquire_client(acct)
             stamp = original_stamp
@@ -974,6 +983,9 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
             or current.is_paper or accounts.is_sim_account(current)
             or getattr(current, "last_login_at_ms", None) != original_stamp):
         return {**empty, "reason": "ACCOUNT_CHANGED"}
+    if (cached is None and reason is None and day < now.date()
+            and set(book.minute_proxy) == set(STEPUP_UNIVERSE_42) and not book.minute_proxy_errors):
+        await asyncio.to_thread(minute_cache.save, scope, session_date, STEPUP_UNIVERSE_42, book.minute_proxy)
     return {**empty, "reason": reason, "next_strategy": book.snapshot(now, market_open=False)}
 
 
