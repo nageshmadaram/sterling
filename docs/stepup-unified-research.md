@@ -654,6 +654,20 @@ reconstruction, ranking or authorized PHP processing fails. The independent
 steps are attempted and their failures are separately visible in systemd.
 No historical data, fill or profitability is fabricated. The all-rank replay
 uses the same captured candidate pairs; unobserved alternate held/pending
-contracts remain missing. A fair PHP-versus-Unified costed lifecycle
-comparison still requires matching common-instrument execution evidence and
-an equivalent execution policy.
+contracts remain missing. The daily pipeline additionally attempts `php-common-paper-comparison.json`
+using the exact pinned original tape, verified original report reproduction,
+causally observed PHP transitions, and unambiguous common exchange-qualified
+instruments. Both lanes use the same top-five remaining reward/risk ranking,
+sampled underlying stop/target policy, original request-selected option pairs,
+portfolio limits, spread, slippage and statutory costs. The comparison is
+separate from the original full-universe production strategy and original
+intraday ticker-exit model. Missing alternate held/pending quotes, incomplete
+reference coverage, missing marks or unresolved positions invalidate complete
+net delta; closed-only net delta remains explicitly descriptive. It does not
+claim actual fills or out-of-sample profitability.
+
+New original-source captures also record `opening-readiness.json` containing
+eligible candidate count, supported ticker token count, and pre-open
+subscription frames sent (not broker acknowledgment). The completed report
+provides observed seeded instrument count. Capture writes recheck card mount
+and minimum reserve, and incomplete attempts remain intact.
