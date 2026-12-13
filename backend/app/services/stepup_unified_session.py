@@ -17,7 +17,7 @@ from app.services.stepup_next_qualification import select_original
 
 
 class UnifiedPaperSession:
-    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", premium_entry_filter=None, **friction):
+    def __init__(self, day, catalog, master, selected, segments, limits, *, slippage_scenarios=None, signal_source="experimental", premium_entry_filter=None, unified_rank_limit=5, **friction):
         self.day=date.fromisoformat(day)
         self.catalog,self.master,self.segments=catalog,index_master(master),segments
         self.plan=scanner_plan(catalog,selected,segments=segments)
@@ -27,6 +27,9 @@ class UnifiedPaperSession:
             raise ValueError("invalid signal source")
         if friction.get("target_extension") is not None and signal_source!="original":
             raise ValueError("target extension requires original ticker outcomes")
+        if not (type(unified_rank_limit) is int and unified_rank_limit==5 or unified_rank_limit=="all" and signal_source=="original"):
+            raise ValueError("unified rank limit must be 5 or original-source all")
+        self.unified_rank_limit=unified_rank_limit
         self.signal_source=signal_source
         self.premium_entry=PremiumEntryBook(premium_entry_filter) if premium_entry_filter is not None else None
         self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
@@ -104,7 +107,7 @@ class UnifiedPaperSession:
                                     feed_blocked=not self.ticker_connected)
         signals=tick["rows"]
         result=select_original(signals,rows,self.plan,self.sectors,market,trackers=self.trackers,at=at)
-        result["lanes"]["unified"]=result["unified"]
+        result["lanes"]["unified"]=(result["qualified_all"]["unified"] if self.unified_rank_limit=="all" else result["unified"])
         result["lanes"]["market"]=result["lanes"]["market"][:5]
         result["lanes"]["sectoral"]=result["sectoral"]
         sector_keys={r["key"] for r in result["sectoral"]}
@@ -252,6 +255,7 @@ class UnifiedPaperSession:
             raise ValueError("cannot finalize missing or incomplete session")
         self.finished=True
         return {"day":self.day.isoformat(),"frames":self.frames,
+                **({"unified_rank_limit":"all"} if self.unified_rank_limit=="all" else {}),
                 **({"premium_entry_filter":dict(self.premium_entry.config)}
                    if self.premium_entry is not None else {}),
                 **({"signal_source":"original","underlying_exit_model":"original_observed_stop_target_v1",
