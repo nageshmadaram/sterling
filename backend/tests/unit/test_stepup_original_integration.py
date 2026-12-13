@@ -1744,3 +1744,44 @@ class OriginalSignalAgeControl(unittest.TestCase):
             row=adapter.snapshot(now,market_open=True)["rows"]["NSE:TEST"]
         self.assertEqual(row["original_qualified_at"],first)
         self.assertEqual(row["received_at"],later)
+
+
+class OriginalPathCoverage(unittest.TestCase):
+    """Synthetic evidence states; no market returns or execution evidence."""
+
+    def test_opening_capture_does_not_imply_valid_ladder_path(self):
+        from types import SimpleNamespace
+        adapter=DynamicNextTickerBook.__new__(DynamicNextTickerBook)
+        adapter.books={
+            "NSE:A":("A",SimpleNamespace(symbols={"A":SimpleNamespace(unavailable=None)},invalid={})),
+            "NSE:B":("B",SimpleNamespace(symbols={"B":SimpleNamespace(unavailable=None)},invalid={"B":"Opening price changed"})),
+            "NSE:C":("C",SimpleNamespace(symbols={"C":SimpleNamespace(unavailable="Unsupported ladder state")},invalid={})),
+            "NSE:D":("D",SimpleNamespace(symbols={},invalid={"D":"Opening observation missing"})),
+            "NSE:E":("E",SimpleNamespace(symbols={},invalid={})),
+        }
+        self.assertEqual(adapter.path_coverage(),{
+            "ticker_supported":5,"ticker_seeded":3,"ticker_invalid_seeded":2,
+            "ticker_invalid_paths":{"NSE:B":"Opening price changed",
+                "NSE:C":"Unsupported ladder state","NSE:D":"Opening observation missing"}})
+
+    def test_seeded_openings_can_hide_insufficient_valid_path_coverage(self):
+        coverage={"candidate_observations":10,"fresh_candidate_observations":10,
+            "paired_candidate_observations":10,"reference_observations":10,
+            "ready_reference_observations":10,"sector_mapping_coverage":1.0,
+            "identity_quarantined":0,"invalid_option_depth":0,
+            "option_sides":{s:{"requested":10,"missing":0,"invalid_depth":0}
+                            for s in ("CE","PE")}}
+        report={"coverage":coverage,"signal_source":"original","ticker_supported":10,
+                "ticker_seeded":10,"ticker_observations":10,
+                "ticker_invalid_seeded":3,
+                "ticker_invalid_paths":{f"NSE:{i}":"Gap" for i in range(3)}}
+        issues=issues_for_coverage(report)
+        self.assertNotIn("ORIGINAL_TICKER_OPENING_COVERAGE_LOW",issues)
+        self.assertIn("ORIGINAL_TICKER_VALID_PATH_COVERAGE_LOW",issues)
+        self.assertIn("ORIGINAL_TICKER_PATH_INVALIDATED",issues)
+        report["ticker_invalid_seeded"]=2
+        report["ticker_invalid_paths"].pop("NSE:2")
+        self.assertNotIn("ORIGINAL_TICKER_VALID_PATH_COVERAGE_LOW",issues_for_coverage(report))
+        report["ticker_invalid_seeded"]=0
+        report["ticker_invalid_paths"]={}
+        self.assertEqual(issues_for_coverage(report),[])
