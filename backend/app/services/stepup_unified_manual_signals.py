@@ -142,14 +142,26 @@ def evaluate_frame(current,choices,checked,rows,selected,required,quotes,observe
     def corr(a,b):
         return aligned_correlation(book,correlation_keys.get(a),correlation_keys.get(b),ms(receipt),lane.limits.min_paired_returns)
     # The original raw list supplies the authoritative decision membership.
+    event_start=len(lane.events)
     lane.step(rows,{"raw_watches":raw,"lanes":{"unified":kept}},selected,quotes,observed,started,receipt,
               original_outcomes=outcomes,correlation=corr,premium_entry_gate=entry.rejection)
+    frame_rejections={tuple(e["signal_id"]):e["reason"] for e in lane.events[event_start:]
+                      if e["kind"] in ("ENTRY_REJECTED_OBSERVED","PORTFOLIO_REJECTED","ENTRY_CANCELLED")
+                      and isinstance(e.get("reason"),str)}
     gates=[]
     for r in choices:
         c=selected.get(r["key"])
-        reason=("UNDERLYING_NO_LONGER_CURRENT" if r["key"] not in keys else
-                "PENDING_CONTRACT_CHANGED" if r["key"] in invalid_pending else
-                "NO_MATCHING_CONTRACT" if not c else entry.rejection(c))
+        if r["key"] not in keys:
+            reason="UNDERLYING_NO_LONGER_CURRENT"
+        elif r["key"] in invalid_pending:
+            reason="PENDING_CONTRACT_CHANGED"
+        elif not c:
+            reason="NO_MATCHING_CONTRACT"
+        else:
+            _, economics_reason=lane.entry_check(c,quotes.get(c["key"]),receipt)
+            reason=frame_rejections.get((r["economic_id"],r["transitions"])) or economics_reason or entry.rejection(c)
+            if lane.session_halted:
+                reason="SESSION_LOSS_LIMIT"
         gates.append(dict(key=r["key"],side="CE" if r["direction"]=="BUY" else "PE",contract=c["key"] if c else None,
                           state="WAIT" if reason else "PREMIUM_CONFIRMED",reason=reason))
     current["report"]=report(lane,gates,receipt)
