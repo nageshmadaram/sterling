@@ -769,3 +769,33 @@ def test_minute_cache_does_not_create_root_fallback_without_marker(tmp_path,monk
     with pytest.raises(OSError):
         cache.save("a"*24,day,{STEPUP_UNIVERSE_42[0]:[]},{STEPUP_UNIVERSE_42[0]:[]})
     assert list(tmp_path.iterdir())==[]
+
+
+@pytest.mark.parametrize("hour", [0, 10])
+def test_cold_minute_history_read_never_fetches_broker(monkeypatch,hour):
+    from app.services import stepup_minute_history_cache as cache
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls(2026,12,14,hour,50,tzinfo=cache.IST).astimezone(tz)
+    acct=SimpleNamespace(id="acc-1",user_id="default",is_paper=False,
+                         connected=True,token_is_live=True,last_login_at_ms=1)
+    monkeypatch.setattr(stepup_signals,"datetime",FixedDateTime)
+    monkeypatch.setattr(stepup_signals,"is_trading_day",lambda *a:True)
+    monkeypatch.setattr(stepup_signals.accounts,"get_active",lambda uid:acct)
+    monkeypatch.setattr(stepup_signals.accounts,"is_sim_account",lambda a:False)
+    monkeypatch.setattr(cache,"load",lambda *a:None)
+    def forbidden(*a,**kw):
+        pytest.fail("passive history read must not acquire broker, replay tape or write cache")
+    monkeypatch.setattr(stepup_signals.accounts,"acquire_client",forbidden)
+    monkeypatch.setattr(stepup_tape,"load_session_tape",forbidden)
+    monkeypatch.setattr(cache,"save",forbidden)
+    user=UserContext(user_id="default",role="operator",view="live")
+    result=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True))
+    assert result["reason"]=="HISTORICAL_RECONSTRUCTION_NOT_RETAINED"
+    assert result["next_strategy"]["minute_proxy_symbols"]==0
+    assert result["next_strategy"]["minute_cache_status"]=="NOT_RETAINED"
+    assert result["next_strategy"]["live_execution"] is False
+    if hour==10:
+        retry=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True,refresh=True))
+        assert retry["reason"]=="HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET"
