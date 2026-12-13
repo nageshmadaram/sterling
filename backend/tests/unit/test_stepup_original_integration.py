@@ -1658,3 +1658,48 @@ class ManualReportStorage(unittest.TestCase):
                     with self.subTest(reserve=reserve), self.assertRaisesRegex(ValueError,"positive report storage reserve"):
                         research.write_capture_document(Path(tmp)/"invalid.json",{},reserve)
                 self.assertFalse((Path(tmp)/"invalid.json").exists())
+
+
+class CandidateOfflineAcceptance(unittest.TestCase):
+    """Source-selection and filesystem controls; not market evidence."""
+    def test_test_selection_excludes_browser_e2e_specs(self):
+        from scripts.verify_stepup_unified_candidate import select_tests
+        paths=[
+            "backend/tests/unit/test_stepup_original_integration.py",
+            "backend/tests/unit/test_stepup_adaptive.py",
+            "backend/tests/unit/test_strategy_universe.py",
+            "backend/tests/unit/test_other.py",
+            "frontend/src/components/StepUp.test.tsx",
+            "frontend/src/components/StepUp.e2e.test.tsx",
+            "frontend/e2e/StepUp.spec.ts",
+        ]
+        backend,frontend=select_tests(paths)
+        self.assertEqual(backend,["tests/unit/test_stepup_adaptive.py",
+            "tests/unit/test_stepup_original_integration.py","tests/unit/test_strategy_universe.py"])
+        self.assertEqual(frontend,["src/components/StepUp.test.tsx"])
+        with self.assertRaisesRegex(ValueError,"integration suite missing"):
+            select_tests(paths[1:])
+        with self.assertRaisesRegex(ValueError,"frontend test suite missing"):
+            select_tests([p for p in paths if not p.endswith("StepUp.test.tsx")])
+
+    def test_scheduled_child_paths_are_private_and_verified(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts import run_stepup_unified_daily as daily
+        with TemporaryDirectory() as d, patch.object(daily,"require_card_path") as guard:
+            root=Path(d)
+            env=daily.research_process_paths(root)
+            self.assertEqual(env["TMPDIR"],str(root/"tmp"))
+            self.assertEqual(env["TMP"],env["TMPDIR"])
+            self.assertEqual(env["TEMP"],env["TMPDIR"])
+            self.assertEqual(env["XDG_CACHE_HOME"],str(root/"cache"))
+            self.assertEqual(env["PYTHONPYCACHEPREFIX"],str(root/"cache"/"pycache"))
+            for path in (root/"tmp",root/"cache"):
+                self.assertEqual(path.stat().st_mode&0o777,0o700)
+                guard.assert_any_call(path)
+        with TemporaryDirectory() as d, patch.object(daily,"require_card_path",
+                side_effect=ValueError("card unavailable")):
+            root=Path(d)
+            with self.assertRaisesRegex(ValueError,"card unavailable"):
+                daily.research_process_paths(root)
+            self.assertEqual(list(root.iterdir()),[])
