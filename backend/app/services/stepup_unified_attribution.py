@@ -19,6 +19,10 @@ def isolated_change(original, alternative):
     if not isinstance(a, dict) or not isinstance(b, dict):
         return None
     changed = {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+    # Ranking is an independent ablation, not an adopted premium overlay.
+    # An omitted baseline setting has the existing frozen top-five semantics.
+    if changed == {"unified_rank_limit"} and a.get("unified_rank_limit",5)==5 and b.get("unified_rank_limit")=="all":
+        return "unified_rank_limit"
     if len(changed) != 1 or not changed <= OVERLAYS:
         return None
     return next(iter(changed))
@@ -116,6 +120,8 @@ def compare_replays(original, alternative, original_settings, alternative_settin
     overlay=isolated_change(original_settings,alternative_settings)
     if overlay is None:
         return {"status":"UNAVAILABLE","reason":"REQUIRES_ONE_ISOLATED_OVERLAY_CHANGE"}
+    if overlay=="unified_rank_limit" and (original.get("signal_source")!="original" or alternative.get("signal_source")!="original" or alternative.get("unified_rank_limit")!="all"):
+        raise ValueError("rank comparison requires matched original-source evidence")
     if (original["day"]!=alternative["day"] or original["frames_sha256"]!=alternative["frames_sha256"]
             or original["manifest_sha256"]!=alternative["manifest_sha256"]
             or original["frames"]!=alternative["frames"]

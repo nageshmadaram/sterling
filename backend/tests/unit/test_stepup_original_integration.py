@@ -344,6 +344,7 @@ class PassiveRuntimeEvidence(unittest.TestCase):
         self.assertEqual(result["reason"],"ACCOUNT_CHANGED")
         self.assertFalse(result["account_ready"])
         self.assertFalse(result["worker_enrolled"])
+        self.assertIsNone(result["universe_evidence"])
         self.assertFalse(result["live_execution"])
         context.assert_not_called()
         quote.assert_not_called()
@@ -358,7 +359,10 @@ class PassiveRuntimeEvidence(unittest.TestCase):
         acct=SimpleNamespace(id="account",last_login_at_ms=1)
         now=datetime(2026,12,11,10,0,tzinfo=IST)
         identity=("2026-12-11",1,"universe","revision",None)
-        state={"identity":identity,"supervisor_last_cycle_at":now.isoformat()}
+        evidence={"catalog_count":240,"selected_count":180,"scanner_count":155,
+                  "evaluated_at":now.isoformat(),"observed_listing_count":None}
+        state={"identity":identity,"supervisor_last_cycle_at":now.isoformat(),
+               "universe_evidence":evidence}
         collector={"identity":identity,"account":"account","stamp":1,
                    "book":DynamicNextTickerBook("2026-12-11",{},{"candidates":{}}),
                    "subscribed":True,"queue":deque()}
@@ -376,6 +380,9 @@ class PassiveRuntimeEvidence(unittest.TestCase):
         self.assertTrue(result["worker_enrolled"])
         self.assertTrue(result["ticker_connected"])
         self.assertEqual(result["supervisor_last_cycle_at"],now.isoformat())
+        self.assertEqual(result["universe_evidence"],evidence)
+        self.assertEqual(result["unsupported_candidates"],0)
+        self.assertIsNone(result["subscription_issue"])
         self.assertNotIn("account_id",result)
         self.assertNotIn("user_id",result)
         self.assertFalse(result["profitability_verified"])

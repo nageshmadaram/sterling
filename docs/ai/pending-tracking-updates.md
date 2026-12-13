@@ -1486,3 +1486,35 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Update private tracker when accessible."
 }
 ```
+
+## StepUp Unified full-universe coverage evidence — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-coverage-evidence-20261213",
+  "status": "pending",
+  "title": "Full-universe StepUp scanner reliability and matched rank evaluation",
+  "branch": "fix/stepup-unified-coverage-evidence-20261213",
+  "pr": "https://github.com/nageshmadaram/sterling/pull/1041",
+  "goal": "Remove artificial manual top-five admission restriction and establish why the original scanner has no qualified signals",
+  "scope": "Ticker subscription retries and ingress counters, passive coverage and rejection diagnostics, pre-open manual config validation, all-qualified manual premium evaluation, matched offline rank-compare command. No threshold or live-authority changes.",
+  "blocker": "No authenticated production host or InstaBox connector; private KITE tracker unavailable. Dec 10 legacy tape is quote-only with no opening evidence. Full current dynamic market capture and matched PHP reference evidence are not available.",
+  "plan": [
+    "Review committed source; no GitHub CI trigger or required CI verification",
+    "Verify actual preopen enrollment, config, complete-universe coverage and signal lifecycle on authorized host",
+    "Run rank-compare on a new completed original-source capture using its exact pin",
+    "Compare PHP on a common contemporaneous universe with identical economics; report incomplete observations"
+  ],
+  "verification": [
+    "Runtime coverage counts and opening evidence",
+    "Actual CE/PE signal persistence and quote cadence",
+    "Matched top-five and all-ranked replay results",
+    "Matched PHP results after costs"
+  ],
+  "validation": [
+    "Repository implementation committed; source review only. Builds, local execution, deployment and real-market acceptance NOT RUN. Assistant-added CI trigger removed; no CI dependency.",
+    "No fabricated historical signals, no production or live-execution changes."
+  ],
+  "reconciliation": "Reconcile with private KITE tracker when accessible."
+}
+```

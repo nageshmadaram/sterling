@@ -393,8 +393,16 @@ def sensitivity(args):
     original=read(source/"report.json")
     if original.get("capture_completed") is not True or reproduce(source,completed=True)!=original:
         raise ValueError("original capture must reproduce before alternative replay")
-    settings=read(args.settings)
     manifest=read(source/"manifest.json")
+    if args.command=="rank-compare":
+        if manifest["schema"]!=ORIGINAL_VERSION:
+            raise ValueError("rank comparison requires original-source capture")
+        baseline=manifest["settings"]
+        if baseline["friction"].get("unified_rank_limit",5)!=5:
+            raise ValueError("rank comparison requires a top-five baseline")
+        settings={**baseline,"friction":{**baseline["friction"],"unified_rank_limit":"all"}}
+    else:
+        settings=read(args.settings)
     if digest(source/"manifest.json")!=original["manifest_sha256"]:
         raise ValueError("manifest changed before sensitivity")
     alternative=reproduce(source,completed=True,alternative_settings=settings)
@@ -447,6 +455,9 @@ def main():
     alt.add_argument("--capture",type=Path,required=True)
     alt.add_argument("--settings",type=Path,required=True)
     alt.add_argument("--output",type=Path,required=True)
+    rank=sub.add_parser("rank-compare",help="Compare top five vs every ranked Unified candidate using the same frozen capture")
+    rank.add_argument("--capture",type=Path,required=True)
+    rank.add_argument("--output",type=Path,required=True)
     args=p.parse_args()
     if args.command=="capture":
         if args.minimum_free_bytes<=0:

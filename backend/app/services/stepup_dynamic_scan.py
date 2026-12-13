@@ -1,5 +1,6 @@
 """Account-scoped equity breadth research scanner, no order execution."""
 import asyncio
+from collections import Counter
 import logging
 from datetime import datetime, date
 import time
@@ -273,6 +274,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
+        qualification_observed_at=now.isoformat()
         # Persist the original qualification at the actual pre-option receipt.
         # Both the headless and authenticated UI paths use this same writer.
         if source=="original" and open_now and now.hour*60+now.minute<900 and time.monotonic()-state.get("history_attempt",-1e9)>=5:
@@ -292,10 +294,25 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         # Adopted manual signals use the real original scanner's same
         # account-scoped context and ticker, not the separate research observer.
         adopted=None
+        adopted_config_status=None
         if source=="original" and mode=="unified":
             adopted=manual.empty("MARKET_CLOSED")
+            if not open_now:
+                # Validate account-specific settings before the opening window;
+                # do not initialize the session's signal/position lifecycle.
+                try:
+                    settings,_=manual.config_for(quote_scope)
+                except (OSError,ValueError,TypeError,KeyError):
+                    adopted_config_status="ADOPTED_CONFIG_UNAVAILABLE"
+                else:
+                    try:
+                        manual.build(settings)
+                        adopted_config_status="READY"
+                    except (ValueError,TypeError,KeyError):
+                        adopted_config_status="ADOPTED_CONFIG_INVALID"
             if open_now:
                 current,reason=manual.prepare(state,quote_scope)
+                adopted_config_status=reason or "READY"
                 adopted=manual.unavailable(state,reason) if reason else current["report"]
                 if current is not None and (book.last_receipt>current["at"] or
                         time.monotonic()-current.get("attempt",-1e9)>=INTERVAL):
@@ -303,7 +320,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     current["attempt"]=time.monotonic()
                     # When context is unavailable still request already-held
                     # contracts; no new signal is introduced from stale rows.
-                    choices=checked["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
+                    choices=checked["qualified_all"]["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
                     advancing=False
                     try:
                         try:
@@ -321,16 +338,25 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         else:
                             selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
                         started=datetime.now(IST)
-                        try:
-                            quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
-                            if not isinstance(quotes,dict):
-                                quotes={}
-                        except HTTPException:
-                            raise
-                        except Exception:
-                            # Missing depth is explicit. Never abandon the lane
-                            # merely because a request failed or was rate-limited.
-                            quotes={}
+                        # Preserve held/pending contract requests before any new
+                        # candidate; every qualified candidate is considered, not
+                        # only the display top five. Respect the broker batch cap.
+                        existing=set(current["lane"].required_contracts())
+                        request_keys=sorted(existing)+sorted(set(required)-existing)
+                        quotes={}
+                        for offset in range(0,len(request_keys),500):
+                            chunk=request_keys[offset:offset+500]
+                            try:
+                                batch=await paced_quote(client,quote_scope,chunk)
+                                if not isinstance(batch,dict):
+                                    break
+                                quotes.update({k:batch[k] for k in chunk if k in batch})
+                            except HTTPException:
+                                raise
+                            except Exception:
+                                # Missing later batches stay missing; preserve
+                                # successfully received protection observations.
+                                break
                         receipt=datetime.now(IST)
                         if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                             raise HTTPException(409,"ACCOUNT_CHANGED")
@@ -348,10 +374,10 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         final=select_original(rechecked["rows"],latest_rows,plan,sectors,latest_market,
                               trackers=state["original_trackers"],at=evaluation_at)
                         if rechecked["feed_blocked"] or state.get("error") or receipt.hour*60+receipt.minute>=900 or session_phase(receipt,exchange="NSE")!="continuous":
-                            final={**final,"unified":[],"raw_watches":[]}
+                            final={**final,"unified":[],"qualified_all":{"unified":[],"sectoral":[]},"raw_watches":[]}
                         # Check selected contract still matches the later spot.
                         option_idx=index_master(master) if master is not None else {}
-                        for r in final["unified"]:
+                        for r in final["qualified_all"]["unified"]:
                             c=selected_contracts.get(r["key"])
                             fresh_c=select_contract(catalog[r["key"]],r,option_idx,date.fromisoformat(day),config["segments"]) if c else None
                             if c and (not fresh_c or fresh_c["instrument_token"]!=c["instrument_token"] or fresh_c["key"]!=c["key"]):
@@ -393,7 +419,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
                     raise HTTPException(409,"ACCOUNT_CHANGED")
                 now=datetime.now(IST)
-        return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
+        result={"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
                 "adopted_unified":adopted,
                 "adopted_history_status":state.get("adopted_history_status","NOT_YET_RECORDED"),
                 "runtime_source_commit":running_sha(),
@@ -414,6 +440,33 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "reason":state["error"] or (classification_issue if mode in ("sector","unified") else None),
                 "research_only":True,"live_execution":False,"profitability_verified":False,
                 "qualification":("Original StepUp Next ticker watches with independent market/sector qualification; read-only." if source=="original" else "Experimental rolling-breakout research watches; not executable option signals. No new entries after 15:00.")}
+        # Passive diagnostics reuse the exact completed original evaluation.
+        # Do not request quotes or expose instrument/account identifiers here.
+        if source=="original":
+            state["universe_evidence"]={
+                "evaluated_at":qualification_observed_at,
+                "catalog_count":len(catalog),
+                "selected_count":len(selected),
+                "scanner_count":len(plan["candidates"]),
+                "reference_count":len(plan["references"]),
+                "requested_listing_count":len(eligible),
+                "identity_quarantined":unresolved,
+                "classification_issue":classification_issue,
+                "sector_mapping_coverage":result["sector_mapping_coverage"],
+                "market_open":open_now,
+                "observed_listing_count":result["observed_listing_count"] if open_now else None,
+                "fresh_reference_count":result["fresh_count"] if open_now else None,
+                "raw_watch_count":original["raw_watch_count"] if open_now else None,
+                "unified_qualified_count":len(unified["qualified_all"]["unified"]) if open_now else None,
+                "sectoral_qualified_count":len(unified["qualified_all"]["sectoral"]) if open_now else None,
+                "feed_blocked":original["feed_blocked"],
+                "unified_gate_reasons":dict(Counter(r["unified"]["reason"] for r in unified["audit"])),
+                "sectoral_gate_reasons":dict(Counter(r["sectoral"]["reason"] for r in unified["audit"])),
+                "adopted_state":adopted["state"] if adopted is not None else None,
+                "adopted_config_status":adopted_config_status,
+                "adopted_history_status":result["adopted_history_status"],
+            }
+        return result
 
 
 def runtime_status(user, account_id):
@@ -425,6 +478,8 @@ def runtime_status(user, account_id):
             "checked_at":now.isoformat(),"session_date":day,
             "market_phase":session_phase(now,exchange="NSE"),
             "account_ready":False,"worker_enrolled":False,"ticker_connected":False,
+            "universe_evidence":None,"subscription_issue":None,"unsupported_candidates":None,
+            "ticker_ingress_counts":None,
             "supervisor_last_cycle_at":None,"context_last_receipt_at":None,
             "context_batch_span_seconds":None,"observed_history_status":None,
             "expected_tokens":0,"opening_observed":0,"invalid_openings":0,
@@ -449,6 +504,10 @@ def runtime_status(user, account_id):
     status=ticker_manager.status(user.user_id)
     heartbeat=state.get("supervisor_last_cycle_at")
     result.update(worker_enrolled=True,supervisor_last_cycle_at=heartbeat,
+        universe_evidence=state.get("universe_evidence"),
+        subscription_issue=collector.get("subscription_issue"),
+        unsupported_candidates=len(book.unsupported),
+        ticker_ingress_counts=dict(collector.get("ingress_counts",{})),
         context_last_receipt_at=state.get("last_context_receipt_at"),
         context_batch_span_seconds=state.get("context_batch_span_seconds"),
         observed_history_status=state.get("observed_history_status","NOT_YET_RECORDED"),
