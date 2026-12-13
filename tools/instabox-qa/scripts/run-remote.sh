@@ -6,7 +6,7 @@ action="${1:-probe}"
 case "$action" in probe|test) ;; *) echo 'Unknown action' >&2; exit 64;; esac
 command -v ssh >/dev/null || { echo 'OpenSSH client required' >&2; exit 69; }
 command -v timeout >/dev/null || { echo 'GNU timeout required' >&2; exit 69; }
-ssh_args=(-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes sterling-instabox)
+ssh_args=(-T -o LogLevel=QUIET -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes sterling-instabox)
 if [[ "$action" == probe ]]; then
   timeout --kill-after=10s 60s ssh "${ssh_args[@]}" 'set -eu; uname -srm; printf "CPUs: "; getconf _NPROCESSORS_ONLN; free -h; df -h "$HOME"; node --version; command -v timeout; node -e "if(parseInt(process.versions.node)<20||(parseInt(process.versions.node)===20&&Number(process.versions.node.split(String.fromCharCode(46))[1])<11))process.exit(2)"'
   exit
