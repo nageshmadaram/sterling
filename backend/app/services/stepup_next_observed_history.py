@@ -425,7 +425,7 @@ async def get_history(user,day,account_id):
 
 async def get_range(user,start,end,account_id,offset=0,mode="unified"):
     from app.services import stepup_signals,stepup_unified_signal_history as lifecycle
-    from app.services import stepup_unified_reconstructed_history as reconstructed
+    from app.services import stepup_unified_reconstructed_history as reconstructed, stepup_minute_history_cache as minute_cache
     import asyncio
     empty={"from_date":start,"to_date":end,"offset":offset,"days":[],"total_days":0,
            "next_offset":None,"mode":mode,"reason":None,"live_execution":False}
@@ -474,8 +474,25 @@ async def get_range(user,start,end,account_id,offset=0,mode="unified"):
                 capacity=capacity or replay["capacity_reached"]
             except (OSError,ValueError,TypeError,KeyError,AttributeError):
                 pass
+            regular_prior=None
+            minute_symbols=None
+            minute_count=None
+            if mode=="unified":
+                try:
+                    regular_prior=date.fromisoformat(day)<today and stepup_signals.is_trading_day(date.fromisoformat(day),"NSE")
+                except LookupError:
+                    pass
+                if regular_prior:
+                    try:
+                        retained=minute_cache.load(scope,day)
+                        if retained is not None:
+                            minute_symbols=len(retained)
+                            minute_count=sum(map(len,retained.values()))
+                    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                        pass
             days.append({"day":day,"qualified_count":count,"audit_count":audit,"adopted_entries":manual_count,
-                         "reconstructed_count":replay_count,
+                         "reconstructed_count":replay_count,"prior_trading_session":regular_prior,
+                         "minute_proxy_symbols":minute_symbols,"minute_proxy_count":minute_count,
                          "capacity_reached":capacity,"reason":why})
         return days
     days=await asyncio.to_thread(page)
