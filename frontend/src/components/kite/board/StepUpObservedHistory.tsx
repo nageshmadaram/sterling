@@ -44,11 +44,9 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
       <div className="stepup-qualified-detail">Recorded at {r.qualified_at.slice(11,19)} IST · Outcome not tracked</div>
     </article>)}</div>
     {result&&!rows.length&&<p className="stepup-empty">{result.audit?.length?"No qualified observations recorded for this mode; see stage audit below.":"Historical evidence unavailable for this session. No zero-signal conclusion can be made."}</p>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={day+account} day={day} account={account} initiallyOpen={!rows.length&&broker.data?.connected===true}/>}
     <StepUpQualificationAudit key={day+mode} rows={result?.audit?.length?result.audit:undefined} mode={mode} historical capacity={result?.audit_capacity_reached}/>
-    {mode==='unified'&&day<dateIst()&&enabled&&result&&<>
-      {!rows.length&&<LegacyRecords key={day+account} day={day} account={account}/>}
-      <MinuteRecovery key={day+account} day={day} account={account}/>
-    </>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&!rows.length&&<LegacyRecords key={day+account} day={day} account={account}/>}
   </div>;
 }
 
@@ -115,8 +113,8 @@ function validMinuteRow(row:StepUpHistoricalWatch,day:string){
     typeof row.qualified_at==='string'&&row.qualified_at.startsWith(day+'T')&&
     [row.ltp,row.entry,row.stop,row.target].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0);
 }
-function MinuteRecovery({day,account}:{day:string;account:string}){
-  const [open,setOpen]=useState(false);
+function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;initiallyOpen:boolean}){
+  const [open,setOpen]=useState(initiallyOpen);
   const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
     queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
     enabled:open,retry:false,staleTime:5*60_000,gcTime:5*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
