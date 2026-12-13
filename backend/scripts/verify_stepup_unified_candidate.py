@@ -41,6 +41,9 @@ def require_card_path(path):
 SOURCE_IMPORT_CHECK = """
 import importlib
 from pathlib import Path
+from app.core import runtime_env
+from tests.hermetic_env import isolate_dotenv
+isolate_dotenv(runtime_env)
 paths=sorted(Path("app/services").glob("stepup_unified*.py"))
 paths+=list(map(Path,("app/services/stepup_dynamic_scan.py",
     "app/services/stepup_dynamic_book.py","app/services/stepup_market_breadth.py",
@@ -74,6 +77,20 @@ def check_revision(commit):
         raise ValueError("dedicated clean checkout required")
 
 
+def reject_runtime_env_files(root):
+    """A clean Git status does not rule out ignored credential-bearing files."""
+    # Backend settings read .env directly; Vite reads mode-specific dotenv
+    # files from its project directory. The gate must not load either.
+    names=(".env",".env.local",".env.development",".env.development.local",
+           ".env.production",".env.production.local",".env.test",".env.test.local")
+    for directory in (root,root/"backend",root/"frontend"):
+        for name in names:
+            path=directory/name
+            if path.exists() or path.is_symlink():
+                raise ValueError("dedicated checkout must not contain runtime dotenv files: "
+                                 +str(path.relative_to(root)))
+
+
 def select_tests(paths):
     backend=sorted(p.removeprefix("backend/") for p in paths
         if p.startswith("backend/tests/unit/") and
@@ -102,6 +119,7 @@ def run(commit,output):
     check_revision(commit)
     require_card_path(ROOT)
     require_card_path(ROOT/"frontend/node_modules")
+    reject_runtime_env_files(ROOT)
     if not output.is_absolute() or output.exists() or output.is_symlink():
         raise ValueError("absolute unused validation directory required")
     output=output.resolve()
@@ -121,7 +139,7 @@ def run(commit,output):
         TMP=str(dirs["tmp"]),TEMP=str(dirs["tmp"]),
         XDG_CACHE_HOME=str(dirs["cache"]),XDG_CONFIG_HOME=str(dirs["config"]),
         XDG_DATA_HOME=str(dirs["data"]),npm_config_cache=str(dirs["cache"]/"npm"),
-        STERLING_LIVE_EXECUTION="0",STERLING_UNDER_TEST="1",
+        ENVIRONMENT="development",STERLING_LIVE_EXECUTION="0",STERLING_UNDER_TEST="1",
         STERLING_ROOT=str(ROOT),STERLING_STATE_ROOT=str(dirs["state"]),
         STERLING_DB_PATH=str(dirs["tmp"]/"research-test.sqlite3"),
         PYTHONPATH=str(ROOT/"backend")+os.pathsep+str(ROOT),
