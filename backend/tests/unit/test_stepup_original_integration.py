@@ -610,3 +610,32 @@ class QualificationAuditContract(unittest.TestCase):
             self.assertEqual(h.load("a"*24,day)["audit"][0]["unified"]["stage"],6)
             self.assertEqual(h.load("b"*24,day)["audit"],[])
             self.assertFalse(saved["live_execution"])
+
+class UnifiedSnapshotRead(unittest.TestCase):
+    def test_snapshot_read_never_calls_scanner_and_rejects_stale_or_wrong_account(self):
+        from app.services import stepup_dynamic_scan as scan
+        from types import SimpleNamespace
+        from datetime import timedelta
+        now=datetime(2026,12,14,10,0,tzinfo=IST)
+        user=SimpleNamespace(user_id="owner",view="real")
+        acct=SimpleNamespace(id="account",last_login_at_ms=7)
+        snapshot={"session_date":"2026-12-14","market_open":True,
+                  "evaluated_at":now.isoformat(),"live_execution":False}
+        state={"identity":("2026-12-14",7),"read_snapshot":snapshot}
+        ready={"worker_enrolled":True,"ticker_connected":True,"overflow":False}
+        with patch.object(scan,"datetime",wraps=datetime) as clock, \
+             patch.object(scan,"session_phase",return_value="continuous"), \
+             patch.object(scan.stepup_signals,"_connection_reason",return_value=(acct,None)), \
+             patch.object(scan.stepup_signals,"_account_matches",return_value=True), \
+             patch.object(scan.universe,"config_key",return_value="owner-account"), \
+             patch.object(scan,"runtime_status",return_value=ready) as runtime, \
+             patch.object(scan,"scan",new_callable=AsyncMock) as scanner, \
+             patch.dict(scan._states,{"owner-account":state},clear=True):
+            clock.now.return_value=now
+            self.assertEqual(scan.read_unified_snapshot(user,"account"),snapshot)
+            self.assertEqual(scan.read_unified_snapshot(user,"wrong")["reason"],"ACCOUNT_CHANGED")
+            runtime.return_value={**ready,"ticker_connected":False}
+            self.assertEqual(scan.read_unified_snapshot(user,"account")["reason"],"BACKGROUND_TICKER_NOT_READY")
+            clock.now.return_value=now+timedelta(seconds=21)
+            self.assertEqual(scan.read_unified_snapshot(user,"account")["reason"],"BACKGROUND_SNAPSHOT_STALE")
+            scanner.assert_not_called()
