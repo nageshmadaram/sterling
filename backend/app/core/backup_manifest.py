@@ -511,6 +511,11 @@ def create_full_backup(
     # Validate before creating a backup directory, so a rejected declaration
     # does not leave a misleading partial backup artifact on disk.
     directory = Path(backup_root) / backup_id
+    # The full backup also writes a manifest under base. Validate both
+    # destinations before creating the timestamped directory.
+    estimate = sum(p.stat().st_size for p in present)
+    require_managed_workspace(base)
+    require_managed_workspace(directory, required_bytes=estimate, allow_independent=True)
     directory.mkdir(parents=True, exist_ok=False)
 
     for source in present:
@@ -888,37 +893,35 @@ def _safe_restore_member(
     return source, destination
 
 
-def restore_workspace_parent(directory: Path, destination: Path | None) -> Path:
-    """Never use the implicit system temp directory for restore copies.
-
-    On a configured card host, implicit proofs require the verified card.
-    Explicit proofs may use separate encrypted media, never the root device.
-    Portable test/container installations retain same-volume scratch behavior.
-    """
-    parent = (directory.parent if destination is None else destination.parent).resolve(strict=True)
+def require_managed_workspace(path: Path, *, required_bytes=0, allow_independent=False) -> None:
+    """On managed hosts, refuse root-backed writes before allocation."""
     marker = Path.home()/".config/sterling/storage-card.json"
     managed = marker.exists() or marker.is_symlink() or os.environ.get("STERLING_CARD_REQUIRED") == "1"
     if not managed:
-        return parent
-    target = parent if destination is None else destination.resolve()
-    existing = target
-    while not existing.exists():
-        existing = existing.parent
-    if existing.stat().st_dev == Path("/").stat().st_dev:
-        raise ValueError("restore workspace must not use the root filesystem")
-    if destination is None:
-        guard = Path(__file__).resolve().parents[3]/"scripts/sterling_card_workspace.py"
-        subprocess.run(["/usr/bin/python3","-B",str(guard),str(parent)],
-                       check=True, capture_output=True, timeout=30)
-    else:
-        # Independent backup proof already validates physical separation.
-        source = subprocess.check_output(
-            ["findmnt","-rn","-T",str(existing),"-o","SOURCE"],
-            text=True,timeout=10).strip()
-        kind = subprocess.check_output(
-            ["lsblk","-dn","-o","TYPE",source],text=True,timeout=10).strip()
-        if kind != "crypt":
-            raise ValueError("explicit restore workspace requires encrypted media")
+        return
+    guard = Path(__file__).resolve().parents[3]/"scripts/sterling_card_workspace.py"
+    args = ["/usr/bin/python3","-B",str(guard),"--required-bytes",str(required_bytes)]
+    if allow_independent:
+        args.append("--allow-independent")
+    try:
+        subprocess.run([*args,str(path.resolve())],check=True,capture_output=True,timeout=40)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("managed workspace rejected; no root fallback") from exc
+
+
+def restore_workspace_parent(directory: Path, destination: Path | None, *, required_bytes=0) -> Path:
+    """Never use the implicit system temp directory for restore copies.
+
+    On configured card hosts, implicit proofs require the verified card.
+    Explicit proofs may use separate encrypted physical media, not root.
+    Portable test/container installations retain same-volume scratch behavior.
+    """
+    parent = (directory.parent if destination is None else destination.parent).resolve()
+    if destination is None and not parent.is_dir():
+        raise ValueError("restore workspace parent unavailable")
+    require_managed_workspace(parent if destination is None else destination,
+                              required_bytes=required_bytes,
+                              allow_independent=destination is not None)
     return parent
 
 
@@ -955,7 +958,13 @@ def prove_restore(
     own_tmp = destination is None
     try:
         requested = Path(destination) if destination is not None else None
-        parent = restore_workspace_parent(directory, requested)
+        required_bytes = sum(
+            paths[0].stat().st_size
+            for name in stored.file_checksums
+            if (paths := _safe_restore_member(name, directory, directory)) is not None
+            and paths[0].is_file()
+        )
+        parent = restore_workspace_parent(directory, requested, required_bytes=required_bytes)
         target = requested if requested is not None else Path(
             tempfile.mkdtemp(prefix="sterling-restore-check-", dir=parent)
         )
