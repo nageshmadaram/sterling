@@ -320,3 +320,33 @@ acceptance; the previous exact commit 447f1cd67cf6ea031e5b690989c6c4b2fdcd3709
 passed CI 48823494907. Runtime evidence from an older deployed commit does not
 validate this branch. Verify the intended runtime release before collecting
 any actual-session evidence.
+
+
+### Candidate offline acceptance on the installed card
+
+For the current Unified candidate, use the card-only offline gate rather than
+the older CI-oriented shell verifier (which uses a system temporary directory).
+From the dedicated clean pinned checkout, using its already installed Python
+and frontend dependencies, run:
+
+```bash
+cd /absolute/card/path/to/pinned-checkout
+export STERLING_LIVE_EXECUTION=0
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH="$PWD/backend:$PWD"
+"$PWD/backend/.venv/bin/python" -m scripts.verify_stepup_unified_candidate \
+  --commit "$(git rev-parse HEAD)" \
+  --output /absolute/card/path/to/unused-validation-directory
+```
+
+The output parent must already exist on the installed Sterling card and the
+output directory must not exist. Use the actual installed interpreter path if
+different. The checkout and frontend dependencies must resolve onto the card.
+No dependencies are installed by the gate. It checks backend imports and
+read-only API route contracts, focused StepUp backend and frontend tests,
+TypeScript, and the frontend build. Child environments are isolated before
+application imports, and validation logs and build output are on the card.
+A source PASS is not authenticated runtime acceptance or evidence of returns.
+The scheduled capture also verifies its pinned checkout is on the card and
+uses private card-backed temporary and cache paths. No automatic CI changes,
+timer activation, deployment or order execution are part of this gate.
