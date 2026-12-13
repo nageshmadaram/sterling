@@ -103,6 +103,13 @@ def make_session(doc,master):
     return session,catalog
 
 
+def capture_ticker_complete(status, expected_tokens):
+    """Local subscription completeness is necessary, not proof of received ticks."""
+    return (isinstance(status,dict) and status.get("connected") is True
+            and bool(expected_tokens)
+            and expected_tokens <= set(status.get("subscribed") or []))
+
+
 async def capture(args):
     from app.services.exchanges.kite import accounts
     from scripts.stepup_capture_scope import select_account, account_scope
@@ -201,7 +208,7 @@ async def capture(args):
                     return
                 for tick in ticks:
                     token=tick.get("instrument_token")
-                    if token not in tokens:
+                    if type(token) is not int or token not in tokens:
                         continue
                     if len(tick_buffer)>=100000:
                         tick_overflow=True
@@ -212,7 +219,7 @@ async def capture(args):
                         "opening":ohlc.get("open") if isinstance(ohlc,dict) else None})
             async def on_status(status):
                 nonlocal tick_gap,tick_ever_connected
-                if status.get("connected") is True:
+                if capture_ticker_complete(status,tokens):
                     tick_ever_connected=True
                 elif tick_ever_connected:
                     tick_gap=True
@@ -230,7 +237,7 @@ async def capture(args):
             boundary=int(receipt.timestamp()*1000)
             events=[e for e in tick_buffer if e["received_ms"]<=boundary]
             tick_buffer[:]=[e for e in tick_buffer if e["received_ms"]>boundary]
-            connected=bool(ticker.connected) and not tick_gap
+            connected=capture_ticker_complete(ticker.status(),tokens) and not tick_gap
             tick_gap=False
             return {"ticker_events":events,"ticker_connected":connected}
 
