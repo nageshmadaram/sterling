@@ -1045,6 +1045,29 @@ class PaperExitPriority(unittest.TestCase):
             self.assertEqual(set(lane.pending),{"NEW"})
 
 
+class PaperProjectedSessionLoss(unittest.TestCase):
+    """Risk-boundary controls, not market-data or P&L evidence."""
+    def test_immediate_friction_cannot_breach_session_loss_limit(self):
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import entry_session_loss_reason
+        limits=SimpleNamespace(capital=10000,max_session_loss_fraction=.1)
+        for equity,friction,expected in (
+            (-950,49,None),(-950,50,"PROJECTED_SESSION_LOSS_LIMIT"),
+            (-950,51,"PROJECTED_SESSION_LOSS_LIMIT"),
+            (-950,None,"ENTRY_LIQUIDATION_EVIDENCE_UNAVAILABLE"),
+            (-950,-1,"ENTRY_LIQUIDATION_EVIDENCE_UNAVAILABLE"),
+            (-950,float("nan"),"ENTRY_LIQUIDATION_EVIDENCE_UNAVAILABLE")):
+            with self.subTest(equity=equity,friction=friction):
+                self.assertEqual(entry_session_loss_reason(limits,equity,
+                    {"round_trip_friction_inr":friction}),expected)
+        # Two individually affordable fills need not be jointly affordable.
+        equity=-940
+        self.assertIsNone(entry_session_loss_reason(limits,equity,{"round_trip_friction_inr":40}))
+        equity-=40
+        self.assertEqual(entry_session_loss_reason(limits,equity,{"round_trip_friction_inr":40}),
+                         "PROJECTED_SESSION_LOSS_LIMIT")
+
+
 class UnifiedRankRevalidation(unittest.TestCase):
     """Rank boundary checks without fabricated market performance."""
     def test_only_continuously_ranked_entries_survive(self):
