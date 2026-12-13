@@ -1215,7 +1215,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Implement an explicitly configured premium momentum and extension challenger using the same observed quote tape; keep default behavior unchanged.",
     "Implement an independent explicitly configured sampled premium variation trailing guard; preserve initial risk, monotonic stops and original underlying exits.",
     "Add a one-time original target extension challenger gated by post-target executable bid, momentum, profit floor and time cap.",
-    "Add isolated-overlay matched paper opportunity attribution and deduplicated rejection evidence; separate unresolved positions and unknown untraded outcomes."
+    "Add isolated-overlay matched paper opportunity attribution and deduplicated rejection evidence; separate unresolved positions and unknown untraded outcomes.",
+    "Harden full non-overlay setting equality and report capture gaps/classification availability; enroll candidate in existing focused source workflow."
   ],
   "verification": [
     "Run a new authorized original-source paper capture and exact replay at this revision; inspect policies.*.entry_rejection_observations_by_side.",
@@ -1227,7 +1228,7 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Inspect matched_opportunity_analysis per lane and verify closed-net decomposition, unknown untraded outcomes and explicit coverage limitations."
   ],
   "validation": [
-    "Source inspected and exact replacements checked; tests, actual capture, replay and host verification not run."
+    "Source inspected and exact replacements checked. Added configuration and attribution-isolation invariant tests and enrolled branch in focused source workflow; execution results not yet observed. Real capture, replay and host verification not run."
   ],
   "reconciliation": "Find or create the KITE task, save branch/PR and verification status, read it back and reconcile this pending record."
 }

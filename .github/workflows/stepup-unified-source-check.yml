@@ -1,7 +1,7 @@
 name: StepUp Unified source verification
 on:
   push:
-    branches: [engineering/dynamic-instrument-universe-20261211, feature/stepup-qualification-audit-20261212]
+    branches: [engineering/dynamic-instrument-universe-20261211, feature/stepup-qualification-audit-20261212, fix/stepup-entry-rejection-evidence-20261213]
   workflow_dispatch:
 permissions:
   contents: read

@@ -436,3 +436,8 @@ trade. Reasons are observed blockers, not proof of sole causation.
 Portfolio interactions and missing alternative quote requests can affect
 results. Coverage problems remain explicit and all outputs are descriptive
 only, not a promotion gate. No extra broker requests or synthetic prices.
+
+The matched attribution also checks every non-friction setting and reports
+maximum observed capture gap and unavailable sector classification. The
+focused source verification workflow includes configuration and overlay
+isolation invariants only; those checks do not establish market performance.

@@ -11,7 +11,9 @@ OVERLAYS = {"premium_entry_filter", "premium_trailing", "target_extension"}
 
 def isolated_change(original, alternative):
     """Only one overlay can change; budget, cost and other settings must match."""
-    if set(original) != set(alternative) or original.get("limits") != alternative.get("limits"):
+    if (not isinstance(original,dict) or not isinstance(alternative,dict)
+            or {k:v for k,v in original.items() if k!="friction"}
+            != {k:v for k,v in alternative.items() if k!="friction"}):
         return None
     a, b = original.get("friction"), alternative.get("friction")
     if not isinstance(a, dict) or not isinstance(b, dict):
@@ -110,7 +112,7 @@ def compare_lane(baseline, challenger):
             "challenger_missing_mark_frames":challenger["missing_mark_frames"]}
 
 
-def compare_replays(original, alternative, original_settings, alternative_settings):
+def compare_replays(original, alternative, original_settings, alternative_settings, *, max_gap_seconds, classification_available):
     overlay=isolated_change(original_settings,alternative_settings)
     if overlay is None:
         return {"status":"UNAVAILABLE","reason":"REQUIRES_ONE_ISOLATED_OVERLAY_CHANGE"}
@@ -119,6 +121,10 @@ def compare_replays(original, alternative, original_settings, alternative_settin
             or original["frames"]!=alternative["frames"]
             or set(original["policies"])!=set(alternative["policies"])):
         raise ValueError("unmatched replay evidence or policy lanes")
+    if type(max_gap_seconds) not in (int,float) or not isfinite(max_gap_seconds) or max_gap_seconds<0:
+        raise ValueError("invalid capture observation gap")
+    if type(classification_available) is not bool:
+        raise ValueError("explicit classification availability required")
     issues={}
     for label,report in (("baseline",original),("challenger",alternative)):
         reasons=issues_for_coverage(report)
@@ -126,6 +132,10 @@ def compare_replays(original, alternative, original_settings, alternative_settin
             reasons.append("LATE_CAPTURE_START")
         if clock(report["last_receipt"]).time()<time(15,20):
             reasons.append("EARLY_CAPTURE_END")
+        if max_gap_seconds>30:
+            reasons.append("OBSERVATION_GAP_OVER_30S")
+        if not classification_available:
+            reasons.append("SECTOR_CLASSIFICATION_UNAVAILABLE")
         if report["missing_required_option_quotes"]:
             reasons.append("MISSING_REQUIRED_OPTION_QUOTES")
         if any(p["unresolved_positions"] or p["missing_mark_frames"] for p in report["policies"].values()):
@@ -134,7 +144,7 @@ def compare_replays(original, alternative, original_settings, alternative_settin
     if alternative["unobserved_alternative_contract_requests"]:
         issues["challenger"].append("UNOBSERVED_ALTERNATIVE_CONTRACT_REQUESTS")
     return {"status":"DESCRIPTIVE_ONLY","overlay":overlay,"day":original["day"],
-            "coverage_issues":issues,
+            "coverage_issues":issues,"max_observation_gap_seconds":max_gap_seconds,
             "policies":{name:compare_lane(original["policies"][name],alternative["policies"][name])
                         for name in sorted(original["policies"])},
             "qualification":"Observed paper outcomes only. Untraded signals have unknown trade P&L. Recorded reasons are not sole causal attribution; portfolio interactions and coverage may differ.",
