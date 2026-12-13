@@ -104,10 +104,13 @@ async def get_dynamic_stepup_scan(
     response: Response,
     mode: str = Query("unified", pattern="^(market|sector|unified)$"),
     source: str = Query("experimental", pattern="^(experimental|original)$"),
+    snapshot_only: bool = Query(False),
     account_id: str = Query(..., min_length=1, max_length=128),
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store, private"
+    if snapshot_only and mode=="unified" and source=="original":
+        return stepup_dynamic_scan.read_unified_snapshot(user, account_id)
     return await stepup_dynamic_scan.scan(user, account_id, mode=mode, source=source)
 
 
