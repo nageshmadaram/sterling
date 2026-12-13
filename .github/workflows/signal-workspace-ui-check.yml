@@ -1,7 +1,7 @@
 name: Signal workspace UI verification
 on:
   push:
-    branches: [engineering/signal-workspaces-clean-20261212]
+    branches: [engineering/signal-workspaces-clean-20261212, fix/stepup-compact-history-20261213]
   workflow_dispatch:
 permissions:
   contents: read
