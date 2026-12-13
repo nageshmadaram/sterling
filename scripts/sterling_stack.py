@@ -1828,7 +1828,7 @@ class Stack:
                 target=self.status.get('release_target_commit','')
                 self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             trigger_fetch=(STATE/'trigger-fetch').is_file()
-            if trigger_fetch:
+            if trigger_fetch and not self.release_running:
                 self.status['release_trigger_consumed_at_ms']=int(time.time()*1000)
                 try:(STATE/'trigger-fetch').unlink(missing_ok=True)
                 except OSError:pass
