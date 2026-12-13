@@ -1413,3 +1413,28 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Find or create live KITE item, save PR and deployment evidence, and read back."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:stepup-publication-compatibility-20261213",
+  "status": "pending",
+  "title": "Unblock Unified UI publication without broker restart",
+  "branch": "fix/stepup-publication-compatibility-20261213",
+  "goal": "Recognize exact reviewed research bridge blobs so unchanged backend and API contracts can pass the existing frontend compatibility guard.",
+  "scope": "Web manager compatibility classification, regression test and existing validation workflow; no bridge behavior, trading logic, order authorization or scheduler changes.",
+  "blocker": "KITE tracker unavailable; operator status showed BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND. Source comparison identifies six unrecognized research files; live journal not yet inspected.",
+  "plan": [
+    "Keep immutable backend and frontend contract comparisons unchanged.",
+    "Accept only reviewed bridge blob identities and regular file modes; reject altered and unknown paths.",
+    "Use existing canonical deployment and verify the exact public release and backend preservation."
+  ],
+  "verification": [
+    "Run bash scripts/deploy.sh and ./sterling.sh status.",
+    "Confirm release target and local/public release match, no pending update or error, and backend remains healthy."
+  ],
+  "validation": [
+    "Compared running 4442922be327fa26cad2ef68e7383aac8abc0d6e with target 21d0c58d6f70fdbefeaa5e75d205fb76182a4476; no backend changes in Git comparison. Inspected pinned guard, bridge source and canonical web activation. Regression tests added; execution pending."
+  ],
+  "reconciliation": "Reconcile real KITE task and deployment evidence when tracker accessible."
+}
+```
