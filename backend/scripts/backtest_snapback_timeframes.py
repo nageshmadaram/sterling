@@ -134,6 +134,15 @@ async def main() -> None:
     uid = str(acct.user_id)
     client = await accounts.acquire_client(acct)
     now = datetime.now(IST)
+    offline_path = None
+    if '--export-offline' in sys.argv:
+        i = sys.argv.index('--export-offline')
+        if i + 1 >= len(sys.argv):
+            raise SystemExit('--export-offline requires a new output path')
+        offline_path = Path(sys.argv[i + 1]).expanduser()
+        if offline_path.exists():
+            raise SystemExit('Offline dataset already exists; refusing overwrite')
+    offline_contracts = []
     report: dict = {"generated": now.isoformat(), "promotion_eligible": False,
                     "limitations": ["Current-contract selection is retrospective, not a date-effective universe",
                                     "Swing option prices are MODELLED; minute replay is REAL_MARKET_SIM, never broker fills",
@@ -283,6 +292,15 @@ async def main() -> None:
                         "coverage": dict(coverage),
                         "days": len({datetime.fromtimestamp(t, IST).date() for t in keep}),
                     }
+                    if offline_path is not None and mode == "scalp":
+                        lot = pick.get("lot_size")
+                        if type(lot) is int and lot > 0:
+                            offline_contracts.append({
+                                "underlying": und, "option_symbol": pick["tradingsymbol"],
+                                "option_type": kind, "lot_size": lot,
+                                "underlying_rows": [by_u[t] for t in keep],
+                                "option_rows": [by_o[t] for t in keep],
+                            })
                     # Never run/serialize these in one catch scope. A
                     # challenger exception must not erase a valid baseline.
                     baseline_report = research_variant_row(
@@ -358,6 +376,17 @@ async def main() -> None:
         "paired_comparison": comparison,
         "rows": challenger_rows,
     }
+    if offline_path is not None:
+        from offline_snapback_replay import SCHEMA, validate_dataset
+        included = {(c["underlying"], c["option_type"]) for c in offline_contracts}
+        omissions = [f"{symbol}:{kind}: no accepted export"
+                     for symbol in INTRADAY_UNDERLYINGS for kind in ("CE", "PE")
+                     if (symbol, kind) not in included]
+        dataset = {"schema": SCHEMA, "source": "KITE_OBSERVED",
+                   "contracts": offline_contracts, "omissions": omissions}
+        validate_dataset(dataset)
+        write_research_report_once(offline_path, dataset)
+        print("Offline dataset written", offline_path, flush=True)
     path = OUT / f"snapback_timeframes_backtest_{now.date().isoformat()}.json"
     # Atomic no-overwrite publish: failed/disk-full research runs never
     # leave a truncated file that could be mistaken for verified evidence.
