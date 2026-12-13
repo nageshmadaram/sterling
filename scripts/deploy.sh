@@ -203,6 +203,14 @@ fi
 # manifest gate, broker inventory, local exposure, SAFE MODE or HALT gate.
 # Native Git/filesystem/service errors still propagate. Actual dependency
 # installation or migration may still be needed for a particular change.
+# Managed host cache paths are installed before any scheduled restart.
+# Small systemd definitions remain OS metadata; application caches are on card.
+if [[ -e "$HOME/.config/sterling/storage-card.json" || -L "$HOME/.config/sterling/storage-card.json" ]]; then
+  if [[ "$head" != "$target" || ! -f "$HOME/.config/systemd/user/sterling-backend.service.d/99-sterling-card-runtime-cache.conf" || ! -f "$HOME/.config/systemd/user/sterling-web.service.d/99-sterling-card-runtime-cache.conf" ]]; then
+    phase=card_runtime_environment
+    bash scripts/install-sterling-card-runtime-env.sh
+  fi
+fi
 if [[ "$restart" == true ]]; then
   phase=backend_restart
   report running 'Restarting development backend; no trading settings changed'
