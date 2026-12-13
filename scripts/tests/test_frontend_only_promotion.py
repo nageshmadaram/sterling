@@ -768,7 +768,7 @@ def test_reviewed_research_bridge_does_not_require_backend_restart(history,monke
 ])
 def test_web_activation_accepts_only_verified_connecting_phase(tmp_path,overrides,expected):
     source=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
-    preflight=source.split("<<'PY' || stop 'named tunnel or web-manager ownership preflight failed'\\n",1)[1].split('\\nPY\\n',1)[0]
+    preflight=source.split("<<'PY' || stop 'named tunnel or web-manager ownership preflight failed'\n",1)[1].split('\nPY\n',1)[0]
     # Test the exact embedded preflight, without invoking systemd or restarting anything.
     import os, sys
     state={'phase':'connecting','manager_running':True,'gateway_running':True,
@@ -777,12 +777,12 @@ def test_web_activation_accepts_only_verified_connecting_phase(tmp_path,override
         'urls_consistent':True,'public_ready':{'cloudflare':True},
         'backend_ready':True,'backend_process_verified':True}
     state.update(overrides)
-    write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\\n')
+    write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n')
     result=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
         'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
     assert (result.returncode==0) is expected, result.stderr
     if expected:
-        write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://wrong.example\\n')
+        write(tmp_path,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://wrong.example\n')
         denied=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
             'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
         assert denied.returncode!=0 and 'CONFIGURED_HOSTNAME_MISMATCH' in denied.stderr
