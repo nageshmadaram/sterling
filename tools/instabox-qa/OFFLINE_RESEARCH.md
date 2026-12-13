@@ -16,4 +16,17 @@ python backend/scripts/offline_snapback_replay.py ~/snapback-offline.json ~/ster
 ```
 The script validates exact one-minute full sessions, finite OHLCV, ordering, contract metadata, and matching timestamps; it rejects gaps rather than filling them. Results are written atomically by contract/policy. Repeat the identical command after interruption to reuse completed checkpoints. Job identity binds the input bytes, commit, config, Python and NumPy versions. Copy the output directory back to Ubuntu before losing the remote instance; remote persistence is not guaranteed.
 
-This is an offline entry point, not a remote job orchestrator. It has no independent market-data provenance certification, full portfolio capital accounting, held-out evaluation or promotion authority. Synthetic fixtures never establish profitability. Retrospective contract selection and estimated execution costs remain limitations. No broker connection or trading authorization is added.
+The direct replay entry point can also be invoked by the SSH transport below. It has no independent market-data provenance certification, full portfolio capital accounting, held-out evaluation or promotion authority. Synthetic fixtures never establish profitability. Retrospective contract selection and estimated execution costs remain limitations. No broker connection or trading authorization is added.
+
+
+## Bounded SSH submission and checkpoint recovery
+
+Prepare an isolated checkout at ~/sterling on InstaBox, at the **same committed revision** as Ubuntu, with backend/.venv installed from the repository's requirements. Use read-only source access; do not copy .env, broker credentials or production databases. Verify the SSH host key independently and configure the sterling-instabox alias as described in README.md.
+
+From Ubuntu, after confirming the data license permits remote processing:
+
+    python3 tools/instabox-qa/scripts/run-snapback.py --allow-market-data-transfer "$HOME/snapback-offline.json" "$HOME/sterling-research-results"
+
+The transport uploads a SHA-256-checked dataset, restores any previously downloaded immutable checkpoints, executes the fixed offline worker for up to 45 minutes, and downloads validated checkpoint files even after a nonzero worker exit. Local timeout is 47 minutes. A failed download preserves the prior local archive; repeat the same command to resume. The local archive is the durable recovery copy. Checkpoint sync happens at the end of each bounded run, not continuously, so a sudden provider loss before download can still lose new work. No new job submission is implied by a zero exit without a summary. The remote repository and dependency environment are provisioned separately; this transport does not clone or install packages automatically. Only one worker per job is allowed; parallel research across jobs is not yet resource scheduled.
+
+Inspect the local job directory for execution.log and checkpoints.tar. The archive is validated as a fixed set of regular JSON files; no arbitrary archive extraction is performed. The output is diagnostic and cannot authorize live trades.
