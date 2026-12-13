@@ -1085,6 +1085,41 @@ class PaperProjectedSessionLoss(unittest.TestCase):
                          "PROJECTED_SESSION_LOSS_LIMIT")
 
 
+class UnifiedReportReconciliation(unittest.TestCase):
+    """Synthetic accounting fixtures only; no profitability evidence."""
+    def test_inconsistent_metrics_and_missing_warnings_are_rejected(self):
+        from app.services.stepup_unified_history import validate_policy_reconciliation
+        row={"closed_trades":2,"net_closed_pnl":40,"modeled_charges":10,
+             "net_expectancy":20,"win_rate":.5,"profit_factor":2,
+             "mark_frames":4,"missing_mark_frames":0,"unresolved_positions":0,
+             "complete_net_pnl":40,"observed_mark_drawdown":10,
+             "complete_mark_drawdown":10}
+        validate_policy_reconciliation(row,4,[])
+        for changes in (
+            {"net_expectancy":21},{"mark_frames":3},{"modeled_charges":-1},
+            {"complete_net_pnl":41},{"complete_mark_drawdown":11},
+            {"win_rate":None},{"unresolved_positions":1,"complete_net_pnl":None},
+            {"mark_frames":3,"missing_mark_frames":1,"complete_mark_drawdown":None}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                validate_policy_reconciliation({**row,**changes},4,[])
+        validate_policy_reconciliation({**row,"unresolved_positions":1,
+            "complete_net_pnl":None,"mark_frames":3,"missing_mark_frames":1,
+            "complete_mark_drawdown":None},4,
+            ["UNRESOLVED_PAPER_POSITIONS","MISSING_LIQUIDATION_MARKS"])
+
+    def test_zero_closed_trades_do_not_establish_expectancy(self):
+        from app.services.stepup_unified_history import validate_policy_reconciliation
+        row={"closed_trades":0,"net_closed_pnl":0,"modeled_charges":0,
+             "net_expectancy":None,"win_rate":None,"profit_factor":None,
+             "mark_frames":4,"missing_mark_frames":0,"unresolved_positions":0,
+             "complete_net_pnl":0,"observed_mark_drawdown":0,
+             "complete_mark_drawdown":0}
+        validate_policy_reconciliation(row,4,[])
+        for field,value in (("net_expectancy",0),("win_rate",0),("net_closed_pnl",1)):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                validate_policy_reconciliation({**row,field:value},4,[])
+
+
 class UnifiedRankRevalidation(unittest.TestCase):
     """Rank boundary checks without fabricated market performance."""
     def test_only_continuously_ranked_entries_survive(self):
