@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
+import type {StepUpHistoryResponse,StepUpHistoricalWatch} from '../../../hooks/useStepUp';
 import './StepUpQualifiedPane.css';
 import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit';
 
@@ -19,7 +20,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   const enabled=!sim&&!!account&&day>=dateIst(-89)&&day<=dateIst();
   const q=useQuery<History>({queryKey:['stepup-observed-history',account,day],
     queryFn:({signal})=>api.get<History>('/api/v1/stepup/next-observed-history?'+new URLSearchParams({account_id:account,session_date:day}),{signal}),
-    enabled,retry:false,refetchInterval:day===dateIst()?30000:false,gcTime:0});
+    enabled,retry:false,refetchInterval:day===dateIst()?30000:false,gcTime:30*60_000,staleTime:day===dateIst()?0:5*60_000,refetchOnWindowFocus:day===dateIst()});
   const result=enabled&&!q.isError&&q.data?.session_date===day&&q.data.research_only===true&&q.data.live_execution===false&&q.data.active_state_restorable===false?q.data:undefined;
   const [showDetails,setShowDetails]=useState(false);
   const rows=(result?.rows??[]).filter(r=>r.mode===mode&&r.actionable===false&&r.outcome==='NOT_TRACKED').sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at)||(a.rank??Infinity)-(b.rank??Infinity)||a.key.localeCompare(b.key));
@@ -43,6 +44,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   return <div className="stepup-signal-content">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
     {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} mode={mode} result={result} rows={rows}/>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={account+':'+day} day={day} account={account} initiallyOpen={!rows.length&&!result.reconstructed_history&&!result.adopted_history?.events?.some(e=>e.kind==='PAPER_OPEN')&&broker.data?.connected===true}/>}
     {result&&<details key={account+day} className="stepup-watch-details" onToggle={e=>setShowDetails(e.currentTarget.open)}>
       <summary>Data details</summary>
       {showDetails&&<>
@@ -68,7 +70,7 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
   const enabled=!sim&&!!account&&from>=dateIst(-89)&&from<=to&&to<=dateIst();
   const q=useQuery<RangeResponse>({queryKey:['stepup-history-range',account,from,to,mode,offset],
     queryFn:({signal})=>api.get<RangeResponse>('/api/v1/stepup/next-observed-history-range?'+new URLSearchParams({account_id:account,from_date:from,to_date:to,mode,offset:String(offset)}),{signal}),
-    enabled,retry:false,gcTime:0,refetchInterval:to===dateIst()?30000:false});
+    enabled,retry:false,gcTime:30*60_000,staleTime:to===dateIst()?0:5*60_000,refetchOnWindowFocus:to===dateIst(),refetchInterval:to===dateIst()?30000:false});
   const result=enabled&&!q.isError&&q.data?.from_date===from&&q.data.to_date===to&&q.data.mode===mode&&q.data.offset===offset&&q.data.live_execution===false?q.data:undefined;
   return <div className="stepup-signal-content">
     <p className="stepup-sub">{from===dateIst()?'Today':from} – {to===dateIst()?'Today':to} · Select a session to view its signals.</p>
@@ -143,7 +145,7 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
     {source==='reconstructed'&&capture&&<span className="stepup-sub">{capture.candidate_count} eligible candidates · Opening ticker coverage {capture.ticker_seeded}/{capture.ticker_supported} · {capture.frames} captured frames · Replayed Unified qualification, not recorded live signals or fills{capture.capacity_reached||capture.capture_issues.length?' · Partial evidence':''}</span>}
     {source==='reconstructed'&&capture?.capture_issues.length? <p className="stepup-sub">{capture.capture_issues.join(' · ')}</p>:null}
     {source==='qualified'&&!rows.length&&<p className="stepup-empty">{result.audit?.length?'No qualified observations recorded; inspect the stage audit.':'Unified historical evidence unavailable for this session. No zero-signal conclusion can be made.'}</p>}
-    {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Legacy fixed-universe signals are available only in Settings → Legacy ticker / minute history.</p>}
+    {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Original fixed-universe candle reconstruction is available below; it is not a Unified qualification.</p>}
     {source==='reconstructed'&&!all.length&&<p className="stepup-empty">No qualifications recovered from the retained capture. Coverage limitations may apply.</p>}
     {all.length>0&&!filtered.length&&<p className="stepup-empty">No matching signals.</p>}
     {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap"><table className="stepup-table" aria-label="Historical signal list">
@@ -155,5 +157,46 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
       {r.detail&&<div className="stepup-qualified-detail">{r.detail}</div>}</details>
     </article>)}</div>)}
     {filtered.length>0&&<div className="stepup-signal-toolbar"><button type="button" className="stepup-btn" disabled={current===0} onClick={()=>setPage(current-1)}>Previous</button><span>{current*pageSize+1}–{Math.min(filtered.length,(current+1)*pageSize)} of {filtered.length}</span><button type="button" className="stepup-btn" disabled={current===last} onClick={()=>setPage(current+1)}>Next</button></div>}
+  </section>;
+}
+
+// Explicit historical research fallback. Never publish into observed or adopted archives.
+const minuteOutcomes:Record<string,string>={STOP_CLOSE_PROXY:'Stop at minute close',TARGET_CLOSE_PROXY:'Target at minute close',SESSION_END_CLOSE_PROXY:'Neither level observed at close',PENDING:'Outcome pending'};
+function validMinuteRow(row:StepUpHistoricalWatch,day:string){
+  return row.status==='HISTORICAL'&&row.evidence_kind==='MINUTE_CLOSE_PROXY'&&row.replayed===true&&row.data_eligible===false&&
+    (row.watch_side==='CE'||row.watch_side==='PE')&&typeof row.signal_id==='string'&&row.signal_id.startsWith(day+':')&&
+    typeof row.qualified_at==='string'&&row.qualified_at.startsWith(day+'T')&&
+    [row.ltp,row.entry,row.stop,row.target].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0);
+}
+function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;initiallyOpen:boolean}){
+  const [open,setOpen]=useState(initiallyOpen);
+  const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
+    queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
+    enabled:open,retry:false,staleTime:30*60_000,gcTime:30*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
+  const response=open&&!q.isError&&q.data?.session_date===day?q.data:undefined;
+  const data=response?.next_strategy;
+  const valid=data?.research_only===true&&data.live_execution===false&&data.option_economics_verified===false&&data.profitability_verified===false?data:undefined;
+  const candidates=valid?.minute_proxy_signals??[];
+  const rows=candidates.filter(r=>validMinuteRow(r,day)).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at));
+  return <section className="stepup-signal-content">
+    <div className="stepup-audit-heading"><strong>Historical reconstruction · underlying only</strong><span className="stepup-sub">Not Unified-qualified</span></div>
+    <p className="stepup-next-message">Reconstruct from completed broker candles using the original fixed-universe StepUp comparator. Market/sector qualification, historical option premiums, fills and net profitability are not established.</p>
+    <button type="button" className="stepup-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide reconstruction':'Reconstruct from broker candles'}</button>
+    {open&&<>
+      {q.isFetching&&<p role="status">Retrieving completed candles and replaying the original strategy…</p>}
+      {q.isError&&<><p role="status">Historical replay request failed. Verify Kite connection or retry.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry reconstruction</button></>}
+      {response?.reason&&<p role="status">{response.reason}</p>}
+      {response&&!valid&&<p role="status">No verified reconstruction response.</p>}
+      {valid&&<><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
+      {Object.keys(valid.minute_proxy_errors??{}).length>0&&<p role="status">Partial broker coverage: {Object.keys(valid.minute_proxy_errors??{}).length} instruments unavailable.</p>}
+      {rows.length!==candidates.length&&<p role="status">Some records failed historical evidence validation and are excluded.</p>}
+      {!rows.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42?'No minute-close signals in the covered legacy universe.':'Reconstructed signal count is incomplete or unavailable.'}</p>}
+      <div className="stepup-qualified-grid">{rows.map(r=><article className="stepup-qualified-card" key={r.signal_id}>
+        <div className="stepup-qualified-head"><div><strong>{r.symbol}</strong><span className="stepup-sub">Original StepUp · underlying</span></div><strong className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side} · Replay</strong></div>
+        <div className="stepup-qualified-levels"><span>Observed close <strong>{px(r.ltp!)}</strong></span><span>R/R <strong>{px(r.reward_risk??NaN)}</strong></span></div>
+        <div className="stepup-qualified-levels"><span>Stop <strong>{px(r.stop!)}</strong></span><span>Entry <strong>{px(r.entry!)}</strong></span><span>Target <strong>{px(r.target!)}</strong></span></div>
+        <div className="stepup-qualified-detail">{r.qualified_at.slice(11,19)} IST · {minuteOutcomes[r.outcome??'']??'Outcome unavailable'}{r.outcome_at?' · '+r.outcome_at.slice(11,19)+' IST':''}</div>
+      </article>)}</div></>}
+    </>}
   </section>;
 }
