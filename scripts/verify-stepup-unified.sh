@@ -34,7 +34,8 @@ paths+=list(map(Path,("backend/app/services/stepup_dynamic_scan.py",
     "backend/app/services/strategy_universe.py","backend/app/services/strategy_universe_config.py",
     "backend/app/api/v1/endpoints/stepup.py","backend/scripts/run_stepup_unified_research.py",
     "backend/scripts/run_stepup_unified_daily.py","backend/scripts/publish_stepup_unified_summary.py",
-    "backend/scripts/compare_stepup_unified_sessions.py","backend/scripts/stepup_unified_batch.py")))
+    "backend/scripts/compare_stepup_unified_sessions.py","backend/scripts/stepup_unified_batch.py",
+    "backend/scripts/observe_stepup_unified_adopted.py")))
 for p in paths:
     ast.parse(p.read_text(encoding="utf-8"),filename=str(p))
     compile(p.read_text(encoding="utf-8"),str(p),"exec")
@@ -55,6 +56,7 @@ PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_challenger_invariants.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_batch.py -v
+"$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_adopted.py -v
 (cd frontend && npm run build)
 echo "UNIFIED_BUILD=PASS"
 echo "SOURCE_REVISION=$(git rev-parse HEAD)"

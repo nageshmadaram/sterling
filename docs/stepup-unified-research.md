@@ -476,3 +476,26 @@ checks succeed. Partial results remain private and are never promoted. No
 broker calls, changes to scheduler, trading authorization, or actual fill
 claims. The local freeze time is operator-clock evidence, not a third-party
 attestation. Real market performance and independent validation remain pending.
+
+
+### Provisionally adopted combined Unified paper observer
+
+Owner-directed provisional adoption combines the three frozen challenger
+settings in a separate prospective Unified-only paper lane. The observer
+reads complete recorded frames from the authorized baseline capture at the
+exact original source revision, with zero additional quote requests. It
+preserves the original control, its scheduler, and single-overlay ablations.
+This is a local research observer, not a change to the existing app's raw
+signal selector or a broker order system. The separate private status file
+records frames, observation lag, closed paper net, pending/open positions,
+missing marks, rejection counts and alternate contracts not requested by the
+control. It does not assume quotes for those contracts. Finalization requires
+the completed baseline digest; incomplete captures remain partial evidence.
+Use the managed card wrapper with --config, --plan, --plan-sha256 and a new
+private --output directory outside the research capture root. Start on the
+named market session before 09:30. No live-entry authorization or other
+strategy changes. The combined lane is a provisional research hypothesis,
+not a demonstrated improvement; monitor coverage and retain the independent
+control. Authenticated UI integration and actual market validation are separate.
+
+Observer status refreshes at least every five seconds during ordinary input waits, labels pre-open waiting and input older than 30 seconds, and records its own check time. These are monitoring thresholds, not signal parameters. No market state is advanced by a heartbeat. Final report size is checked against the SD reserve before writing.
