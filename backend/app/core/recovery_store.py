@@ -20,7 +20,7 @@ import time
 from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
 
-from app.core.backup_manifest import prove_restore, render_restore_proof
+from app.core.backup_manifest import prove_restore, render_restore_proof, require_managed_workspace
 
 _ID = re.compile(r"[0-9a-f]{64}")
 _LOG = logging.getLogger(__name__)
@@ -85,13 +85,27 @@ def _inventory(root: Path) -> dict[str, tuple[str, int, str]]:
 
 
 def _restic(repository: Path, password_file: Path, *args: str) -> str:
+    # Restic must not use its default cache under ~/.cache or implicit /tmp.
+    # A per-operation directory on the checked repository filesystem avoids
+    # persistent duplicate caches and inherited temporary-directory settings.
+    repository = _directory(repository)
+    require_managed_workspace(repository, allow_independent=True)
+    with tempfile.TemporaryDirectory(prefix=".sterling-restic-tmp-", dir=repository) as scratch:
+        return _restic_run(repository, password_file, scratch, *args)
+
+
+def _restic_run(repository, password_file, scratch, *args):
     env = os.environ.copy()
+    for key in ("RESTIC_CACHE_DIR", "XDG_CACHE_HOME", "TMPDIR", "TMP", "TEMP"):
+        env.pop(key, None)
+    env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
+               XDG_CACHE_HOME=str(scratch))
     # Explicit arguments prevent inherited repository/password selection.
     for key in ("RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE",
                 "RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND", "RESTIC_PASSWORD_FILE"):
         env.pop(key, None)
     result = subprocess.run(
-        ["restic", "--repo", str(repository), "--password-file",
+        ["restic", "--no-cache", "--repo", str(repository), "--password-file",
          str(password_file), *args],
         env=env, text=True, capture_output=True, check=False,
         timeout=3600 if args[0] in ("backup", "restore", "copy") else 30,
@@ -130,6 +144,7 @@ def _private(path: Path) -> None:
 def _encrypted_scratch(path: Path) -> None:
     """Fail closed when the private scratch directory is not on a dm-crypt mount."""
     _private(path)
+    require_managed_workspace(path, allow_independent=True)
     source = subprocess.run(
         ["findmnt", "-n", "-T", str(path), "-o", "SOURCE"],
         text=True, capture_output=True, check=True, timeout=10,
