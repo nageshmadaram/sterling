@@ -21,12 +21,31 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
     queryFn:({signal})=>api.get<History>('/api/v1/stepup/next-observed-history?'+new URLSearchParams({account_id:account,session_date:day}),{signal}),
     enabled,retry:false,refetchInterval:day===dateIst()?30000:false,gcTime:0});
   const result=enabled&&!q.isError&&q.data?.session_date===day&&q.data.research_only===true&&q.data.live_execution===false&&q.data.active_state_restorable===false?q.data:undefined;
+  const [showDetails,setShowDetails]=useState(false);
   const rows=(result?.rows??[]).filter(r=>r.mode===mode&&r.actionable===false&&r.outcome==='NOT_TRACKED').sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at)||(a.rank??Infinity)-(b.rank??Infinity)||a.key.localeCompare(b.key));
+  if(mode==='sectoral') {
+  return <div className="stepup-signal-content">
+    <p className="stepup-next-message">{day===dateIst()?'Today':day} · Recorded observations, not actual broker fills. Retention: up to 90 days.</p>
+    {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">Recorded history unavailable.</p>:q.isFetching&&!result?<p role="status">Loading recorded qualifications…</p>:null}
+    {result?.capacity_reached&&<p role="status">History storage cap reached; later observations may be absent.</p>}
+    {result?.reason&&result.reason!=='NO_RECORDED_QUALIFICATIONS'&&result.reason!=='NO_RECORDED_EVIDENCE'&&<p role="status">{result.reason}</p>}
+    <div className="stepup-audit-heading"><strong>Recorded underlying qualifications</strong><span className="stepup-sub">{result?.rows.length||result?.audit?.length?rows.length:'—'} · rank at observation</span></div>
+    <div className="stepup-qualified-grid">{rows.map(r=><article className={"stepup-qualified-card"+(r.highlighted?" stepup-ranked-highlight":"")} key={r.observation_id}>
+      <div className="stepup-qualified-head"><div><strong>{r.rank!=null&&<span className="stepup-rank">#{r.rank} </span>}{r.symbol}</strong><span className="stepup-sub">{r.key} · {r.sector??'Unclassified'}</span></div><strong className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side} · Historical</strong></div>
+      <div className="stepup-qualified-levels"><span>Observed underlying <strong>{px(r.ltp)}</strong></span><span>R/R <strong>{px(r.reward_risk)}</strong></span></div>
+      <div className="stepup-qualified-levels"><span>Stop <strong>{px(r.stop)}</strong></span><span>Entry <strong>{px(r.entry)}</strong></span><span>Target <strong>{px(r.target)}</strong></span></div>
+      <div className="stepup-qualified-detail">Recorded at {r.qualified_at.slice(11,19)} IST · Outcome not tracked</div>
+    </article>)}</div>
+    {result&&!rows.length&&<p className="stepup-empty">{result.audit?.length?"No qualified observations recorded for this mode; see stage audit below.":"Historical evidence unavailable for this session. No zero-signal conclusion can be made."}</p>}
+    <StepUpQualificationAudit key={day+mode} rows={result?.audit?.length?result.audit:undefined} mode={mode} historical capacity={result?.audit_capacity_reached}/>
+  </div>;
+  }
   return <div className="stepup-signal-content">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
     {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} account={account} mode={mode} result={result} rows={rows} connected={broker.data?.connected===true}/>}
-    {result&&<details className="stepup-watch-details">
+    {result&&<details key={account+day} className="stepup-watch-details" onToggle={e=>setShowDetails(e.currentTarget.open)}>
       <summary>Data details</summary>
+      {showDetails&&<>
       <p className="stepup-sub">Recorded observations are not broker fills. Retention: up to 90 days.</p>
       {result.capacity_reached&&<p role="status">History storage cap reached; records may be incomplete.</p>}
       {result.adopted_history?.capacity_reached&&<p role="status">Option archive capacity reached.</p>}
@@ -34,6 +53,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
       {mode==='unified'&&result.adopted_history?.reason&&<p className="stepup-sub">{result.adopted_history.reason}</p>}
       <StepUpQualificationAudit key={day+mode} rows={result.audit?.length?result.audit:undefined} mode={mode} historical capacity={result.audit_capacity_reached}/>
       {mode==='unified'&&day<dateIst()&&!rows.length&&<LegacyRecords key={day+account} day={day} account={account}/>}
+      </>}
     </details>}
   </div>;
 }
@@ -103,7 +123,7 @@ function validMinuteRow(row:StepUpHistoricalWatch,day:string){
 }
 type DisplaySignal={id:string;symbol:string;side:'CE'|'PE'|null;time:string;ltp?:number|null;entry?:number|null;stop?:number|null;target?:number|null;outcome:string;detail?:string;contract?:string};
 type HistorySource='options'|'qualified'|'replay';
-const sourceLabels:Record<HistorySource,string>={options:'Unified option observations',qualified:'Qualified underlying',replay:'Original StepUp replay · underlying'};
+const sourceLabels:Record<HistorySource,string>={options:'Unified modeled option entries',qualified:'Qualified underlying',replay:'Original StepUp replay · underlying'};
 const pageSize=10;
 const displayPrice=(v:number|null|undefined)=>typeof v==='number'?px(v):'—';
 function uniqueSignals(rows:DisplaySignal[]){
@@ -120,7 +140,7 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const opens=events.filter(e=>e.kind==='PAPER_OPEN');
   const replayAvailable=mode==='unified'&&day<dateIst();
   const defaultSource:HistorySource=opens.length?'options':rows.length?'qualified':replayAvailable?'replay':'qualified';
-  const source=chosen??defaultSource;
+  const source=chosen==='options'&&!opens.length?defaultSource:chosen??defaultSource;
   const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
     queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
     enabled:source==='replay'&&replayAvailable&&connected,retry:false,staleTime:5*60_000,gcTime:5*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
@@ -133,7 +153,7 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const optionRows:DisplaySignal[]=[...opens].sort((a,b)=>b.receipt_ms-a.receipt_ms).map(e=>{
     const exit=closed.get(JSON.stringify(e.signal_id)),contract=e.contract?.key??exit?.trade?.contract;
     const direction=e.contract?.side??exit?.trade?.side;
-    return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??'Entry observed',detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):undefined};
+    return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??'Entry observed (modeled)',detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):undefined};
   });
   const qualifiedRows:DisplaySignal[]=rows.map(r=>({id:r.observation_id,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Not tracked',detail:'R/R '+px(r.reward_risk)}));
   const reconstructed:DisplaySignal[]=replayRows.map(r=>({id:r.signal_id!,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:minuteOutcomes[r.outcome??'']??'Unavailable',detail:r.outcome_at?r.outcome_at.slice(11,19)+' IST':undefined}));
@@ -145,7 +165,7 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const status=source==='replay'?(q.isFetching&&!valid?'Loading signals…':q.isError?'History request failed.':!connected&&!valid?'Connect Kite to load history.':response&&!valid?'History unavailable.':!valid?'Loading signals…':null):null;
   return <section aria-label="Historical signals" className="stepup-signal-content">
     <div className="stepup-signal-toolbar">
-      <strong>{source==='replay'&&!valid?'Signals —':source==='qualified'&&!rows.length&&!result.audit?.length?'Signals —':all.length+' signals'}</strong>
+      <strong>{source==='replay'&&(!valid||(!all.length&&(valid.minute_proxy_symbols!==42||candidates.length>0||Object.keys(valid.minute_proxy_errors??{}).length>0)))?'Signals —':source==='qualified'&&!rows.length&&!result.audit?.length?'Signals —':all.length+' signals'}</strong>
       {sources.length>1?<select className="stepup-input" aria-label="Signal source" value={source} onChange={e=>{setChosen(e.target.value as HistorySource);setPage(0);}}>{sources.map(v=><option key={v} value={v}>{sourceLabels[v]}</option>)}</select>:<span className="stepup-sub">{sourceLabels[source]}</span>}
       <button type="button" className="stepup-btn" aria-label={layout==='list'?'Switch to card view':'Switch to list view'} title={layout==='list'?'Card view':'List view'} onClick={()=>setLayout(layout==='list'?'cards':'list')}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">{layout==='list'?<><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></>:<><path d="M1 3h14M1 8h14M1 13h14"/></>}</svg>
@@ -155,11 +175,12 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
       <input className="stepup-input" type="search" aria-label="Search historical signals" placeholder="Search symbol" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
       {(['ALL','CE','PE'] as const).map(v=><button type="button" key={v} className="stepup-btn" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
     </div>
+    {(result.capacity_reached||(source==='options'&&result.adopted_history?.capacity_reached))&&<span className="stepup-sub">Partial archive</span>}
     {status&&<p role="status">{status}</p>}
     {source==='replay'&&q.isError&&<button type="button" className="stepup-btn" disabled={q.isFetching||!connected} onClick={()=>void q.refetch()}>Retry</button>}
     {source==='replay'&&valid&&<span className="stepup-sub">{valid.minute_proxy_symbols??'—'}/42 covered · Not Unified-qualified{Object.keys(valid.minute_proxy_errors??{}).length?' · Partial data':''}{replayRows.length!==candidates.length?' · Invalid records excluded':''}</span>}
     {source==='qualified'&&!rows.length&&<p className="stepup-empty">No recorded qualifications available.</p>}
-    {source==='replay'&&valid&&!all.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42?'No replay signals.':'Signal evidence incomplete.'}</p>}
+    {source==='replay'&&valid&&!all.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42&&candidates.length===0&&!Object.keys(valid.minute_proxy_errors??{}).length?'No replay signals.':'Signal evidence incomplete.'}</p>}
     {all.length>0&&!filtered.length&&<p className="stepup-empty">No matching signals.</p>}
     {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap"><table className="stepup-table" aria-label="Historical signal list">
       <thead><tr><th>Symbol</th><th>LTP</th><th>Signal</th><th>Entry</th><th>Target</th><th>SL</th><th>Outcome</th></tr></thead>
