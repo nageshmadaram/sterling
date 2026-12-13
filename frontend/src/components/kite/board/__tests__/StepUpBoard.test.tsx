@@ -194,7 +194,7 @@ describe('StepUpBoard', () => {
     await waitFor(()=>expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('mode=sector'),expect.anything()));
     fireEvent.click(screen.getByRole('button',{name:'Single date'}));
     fireEvent.change(screen.getByLabelText('Recorded session date'),{target:{value:today()}});
-    await screen.findByText(/No recorded qualifications/);
+    await screen.findByText(/Historical evidence unavailable for this session/);
     expect(screen.queryByText('WATCH CE')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Today · Live'}));
     await screen.findByText(/Market closed/);
