@@ -6,7 +6,7 @@ from app.core.auth import UserContext, get_current_user
 from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_for, special_session
 from app.engines.gti_approx import Bar, IST, replay
 from app.services.exchanges.kite import accounts
-from app.services import gti_approx_research as research
+from app.services import gti_approx_research as research, gti_approx_archive as archive
 
 router = APIRouter(prefix="/gti-approx", tags=["gti-approx"])
 
@@ -70,6 +70,11 @@ async def signals(response: Response, session_date: date,
     try:
         if not regular(session_date):
             raise ValueError("Selected date is not a regular NSE session")
+        if session_date<now.date():
+            saved=await asyncio.to_thread(archive.load,research.scope(user.user_id,account_id),session_date,interval)
+            if saved is not None:
+                _active(user,account_id)
+                return dict(**saved["base"],session_source="immutable_same_session_archive")
         start=session_date-timedelta(days=40)
         cutoff=min(now-timedelta(seconds=30),datetime.combine(session_date,time(15,30),IST))
         slots=expected_slots(start,session_date,cutoff,interval)
@@ -135,6 +140,7 @@ async def capture_catalog(response: Response,
             raise ValueError("Capture on a regular session before 11:20 IST")
         existing=await asyncio.to_thread(research.load,key,now.date())
         if existing is None:
+            await asyncio.to_thread(archive.require_space)
             client=await accounts.acquire_client(acct)
             rows=await client.get_pcr_instrument_master("NFO")
             captured=datetime.now(IST)
@@ -165,9 +171,16 @@ async def option_research(response: Response, session_date: date,
     """Research P&L using a catalog observed before each signal and minute OHLC."""
     response.headers["Cache-Control"]="no-store, private"
     acct=_active(user,account_id)
-    base=await signals(response,session_date,interval,account_id,user)
+    if interval not in (3,5) or session_date>datetime.now(IST).date() or (datetime.now(IST).date()-session_date).days>90:
+        raise HTTPException(400,"Invalid session or interval")
     try:
         snapshot=await asyncio.to_thread(research.load,research.scope(user.user_id,account_id),session_date)
+        saved=await asyncio.to_thread(archive.load,research.scope(user.user_id,account_id),session_date,interval)
+        if saved is not None:
+            result=archive.evaluate(saved,snapshot,fees,slippage)
+            _active(user,account_id)
+            return dict(**saved["base"],session_source="immutable_same_session_archive",option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
+        base=await signals(response,session_date,interval,account_id,user)
         client=await accounts.acquire_client(acct)
         current=[]
         if snapshot and base["session"]["signals"]:
