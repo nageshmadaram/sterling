@@ -94,7 +94,7 @@ class DynamicNextTickerBook:
 
 
 # Passive account-bound ingress; the ticker fan-out does no strategy work.
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from types import SimpleNamespace
@@ -122,6 +122,7 @@ def on_ticker_ticks(user_id, account_id, ticks, *, unix_ms):
             return
         # Copy only relevant broker fields. No disk/network I/O in ingress.
         ohlc = tick.get("ohlc")
+        state.setdefault("ingress_counts",Counter())["matched_ticker_events"]+=1
         queue.append((token, {k: tick.get(k) for k in (
             "last_price", "last_trade_time", "exchange_timestamp", "timestamp")},
             ohlc.get("open") if isinstance(ohlc, dict) else None, unix_ms))
@@ -134,7 +135,8 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
         previous = state
         state = {"identity": identity, "account": account_id, "stamp": stamp,
                  "book": DynamicNextTickerBook(day, catalog, plan), "queue": deque(maxlen=_CAPACITY),
-                 "subscribed": False, "ever_connected": False, "disconnect_pending": False}
+                 "subscribed": False, "ever_connected": False, "disconnect_pending": False,
+                 "ingress_counts": Counter()}
         if previous and previous["account"] == account_id and previous["stamp"] == stamp:
             # An account preference edit must not erase the opening evidence of
             # the unchanged, continuously subscribed candidates.
@@ -143,6 +145,7 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
                 state["queue"].extend(item for item in previous["queue"] if item[0] in retained)
                 state["ever_connected"]=previous.get("ever_connected",False)
                 state["disconnect_pending"]=previous.get("disconnect_pending",False)
+                state["ingress_counts"].update(previous.get("ingress_counts",{}))
             removed = sorted(set(previous["book"].token_to_key) - set(state["book"].token_to_key))
             _collectors[user_id] = state
             if removed:
@@ -160,7 +163,14 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     state["subscription_issue"]=None
     if subscribe and tokens and (not state["subscribed"] or status.get("account_id") != account_id
                                  or not set(tokens) <= subscribed):
-        response = await ticker_manager.subscribe(user_id, tokens, mode="full", owner=OWNER)
+        try:
+            response = await ticker_manager.subscribe(user_id, tokens, mode="full", owner=OWNER)
+        except Exception:
+            # Retry on the next supervisor cycle; no successful enrollment or
+            # opening evidence is inferred from a transport failure.
+            state["subscribed"]=False
+            state["subscription_issue"]="TICKER_SUBSCRIPTION_TRANSPORT_FAILED"
+            return state
         state["subscribed"] = response.get("ok") is True
         if not state["subscribed"]:
             state["subscription_issue"]="TICKER_SUBSCRIPTION_REQUEST_REJECTED"
@@ -196,7 +206,9 @@ def drain(user_id, state, now):
             token, tick, opening, received = queue.popleft()
             try:
                 observe_record(book, token, tick, opening, received)
+                state.setdefault("ingress_counts",Counter())["parsed_ticker_events"]+=1
             except (ValueError, TypeError, OverflowError, KeyError):
+                state.setdefault("ingress_counts",Counter())["invalid_ticker_events"]+=1
                 # Invalid individual broker observations do not invalidate all peers.
                 continue
     # A processing backlog is not fresh evidence. Never publish partially drained state.
