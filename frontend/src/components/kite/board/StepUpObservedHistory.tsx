@@ -234,14 +234,14 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
   const rows=candidates.filter(r=>validMinuteRow(r,day)).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at));
   return <section className="stepup-signal-content">
     <div className="stepup-audit-heading"><strong>Historical reconstruction · underlying only</strong><span className="stepup-sub">Not Unified-qualified</span></div>
-    <p className="stepup-next-message">Reconstruct from completed broker candles using the original fixed-universe StepUp comparator. Market/sector qualification, historical option premiums, fills and net profitability are not established.</p>
-    <button type="button" className="stepup-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide reconstruction':'Reconstruct from broker candles'}</button>
+    <p className="stepup-next-message">Reconstruct from completed broker candles using the original fixed-universe StepUp comparator. Market/sector qualification, historical option premiums, fills and net profitability are not established. Viewing an archived date does not fetch candles; use Recover missing coverage for an explicit broker request.</p>
+    <button type="button" className="stepup-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide reconstruction':'View saved reconstruction'}</button>
     {open&&<>
-      {q.isFetching&&<p role="status">Retrieving completed candles and replaying the original strategy…</p>}
-      {q.isError&&<><p role="status">Historical replay request failed. Verify Kite connection or retry.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry reconstruction</button></>}
+      {q.isFetching&&<p role="status">Reading saved historical results…</p>}
+      {q.isError&&<><p role="status">Historical archive read failed. Retry the archive read.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry archive read</button></>}
       {response?.reason&&<p role="status">{response.reason}</p>}
       {valid&&<p className="stepup-sub">Archive: {valid.minute_cache_status??'Unverified'}</p>}
-      {valid&&(valid.minute_proxy_symbols!==42||valid.minute_cache_status!=='RETAINED')&&<button type="button" className="stepup-btn" disabled={retrying||q.isFetching} onClick={()=>void retryMissing().catch(()=>{setRetrying(false);})}>{retrying?'Recovering missing coverage…':'Retry missing coverage'}</button>}
+      {valid&&(valid.minute_proxy_symbols!==42||valid.minute_cache_status!=='RETAINED')&&<button type="button" className="stepup-btn" disabled={retrying||q.isFetching} onClick={()=>void retryMissing().catch(()=>{setRetrying(false);})}>{retrying?'Recovering missing coverage…':'Recover missing coverage'}</button>}
       {response&&!valid&&<p role="status">No verified reconstruction response.</p>}
       {valid&&<><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
       {Object.keys(valid.minute_proxy_errors??{}).length>0&&<p role="status">Partial broker coverage: {Object.keys(valid.minute_proxy_errors??{}).length} instruments unavailable.</p>}
