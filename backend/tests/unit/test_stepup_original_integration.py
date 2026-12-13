@@ -1703,3 +1703,44 @@ class CandidateOfflineAcceptance(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"card unavailable"):
                 daily.research_process_paths(root)
             self.assertEqual(list(root.iterdir()),[])
+
+
+class OriginalSignalAgeControl(unittest.TestCase):
+    """Synthetic timestamps for freshness controls, not trading results."""
+    def test_first_qualification_clock_does_not_reset_on_a_new_tick(self):
+        from datetime import timedelta
+        from app.services.stepup_unified_paper import entry_signal_age_reason, validate_entry_controls
+        controls=validate_entry_controls({"max_intent_age_ms":30000,
+            "min_bid_return":.01,"max_ask_return":.05,"min_remaining_rr":1.5,
+            "max_signal_age_ms":60000})
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        for elapsed,expected in ((0,None),(60000,None),(60001,"ORIGINAL_SIGNAL_EXPIRED"),
+                                  (-1,"ORIGINAL_SIGNAL_AGE_UNAVAILABLE")):
+            with self.subTest(elapsed=elapsed):
+                row={"original_qualified_at":(now-timedelta(milliseconds=elapsed)).isoformat(),
+                     "received_at":now.isoformat()}
+                self.assertEqual(entry_signal_age_reason(row,now,controls),expected)
+        for stamp in (None,"", "2026-12-11T10:00:00","2026-12-10T15:00:00+05:30"):
+            self.assertEqual(entry_signal_age_reason({"original_qualified_at":stamp},now,controls),
+                             "ORIGINAL_SIGNAL_AGE_UNAVAILABLE")
+        self.assertIsNone(entry_signal_age_reason({},now,None))
+        self.assertIsNone(entry_signal_age_reason({},now,{k:v for k,v in controls.items()
+                                                       if k!="max_signal_age_ms"}))
+        for invalid in (True,0,-1,1.5):
+            with self.assertRaises(ValueError):
+                validate_entry_controls({**controls,"max_signal_age_ms":invalid})
+
+    def test_adapter_uses_first_ledger_qualification_not_latest_tick(self):
+        day="2026-12-11"
+        item={"key":"NSE:TEST","quote_key":"NSE:TEST","symbol":"TEST",
+              "kind":"stock","instrument_token":1}
+        adapter=DynamicNextTickerBook(day,{"NSE:TEST":item},{"candidates":{"one":"NSE:TEST"}})
+        symbol,book=adapter.books["NSE:TEST"]
+        first=day+"T10:00:00+05:30"
+        later=day+"T10:01:00+05:30"
+        book.signal_ledger[f"{day}:{symbol}:1"]={"outcome":"PENDING","qualified_at":first}
+        now=datetime.fromisoformat(later)
+        with patch.object(book,"snapshot",return_value={"rows":[{"transitions":1,"received_at":later}]}):
+            row=adapter.snapshot(now,market_open=True)["rows"]["NSE:TEST"]
+        self.assertEqual(row["original_qualified_at"],first)
+        self.assertEqual(row["received_at"],later)
