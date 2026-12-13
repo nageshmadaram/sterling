@@ -1,10 +1,12 @@
 """Authenticated GTI-Approx index research, not a trading or order API."""
+import asyncio
 from datetime import date, datetime, timedelta, time
 from fastapi import APIRouter, Depends, Query, Response, HTTPException
 from app.core.auth import UserContext, get_current_user
 from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_for, special_session
 from app.engines.gti_approx import Bar, IST, replay
 from app.services.exchanges.kite import accounts
+from app.services import gti_approx_research as research
 
 router = APIRouter(prefix="/gti-approx", tags=["gti-approx"])
 
@@ -110,3 +112,75 @@ async def signals(response: Response, session_date: date,
         raise
     except Exception:
         raise HTTPException(503,"GTI-Approx broker data unavailable") from None
+
+
+def _active(user, account_id):
+    acct=accounts.get_active(user.user_id)
+    if not acct or not acct.connected or acct.is_paper or str(acct.id)!=account_id:
+        raise HTTPException(403,"Active real Kite account required")
+    return acct
+
+
+@router.post("/catalog")
+async def capture_catalog(response: Response,
+                          account_id: str=Query(...,min_length=1,max_length=128),
+                          user: UserContext=Depends(get_current_user)):
+    """Explicit research capture; never submits a broker order."""
+    response.headers["Cache-Control"]="no-store, private"
+    acct=_active(user,account_id)
+    now=datetime.now(IST)
+    key=research.scope(user.user_id,account_id)
+    try:
+        if not regular(now.date()) or now.time()>=time(11,20):
+            raise ValueError("Capture on a regular session before 11:20 IST")
+        existing=await asyncio.to_thread(research.load,key,now.date())
+        if existing is None:
+            client=await accounts.acquire_client(acct)
+            rows=await client.get_pcr_instrument_master("NFO")
+            captured=datetime.now(IST)
+            if captured.date()!=now.date() or captured.time()>=time(11,20):
+                raise ValueError("Capture window elapsed")
+            contracts=research.catalog(rows,captured.date())
+            _active(user,account_id)
+            existing=await asyncio.to_thread(research.save,key,captured,contracts)
+        _active(user,account_id)
+        stamp,contracts,digest=existing
+        return dict(captured_at=stamp.isoformat(),count=len(contracts),
+                    catalog_sha256=digest,research_only=True,live_execution=False)
+    except HTTPException:
+        raise
+    except (ValueError,KeyError,TypeError) as exc:
+        raise HTTPException(422,str(exc)) from None
+    except Exception:
+        raise HTTPException(503,"GTI catalog capture unavailable") from None
+
+
+@router.get("/option-research")
+async def option_research(response: Response, session_date: date,
+                          fees: float=Query(...,ge=0,le=10000),
+                          slippage: float=Query(...,ge=0,le=100),
+                          interval: int=Query(5,ge=3,le=5),
+                          account_id: str=Query(...,min_length=1,max_length=128),
+                          user: UserContext=Depends(get_current_user)):
+    """Research P&L using a catalog observed before each signal and minute OHLC."""
+    response.headers["Cache-Control"]="no-store, private"
+    acct=_active(user,account_id)
+    base=await signals(response,session_date,interval,account_id,user)
+    try:
+        snapshot=await asyncio.to_thread(research.load,research.scope(user.user_id,account_id),session_date)
+        client=await accounts.acquire_client(acct)
+        current=[]
+        if snapshot and base["session"]["signals"]:
+            rows=await client.get_pcr_instrument_master("NFO")
+            current=research.catalog(rows,datetime.now(IST).date())
+        result=await research.evaluate(client,base["session"],snapshot,current,
+                                       interval=interval,cutoff=datetime.fromisoformat(base["as_of"]),
+                                       fees=fees,slippage=slippage)
+        _active(user,account_id)
+        return dict(**base,option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
+    except HTTPException:
+        raise
+    except (ValueError,KeyError,TypeError) as exc:
+        raise HTTPException(422,str(exc)) from None
+    except Exception:
+        raise HTTPException(503,"GTI option research unavailable") from None
