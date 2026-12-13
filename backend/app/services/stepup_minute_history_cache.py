@@ -121,8 +121,10 @@ def _read(dfd,scope,day):
     return _validate(doc,scope,day)
 
 
-def _open(scope,create=False):
+def _open(scope,create=False, *, namespace="stepup-legacy-minute"):
     """Pin the verified card and traverse only relative directories on it."""
+    if namespace not in ("stepup-legacy-minute","stepup-dynamic-minute"):
+        raise ValueError("invalid cache namespace")
     if not re.fullmatch(r"[0-9a-f]{24}",scope):
         raise ValueError("invalid minute cache scope")
     marker=Path.home()/".config/sterling/storage-card.json"
@@ -146,10 +148,10 @@ def _open(scope,create=False):
                 or st.st_dev==Path("/").stat().st_dev or not mount.is_mount()):
             raise OSError("wrong storage filesystem")
         device=st.st_dev
-        for part in (*relative.parts,"stepup-legacy-minute",scope):
+        for part in (*relative.parts,namespace,scope):
             # Never create a missing provisioned state parent. Only cache
             # directories may be created, relative to the pinned card.
-            if create and part in ("stepup-legacy-minute",scope):
+            if create and part in (namespace,scope):
                 try:
                     os.mkdir(part,mode=0o700,dir_fd=fd)
                 except FileExistsError:
@@ -159,7 +161,7 @@ def _open(scope,create=False):
                 child_stat=os.fstat(child)
                 if child_stat.st_dev!=device:
                     raise OSError("unexpected nested filesystem")
-                if part in ("stepup-legacy-minute",scope) and (child_stat.st_uid!=os.getuid() or child_stat.st_mode&0o077):
+                if part in (namespace,scope) and (child_stat.st_uid!=os.getuid() or child_stat.st_mode&0o077):
                     raise ValueError("unsafe cache directory")
             except BaseException:
                 os.close(child)
