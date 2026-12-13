@@ -6,6 +6,7 @@ import {api} from '../../../utils/api';
 import type {StepUpHistoryResponse,StepUpHistoricalWatch} from '../../../hooks/useStepUp';
 import './StepUpQualifiedPane.css';
 import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit';
+import {StepUpDynamicMinuteHistory,StepUpDynamicMinuteBatch} from './StepUpDynamicMinuteHistory';
 
 type Row={rank?:number;sector_rank?:number;highlighted?:boolean;observation_id:string;mode:'unified'|'sectoral';key:string;symbol:string;sector:string|null;watch_side:'CE'|'PE';ltp:number;entry:number;stop:number;target:number;reward_risk:number;qualified_at:string;received_at:string;actionable:false;outcome:'NOT_TRACKED'};
 type LifecycleEvent={id:string;kind:string;receipt_ms:number;signal_id:[string,number];reason?:string;contract?:{key:string;side:string;lot_size:number};premium_proxy?:number;trade?:{contract:string;side:string;net:number;buy_price_proxy:number;sell_price_proxy:number;exit_reason:string}};
@@ -44,7 +45,8 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   return <div className="stepup-signal-content">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
     {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} mode={mode} result={result} rows={rows}/>}
-    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={account+':'+day} day={day} account={account} initiallyOpen={!rows.length&&!result.reconstructed_history&&!result.adopted_history?.events?.some(e=>e.kind==='PAPER_OPEN')}/>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&<StepUpDynamicMinuteHistory key={account+':dynamic:'+day} account={account} day={day} connected={broker.data?.connected===true}/>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={account+':'+day} day={day} account={account} initiallyOpen={false}/>}
     {result&&<details key={account+day} className="stepup-watch-details" onToggle={e=>setShowDetails(e.currentTarget.open)}>
       <summary>Data details</summary>
       {showDetails&&<>
@@ -111,12 +113,13 @@ export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'
     <p className="stepup-sub">{from===dateIst()?'Today':from} – {to===dateIst()?'Today':to} · Select a session to view its signals.</p>
     {!enabled?<p role="status">Select a real account and valid range.</p>:q.isError?<p role="status">Range history unavailable.</p>:q.isFetching&&!result?<p role="status">Loading sessions…</p>:null}
     {result?.reason&&<p role="status">{result.reason}</p>}
-    {mode==='unified'&&result&&<section aria-label="Batch candle recovery">
+    {mode==='unified'&&result&&<StepUpDynamicMinuteBatch account={account} days={result.days.filter(d=>d.prior_trading_session===true).map(d=>d.day)} connected={broker.data?.connected===true}/>}
+    {mode==='unified'&&result&&<details className="stepup-watch-details"><summary>Legacy 42-instrument comparator recovery</summary><section aria-label="Batch candle recovery">
       <button type="button" className="stepup-btn" disabled={recovering||!batch.length||broker.data?.connected!==true} onClick={()=>void recoverBatch()}>Recover {batch.length} incomplete trading sessions</button>
       {recovering&&<button type="button" className="stepup-btn" onClick={()=>recovery.current?.abort()}>Stop recovery</button>}
       <p className="stepup-sub">Up to five sessions per batch, one date at a time. Reuse saved coverage; no live entries or historical option fills. Broker recovery is deferred during regular market hours.</p>
       <div role="status">{receipts.map(line=><div key={line}>{line}</div>)}</div>
-    </section>}
+    </section></details>}
     {result?.days.map(d=><div key={d.day} className="stepup-range-session">
       <button type="button" className="stepup-btn stepup-range-row" aria-expanded={selected===d.day} onClick={()=>setSelected(selected===d.day?'':d.day)}>
         <strong>{d.day===dateIst()?'Today':d.day}</strong><span>{d.qualified_count===null?'Qualification evidence unavailable':d.qualified_count+' recorded qualifications'}</span>
@@ -187,7 +190,7 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
     {source==='reconstructed'&&capture&&<span className="stepup-sub">{capture.candidate_count} eligible candidates · Opening ticker coverage {capture.ticker_seeded}/{capture.ticker_supported} · {capture.frames} captured frames · Replayed Unified qualification, not recorded live signals or fills{capture.capacity_reached||capture.capture_issues.length?' · Partial evidence':''}</span>}
     {source==='reconstructed'&&capture?.capture_issues.length? <p className="stepup-sub">{capture.capture_issues.join(' · ')}</p>:null}
     {source==='qualified'&&!rows.length&&<p className="stepup-empty">{result.audit?.length?'No qualified observations recorded; inspect the stage audit.':'Unified historical evidence unavailable for this session. No zero-signal conclusion can be made.'}</p>}
-    {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Original fixed-universe candle reconstruction is available below; it is not a Unified qualification.</p>}
+    {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Dynamic-universe minute-close research is available below as a separate approximation, not a genuine Unified qualification.</p>}
     {source==='reconstructed'&&!all.length&&<p className="stepup-empty">No qualifications recovered from the retained capture. Coverage limitations may apply.</p>}
     {all.length>0&&!filtered.length&&<p className="stepup-empty">No matching signals.</p>}
     {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap"><table className="stepup-table" aria-label="Historical signal list">
