@@ -121,7 +121,7 @@ def _read(dfd,scope,day):
     return _validate(doc,scope,day)
 
 
-def _open(scope,create=False, *, namespace="stepup-legacy-minute"):
+def _open(scope,create=False, *, namespace="stepup-legacy-minute", data_root=None):
     """Pin the verified card and traverse only relative directories on it."""
     if namespace not in ("stepup-legacy-minute","stepup-dynamic-minute"):
         raise ValueError("invalid cache namespace")
@@ -134,7 +134,7 @@ def _open(scope,create=False, *, namespace="stepup-legacy-minute"):
         if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_size>65536:
             raise ValueError("unsafe storage card configuration")
         mount=Path(json.loads(f.read(65537))["mountpoint"])
-    target=state_path("data").resolve()
+    target=(Path(data_root) if data_root is not None else state_path("data")).resolve()
     _verify_card_path(target)
     if not mount.is_absolute() or mount.resolve()!=mount or not mount.is_mount():
         raise OSError("storage card unavailable")
