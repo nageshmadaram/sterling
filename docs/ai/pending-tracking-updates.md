@@ -1214,7 +1214,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Record sampled executable bid net extrema, giveback and entry/exit latency for closed paper trades; retain missing observation counts.",
     "Implement an explicitly configured premium momentum and extension challenger using the same observed quote tape; keep default behavior unchanged.",
     "Implement an independent explicitly configured sampled premium variation trailing guard; preserve initial risk, monotonic stops and original underlying exits.",
-    "Add a one-time original target extension challenger gated by post-target executable bid, momentum, profit floor and time cap."
+    "Add a one-time original target extension challenger gated by post-target executable bid, momentum, profit floor and time cap.",
+    "Add isolated-overlay matched paper opportunity attribution and deduplicated rejection evidence; separate unresolved positions and unknown untraded outcomes."
   ],
   "verification": [
     "Run a new authorized original-source paper capture and exact replay at this revision; inspect policies.*.entry_rejection_observations_by_side.",
@@ -1222,7 +1223,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Inspect observed_excursions and per-trade extrema, latency, and missing marks; compare by side and exit reason. No market fixtures or interpolated prices.",
     "Freeze six explicit premium filter settings, use sensitivity replay on the pinned baseline capture, and inspect separate CE/PE premium rejection counters and costed net results.",
     "Run a separate sensitivity replay changing only premium_trailing; inspect stop evidence, sampled excursions, giveback, net returns and drawdown without promoting the challenger.",
-    "Run original-source sensitivity changing only target_extension; inspect TARGET_EXTENDED and TARGET_EXTENSION_REJECTED events, closed-trade evidence, unresolved positions, opportunity cost and net drawdown."
+    "Run original-source sensitivity changing only target_extension; inspect TARGET_EXTENDED and TARGET_EXTENSION_REJECTED events, closed-trade evidence, unresolved positions, opportunity cost and net drawdown.",
+    "Inspect matched_opportunity_analysis per lane and verify closed-net decomposition, unknown untraded outcomes and explicit coverage limitations."
   ],
   "validation": [
     "Source inspected and exact replacements checked; tests, actual capture, replay and host verification not run."

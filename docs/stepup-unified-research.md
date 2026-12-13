@@ -414,3 +414,25 @@ trade evidence; retain unresolved positions in ordinary coverage counts.
 Evaluate this overlay alone before combining with entry or adaptive
 trailing experiments. The comparison is portfolio-level: longer holds
 can block other opportunities. No out-of-sample advantage is established.
+
+### Matched opportunity attribution
+
+Sensitivity replay now adds `matched_opportunity_analysis` when exactly
+one of the three opt-in overlays changes and all other settings, including
+capital and costs, remain identical. Original report reproduction and
+capture/manifest identity are required. Each policy and slippage lane
+matches economic identity and original ladder transition within the same
+session. It separately reports both closed, baseline-only closed,
+challenger-only closed, and unresolved positions, including actual
+observed paper net values, contract/quantity matching and rejection
+reasons. One rejection evidence event per signal/side/reason is retained
+alongside existing candidate-frame counters.
+
+A missing trade is not assigned a hypothetical P&L of zero; zero in a
+group sum denotes no realized paper contribution from that lane, not a
+counterfactual trade outcome. Group sums reconcile to the closed portfolio
+net difference. An unresolved position is not classified as a missed
+trade. Reasons are observed blockers, not proof of sole causation.
+Portfolio interactions and missing alternative quote requests can affect
+results. Coverage problems remain explicit and all outputs are descriptive
+only, not a promotion gate. No extra broker requests or synthetic prices.

@@ -19,6 +19,7 @@ from app.services.strategy_universe import discover, default_config, validate_co
 from app.services.stepup_classification import validate_document, enrich
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_session import UnifiedPaperSession
+from app.services.stepup_unified_attribution import compare_replays
 from app.services import stepup_unified_quote_gate
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 from app.core.exchange_calendar import special_session
@@ -377,7 +378,11 @@ def sensitivity(args):
     if original.get("capture_completed") is not True or reproduce(source,completed=True)!=original:
         raise ValueError("original capture must reproduce before alternative replay")
     settings=read(args.settings)
+    manifest=read(source/"manifest.json")
+    if digest(source/"manifest.json")!=original["manifest_sha256"]:
+        raise ValueError("manifest changed before sensitivity")
     alternative=reproduce(source,completed=True,alternative_settings=settings)
+    alternative["matched_opportunity_analysis"]=compare_replays(original,alternative,manifest["settings"],settings)
     alternative["original_report_sha256"]=digest(source/"report.json")
     alternative["qualification"]="Alternative paper settings on recorded quotes only; absent contracts remain missing. Not independent out-of-sample proof."
     write(args.output,alternative)

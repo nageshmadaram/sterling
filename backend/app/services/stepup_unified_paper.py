@@ -160,6 +160,15 @@ class PaperLane:
         self.session_halted=False
         # Counts describe candidate-frame observations, not distinct trades.
         self.entry_rejections={side:Counter() for side in ('CE','PE')}
+        self.recorded_rejection_reasons=set()
+
+    def record_entry_rejection(self, at, ident, side, reason):
+        self.entry_rejections[side][reason]+=1
+        # One reason event per signal and reason, not one per polling frame.
+        key=(ident,side,reason)
+        if key not in self.recorded_rejection_reasons:
+            self.recorded_rejection_reasons.add(key)
+            self.emit("ENTRY_REJECTED_OBSERVED",at,ident,side=side,reason=reason)
 
     def required_contracts(self):
         return {x.contract["key"]:x.contract for x in self.pending.values()} | {
@@ -261,7 +270,7 @@ class PaperLane:
                 if reason is None and premium_entry_gate is not None:
                     reason=premium_entry_gate(c)
                     if reason:
-                        self.entry_rejections[c["side"]]["PENDING:"+reason]+=1
+                        self.record_entry_rejection(at,intent.ident,c["side"],"PENDING:"+reason)
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 continue
@@ -402,21 +411,21 @@ class PaperLane:
             c=contracts.get(key)
             side="CE" if r["direction"]=="BUY" else "PE"
             if not c or c["side"]!=side:
-                self.entry_rejections[side]["NO_MATCHING_CONTRACT"]+=1
+                self.record_entry_rejection(at,ident,side,"NO_MATCHING_CONTRACT")
                 continue
             p, rejection=self.entry_check(c,quotes.get(c["key"]),receipt)
             if not p:
-                self.entry_rejections[side][rejection]+=1
+                self.record_entry_rejection(at,ident,side,rejection)
                 continue
             if premium_entry_gate is not None:
                 rejection=premium_entry_gate(c)
                 if rejection:
-                    self.entry_rejections[side][rejection]+=1
+                    self.record_entry_rejection(at,ident,side,rejection)
                     continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
             if reason:
-                self.entry_rejections[side]["PORTFOLIO:"+reason]+=1
+                self.record_entry_rejection(at,ident,side,"PORTFOLIO:"+reason)
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
             self.used.add(ident)
