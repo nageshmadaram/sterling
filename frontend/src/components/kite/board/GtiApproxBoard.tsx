@@ -11,6 +11,9 @@ type Snapshot = {volume_source:string; volume_basis:string; as_of:string; sessio
   no_trade:boolean; zones:Record<string,[number,number]|null>; signals:Signal[];
   reference:[number,number,number]|null; skipped:number;
 }};
+type Universe = {selected_count:number;catalog_count:number;supported_keys:string[];unsupported_count:number;
+  unsupported_reasons:Record<string,number>;unsupported_preview:{key:string;reason:string}[];
+  unsupported_preview_truncated:boolean;unavailable_segments:string[];unavailable_saved_keys:string[]};
 type Catalog = {captured_at:string;count:number;catalog_sha256:string};
 type OptionRow = {signal_at:string;zone:string;status:string;reason?:string;
   contract?:{symbol:string;strike:number;side:string;expiry:string;lot_size:number};
@@ -28,6 +31,8 @@ export function GtiApproxBoard(){
   const simulation=useIsSimulation();
   const account=(broker.data as {account_id?:string}|undefined)?.account_id;
   const enabled=!!account && broker.data?.connected===true && !simulation && !!date;
+  const suitability=useQuery<Universe>({queryKey:['gti-universe',account],enabled,retry:false,staleTime:60000,
+    refetchOnWindowFocus:true,queryFn:({signal})=>api.get<Universe>('/api/v1/gti-approx/universe?'+new URLSearchParams({account_id:account!}),{signal})});
   const query=useQuery<Snapshot>({queryKey:['gti-approx',account,date,interval],enabled,
     retry:false,gcTime:0,staleTime:60000,refetchOnWindowFocus:false,
     refetchInterval:date===today()?300000:false,
@@ -60,6 +65,17 @@ export function GtiApproxBoard(){
       <button type="button" disabled={!enabled||query.isFetching} onClick={()=>void query.refetch()}>Refresh</button>
     </div>
     <small>Index signals and separately modeled option economics. No executable fills or live execution.</small>
+    {enabled&&suitability.data&&<details>
+      <summary>Current account universe · {suitability.data.selected_count} selected · {suitability.data.supported_keys.length} GTI-supported · {suitability.data.unsupported_count} unsupported</summary>
+      <p>Reference adapter: {suitability.data.supported_keys.join(', ')||'No eligible selected NIFTY reference'}.
+        Current discovery is not historical universe coverage.</p>
+      {Object.entries(suitability.data.unsupported_reasons).map(([reason,n])=><div key={reason}>{reason}: {n}</div>)}
+      {suitability.data.unsupported_preview.map(x=><div key={x.key}>{x.key}: {x.reason}</div>)}
+      {suitability.data.unsupported_preview_truncated&&<small>Preview limited to 20; counts include all selected instruments.</small>}
+      {suitability.data.unavailable_segments.length>0&&<p>Unavailable segments: {suitability.data.unavailable_segments.join(', ')}</p>}
+      {suitability.data.unavailable_saved_keys.length>0&&<p>Saved keys absent from discovery: {suitability.data.unavailable_saved_keys.length}</p>}
+    </details>}
+    {enabled&&suitability.isError&&<p role="alert">Universe suitability unavailable.</p>}
     <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center'}}>
       <button type="button" disabled={!enabled||date!==today()||capture.isPending} onClick={()=>account&&capture.mutate(account)}>Capture today's contract catalog</button>
       {enabled&&date===today()&&capture.variables===account&&capture.data&&<small>Captured {capture.data.captured_at} · {capture.data.count} contracts</small>}
