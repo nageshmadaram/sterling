@@ -10,7 +10,7 @@ from app.services.strategy_universe import token_of
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, sector_watches
 from app.services.stepup_unified import evaluate, POLICIES
 from app.services.stepup_unified_options import select_pair, index_master, preview, select_contract, same_contract, add_required_contract
-from app.services.stepup_unified_paper import PaperLane, validate_entry_controls
+from app.services.stepup_unified_paper import PaperLane, validate_entry_controls, validate_target_extension_controls
 from app.services.stepup_adaptive import validate_trailing_controls
 from app.services.stepup_unified_correlation import aligned_correlation
 from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record
@@ -25,19 +25,22 @@ def revalidate_unified_rank(decision, key, eligible_keys):
 
 
 def prospective_friction(friction, controls, signal_source):
-    """Only predeclared entry/trailing changes are permitted; no hidden risk changes."""
+    """Only predeclared entry/trailing/extension changes are permitted."""
+    if "target_extension_controls" in friction:
+        raise ValueError("target extension requires a prospective challenger, not baseline friction")
     if controls is None:
         return None
     if signal_source!="original":
         raise ValueError("prospective challenger requires original ticker source")
-    allowed={"entry_controls","trailing_controls"}
+    allowed={"entry_controls","trailing_controls","target_extension_controls"}
     if not isinstance(controls,dict) or not controls or not set(controls)<=allowed:
-        raise ValueError("explicit prospective entry/trailing controls required")
+        raise ValueError("explicit prospective challenger controls required")
     result={**friction,**controls}
     baseline=(validate_entry_controls(friction.get("entry_controls")),
-              validate_trailing_controls(friction.get("trailing_controls")))
+              validate_trailing_controls(friction.get("trailing_controls")),None)
     challenger=(validate_entry_controls(result.get("entry_controls")),
-                validate_trailing_controls(result.get("trailing_controls")))
+                validate_trailing_controls(result.get("trailing_controls")),
+                validate_target_extension_controls(result.get("target_extension_controls")))
     if challenger==baseline:
         raise ValueError("prospective controls must differ from baseline")
     return result
@@ -68,6 +71,7 @@ class UnifiedPaperSession:
         self.trackers={}
         self.limits=limits
         self.correlation_keys={**self.plan['candidates'],**self.plan['references']}
+        trial=prospective_friction(friction,prospective_challenger,signal_source)
         if slippage_scenarios is None:
             self.lanes={p:PaperLane(p,limits,**friction) for p in self.policies}
         else:
@@ -77,7 +81,6 @@ class UnifiedPaperSession:
                 raise ValueError("invalid or duplicate slippage scenarios")
             self.lanes={f"{p}@{bps:g}bps":PaperLane(p,limits,slippage_bps=bps,**friction)
                         for bps in sorted(slippage_scenarios) for p in self.policies}
-        trial=prospective_friction(friction,prospective_challenger,signal_source)
         self.challenger_lanes={}
         self.challenger_controls=None
         if trial is not None:
