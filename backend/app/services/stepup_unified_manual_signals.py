@@ -121,20 +121,23 @@ def evaluate_frame(current,choices,checked,rows,selected,required,quotes,observe
     observations={k:preview(c,quotes.get(k),receipt) for k,c in required.items()}
     entry.observe_frame(required,observations,receipt)
     # A later recheck may veto a candidate, never introduce a new one.
-    valid={r["key"]:r for r in checked["unified"]}
+    valid={r["key"]:r for r in checked["qualified_all"]["unified"]}
     kept=[]
     for r in choices:
         latest=valid.get(r["key"])
-        if latest and latest["transitions"]==r["transitions"] and latest["direction"]==r["direction"] and selected.get(r["key"]):
+        if latest and latest["transitions"]==r["transitions"] and latest["direction"]==r["direction"]:
             kept.append(latest)
     keys={r["key"] for r in kept}
     raw=[r for r in checked["raw_watches"] if r["key"] in keys]
     # An existing pending intent cannot be confirmed against a newly chosen ATM.
+    invalid_pending=set()
     for intent in lane.pending.values():
         selected_contract=selected.get(intent.key)
         if (not selected_contract or selected_contract["key"]!=intent.contract["key"]
                 or selected_contract["instrument_token"]!=intent.contract["instrument_token"]):
+            invalid_pending.add(intent.key)
             raw=[r for r in raw if r["key"]!=intent.key]
+    kept=[r for r in kept if r["key"] not in invalid_pending]
     correlation_keys={**plan["candidates"],**plan["references"]}
     def corr(a,b):
         return aligned_correlation(book,correlation_keys.get(a),correlation_keys.get(b),ms(receipt),lane.limits.min_paired_returns)
@@ -144,7 +147,9 @@ def evaluate_frame(current,choices,checked,rows,selected,required,quotes,observe
     gates=[]
     for r in choices:
         c=selected.get(r["key"])
-        reason=("UNDERLYING_NO_LONGER_CURRENT" if r["key"] not in keys else "NO_MATCHING_CONTRACT" if not c else entry.rejection(c))
+        reason=("UNDERLYING_NO_LONGER_CURRENT" if r["key"] not in keys else
+                "PENDING_CONTRACT_CHANGED" if r["key"] in invalid_pending else
+                "NO_MATCHING_CONTRACT" if not c else entry.rejection(c))
         gates.append(dict(key=r["key"],side="CE" if r["direction"]=="BUY" else "PE",contract=c["key"] if c else None,
                           state="WAIT" if reason else "PREMIUM_CONFIRMED",reason=reason))
     current["report"]=report(lane,gates,receipt)
