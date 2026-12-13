@@ -785,6 +785,9 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.stepup import router as stepup_router
     app.include_router(stepup_router, prefix="/api/v1")
 
+    from app.api.v1.endpoints.gti_approx import router as gti_approx_router
+    app.include_router(gti_approx_router, prefix="/api/v1")
+
     from app.api.v1.endpoints.family_operations import router as family_operations_router
     app.include_router(family_operations_router, prefix="/api/v1")
 

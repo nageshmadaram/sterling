@@ -19,3 +19,6 @@ checks are not implemented. Independent source parity and tests have not yet run
 Next: account-scoped Kite historical loader, date and freshness API, workspace
 tab adjacent to StepUp, index-only signal cards then separately validated option
 quotes and fill replay. Do not claim profitability from index R.
+
+## Initial workspace integration
+Read-only authenticated /api/v1/gti-approx/signals and GTI-Approx tab next to StepUp, with date and 3/5m controls. The loader demands complete regular-session spot and futures slots, refuses unknown calendar years and uses one currently listed NIFTY future (not a continuous roll series). Missing older or current history is surfaced as an error. The candidate cards display index stops/targets only. Historical expired contract catalog, actual option quotes, premium stops, parity verification, build and deployment remain outstanding.
