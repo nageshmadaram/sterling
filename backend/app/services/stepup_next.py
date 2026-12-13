@@ -348,7 +348,7 @@ class StepUpNextBook:
                      for r in self.last_watches.values()])}
 
 
-def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as_of: datetime | None = None) -> list[dict[str, Any]] | None:
+def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as_of: datetime | None = None, gate_audit: list[dict[str, Any]] | None = None) -> list[dict[str, Any]] | None:
     """Independent minute-close proxy, NOT the live tick policy or option trades.
 
     Same confirmation approximation as the frozen confirmed_close research:
@@ -373,6 +373,7 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as
     last_transition = None
     used = set()
     prices = []
+    diagnostic = None
     for i, (epoch, _, o, h, l, px) in enumerate(parsed):
         now = datetime.fromtimestamp(epoch + 60, IST)
         clock = now.strftime("%H:%M:%S")
@@ -393,19 +394,37 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as
         if events:
             seq += len(events)
             last_transition = i
+            if gate_audit is not None:
+                if diagnostic is not None and diagnostic["disposition"]=="PENDING":
+                    diagnostic["disposition"]="SUPERSEDED"
+                diagnostic={"transition":seq,"transition_at":now.isoformat(),
+                            "direction":state.direction if state and state.direction in ("BUY","SELL") else None,
+                            "decision_at":now.isoformat(),"confirmation":"WAIT",
+                            "momentum":"UNAVAILABLE","reward_risk":"UNAVAILABLE",
+                            "disposition":"PENDING"}
+                gate_audit.append(diagnostic)
+        if diagnostic is not None and diagnostic["disposition"]=="PENDING":
+            diagnostic["decision_at"]=now.isoformat()
+            if now.time()>=time(15,0):
+                diagnostic["disposition"]="ENTRY_CUTOFF"
+            elif not state or not state.active:
+                diagnostic["disposition"]="LADDER_UNAVAILABLE"
         if (i < 2 or last_transition is None or i - last_transition < 1 or
                 seq in used or not state or not state.active or now.time() >= time(15, 0)):
             continue
         sign = 1 if state.direction == "BUY" else -1
         entry, stop, target = map(float, (state.entry_price, state.initial_stop, state.target_price))
         risk, reward = sign * (px - stop), sign * (target - px)
-        if risk <= 0 or reward <= 0 or reward / risk < MIN_REWARD_RISK:
-            continue
+        geometry_ok = risk > 0 and reward > 0 and reward / risk >= MIN_REWARD_RISK
         path = prices[-3:]
         variation = sum(abs(b - a) for a, b in zip(path, path[1:]))
         displacement = sign * (path[-1] - path[0])
         base_risk = abs(entry - stop)
-        if not variation or not base_risk or displacement / base_risk < MIN_DISPLACEMENT_R or displacement / variation < MIN_EFFICIENCY:
+        momentum_ok = bool(variation and base_risk and displacement / base_risk >= MIN_DISPLACEMENT_R and displacement / variation >= MIN_EFFICIENCY)
+        if diagnostic is not None and diagnostic["disposition"]=="PENDING":
+            diagnostic.update(confirmation="PASS",momentum="PASS" if momentum_ok else "FAIL",
+                              reward_risk="PASS" if geometry_ok else "FAIL")
+        if not geometry_ok or not momentum_ok:
             continue
         record = {"signal_id": f"{session_date}:{symbol}:minute:{seq}", "symbol": symbol,
                   "status": "HISTORICAL", "data_eligible": False, "direction": state.direction,
@@ -422,7 +441,11 @@ def replay_completed_minutes(symbol: str, session_date: str, parsed: list, *, as
         records.append(record)
         pending.append(record)
         used.add(seq)
+        if diagnostic is not None and diagnostic["disposition"]=="PENDING":
+            diagnostic["disposition"]="MINUTE_PROXY_QUALIFIED"
     if end==start+375*60:
+        if diagnostic is not None and diagnostic["disposition"]=="PENDING":
+            diagnostic["disposition"]="SESSION_END"
         for record in pending:
             record["outcome"] = "SESSION_END_CLOSE_PROXY"
     return records
