@@ -189,8 +189,12 @@ class UnifiedPaperSession:
         if not (observed<=started<=receipt and receipt.date()==started.date()==self.day
                 and ms(started)>self.last_option_receipt):
             raise ValueError("noncausal option frame")
+        underlying_connected=self.ticker_connected
         self._consume_ticks(ticker_events,receipt,ticker_connected)
-        self.ticker_blocked_frames+=int(self.original is not None and not self.ticker_connected)
+        # A frame spans both boundaries. Recovery before the option receipt
+        # does not erase an interruption observed at the underlying receipt.
+        self.ticker_blocked_frames+=int(self.original is not None and
+            not (underlying_connected and self.ticker_connected))
         self.requested_option_keys+=len(required)
         for k,contract in sorted(required.items()):
             coverage=self.option_side_counts[contract["side"]]
