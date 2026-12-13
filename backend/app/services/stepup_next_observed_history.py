@@ -43,7 +43,7 @@ def _verify_card_path(path):
     # or the state location resolves outside that filesystem.
     marker=Path.home()/".config/sterling/storage-card.json"
     if not marker.exists() and not marker.is_symlink():
-        return
+        raise ValueError("Sterling card configuration required for observed history")
     st=marker.lstat()
     if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
         raise ValueError("unsafe card configuration")
@@ -69,9 +69,12 @@ def _directory(scope, *, create=False):
         root.mkdir(parents=True,exist_ok=True)
     for part in ("stepup-next-observed",scope):
         root=root/part
+        if root.is_symlink():
+            raise ValueError("unsafe observed history directory")
+        _verify_card_path(root)
         if create:
             root.mkdir(mode=0o700,exist_ok=True)
-        _verify_card_path(root)
+            _verify_card_path(root)
         st=root.lstat()
         if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
             raise ValueError("unsafe observed history directory")
@@ -359,6 +362,7 @@ def save(scope,day,rows,*,audit=None):
             if temp is not None:
                 temp.unlink(missing_ok=True)
         cutoff=date.fromisoformat(day)-timedelta(days=RETENTION_DAYS-1)
+        _verify_card_path(directory)
         for file in directory.iterdir():
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.json",file.name) and file.is_file() and not file.is_symlink():
                 try:
