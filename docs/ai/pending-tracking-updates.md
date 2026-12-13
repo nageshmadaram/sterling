@@ -1233,3 +1233,30 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Find or create the KITE task, save branch/PR and verification status, read it back and reconcile this pending record."
 }
 ```
+
+## Reconcile pending GTI and SD-card research source — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:gti-card-release-20261213",
+  "status": "pending",
+  "title": "Reconcile GTI-Approx and managed SD-card research",
+  "branch": "integration/gti-card-release-20261213",
+  "goal": "Prepare completed GTI research and card-guard changes on canonical source without discarding recent StepUp changes.",
+  "scope": "Source from #1022 and #1020; GTI research-only, storage safeguards, original pre-open ticker readiness. No order or live changes.",
+  "blocker": "Stale unmergeable PRs and inaccessible local tracker; no direct operator host access.",
+  "plan": [
+    "Copy GTI source and tests from the existing branch; preserve current StepUp classification import.",
+    "Reapply SD safeguards and ticker readiness without overwriting current replay attribution.",
+    "Run exact candidate focused CI and GTI fixture tests before publication."
+  ],
+  "verification": [
+    "Check imports, shell syntax, focused StepUp tests, GTI unit fixtures and frontend build.",
+    "Keep existing research scheduler and pinned source untouched until an explicit new preflight. No broker calls in CI."
+  ],
+  "validation": [
+    "Current host confirmed previous StepUp release and SD launcher preflight; new candidate CI, broker runtime and source parity not yet verified."
+  ],
+  "reconciliation": "Reconcile with real tracker when available; record candidate and validation status."
+}
+```

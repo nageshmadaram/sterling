@@ -9,7 +9,16 @@ test -x "$STERLING_PYTHON"
 test -z "$(git --no-optional-locks status --porcelain --untracked-files=no)"
 export PYTHONPATH="$ROOT/backend:$ROOT"
 export STERLING_ROOT="$ROOT"
-OUT="$(mktemp -d)"
+# Hosted CI uses hosted temporary storage; managed local checks use the card.
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && ! -e "$HOME/.config/sterling/storage-card.json" ]]; then
+  export TMPDIR="${RUNNER_TEMP:?Hosted runner temporary directory required}"
+else
+  source "$ROOT/scripts/sterling_sd_workspace.sh"
+  sterling_card_workspace
+  sterling_card_path "$ROOT"
+  sterling_card_path "$(dirname -- "$STERLING_PYTHON")"
+fi
+OUT="$(mktemp -d "$TMPDIR/unified-verify-XXXXXX")"
 trap 'rm -rf -- "$OUT"' EXIT
 export STERLING_STATE_ROOT="$OUT"
 export STERLING_DB_PATH="$OUT/research.sqlite3"

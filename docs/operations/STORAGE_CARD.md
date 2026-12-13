@@ -62,3 +62,30 @@ Verification receipts and actual test results:
 `docs/qa/2026-11-26/arc-card-cutover/`. The original local TV template change was
 copied and preserved. Both stopped-source database copies matched by checksum
 and integrity; 5,428 tracked files matched before operational path rebasing.
+
+## SD-only application workspace (12 December)
+
+Owner requirement: Sterling workloads on the operator Ubuntu host must not use
+its root filesystem for application state, captures, research configuration,
+worktrees, dependencies, build artifacts, backups, caches or temporary files.
+Do not fall back to the retained installation or an unmounted card directory.
+Small OS bootstrap/service definitions and the existing protected unlock key
+remain host metadata; system journal and OS behavior are separate concerns.
+
+The Unified verifier and managed daily launcher source
+`scripts/sterling_sd_workspace.sh`, which reuses the installed storage identity
+verifier and its 2 GiB reserve, validates canonical paths and mount targets,
+and exports temporary/cache paths under `SterlingWork` on the encrypted card.
+The managed research service requires the storage unit and verifies again
+before its wrapper starts. Private research configuration and environment files
+belong under `SterlingWork/config/`; the environment must explicitly specify
+`STERLING_UNIFIED_SOURCE_ROOT` and `STERLING_UNIFIED_PYTHON` on the card.
+The wrapper validates configured paths before running the existing daily
+launcher; its authorization and pinned-source checks remain intact.
+
+Hosted GitHub Actions verification uses the hosted runner's temporary area;
+this is not an exception for the operator machine. No timer enablement,
+market capture, live execution or production restart is part of this change.
+This scoped change is not OS-level write confinement: other manual entrypoints,
+existing services, package/build subprocesses, and mount-loss behavior still
+require host audit and verification. Do not claim project-wide enforcement.

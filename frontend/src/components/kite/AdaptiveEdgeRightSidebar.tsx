@@ -18,6 +18,7 @@ const SnapbackBoard = lazyWithPreloadRecovery(() => import('./board/SnapbackBoar
 const ApexBoard = lazyWithPreloadRecovery(() => import('./board/ApexBoard').then(m => ({ default: m.ApexBoard })));
 const VectorBoard = lazyWithPreloadRecovery(() => import('./board/VectorBoard').then(m => ({ default: m.VectorBoard })));
 import { StepUpBoard } from './board/StepUpBoard';
+import { GtiApproxBoard } from './board/GtiApproxBoard';
 import { useStepUpSignals } from '../../hooks/useStepUp';
 import { EngineTabs, StateDot, type EngineTabState } from './board/EngineToolbar';
 import { gammaMoveToBoard } from './board/gammaMoveAdapter';
@@ -74,7 +75,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   // selecting one would land on an empty pane that reads as a fault.
   const preferredEngine = useKiteSettings((st) => st.defaultSignalEngine);
   const engineOrder = useKiteSettings((st) => st.engineOrder);
-  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
+  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'gti_approx' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
   // Direct browser notifications open the originating strategy rather than
   // the last visited tab. Treat the route as read-only UI state, never admission.
   const notificationEngineHandled = React.useRef(false);
@@ -208,7 +209,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   const touched = React.useRef(Boolean(sessionStorage.getItem('sterling.page.workspace.engine')));
   useEffect(() => {
     if (!tabs.length) return;
-    const present = (id: string) => id === 'stepup' || id === 'apex' || id === 'vector' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
+    const present = (id: string) => id === 'stepup' || id === 'gti_approx' || id === 'apex' || id === 'vector' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
     if (!touched.current && preferredEngine && present(preferredEngine)
         && engine !== preferredEngine) {
       setEngine(preferredEngine as EngineId);
@@ -224,7 +225,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
   useEffect(() => {
     if (!tabs.length) return;
-    if (engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
+    if (engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'apex' && engine !== 'vector' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
   }, [tabs, engine, priceRulesOn]);
 
   useEffect(() => {
@@ -259,7 +260,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           active={engine}
           onSelect={selectEngine}
           afterSupertrend={
-            <button
+            <><button
               type="button"
               role="tab"
               aria-selected={engine === 'stepup'}
@@ -288,6 +289,9 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 </span>
               )}
             </button>
+            <button type="button" role="tab" aria-selected={engine === 'gti_approx'} aria-label="Open GTI-Approx strategy"
+              title="GTI-Approx unofficial index research" onClick={() => { touched.current = true; setEngine('gti_approx'); }}
+              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='gti_approx'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>GTI-APPROX</button></>
           }
           trailingTab={<>{priceRulesOn ? (
         <button type="button" role="tab" aria-selected={engine === 'price_rules'} title="Price Rules signals — published and armed entry plans"
@@ -305,7 +309,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">
-          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && ((scanning || scanPending) ? (
+          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'apex' && engine !== 'vector' && ((scanning || scanPending) ? (
             <ToolbarButton
               title={
                 activeManualScan === 'supertrend' || (!activeManualScan && scanning)
@@ -336,14 +340,14 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             </ToolbarButton>
           ))}
           <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
-            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' ? undefined : engine})}>
+            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' || engine === 'gti_approx' ? undefined : engine})}>
             <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
               <Glyph name="info" size={14} weight={1.8} />
               {Object.values(priority.stages).includes('error')&&<span aria-hidden="true"
                 style={{position:'absolute',top:-3,right:-3,width:6,height:6,borderRadius:'50%',background:'var(--k-red)'}}/>}
             </span>
           </ToolbarButton>
-          {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
+          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'apex' && engine !== 'vector' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
             </ToolbarButton>
@@ -351,7 +355,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         </PaneHeaderActions>
       </div>
 
-      {engine !== 'stepup' && engine !== 'apex' && engine !== 'vector' && settingsOpen && (
+      {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'apex' && engine !== 'vector' && settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>
         </div>
@@ -366,6 +370,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         {engine === 'stepup' && (
           <StepUpBoard onOpenChart={openChartFor} />
         )}
+        {engine === 'gti_approx' && <GtiApproxBoard />}
         {engine === 'gamma_move' && (
           <GammaMoveBoard onOpenChart={openChartFor} nowMs={nowMs} onOpenDetail={onOpenBoardDetail} />
         )}

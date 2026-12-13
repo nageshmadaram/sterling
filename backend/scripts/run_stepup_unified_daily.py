@@ -87,13 +87,15 @@ def snapshot(source,dest):
     os.chmod(dest,0o600)
 
 
-def preflight(config):
+def preflight(config, *, require_authorization=True):
     """Validate local setup without database writes or broker requests."""
     if not isinstance(config,dict):
         raise ValueError("research config object required")
     if config.get("signal_source","original") not in ("original","experimental"):
         raise ValueError("invalid research signal source")
-    if config.get("authorized") is not True:
+    if type(config.get("authorized")) is not bool:
+        raise ValueError("explicit boolean market data authorization required")
+    if require_authorization and config["authorized"] is not True:
         raise ValueError("explicit operator market data authorization required")
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
         raise ValueError("STERLING_LIVE_EXECUTION=0 required")
@@ -145,7 +147,7 @@ def preflight(config):
         root=Path(config["publish_state_root"]).expanduser()
         if not root.is_absolute() or not root.is_dir():
             raise ValueError("publication state root must exist")
-    print("UNIFIED_PREFLIGHT=PASS LOCAL_CONFIG_ONLY LIVE_EXECUTION=FALSE")
+    print("UNIFIED_PREFLIGHT=PASS LOCAL_CONFIG_ONLY CAPTURE_AUTHORIZED="+str(config["authorized"]).upper()+" LIVE_EXECUTION=FALSE")
 
 
 def run(config):
@@ -253,7 +255,7 @@ def main():
     args=p.parse_args()
     config=read(args.config)
     if args.check:
-        preflight(config)
+        preflight(config, require_authorization=False)
     else:
         run(config)
 
