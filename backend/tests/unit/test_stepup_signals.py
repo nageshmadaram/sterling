@@ -672,3 +672,100 @@ def test_current_history_does_not_mark_preopen_as_market_open(monkeypatch):
     response = asyncio.run(stepup_signals.get_history(user, "2026-12-10"))
     assert response["reason"] is None
     assert seen == [False]
+
+def test_completed_minute_cache_avoids_broker_and_tape(monkeypatch):
+    from app.services import stepup_minute_history_cache as cache
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat("2026-12-14T00:50:00+05:30").astimezone(tz)
+
+    acct=SimpleNamespace(id="acc-1",user_id="default",is_paper=False,
+                         connected=True,token_is_live=True,last_login_at_ms=1)
+    monkeypatch.setattr(stepup_signals,"datetime",FixedDateTime)
+    monkeypatch.setattr(stepup_signals,"is_trading_day",lambda *a:True)
+    monkeypatch.setattr(stepup_signals.accounts,"get_active",lambda uid:acct)
+    monkeypatch.setattr(stepup_signals.accounts,"is_sim_account",lambda a:False)
+    def forbidden(*a,**kw):
+        pytest.fail("completed cached history must not acquire broker or replay ticker tape")
+    monkeypatch.setattr(stepup_signals.accounts,"acquire_client",forbidden)
+    monkeypatch.setattr(stepup_tape,"load_session_tape",forbidden)
+    empty={s:[] for s in STEPUP_UNIVERSE_42}
+    monkeypatch.setattr(cache,"load",lambda *a:{"records":empty,"gate_audit":empty})
+    user=UserContext(user_id="default",role="operator",view="live")
+    result=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True))
+    assert result["reason"] is None
+    assert result["next_strategy"]["minute_proxy_symbols"]==42
+    assert result["next_strategy"]["minute_cache_status"]=="RETAINED"
+    assert result["next_strategy"]["minute_proxy_signals"]==[]
+    assert result["next_strategy"]["minute_proxy_gate_audit"]["unified_qualified"] is False
+
+
+def test_partial_minute_cache_only_fetches_missing_on_explicit_retry(monkeypatch):
+    from app.services import stepup_minute_history_cache as cache
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromisoformat("2026-12-14T00:50:00+05:30").astimezone(tz)
+    acct=SimpleNamespace(id="acc-1",user_id="default",is_paper=False,
+                         connected=True,token_is_live=True,last_login_at_ms=1)
+    covered,missing=STEPUP_UNIVERSE_42[:2]
+    calls=[]
+    class Client:
+        async def get_historical(self,token,*a,**kw):
+            calls.append(token)
+            return {"candles":[]}
+    async def acquire(acct): return Client()
+    async def tokens(client): return {covered:1,missing:2}
+    monkeypatch.setattr(stepup_signals,"datetime",FixedDateTime)
+    monkeypatch.setattr(stepup_signals,"is_trading_day",lambda *a:True)
+    monkeypatch.setattr(stepup_signals.accounts,"get_active",lambda uid:acct)
+    monkeypatch.setattr(stepup_signals.accounts,"is_sim_account",lambda a:False)
+    monkeypatch.setattr(stepup_signals.accounts,"acquire_client",acquire)
+    monkeypatch.setattr(stepup_signals,"_account_matches",lambda *a:True)
+    monkeypatch.setattr(stepup_signals,"_resolve_tokens",tokens)
+    monkeypatch.setattr(stepup_signals,"_HISTORICAL_INTERVAL_DELAY_S",0)
+    monkeypatch.setattr(stepup_signals,"replay_completed_minutes",lambda *a,**kw:[])
+    monkeypatch.setattr(cache,"load",lambda *a:{"records":{covered:[]},"gate_audit":{covered:[]}})
+    monkeypatch.setattr(cache,"save",lambda scope,day,records,audit:{"records":records,"gate_audit":audit})
+    user=UserContext(user_id="default",role="operator",view="live")
+    first=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True))
+    assert first["next_strategy"]["minute_proxy_symbols"]==1
+    assert calls==[]
+    second=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True,refresh=True))
+    assert second["next_strategy"]["minute_proxy_symbols"]==2
+    assert calls==[2]
+
+
+def test_minute_cache_atomic_merge_and_policy_identity(tmp_path,monkeypatch):
+    from app.services import stepup_minute_history_cache as cache
+    import os
+    day=(datetime.now(cache.IST).date()-timedelta(days=1)).isoformat()
+    scope="a"*24
+    root=tmp_path/"cache"
+    root.mkdir(mode=0o700)
+    # Exercise real filesystem serialization/rename, not physical card identity.
+    monkeypatch.setattr(cache,"_open",lambda scope,create=False:os.open(root,os.O_RDONLY|os.O_DIRECTORY))
+    monkeypatch.setattr(cache,"MIN_FREE",0)
+    a,b=STEPUP_UNIVERSE_42[:2]
+    assert cache.load(scope,day) is None
+    first=cache.save(scope,day,{a:[]},{a:[]})
+    assert first["records"]=={a:[]}
+    second=cache.save(scope,day,{b:[]},{b:[]})
+    assert second["records"]=={a:[],b:[]}
+    assert cache.load(scope,day)==second
+    assert (root/(day+".json")).stat().st_mode&0o077==0
+    with pytest.raises(ValueError,match="identity"):
+        cache.load("b"*24,day)
+    monkeypatch.setattr(cache,"POLICY","changed")
+    assert cache.load(scope,day) is None
+
+
+def test_minute_cache_does_not_create_root_fallback_without_marker(tmp_path,monkeypatch):
+    from app.services import stepup_minute_history_cache as cache
+    monkeypatch.setattr(cache.Path,"home",classmethod(lambda cls:tmp_path))
+    day=(datetime.now(cache.IST).date()-timedelta(days=1)).isoformat()
+    with pytest.raises(OSError):
+        cache.save("a"*24,day,{STEPUP_UNIVERSE_42[0]:[]},{STEPUP_UNIVERSE_42[0]:[]})
+    assert list(tmp_path.iterdir())==[]
