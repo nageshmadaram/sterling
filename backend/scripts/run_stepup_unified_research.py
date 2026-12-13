@@ -197,7 +197,14 @@ async def capture(args):
                 raise ValueError("original ticker subscription frames not sent before pre-open readiness deadline") from None
             if not subscribed.is_set() or not ticker.connected or datetime.now(IST)>=opening_deadline:
                 raise ValueError("original ticker not ready before market open")
-            print("ORIGINAL_TICKER_SUBSCRIBE_SENT_BEFORE_OPEN=TRUE",flush=True)
+            ready_at=datetime.now(IST)
+            write(output/"opening-readiness.json",{
+                "schema":"stepup-unified-opening-readiness-v1","day":now.date().isoformat(),
+                "source_commit":commit,"manifest_sha256":digest(output/"manifest.json"),
+                "observed_at":ready_at.isoformat(),"eligible_candidates":len(session.plan["candidates"]),
+                "ticker_supported":len(tokens),"subscription_frames_sent":len(tokens),
+                "broker_acknowledgment_verified":False,"live_execution":False})
+            print("ORIGINAL_TICKER_SUBSCRIBE_SENT_BEFORE_OPEN=TRUE", "ELIGIBLE="+str(len(session.plan["candidates"])), "TOKENS_SENT="+str(len(tokens)),flush=True)
 
         def take_ticks(receipt):
             nonlocal tick_gap
@@ -307,7 +314,7 @@ async def capture(args):
             await accounts.release_client(str(account.id))
 
 
-def reproduce(source, *, completed, alternative_settings=None, qualification_sink=None):
+def reproduce(source, *, completed, alternative_settings=None, qualification_sink=None, comparison=None):
     manifest=read(source/"manifest.json")
     master_path=source/"master.json"
     frames=source/"frames.jsonl"
@@ -318,6 +325,8 @@ def reproduce(source, *, completed, alternative_settings=None, qualification_sin
     if digest(master_path)!=manifest["master_sha256"]:
         raise ValueError("capture instrument master fingerprint mismatch")
     alternate=alternative_settings is not None
+    if comparison is not None and (alternate or manifest["schema"]!=ORIGINAL_VERSION):
+        raise ValueError("matched comparison requires exact original source")
     session,_=make_session({**manifest,"settings":alternative_settings} if alternate else manifest,read(master_path))
     unavailable_alternate_requests=0
     known=clock(manifest["master_received"])
@@ -338,7 +347,8 @@ def reproduce(source, *, completed, alternative_settings=None, qualification_sin
                 raise ValueError("capture usability mismatch")
             underlying_ticks=rec["underlying_ticker"] if session.original is not None else {}
             option_ticks=rec["option_ticker"] if session.original is not None else {}
-            requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt,**underlying_ticks)
+            comparison_arg={"comparison":comparison} if comparison is not None else {}
+            requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt,**underlying_ticks,**comparison_arg)
             if qualification_sink is not None:
                 qualification_sink(session,u_receipt)
             recorded=rec["requested_options"]
@@ -349,7 +359,7 @@ def reproduce(source, *, completed, alternative_settings=None, qualification_sin
             unavailable_alternate_requests+=len(set(requested)-set(recorded))
             # Only recorded/requested quotes can support a paper fill.
             quotes={k:v for k,v in rec["options"].items() if k in recorded}
-            session.receive_options(quotes,o_start,o_receipt,**option_ticks)
+            session.receive_options(quotes,o_start,o_receipt,**option_ticks,**comparison_arg)
     if (digest(frames)!=before or digest(source/"manifest.json")!=manifest_hash
             or digest(master_path)!=manifest["master_sha256"] or source_commit()!=manifest["source_commit"]):
         raise ValueError("capture or source changed during replay")
