@@ -40,7 +40,12 @@ def require_card_path(path):
 
 SOURCE_IMPORT_CHECK = """
 import importlib
+import sys
 from pathlib import Path
+def deny_import_network(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr", "socket.sendto"):
+        raise RuntimeError("Network access blocked during source imports")
+sys.addaudithook(deny_import_network)
 from app.core import runtime_env
 from tests.hermetic_env import isolate_dotenv
 isolate_dotenv(runtime_env)
@@ -91,11 +96,23 @@ def reject_runtime_env_files(root):
                                  +str(path.relative_to(root)))
 
 
+INGESTION_TESTS=(
+    "backend/tests/test_kite_ticker_account_binding.py",
+    "backend/tests/test_kite_ticker_subscription_safety.py",
+    "backend/tests/test_kite_ticker_transport.py",
+    "backend/tests/test_kite_shared_rate_limiter.py",
+    "backend/tests/services/test_ticker_subscription_ownership.py",
+)
+
+
 def select_tests(paths):
+    paths=set(paths)
+    if not set(INGESTION_TESTS)<=paths:
+        raise ValueError("required Kite ingestion regression suite missing")
     backend=sorted(p.removeprefix("backend/") for p in paths
-        if p.startswith("backend/tests/unit/") and
+        if p in INGESTION_TESTS or (p.startswith("backend/tests/unit/") and
         (Path(p).name.startswith("test_stepup") and p.endswith(".py")
-         or Path(p).name=="test_strategy_universe.py"))
+         or Path(p).name=="test_strategy_universe.py")))
     frontend=sorted(p.removeprefix("frontend/") for p in paths
         if p.startswith("frontend/src/") and "stepup" in Path(p).name.lower()
         and ".e2e." not in Path(p).name.lower()
@@ -120,6 +137,9 @@ def run(commit,output):
     require_card_path(ROOT)
     require_card_path(ROOT/"frontend/node_modules")
     reject_runtime_env_files(ROOT)
+    guard=ROOT/"frontend/scripts/offline_test_guard.py"
+    if not guard.is_file() or guard.is_symlink():
+        raise ValueError("offline test transport guard missing")
     if not output.is_absolute() or output.exists() or output.is_symlink():
         raise ValueError("absolute unused validation directory required")
     output=output.resolve()
@@ -142,11 +162,12 @@ def run(commit,output):
         ENVIRONMENT="development",STERLING_LIVE_EXECUTION="0",STERLING_UNDER_TEST="1",
         STERLING_ROOT=str(ROOT),STERLING_STATE_ROOT=str(dirs["state"]),
         STERLING_DB_PATH=str(dirs["tmp"]/"research-test.sqlite3"),
-        PYTHONPATH=str(ROOT/"backend")+os.pathsep+str(ROOT),
+        PYTHONPATH=os.pathsep.join(map(str,(ROOT/"backend",ROOT,ROOT/"frontend/scripts"))),
         PYTHONDONTWRITEBYTECODE="1",PYTHONUNBUFFERED="1",GIT_OPTIONAL_LOCKS="0")
     stages=[
         ("backend_imports",[sys.executable,"-c",SOURCE_IMPORT_CHECK],ROOT/"backend"),
-        ("backend_stepup",[sys.executable,"-m","pytest","-q","-p","no:cacheprovider",*backend],ROOT/"backend"),
+        ("backend_stepup",[sys.executable,"-m","pytest","-q","-p","no:cacheprovider",
+                           "-p","offline_test_guard",*backend],ROOT/"backend"),
         ("frontend_stepup",[str(ROOT/"frontend/node_modules/.bin/vitest"),"run",*frontend],ROOT/"frontend"),
         ("frontend_types",[str(ROOT/"frontend/node_modules/.bin/tsc"),"--noEmit"],ROOT/"frontend"),
         ("frontend_build",["npm","run","build","--","--outDir",str(output/"frontend-build")],ROOT/"frontend")]
