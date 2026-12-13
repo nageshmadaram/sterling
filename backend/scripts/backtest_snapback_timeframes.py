@@ -16,6 +16,7 @@ Usage:
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import math
@@ -123,24 +124,39 @@ def summary(trades) -> dict:
             "first": min(t.entry_day for t in trades), "last": max(t.entry_day for t in trades)}
 
 
-async def main() -> None:
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--scalp-only', action='store_true',
+                        help='Compare ultra/scalp only; skip daily swing and longer modes')
+    parser.add_argument('--account-id', help='Explicit eligible Kite account if multiple exist')
+    parser.add_argument('--output', type=Path, help='New report path; never overwrite evidence')
+    return parser.parse_args(argv)
+
+
+async def main(argv=None) -> None:
+    args = parse_args(argv)
+    modes = {m: MODES[m] for m in ('ultra_scalping', 'scalp')} if args.scalp_only else MODES
     from app.services.exchanges.kite import accounts
     from app.services.ema_trend import scanner as ema_scanner
 
     accounts.bootstrap()
-    acct = next((a for a in accounts.all_accounts() if not a.is_paper and a.is_active and a.access_token_enc), None)
-    if acct is None:
-        raise SystemExit("no Kite account")
+    eligible = [a for a in accounts.all_accounts()
+                if not a.is_paper and a.is_active and a.access_token_enc
+                and (args.account_id is None or str(a.id) == args.account_id)]
+    if len(eligible) != 1:
+        raise SystemExit("exactly one eligible Kite account required; use --account-id when ambiguous")
+    acct = eligible[0]
     uid = str(acct.user_id)
     client = await accounts.acquire_client(acct)
     now = datetime.now(IST)
     report: dict = {"generated": now.isoformat(), "promotion_eligible": False,
+                    "run_scope": "SCALP_ONLY" if args.scalp_only else "ALL_TIMEFRAMES",
                     "limitations": ["Current-contract selection is retrospective, not a date-effective universe",
                                     "Swing option prices are MODELLED; minute replay is REAL_MARKET_SIM, never broker fills",
                                     "No independent OOS/forward acceptance is established by this script"]}
 
     tokens = dict(INDEX_TOKENS)
-    for s in STOCKS:
+    for s in (sorted(set(INTRADAY_UNDERLYINGS) - set(INDEX_TOKENS)) if args.scalp_only else STOCKS):
         try:
             meta = await ema_scanner.equity_metadata(uid, f"NSE:{s}", client=client)
             tokens[s] = int(meta.token)
@@ -148,39 +164,43 @@ async def main() -> None:
             print("no token", s, exc, flush=True)
 
     # ── Part A: daily swing ──────────────────────────────────────────────
-    tapes = {}
-    for name in ["NIFTY", *STOCKS]:
-        if name not in tokens:
-            continue
-        rows = await history(client, tokens[name], "day", now - timedelta(days=2600), now, 1900)
-        rows = [r for r in rows if datetime.fromtimestamp(r[0], IST).date() < now.date()]
-        if len(rows) > 300:
-            tapes[name] = _bars(rows)
-        print("daily", name, len(rows), flush=True)
-    base = validate({"trading_mode": "swing"})
-    one_lot = dict(sizing_mode="LOTS", lots=1)
-    variants = {
-        "gate_on_no_hedge": replace(base, market_filter="bearish", hedge_mode="none", **one_lot),
-        "gate_off_no_hedge": replace(base, market_filter="off", hedge_mode="none", **one_lot),
-        "gate_on_futures_hedge": replace(base, market_filter="bearish", hedge_mode="index_futures", **one_lot),
-        "gate_off_futures_hedge": replace(base, market_filter="off", hedge_mode="index_futures", **one_lot),
-    }
     swing = {}
-    for name, cfg in variants.items():
-        try:
-            res = replay(tapes, cfg)
-            s = summary(res.trades)
-            s["dropped_signals"] = dict(res.unsized) if getattr(res, "unsized", None) else {}
+    if not args.scalp_only:
+        tapes = {}
+        for name in ["NIFTY", *STOCKS]:
+            if name not in tokens:
+                continue
+            rows = await history(client, tokens[name], "day", now - timedelta(days=2600), now, 1900)
+            rows = [r for r in rows if datetime.fromtimestamp(r[0], IST).date() < now.date()]
+            if len(rows) > 300:
+                tapes[name] = _bars(rows)
+            print("daily", name, len(rows), flush=True)
+        base = validate({"trading_mode": "swing"})
+        one_lot = dict(sizing_mode="LOTS", lots=1)
+        variants = {
+            "gate_on_no_hedge": replace(base, market_filter="bearish", hedge_mode="none", **one_lot),
+            "gate_off_no_hedge": replace(base, market_filter="off", hedge_mode="none", **one_lot),
+            "gate_on_futures_hedge": replace(base, market_filter="bearish", hedge_mode="index_futures", **one_lot),
+            "gate_off_futures_hedge": replace(base, market_filter="off", hedge_mode="index_futures", **one_lot),
+        }
+        swing = {}
+        for name, cfg in variants.items():
             try:
-                from app.engines.snapback.pricing import break_even_vrp
-                s["break_even_vol_multiple"] = round(float(break_even_vrp(returns_at_vrp(tapes, cfg))), 3)
+                res = replay(tapes, cfg)
+                s = summary(res.trades)
+                s["dropped_signals"] = dict(res.unsized) if getattr(res, "unsized", None) else {}
+                try:
+                    from app.engines.snapback.pricing import break_even_vrp
+                    s["break_even_vol_multiple"] = round(float(break_even_vrp(returns_at_vrp(tapes, cfg))), 3)
+                except Exception as exc:  # noqa: BLE001
+                    s["vol_curve_error"] = str(exc)[:120]
+                swing[name] = s
             except Exception as exc:  # noqa: BLE001
-                s["vol_curve_error"] = str(exc)[:120]
-            swing[name] = s
-        except Exception as exc:  # noqa: BLE001
-            swing[name] = {"error": str(exc)[:300]}
-        print("swing", name, swing[name], flush=True)
-    report["swing_daily_modelled"] = {"universe": sorted(tapes), "variants": swing}
+                swing[name] = {"error": str(exc)[:300]}
+            print("swing", name, swing[name], flush=True)
+        report["swing_daily_modelled"] = {"universe": sorted(tapes), "variants": swing}
+    else:
+        report['swing_daily_modelled'] = {'status': 'NOT_REQUESTED'}
 
     # ── Part B: minute modes on real option candles ──────────────────────
     nfo = await client._load_nfo_instruments()
@@ -194,7 +214,7 @@ async def main() -> None:
     # This is a CURRENT, non-date-effective broker dump. A historical
     # strategy profitability certificate needs frozen masters for EACH
     # selection date plus the actual hedge tape, not only these quotes.
-    intraday = {m: [] for m in MODES}
+    intraday = {m: [] for m in modes}
     minute_cache: dict[tuple[int, str, int], list[list[float]]] = {}
 
     async def minute_history(token: int, interval: str, days: int, tf: int):
@@ -208,7 +228,7 @@ async def main() -> None:
 
     for und in INTRADAY_UNDERLYINGS:
         if und not in tokens:
-            for mode in MODES:
+            for mode in modes:
                 for kind in ("CE", "PE"):
                     intraday[mode].append({
                         "underlying": und, "option_type": kind,
@@ -219,7 +239,7 @@ async def main() -> None:
         try:
             spot_rows = await history(client, tokens[und], "day", now - timedelta(days=10), now, 30)
         except Exception as exc:  # noqa: BLE001 - report gaps, do not select winners
-            for mode in MODES:
+            for mode in modes:
                 for kind in ("CE", "PE"):
                     intraday[mode].append({
                         "underlying": und, "option_type": kind,
@@ -233,7 +253,7 @@ async def main() -> None:
         expiries = eligible_expiries(opts, now.date())
         if not spot or not expiries:
             reason = "underlying price unavailable" if not spot else "eligible expiry unavailable"
-            for mode in MODES:
+            for mode in modes:
                 for kind in ("CE", "PE"):
                     intraday[mode].append({
                         "underlying": und, "option_type": kind, "skipped": reason,
@@ -250,14 +270,14 @@ async def main() -> None:
             cands = [r for r in opts if str(r.get("expiry"))[:10] == expiry and r.get("instrument_type") == kind]
             pick = choose_option_contract(cands, spot)
             if pick is None:
-                for mode in MODES:
+                for mode in modes:
                     intraday[mode].append({
                         "underlying": und, "option_type": kind,
                         "skipped": "eligible contract metadata unavailable",
                         "replay_complete": False,
                     })
                 continue
-            for mode, (interval, tf, days) in MODES.items():
+            for mode, (interval, tf, days) in modes.items():
                 try:
                     start = now - timedelta(days=days)
                     u = await minute_history(tokens[und], interval, days, tf)
@@ -328,7 +348,7 @@ async def main() -> None:
     # A profitable surviving subset may be shown for diagnosis, never as a
     # certified head-to-head net result.
     comparison = {}
-    for mode in MODES:
+    for mode in modes:
         baseline_mode, challenger_mode = totals[mode], challenger_totals[mode]
         paired_complete = (baseline_mode["research_complete"] is True
                            and challenger_mode["research_complete"] is True
@@ -358,7 +378,8 @@ async def main() -> None:
         "paired_comparison": comparison,
         "rows": challenger_rows,
     }
-    path = OUT / f"snapback_timeframes_backtest_{now.date().isoformat()}.json"
+    suffix = "_scalp" if args.scalp_only else ""
+    path = args.output or OUT / f"snapback_timeframes_backtest_{now.date().isoformat()}{suffix}.json"
     # Atomic no-overwrite publish: failed/disk-full research runs never
     # leave a truncated file that could be mistaken for verified evidence.
     write_research_report_once(path, report)

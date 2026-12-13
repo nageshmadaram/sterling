@@ -260,6 +260,8 @@ def research_variant_row(
         audit = closed_trade_audit(observed)
         row.update(summary)
         row["closed_trade_audit"] = audit
+        if isinstance(observed.get("admission_diagnostics"), Mapping):
+            row["admission_diagnostics"] = dict(observed["admission_diagnostics"])
         if policy != "baseline":
             row["challenger_rejections"] = dict(
                 observed.get("challenger_rejections") or {})
