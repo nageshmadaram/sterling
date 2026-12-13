@@ -587,7 +587,17 @@ def test_history_request_gate_spaces_concurrent_request_starts(monkeypatch):
 
 
 @pytest.mark.parametrize("complete", [True, False])
-def test_history_distinguishes_partial_or_missing_candle_coverage(monkeypatch, complete):
+def test_history_distinguishes_partial_or_missing_candle_coverage(monkeypatch, complete, tmp_path):
+    import os
+    from app.services import stepup_minute_history_cache as cache
+
+    # Every parametrized case needs its own durable archive. Otherwise the
+    # successful case persists coverage which the missing-data case reuses.
+    archive = tmp_path / 'minute-cache'
+    archive.mkdir(mode=0o700)
+    monkeypatch.setattr(cache, '_open', lambda scope, create=False: os.open(archive, os.O_RDONLY | os.O_DIRECTORY))
+    monkeypatch.setattr(cache, 'MIN_FREE', 0)
+
     class FixedDateTime(datetime):
         @classmethod
         def now(cls, tz=None):
@@ -609,6 +619,8 @@ def test_history_distinguishes_partial_or_missing_candle_coverage(monkeypatch, c
         return {symbol: 1}
 
     monkeypatch.setattr(stepup_signals, "datetime", FixedDateTime)
+    monkeypatch.setattr(cache, "datetime", FixedDateTime)
+    assert cache.load(stepup_tape.scope_digest("default", "acc-1"), day) is None
     monkeypatch.setattr(stepup_signals, "is_trading_day", lambda *a: True)
     monkeypatch.setattr(stepup_signals.accounts, "get_active", lambda uid: acct)
     monkeypatch.setattr(stepup_signals.accounts, "is_sim_account", lambda a: False)
