@@ -345,9 +345,22 @@ def run(config):
             else:
                 overlap_failed=True
                 print("UNIFIED_PHP_OVERLAP=EVIDENCE_UNAVAILABLE",flush=True)
+        paper_comparison_failed=False
+        if config.get("php_reference_authorized") is True:
+            if ((reference_dir/"summary.json").is_file()
+                    and (reference_dir/"snapshots.jsonl").is_file()):
+                result=subprocess.run([sys.executable,"-m","scripts.compare_stepup_unified_php_paper",
+                    "--capture",str(capture),"--reference",str(reference_dir),
+                    "--output",str(run_dir/"php-common-paper-comparison.json"),
+                    "--minimum-free-bytes",str(reserve)],env=env,check=False)
+                paper_comparison_failed=result.returncode!=0
+                print("UNIFIED_PHP_COMMON_PAPER_EXIT_CODE="+str(result.returncode),flush=True)
+            else:
+                paper_comparison_failed=True
+                print("UNIFIED_PHP_COMMON_PAPER=EVIDENCE_UNAVAILABLE",flush=True)
         # Failed reference collection is independent of original evidence;
         # failed post-processing is visible in systemd without deleting data.
-        if summary_failed or publication_failed or reconstruction_failed or rank_failed or reference_failed or overlap_failed:
+        if summary_failed or publication_failed or reconstruction_failed or rank_failed or reference_failed or overlap_failed or paper_comparison_failed:
             raise ValueError("completed capture has incomplete post-processing")
         print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
 
