@@ -227,6 +227,9 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
   }
   const data=response?.next_strategy;
   const valid=data?.research_only===true&&data.live_execution===false&&data.option_economics_verified===false&&data.profitability_verified===false?data:undefined;
+  const audit=valid?.minute_proxy_gate_audit;
+  const gateAudit=audit?.source==='completed_minute_close_proxy'&&audit.live_execution===false&&audit.unified_qualified===false?audit:undefined;
+  const gateRows=Object.entries(gateAudit?.by_symbol??{}).flatMap(([symbol,decisions])=>decisions.map(d=>({...d,symbol})));
   const candidates=valid?.minute_proxy_signals??[];
   const rows=candidates.filter(r=>validMinuteRow(r,day)).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at));
   return <section className="stepup-signal-content">
@@ -238,11 +241,28 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
       {q.isError&&<><p role="status">Historical replay request failed. Verify Kite connection or retry.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry reconstruction</button></>}
       {response?.reason&&<p role="status">{response.reason}</p>}
       {valid&&<p className="stepup-sub">Archive: {valid.minute_cache_status??'Unverified'}</p>}
-      {valid&&(valid.minute_proxy_symbols!==42||valid.minute_cache_status!=='RETAINED')&&<button type="button" className="stepup-btn" disabled={retrying||q.isFetching} onClick={()=>void retryMissing().catch(()=>void q.refetch())}>{retrying?'Recovering missing coverage…':'Retry missing coverage'}</button>}
+      {valid&&(valid.minute_proxy_symbols!==42||valid.minute_cache_status!=='RETAINED')&&<button type="button" className="stepup-btn" disabled={retrying||q.isFetching} onClick={()=>void retryMissing().catch(()=>{setRetrying(false);})}>{retrying?'Recovering missing coverage…':'Retry missing coverage'}</button>}
       {response&&!valid&&<p role="status">No verified reconstruction response.</p>}
       {valid&&<><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
       {Object.keys(valid.minute_proxy_errors??{}).length>0&&<p role="status">Partial broker coverage: {Object.keys(valid.minute_proxy_errors??{}).length} instruments unavailable.</p>}
       {rows.length!==candidates.length&&<p role="status">Some records failed historical evidence validation and are excluded.</p>}
+      {gateAudit&&<details className="stepup-watch-details">
+        <summary>Minute-close qualification audit · {gateRows.length} observed transitions</summary>
+        <p className="stepup-sub">Last evaluated candle per transition. Independent proxy outcomes, not exact live ticker decisions.</p>
+        <div className="stepup-qualified-levels">
+          <span>Confirmed <strong>{gateRows.filter(r=>r.confirmation==='PASS').length}</strong></span>
+          <span>Momentum rejected <strong>{gateRows.filter(r=>r.momentum==='FAIL').length}</strong></span>
+          <span>R/R rejected <strong>{gateRows.filter(r=>r.reward_risk==='FAIL').length}</strong></span>
+          <span>Proxy qualified <strong>{gateRows.filter(r=>r.disposition==='MINUTE_PROXY_QUALIFIED').length}</strong></span>
+        </div>
+        <p className="stepup-sub">Counts can overlap. Exact live confirmation, momentum, stock/market/sector context, acceleration and option economics were not reconstructed.</p>
+        {Object.entries(gateAudit.by_symbol).map(([symbol,decisions])=><details key={symbol}>
+          <summary>{symbol} · {decisions.length} minute transitions</summary>
+          {decisions.map(r=><div className="stepup-qualified-detail" key={r.transition}>
+            {r.transition_at.slice(11,19)} IST · {r.direction??'—'} · confirm {r.confirmation} · momentum {r.momentum} · R/R {r.reward_risk} · {r.disposition}
+          </div>)}
+        </details>)}
+      </details>}
       {!rows.length&&<p className="stepup-empty">{valid.minute_proxy_symbols===42?'No minute-close signals in the covered legacy universe.':'Reconstructed signal count is incomplete or unavailable.'}</p>}
       <div className="stepup-qualified-grid">{rows.map(r=><article className="stepup-qualified-card" key={r.signal_id}>
         <div className="stepup-qualified-head"><div><strong>{r.symbol}</strong><span className="stepup-sub">Original StepUp · underlying</span></div><strong className="stepup-watch-side" data-side={r.watch_side}>{r.watch_side} · Replay</strong></div>
