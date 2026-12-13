@@ -32,6 +32,8 @@ class UnifiedPaperSession:
         self.book=DynamicSnapshotBook(day,self.plan["scan_keys"])
         if signal_source not in ("experimental","original"):
             raise ValueError("invalid signal source")
+        if signal_source!="original" and "max_signal_age_ms" in (friction.get("entry_controls") or {}):
+            raise ValueError("original ticker required for signal age control")
         self.signal_source=signal_source
         self.original=DynamicNextTickerBook(day,catalog,self.plan) if signal_source=="original" else None
         self.policies=POLICIES+("sectoral",) if self.original is not None else POLICIES
