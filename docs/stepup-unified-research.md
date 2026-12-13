@@ -36,7 +36,7 @@ The operator installs the prepared summary into the server state directory at `d
 ## Unattended capture configuration
 
 Use a clean, pinned research worktree, not the updating runtime checkout. Configure
-`~/.config/sterling/unified-research.json` (private permissions) with these fields:
+`/run/media/$USER/STERLING-CARD/SterlingWork/config/unified-research.json` (private permissions) with these fields:
 
 - `authorized`: explicit true to authorize broker market-data access;
 - `source_commit`: exact pinned checkout commit;
@@ -48,7 +48,7 @@ Use a clean, pinned research worktree, not the updating runtime checkout. Config
 - `interval`: 15–25 seconds (15 recommended for this experimental rolling-window implementation);
 - optional `classification`, `universe_config`, `publish_state_root` absolute paths.
 
-Use a private systemd environment file `~/.config/sterling/unified-research.env`
+Use a private systemd environment file `/run/media/$USER/STERLING-CARD/SterlingWork/config/unified-research.env`
 with `STERLING_UNIFIED_PYTHON` pointing to the installed backend interpreter and
 `PYTHONPATH` containing the pinned worktree backend and root. Supply the existing
 authorized credential-decryption environment securely; do not copy credentials
@@ -441,3 +441,14 @@ The matched attribution also checks every non-friction setting and reports
 maximum observed capture gap and unavailable sector classification. The
 focused source verification workflow includes configuration and overlay
 isolation invariants only; those checks do not establish market performance.
+
+### Managed SD research integration
+
+The managed service uses the verified card launcher and private SD configuration.
+Set STERLING_UNIFIED_SOURCE_ROOT to a pinned checkout and STERLING_UNIFIED_PYTHON
+to the installed card-backed interpreter. The launcher --check accepts an
+explicit false authorization for offline checks; scheduled capture requires
+true. Original-source capture requires subscription/mode frames sent before
+09:15 IST, not exchange acknowledgment or proof of an opening tick. Existing
+installed units, pinned captures and configurations are not overwritten by
+publishing source. Preserve the operator-verified scheduler configuration.
