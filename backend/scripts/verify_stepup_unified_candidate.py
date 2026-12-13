@@ -119,6 +119,8 @@ def select_tests(paths):
         and re.search(r"\.(test|spec)\.[jt]sx?$",p))
     if "tests/unit/test_stepup_original_integration.py" not in backend:
         raise ValueError("current original Unified integration suite missing")
+    if "tests/unit/test_stepup_paper_lifecycle.py" not in backend:
+        raise ValueError("paper lifecycle regression suite missing")
     if not frontend:
         raise ValueError("StepUp frontend test suite missing")
     return backend,frontend
@@ -136,6 +138,16 @@ def run(commit,output):
     check_revision(commit)
     require_card_path(ROOT)
     require_card_path(ROOT/"frontend/node_modules")
+    # The venv executable can legitimately symlink to the system Python.
+    # Its installed packages and metadata must reside on the card.
+    if sys.prefix==sys.base_prefix:
+        raise ValueError("dedicated installed Python virtual environment required")
+    require_card_path(Path(sys.prefix))
+    for executable in ("vitest","tsc"):
+        path=ROOT/"frontend/node_modules/.bin"/executable
+        if not path.is_file() or not os.access(path,os.X_OK):
+            raise ValueError("installed frontend dependency missing: "+executable)
+        require_card_path(path)
     reject_runtime_env_files(ROOT)
     guard=ROOT/"frontend/scripts/offline_test_guard.py"
     if not guard.is_file() or guard.is_symlink():
