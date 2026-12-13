@@ -1245,6 +1245,21 @@ class PreRequestExitTiming(unittest.TestCase):
             lane.prepare_exits(rows,now,original_outcomes={})
 
 
+class ResearchTickerSubscriptionBoundary(unittest.TestCase):
+    """Local subscription metadata checks, not proof of received market data."""
+    def test_complete_subscription_requires_connection_and_every_expected_token(self):
+        from scripts.run_stepup_unified_research import capture_ticker_complete
+        expected={1,2}
+        for status in ({}, {"connected":False,"subscribed":[1,2]},
+                       {"connected":True,"subscribed":[1]},
+                       {"connected":True,"subscribed":[]},
+                       {"connected":True}):
+            with self.subTest(status=status):
+                self.assertFalse(capture_ticker_complete(status,expected))
+        self.assertTrue(capture_ticker_complete({"connected":True,"subscribed":[1,2,3]},expected))
+        self.assertFalse(capture_ticker_complete({"connected":True,"subscribed":[1,2]},set()))
+
+
 class DirectCaptureStorageBoundary(unittest.TestCase):
     """Filesystem control fixtures; not a live host or market-data check."""
     def test_missing_card_configuration_refuses_direct_capture(self):
