@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateMain } from '../src/main-evidence.mjs';
+const now=1797166800000;
+const fixture={"schema":"sterling-main-ci-v1","repository":"nageshmadaram/sterling","mainSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","generatedAt":"2026-12-13T13:00:00.000Z","complete":true,"runs":[{"headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":1,"status":"completed","conclusion":"success","jobs":[{"status":"completed","conclusion":"success","steps":[{"status":"completed","conclusion":"success"}]}]}]};
+test("exact main success not release approval",()=>assert.equal((()=>{const r=evaluateMain(fixture,now);return r.ciEvidenceComplete&&!r.productionApproved&&!r.liveTradingAuthorized&&r.releaseDecision==="NO_GO"})(),true));
+test("stale",()=>assert.equal((()=>!evaluateMain(fixture,now+900001).ciEvidenceComplete)(),true));
+test("future",()=>assert.equal((()=>!evaluateMain(fixture,now-1).ciEvidenceComplete)(),true));
+test("incomplete",()=>assert.equal((()=>!evaluateMain({...fixture,complete:false},now).ciEvidenceComplete)(),true));
+test("empty",()=>assert.equal((()=>!evaluateMain({...fixture,runs:[]},now).ciEvidenceComplete)(),true));
+test("zero step",()=>assert.equal((()=>!evaluateMain({...fixture,runs:[{...fixture.runs[0],jobs:[{status:"completed",conclusion:"success",steps:[]}]}]},now).ciEvidenceComplete)(),true));
+test("wrong head",()=>assert.equal((()=>{try{evaluateMain({...fixture,runs:[{...fixture.runs[0],headSha:"b".repeat(40)}]},now);return false}catch{return true}})(),true));
+test("workflow failed",()=>assert.equal((()=>!evaluateMain({...fixture,runs:[{...fixture.runs[0],conclusion:"failure"}]},now).ciEvidenceComplete)(),true));
