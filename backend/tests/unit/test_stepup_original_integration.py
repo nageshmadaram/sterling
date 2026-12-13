@@ -1233,12 +1233,20 @@ class PreRequestExitTiming(unittest.TestCase):
         lane=PaperLane("stock",None,slippage_bps=0,
                        premium_risk_fraction=.2,max_spread_fraction=.1)
         p=SimpleNamespace(exit_reason=None,exit_at=None,
-            intent=SimpleNamespace(key="NSE:TEST",ident=("TEST",1)),premium_guard=Mock())
+            intent=SimpleNamespace(key="NSE:TEST",ident=("TEST",1)),premium_guard=Mock(),last_quote=ms(now)-1000)
         lane.positions["TEST"]=p
         rows={"NSE:TEST":{"data_eligible":True,"ltp":100}}
         lane.prepare_exits(rows,now,original_outcomes={("NSE:TEST",1):{"outcome":"PENDING"}})
         self.assertIsNone(p.exit_reason)
         self.assertFalse(lane.events)
+        p.premium_guard.observe.assert_not_called()
+        p.last_quote=ms(now)-30_000
+        lane.prepare_exits(rows,now,original_outcomes={("NSE:TEST",1):{"outcome":"PENDING"}})
+        self.assertIsNone(p.exit_reason)
+        p.last_quote-=1
+        lane.prepare_exits(rows,now,original_outcomes={("NSE:TEST",1):{"outcome":"PENDING"}})
+        self.assertEqual(p.exit_reason,"OPTION_DEPTH_STALE")
+        self.assertEqual(p.exit_at,ms(now))
         p.premium_guard.observe.assert_not_called()
         lane.last_at=ms(now)
         with self.assertRaisesRegex(ValueError,"noncausal"):
