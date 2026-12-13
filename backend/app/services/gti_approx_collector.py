@@ -60,7 +60,10 @@ async def capture_once(key,now):
         return
     await asyncio.to_thread(archive.require_space)
     ctx=await api.universe.context(user,aid)
-    api.universe.require_supported(ctx)
+    item=api.universe.require_supported(ctx)
+    receipt=await asyncio.to_thread(research.selection_receipt,key,now.date(),snapshot[2])
+    if receipt is None or receipt["reference_key"]!=item["key"]:
+        raise ValueError("GTI catalog selection evidence missing or mismatched")
     client=ctx[2]
     rows=await client.get_pcr_instrument_master("NFO")
     current=research.catalog(rows,now.date())
@@ -69,6 +72,7 @@ async def capture_once(key,now):
         if stamp.date()!=now.date() or phase(stamp)!="archive":
             return
         base=await api.signals(Response(),now.date(),interval,aid,user)
+        base["catalog_selection"]=receipt
         doc=await archive.collect(client,base,snapshot,current,interval)
         api.universe.recheck(user,aid,ctx)
         if eligible(key).id!=a.id or not accounts.client_is_current(client,user_id=a.user_id):

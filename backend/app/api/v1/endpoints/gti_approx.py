@@ -165,12 +165,16 @@ async def capture_catalog(response: Response,
             if captured.date()!=now.date() or captured.time()>=time(11,20):
                 raise ValueError("Capture window elapsed")
             contracts=research.catalog(rows,captured.date())
-            universe.recheck(user,account_id,ctx)
-            existing=await asyncio.to_thread(research.save,key,captured,contracts)
+            selection=universe.capture_selection(user,account_id,ctx)
+            existing=await asyncio.to_thread(research.save,key,captured,contracts,selection=selection)
         universe.recheck(user,account_id,ctx)
         stamp,contracts,digest=existing
+        receipt=await asyncio.to_thread(research.selection_receipt,key,stamp.date(),digest)
+        universe.recheck(user,account_id,ctx)
+        if receipt is None:
+            raise ValueError("Legacy catalog has no point-in-time selection evidence; preserved, not backfilled")
         return dict(captured_at=stamp.isoformat(),count=len(contracts),
-                    catalog_sha256=digest,universe=ctx[-1],research_only=True,live_execution=False)
+                    catalog_sha256=digest,catalog_selection=receipt,current_universe=ctx[-1],research_only=True,live_execution=False)
     except HTTPException:
         raise
     except (ValueError,KeyError,TypeError) as exc:
@@ -193,12 +197,18 @@ async def option_research(response: Response, session_date: date,
         raise HTTPException(400,"Invalid session or interval")
     try:
         ctx=await universe.context(user,account_id)
-        universe.require_supported(ctx)
-        snapshot=await asyncio.to_thread(research.load,research.scope(user.user_id,account_id),session_date)
-        saved=await asyncio.to_thread(archive.load,research.scope(user.user_id,account_id),session_date,interval)
+        item=universe.require_supported(ctx)
+        key=research.scope(user.user_id,account_id)
+        snapshot=await asyncio.to_thread(research.load,key,session_date)
+        receipt=await asyncio.to_thread(research.selection_receipt,key,session_date,snapshot[2]) if snapshot else None
+        if snapshot and (receipt is None or receipt["reference_key"]!=item["key"]):
+            raise ValueError("Catalog has no matching point-in-time reference selection; no modeled P&L")
+        saved=await asyncio.to_thread(archive.load,key,session_date,interval)
         if saved is not None:
             if saved["base"].get("index_exit_model")!="opening_gap_first_v2":
                 raise ValueError("Legacy archive predates gap correction; preserved but not eligible for current results")
+            if receipt is None or saved["base"].get("catalog_selection")!=receipt:
+                raise ValueError("Archive selection evidence mismatch")
             result=archive.evaluate(saved,snapshot,fees,slippage)
             universe.recheck(user,account_id,ctx)
             return dict(**saved["base"],session_source="immutable_same_session_archive",option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
@@ -213,7 +223,7 @@ async def option_research(response: Response, session_date: date,
                                        interval=interval,cutoff=datetime.fromisoformat(base["as_of"]),
                                        fees=fees,slippage=slippage)
         universe.recheck(user,account_id,ctx)
-        return dict(**base,option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
+        return dict(**base,catalog_selection=receipt,option_research=result,cost_assumptions=dict(fees_per_round_trip=fees,slippage_points_each_side=slippage))
     except HTTPException:
         raise
     except (ValueError,KeyError,TypeError) as exc:

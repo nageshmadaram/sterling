@@ -40,3 +40,8 @@ family; unsupported selected instruments and unavailable segments are reported.
 The current discovery fingerprint is not historical membership evidence. Index
 exit replay evaluates opening gaps before ambiguous intrabar touches; legacy
 archives are retained but excluded from the corrected results rather than rewritten.
+The contract catalog records the selected instrument keys, account config revision,
+selection fingerprint and observed time in the same transaction as its first
+successful insert. Subsequent capture cannot backfill legacy catalogs. Option
+research requires matching stored selection evidence; archive receipts are
+bound to their catalog digest. Current selection is still checked at request time.

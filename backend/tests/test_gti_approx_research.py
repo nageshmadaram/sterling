@@ -40,3 +40,23 @@ async def test_missing_catalog_is_not_zero_pnl():
     assert report["complete_net_pnl"] is None
     assert report["modeled_subset_net_pnl"] is None
     assert report["unavailable_count"]==1 and report["live_execution"] is False
+
+
+def test_catalog_selection_immutable_and_not_backfilled(tmp_path,monkeypatch):
+    monkeypatch.setattr(r,"state_path",lambda _:tmp_path/"selection.sqlite")
+    cs=r.catalog([master("CE",1,24950),master("PE",2,25050)],DAY)
+    doc=dict(universe_revision="r1",universe_fingerprint="f1",reference_key="NSE:NIFTY 50",
+             selected_keys=["NSE:NIFTY 50"],observed_at=T.isoformat())
+    key=r.scope("owner","account")
+    snap=r.save(key,T,cs,selection=doc)
+    receipt=r.selection_receipt(key,DAY,snap[2])
+    assert receipt["universe_revision"]=="r1" and receipt["selected_count"]==1
+    r.save(key,T+timedelta(minutes=1),cs,selection={**doc,"universe_revision":"r2"})
+    assert r.selection_receipt(key,DAY,snap[2])==receipt
+    with pytest.raises(ValueError,match="mismatch"):
+        r.selection_receipt(key,DAY,"wrong")
+    legacy=r.scope("legacy","account")
+    old=r.save(legacy,T,cs)
+    r.save(legacy,T,cs,selection=doc)
+    assert r.selection_receipt(legacy,DAY,old[2]) is None
+    assert r.selection_receipt(r.scope("other","account"),DAY,snap[2]) is None

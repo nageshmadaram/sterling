@@ -4,7 +4,9 @@ The current reference is validated only for the NIFTY spot/futures-volume
 adapter. Other selected instruments are explicitly unsupported, not silently
 traded or replaced. Current discovery never proves historical membership.
 """
+from datetime import datetime
 from fastapi import HTTPException
+from app.engines.gti_approx import IST
 from app.services import strategy_universe_config as config_store, stepup_signals
 from app.services.strategy_universe import selected_keys, fingerprint, revision, family_name, scanner_exclusion
 
@@ -60,3 +62,18 @@ def recheck(user,account_id,ctx):
         raise HTTPException(409,"ACCOUNT_CHANGED")
     if revision(config_store.load_config(key))!=evidence["universe_revision"]:
         raise HTTPException(409,"UNIVERSE_CHANGED_RELOAD")
+
+
+def capture_selection(user,account_id,ctx):
+    key,catalog,_,_,evidence=ctx
+    item=require_supported(ctx)
+    recheck(user,account_id,ctx)
+    config=config_store.load_config(key)
+    if revision(config)!=evidence["universe_revision"]:
+        raise HTTPException(409,"UNIVERSE_CHANGED_RELOAD")
+    selected=selected_keys(catalog,config)
+    return dict(universe_revision=evidence["universe_revision"],
+                universe_fingerprint=evidence["universe_fingerprint"],
+                reference_key=item["key"],selected_keys=sorted(selected),
+                config=config,observed_at=datetime.now(IST).isoformat(),
+                discovery_basis=evidence["discovery_basis"])
