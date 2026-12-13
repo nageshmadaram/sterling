@@ -226,14 +226,15 @@ async def capture(args):
             if not subscribed.is_set() or not ticker.connected or datetime.now(IST)>=opening_deadline:
                 raise ValueError("original ticker not ready before market open")
             ready_at=datetime.now(IST)
-            if ready_at>=opening_deadline:
-                raise ValueError("opening readiness observation missed deadline")
+            if ready_at>=opening_deadline or set(ticker.status().get("subscribed",[]))!=tokens:
+                raise ValueError("opening readiness deadline or local subscription mismatch")
             capture_storage_guard(output,args.minimum_free_bytes,1024*1024)
             write(output/"opening-readiness.json",{
                 "schema":"stepup-unified-opening-readiness-v1","day":now.date().isoformat(),
                 "source_commit":commit,"manifest_sha256":digest(output/"manifest.json"),
                 "observed_at":ready_at.isoformat(),"eligible_candidates":len(session.plan["candidates"]),
-                "ticker_supported":len(tokens),"subscription_frames_sent":len(tokens),
+                "ticker_supported":len(tokens),"subscription_requested_tokens":len(tokens),
+                "subscription_frames_sent":True,
                 "broker_acknowledgment_verified":False,"live_execution":False})
             print("ORIGINAL_TICKER_SUBSCRIBE_SENT_BEFORE_OPEN=TRUE", "ELIGIBLE="+str(len(session.plan["candidates"])), "TOKENS_SENT="+str(len(tokens)),flush=True)
 
