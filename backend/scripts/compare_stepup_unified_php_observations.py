@@ -7,7 +7,7 @@ profitability difference from directional agreement or unavailable contracts.
 import argparse
 from bisect import bisect_right
 from collections import Counter
-from datetime import datetime, time
+from datetime import date, datetime, time
 import hashlib
 import json
 import os
@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from app.services.stepup_unified_reconstructed_history import validate
 from scripts.capture_stepup_unified_php import guard, RESERVE, MAX_BYTES
 from scripts.capture_stepup_reference import SYMBOLS
+from scripts.evaluate_stepup_standalone import ReferenceBook
 
 IST = ZoneInfo("Asia/Kolkata")
 ALIASES = {"NIFTY 50":"NIFTY", "NIFTY BANK":"BANKNIFTY", "BSE SENSEX":"SENSEX"}
@@ -45,15 +46,23 @@ def compare(doc, snapshots, summary):
         raise ValueError("reference counts do not reconcile")
     counts = Counter()
     by_side = {"CE":Counter(), "PE":Counter()}
-    for q in doc["rows"]:
+    reference=ReferenceBook(date.fromisoformat(day))
+    cursor=0
+    for q in sorted(doc["rows"], key=lambda q:stamp(q["qualified_at"])):
         if q["mode"]!="unified":
             continue
         symbol = ALIASES.get(q["symbol"], q["symbol"])
         side = q["watch_side"]
         at = stamp(q["qualified_at"])
+        while cursor<len(data) and times[cursor]<=at:
+            if data[cursor].get("complete") is True:
+                reference.observe(data[cursor])
+            else:
+                reference.latest.clear()
+            cursor+=1
         counts["unified_qualifications"] += 1
         by_side[side]["unified_qualifications"] += 1
-        if symbol not in SYMBOLS:
+        if symbol not in SYMBOLS or not q["key"].startswith("BSE:" if symbol=="SENSEX" else "NSE:"):
             key = "outside_php_universe"
         else:
             i = bisect_right(times, at)-1
@@ -62,12 +71,14 @@ def compare(doc, snapshots, summary):
             elif data[i].get("complete") is not True:
                 key = "incomplete_reference"
             else:
-                php = data[i].get("rows",{}).get(symbol,{})
-                direction = php.get("direction")
-                if direction not in ("BUY","SELL"):
-                    key = "missing_reference_direction"
+                php=reference.rows({symbol:{"ltp":q["ltp"],"data_eligible":True}},at)[symbol]
+                direction=php.get("direction")
+                if symbol not in reference.baseline:
+                    key="reference_preopen_baseline_missing"
+                elif php.get("data_eligible") is not True or direction not in ("BUY","SELL"):
+                    key="no_valid_observed_php_transition"
                 else:
-                    key = "direction_agrees" if side==("CE" if direction=="BUY" else "PE") else "direction_differs"
+                    key="direction_agrees" if side==("CE" if direction=="BUY" else "PE") else "direction_differs"
         counts[key] += 1
         by_side[side][key] += 1
     return {"schema":"stepup-unified-php-observation-overlap-v1",
@@ -78,7 +89,7 @@ def compare(doc, snapshots, summary):
             "unified_capture_issues":doc["capture_issues"],
             "profitability_comparison":None, "profitability_verified":False,
             "promotion_eligible":False, "live_execution":False,
-            "qualification":"Causal direction overlap on PHP reference universe only; no matched PHP paper lifecycle or comparable net P&L established."}
+            "qualification":"Causal valid-transition overlap on common PHP reference instruments only; no matched PHP paper lifecycle or comparable net P&L established."}
 
 
 def read_bounded(path, max_bytes):
