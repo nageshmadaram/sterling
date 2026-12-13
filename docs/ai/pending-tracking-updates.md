@@ -1260,3 +1260,27 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile with real tracker when available; record candidate and validation status."
 }
 ```
+
+
+## StepUp Unified end-to-end ablation — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-end-to-end-20261213",
+  "status": "pending",
+  "title": "Complete original-source Unified batch comparison",
+  "branch": "fix/stepup-unified-end-to-end-20261213",
+  "goal": "Run all three independently configured challengers from identical real market capture evidence.",
+  "scope": "StepUp Unified only; existing pinned scheduler and other strategies untouched.",
+  "blocker": "Actual broker capture and authenticated UI verification are unavailable remotely; no real tape from latest pinned revision supplied.",
+  "verification": [
+    "Check exact candidate source, shell, configuration and provenance invariants; no synthetic market performance.",
+    "Freeze explicit research hypotheses before capture and reproduce original report on its exact pin.",
+    "Compare all Unified lanes, retain incomplete evidence and report no promotion."
+  ],
+  "validation": [
+    "Operator verified public release 4caa722 and local research preflight on 3a2528b; actual Monday capture remains pending."
+  ],
+  "reconciliation": "Reconcile with authenticated tracker when accessible."
+}
+```

@@ -452,3 +452,27 @@ true. Original-source capture requires subscription/mode frames sent before
 09:15 IST, not exchange acknowledgment or proof of an opening tick. Existing
 installed units, pinned captures and configurations are not overwritten by
 publishing source. Preserve the operator-verified scheduler configuration.
+
+
+### Frozen one-shot Unified ablation
+
+The SD-card offline coordinator uses the exact original pinned checkout and
+interpreter, even if the production checkout has advanced. Before 09:10 IST
+on the named session, freeze an explicit baseline settings file and a JSON
+object with all three explicit overlay configurations (no defaults or tuning).
+Use the following command shape with real private paths:
+
+```bash
+bash scripts/run-stepup-unified-batch-on-card.sh --source-root /absolute/pin --python /absolute/card/python freeze --day YYYY-MM-DD --baseline /absolute/settings.json --overlays /absolute/overlays.json --output /private/new-plan.json
+bash scripts/run-stepup-unified-batch-on-card.sh --source-root /absolute/pin --python /absolute/card/python run --capture /absolute/completed/capture --plan /private/new-plan.json --output /private/new-comparison-directory
+```
+
+The plan must match the actual captured date, source and baseline. Each
+alternative changes only one overlay and uses the existing sensitivity CLI.
+The coordinator retains exact baseline reproduction, complete alternative
+reports and a final Unified-only comparison.json across all configured cost
+lanes. The index is written only after all three comparisons and input digest
+checks succeed. Partial results remain private and are never promoted. No
+broker calls, changes to scheduler, trading authorization, or actual fill
+claims. The local freeze time is operator-clock evidence, not a third-party
+attestation. Real market performance and independent validation remain pending.
