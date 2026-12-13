@@ -529,6 +529,9 @@ def read_unified_snapshot(user, account_id):
         return {**empty,"reason":"BACKGROUND_SNAPSHOT_INVALID"}
     if not 0<=age<=20_000:
         return {**empty,"reason":"BACKGROUND_SNAPSHOT_STALE"}
+    status=runtime_status(user,account_id)
+    if not status["worker_enrolled"] or not status["ticker_connected"] or status["overflow"] or status.get("subscription_issue"):
+        return {**empty,"reason":"BACKGROUND_TICKER_NOT_READY"}
     return snapshot
 
 
