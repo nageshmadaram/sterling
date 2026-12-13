@@ -18,7 +18,7 @@ from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services import stepup_next_observed_history as observed_history
 from app.services.stepup_next_qualification import select_original
 from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS
-from app.services import stepup_unified_manual_signals as manual
+from app.services import stepup_unified_manual_signals as manual, stepup_unified_signal_history as signal_history
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -273,6 +273,22 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 row["symbol"]=catalog[row["key"]]["symbol"]
             for sector in sector_results:
                 sector["watches"]=[display(r) for r in checked["sectoral"] if r["sector"]==sector["sector"]]
+        # Persist the original qualification at the actual pre-option receipt.
+        # Both the headless and authenticated UI paths use this same writer.
+        if source=="original" and open_now and now.hour*60+now.minute<900 and time.monotonic()-state.get("history_attempt",-1e9)>=5:
+            state["history_attempt"]=time.monotonic()
+            evidence={"session_date":day,"signal_source":"original","market_open":True,
+                      "live_execution":False,"evaluated_at":now.isoformat(),
+                      "original_ticker":original,"unified":unified}
+            try:
+                observed=observed_history.observation_rows(evidence,stamp)
+                audit=observed_history.audit_rows(evidence)
+                if observed or audit:
+                    state["observed_history_status"]=await asyncio.to_thread(observed_history.save,quote_scope,day,observed,audit=audit)
+            except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                state["observed_history_status"]="HISTORY_WRITE_UNAVAILABLE"
+            if not stepup_signals._account_matches(user.user_id,account_id,stamp,client):
+                raise HTTPException(409,"ACCOUNT_CHANGED")
         # Adopted manual signals use the real original scanner's same
         # account-scoped context and ticker, not the separate research observer.
         adopted=None
@@ -355,6 +371,19 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                             current["blocked"]=True
                         adopted=manual.unavailable(state,"ADOPTED_FRAME_UNAVAILABLE")
                         current["report"]=adopted
+                # Store all emitted lifecycle events, not the UI's last 30.
+                retained=state.get("manual_unified")
+                if retained is not None:
+                    events=retained["lane"].events
+                    cursor=retained.get("history_cursor",0)
+                    if len(events)>cursor:
+                        try:
+                            saved=await asyncio.to_thread(signal_history.save,quote_scope,day,events[cursor:])
+                            state["adopted_history_status"]=saved
+                            if saved in ("SAVED","UNCHANGED","CAPACITY_REACHED","NO_ADOPTED_EVENTS"):
+                                retained["history_cursor"]=len(events)
+                        except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                            state["adopted_history_status"]="HISTORY_WRITE_UNAVAILABLE"
                 if current is not None and adopted.get("received_at"):
                     try:
                         if not 0<=ms(datetime.now(IST))-ms(clock(adopted["received_at"]))<=30_000:
@@ -366,6 +395,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 now=datetime.now(IST)
         return {"session_date":day,"market_open":open_now,"evaluated_at":now.isoformat(),
                 "adopted_unified":adopted,
+                "adopted_history_status":state.get("adopted_history_status","NOT_YET_RECORDED"),
                 "runtime_source_commit":running_sha(),
                 "observed_history_status":state.get("observed_history_status","NOT_YET_RECORDED"),
                 "context_last_receipt_at":state.get("last_context_receipt_at"),
@@ -480,17 +510,7 @@ async def supervise():
                     current=_states.get(universe.config_key(uid,aid))
                     if current and current["identity"][:2]==(result["session_date"],stamp):
                         current["supervisor_last_cycle_at"]=result["evaluated_at"]
-                    observations=observed_history.observation_rows(result,stamp)
-                    audit=observed_history.audit_rows(result)
-                    if observations or audit:
-                        try:
-                            status=await asyncio.to_thread(observed_history.save,scope_digest(uid,aid),
-                                result["session_date"],observations,audit=audit)
-                        except (OSError,ValueError,TypeError,KeyError):
-                            status="HISTORY_WRITE_UNAVAILABLE"
-                        state=_states.get(universe.config_key(uid,aid))
-                        if state and state["identity"][:2]==(result["session_date"],stamp):
-                            state["observed_history_status"]=status
+                    # scan() now persists observations on both call paths.
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:

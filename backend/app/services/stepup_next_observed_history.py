@@ -173,7 +173,7 @@ def observation_rows(result,stamp):
     if not isinstance(coverage,dict) or coverage.get("feed_blocked") is not False:
         return []
     day=_day(result["session_date"])
-    at=result["evaluated_at"]
+    at=result.get("qualification_observed_at",result["evaluated_at"])
     if datetime.fromisoformat(at).astimezone(IST).hour*60+datetime.fromisoformat(at).astimezone(IST).minute>=900:
         return []
     rows=[]
@@ -237,7 +237,7 @@ def audit_rows(result):
     """Best observed gate progress, not a fabricated final session verdict."""
     if result.get("signal_source")!="original" or result.get("live_execution") is not False or not result.get("market_open"):
         return []
-    at=result["evaluated_at"]
+    at=result.get("qualification_observed_at",result["evaluated_at"])
     clock=datetime.fromisoformat(at).astimezone(IST)
     if not datetime.strptime("09:15","%H:%M").time()<=clock.time()<datetime.strptime("15:00","%H:%M").time():
         return []
@@ -249,7 +249,10 @@ def audit_rows(result):
                        "rank":source.get(mode+"_rank"),"provisional_rank":source.get("provisional_rank"),
                        "direction":source.get("direction"),"reward_risk":source.get("reward_risk"),
                        "market_state":source.get("market_state"),"sector_state":source.get("sector_state")}
-        _validate_audit(row,result["session_date"])
+        try:
+            _validate_audit(row,result["session_date"])
+        except (ValueError,TypeError,KeyError,AttributeError):
+            continue
         rows.append(row)
     return rows
 
@@ -276,6 +279,11 @@ def save(scope,day,rows,*,audit=None):
         doc=_read(target,day,scope)
         seen={r["observation_id"] for r in doc["rows"]}
         changed=False
+        def size(value):
+            return len(json.dumps(value,separators=(",",":"),allow_nan=False).encode())
+        doc.setdefault("audit",[])
+        doc.setdefault("audit_capacity_reached",False)
+        used=size(doc)
         for row in rows:
             if row["observation_id"] in seen:
                 continue
@@ -283,13 +291,13 @@ def save(scope,day,rows,*,audit=None):
                 changed=changed or not doc["capacity_reached"]
                 doc["capacity_reached"]=True
                 break
-            doc["rows"].append(row)
-            encoded=json.dumps(doc,separators=(",",":"),allow_nan=False).encode()
-            if len(encoded)>MAX_BYTES-1024:
-                doc["rows"].pop()
+            increment=size(row)+int(bool(doc["rows"]))
+            if used+increment>MAX_BYTES-1024:
                 doc["capacity_reached"]=True
                 changed=True
                 break
+            doc["rows"].append(row)
+            used+=increment
             seen.add(row["observation_id"])
             changed=True
         existing={r["key"]:r for r in doc.get("audit",[])}
@@ -307,19 +315,18 @@ def save(scope,day,rows,*,audit=None):
                     if _progress(row[mode])>_progress(previous[mode]):
                         candidate[mode]=row[mode]
             if previous!=candidate:
-                existing[row["key"]]=candidate
-                doc["audit"]=list(existing.values())
-                if len(json.dumps(doc,separators=(",",":"),allow_nan=False).encode())>MAX_BYTES-1024:
-                    if previous is None:
-                        existing.pop(row["key"])
-                    else:
-                        existing[row["key"]]=previous
-                    doc["audit"]=list(existing.values())
+                increment=size(candidate)-(size(previous) if previous is not None else 0)
+                if previous is None:
+                    increment+=int(bool(existing))
+                if used+increment>MAX_BYTES-1024:
                     if not doc.get("audit_capacity_reached"):
                         doc["audit_capacity_reached"]=True
                         changed=True
                 else:
+                    existing[row["key"]]=candidate
+                    used+=increment
                     changed=True
+        doc["audit"]=list(existing.values())
         if not changed:
             return "CAPACITY_REACHED" if (doc["capacity_reached"] or doc.get("audit_capacity_reached")) else "UNCHANGED"
         _verify_card_path(directory)
@@ -387,6 +394,68 @@ async def get_history(user,day,account_id):
     current,_=stepup_signals._connection_reason(user)
     if current is None or str(current.id)!=account_id:
         return {**empty,"reason":"ACCOUNT_CHANGED"}
+    from app.services import stepup_unified_signal_history as lifecycle
+    try:
+        manual=await asyncio.to_thread(lifecycle.load,scope_digest(user.user_id,account_id),day)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        manual={"events":[],"reason":"ADOPTED_HISTORY_UNAVAILABLE","capacity_reached":False}
+    current,_=stepup_signals._connection_reason(user)
+    if current is None or str(current.id)!=account_id:
+        return {**empty,"reason":"ACCOUNT_CHANGED"}
     return {**empty,"rows":doc["rows"],"capacity_reached":doc["capacity_reached"],
             "audit":doc.get("audit",[]),"audit_capacity_reached":doc.get("audit_capacity_reached",False),
+            "adopted_history":manual,
             "reason":None if doc["rows"] else "NO_RECORDED_QUALIFICATIONS" if doc.get("audit") else "NO_RECORDED_EVIDENCE"}
+
+
+async def get_range(user,start,end,account_id,offset=0,mode="unified"):
+    from app.services import stepup_signals,stepup_unified_signal_history as lifecycle
+    import asyncio
+    empty={"from_date":start,"to_date":end,"offset":offset,"days":[],"total_days":0,
+           "next_offset":None,"mode":mode,"reason":None,"live_execution":False}
+    acct,reason=stepup_signals._connection_reason(user)
+    if acct is None or str(acct.id)!=account_id:
+        return {**empty,"reason":reason or "ACCOUNT_CHANGED"}
+    try:
+        first,last=date.fromisoformat(_day(start)),date.fromisoformat(_day(end))
+        today=datetime.now(IST).date()
+        if mode not in MODES or not today-timedelta(days=RETENTION_DAYS-1)<=first<=last<=today:
+            raise ValueError("invalid range")
+        total=(last-first).days+1
+        if type(offset) is not int or not 0<=offset<total:
+            raise ValueError("invalid range offset")
+    except (ValueError,TypeError):
+        return {**empty,"reason":"HISTORY_RETENTION_WINDOW"}
+    scope=scope_digest(user.user_id,account_id)
+    def page():
+        days=[]
+        for i in range(offset,min(total,offset+7)):
+            day=(last-timedelta(days=i)).isoformat()
+            count,audit,capacity,why=None,0,False,None
+            try:
+                doc=load(scope,day)
+                audit=len(doc.get("audit",[]))
+                if doc["rows"] or audit:
+                    count=sum(r["mode"]==mode for r in doc["rows"])
+                else:
+                    why="NO_RECORDED_EVIDENCE"
+                capacity=doc["capacity_reached"] or doc.get("audit_capacity_reached",False)
+            except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                why="OBSERVED_HISTORY_UNAVAILABLE"
+            manual_count=None
+            if mode=="unified":
+                try:
+                    manual=lifecycle.load(scope,day)
+                    if manual["reason"] is None:
+                        manual_count=sum(e["kind"]=="PAPER_OPEN" for e in manual["events"])
+                    capacity=capacity or manual["capacity_reached"]
+                except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                    pass
+            days.append({"day":day,"qualified_count":count,"audit_count":audit,"adopted_entries":manual_count,
+                         "capacity_reached":capacity,"reason":why})
+        return days
+    days=await asyncio.to_thread(page)
+    current,_=stepup_signals._connection_reason(user)
+    if current is None or str(current.id)!=account_id:
+        return {**empty,"reason":"ACCOUNT_CHANGED"}
+    return {**empty,"days":days,"total_days":total,"next_offset":offset+7 if offset+7<total else None}

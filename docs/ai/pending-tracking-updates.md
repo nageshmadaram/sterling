@@ -1329,3 +1329,32 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile local tracker when available."
 }
 ```
+
+
+## Unified date-range and history retention — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-date-range-history-20261213",
+  "status": "pending",
+  "title": "Repair StepUp Next observed history and add date ranges",
+  "branch": "fix/stepup-unified-date-range-history-20261213",
+  "goal": "Persist genuine observations and adopted lifecycle events and make individual or ranged dates navigable.",
+  "scope": "StepUp Next Unified signal history and shared date navigation; no other strategy or live order changes.",
+  "blocker": "Local KITE tracker and historical capture files inaccessible from repository connector. Existing missing sessions require evidence inventory and possible recovery.",
+  "plan": [
+    "Unify authenticated UI and headless history writer.",
+    "Archive modeled lifecycle events without restoring positions.",
+    "Add bounded date range navigation."
+  ],
+  "verification": [
+    "Open Today, single prior date, and a range.",
+    "Observe actual qualified rows and lifecycle events being saved on next market session.",
+    "Inventory historical captures separately before any backfill."
+  ],
+  "validation": [
+    "Candidate only; December 11 history unavailable in screenshot. No actual market or host recovery verified."
+  ],
+  "reconciliation": "Find/create real KITE item and read back record when local access returns."
+}
+```

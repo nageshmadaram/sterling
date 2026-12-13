@@ -105,3 +105,5 @@
 .stepup-audit-table td:last-child{min-width:180px}
 .stepup-audit-state[data-state="QUALIFIED"]{color:var(--k-green)}
 .stepup-audit-state[data-state="NOT_QUALIFIED"]{color:var(--k-red-strong,var(--k-red))}
+
+.stepup-range-session{min-width:0;border-bottom:1px solid var(--k-border);padding-bottom:6px}.stepup-range-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:start;height:auto;min-height:36px}.stepup-range-row span{font-size:11px;white-space:normal}
