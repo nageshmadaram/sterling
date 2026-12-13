@@ -80,7 +80,23 @@ def paired_session(original, alternate, issues):
     return {"unobserved_challenger_contract_requests":missing,"lanes":lanes}
 
 
-def summarize_paired(days, challenger_settings):
+def prospective_session(report, controls, issues):
+    """Compare only the independently maintained Unified lanes in this capture."""
+    trial=report.get("prospective_challenger")
+    if (not isinstance(trial,dict) or trial.get("controls")!=controls
+            or trial.get("research_only") is not True
+            or trial.get("profitability_verified") is not False
+            or trial.get("promotion_eligible") is not False):
+        raise ValueError("missing or inconsistent prospective challenger report")
+    expected={k for k in report["policies"] if k.split("@",1)[0]=="unified"}
+    if not expected or set(trial["policies"])!=expected:
+        raise ValueError("prospective challenger lane mismatch")
+    alternate={**report,"policies":{**report["policies"],**trial["policies"]},
+               "unobserved_alternative_contract_requests":0}
+    return paired_session(report,alternate,issues)
+
+
+def summarize_paired(days, challenger_settings, *, prospective=False):
     ordered=sorted(days)
     names=tuple(sorted(days[ordered[0]]["lanes"]))
     if any(tuple(sorted(days[d]["lanes"]))!=names for d in ordered):
@@ -108,13 +124,18 @@ def summarize_paired(days, challenger_settings):
     return {"settings_sha256":fingerprint(challenger_settings),
             "settings":challenger_settings,"days":ordered,"lanes":lanes,
             "unobserved_challenger_contract_requests":sum(days[d]["unobserved_challenger_contract_requests"] for d in ordered),
-            "retrospective_only":True,"profitability_verified":False,"promotion_eligible":False,
-            "qualification":"Matched recorded observations; no independent out-of-sample evidence."}
+            "retrospective_only":not prospective,"predeclared_at_capture":prospective,
+            "profitability_verified":False,"promotion_eligible":False,
+            "qualification":("Concurrent predeclared paper lanes; independent holdout not established."
+                             if prospective else
+                             "Matched recorded observations; no independent out-of-sample evidence.")}
 
 
 def summarize(sources, *, challenger_settings=None):
     days={}
     paired={}
+    prospective={}
+    prospective_settings=None
     common=None
     for path in sources:
         source=path.resolve(strict=True)
@@ -165,6 +186,14 @@ def summarize(sources, *, challenger_settings=None):
         if any(p["unresolved_positions"] or p["missing_mark_frames"] for p in reproduced["policies"].values()):
             issues.append("UNRESOLVED_OR_INCOMPLETE_LIQUIDATION")
         days[day]={"report":reproduced,"issues":issues,"max_gap_seconds":max_gap}
+        controls=manifest["settings"]["friction"].get("prospective_challenger")
+        if controls is not None:
+            if challenger_settings is not None:
+                raise ValueError("cannot combine retrospective and prospective comparisons")
+            prospective_settings=manifest["settings"]
+            prospective[day]=prospective_session(reproduced,controls,issues)
+        elif "prospective_challenger" in reproduced:
+            raise ValueError("unconfigured prospective challenger report")
         if challenger_settings is not None:
             validate_challenger_settings(manifest["settings"],challenger_settings)
             trial=reproduce(source,completed=True,alternative_settings=challenger_settings)
@@ -223,6 +252,8 @@ def summarize(sources, *, challenger_settings=None):
             "qualification":"Fixed daily research capital; sums of closed paper returns, not compounded or actual account returns.",
             **({"matched_challenger":summarize_paired(paired,challenger_settings)}
                if challenger_settings is not None else {}),
+            **({"matched_prospective_challenger":summarize_paired(prospective,
+                  prospective_settings,prospective=True)} if prospective else {}),
             "research_only":True,"live_execution":False,"promotion_eligible":False}
 
 
