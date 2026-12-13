@@ -4,7 +4,7 @@ This is fixed-starting-capital daily paper accounting, not a compounded account
 simulation. No ranking or recommendation is produced from incomplete evidence.
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, time
 from hashlib import sha256
 import json
@@ -86,7 +86,8 @@ def summarize(sources):
                           "closed_net":p["net_closed_pnl"],"complete_net":p["complete_net_pnl"],
                           "mark_drawdown":p["observed_mark_drawdown"],
                           "complete_mark_drawdown":p["complete_mark_drawdown"],
-                          "missing_mark_frames":p["missing_mark_frames"]})
+                          "missing_mark_frames":p["missing_mark_frames"],
+                          "entry_rejection_observations_by_side":p.get("entry_rejection_observations_by_side")})
         net=sum(d["closed_net"] for d in daily)
         wins=sum(max(0,t["net"]) for _,t in trades)
         losses=sum(max(0,-t["net"]) for _,t in trades)
@@ -100,7 +101,15 @@ def summarize(sources):
             drawdown=max(drawdown,peak-equity)
         incomplete=any(d["complete_net"] is None or d["missing_mark_frames"] for d in daily)
         marks=[d["mark_drawdown"] for d in daily if d["mark_drawdown"] is not None]
-        lanes[name]={"sessions":len(daily),"closed_trades":len(trades),
+        rejection_counts=None
+        if all(d["entry_rejection_observations_by_side"] is not None for d in daily):
+            rejection_counts={side:Counter() for side in ("CE","PE")}
+            for d in daily:
+                for side,counts in rejection_counts.items():
+                    counts.update(d["entry_rejection_observations_by_side"][side])
+            rejection_counts={side:dict(counts) for side,counts in rejection_counts.items()}
+        lanes[name]={"sessions":len(daily),
+                     "entry_rejection_observations_by_side":rejection_counts,"closed_trades":len(trades),
                      "unresolved_positions":sum(d["unresolved_positions"] for d in daily),
                      "closed_net":net,"complete_net":None if incomplete else net,
                      "gross_closed_pnl":sum(t["gross"] for _,t in trades),

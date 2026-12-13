@@ -1196,3 +1196,29 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
 - Added a collapsed per-candidate stage audit (Core, 1–6, missing evidence), a qualified-row inclusion toggle, provisional versus qualified ranks, symbol and stage filters, and best observed daily gate progress with original timestamps. Qualified historical observations retain the rank and highlight at observation; no retrospective ranking or fabricated missing observations. Unresolved selected economic identities are visible as unavailable.
 - Increased new observed-history retention to 90 calendar days, bounded at 4 MiB/day and 4096 qualified observations plus at most 3000 audited listings subject to the byte cap. A 2 GiB free-space reserve and the configured Sterling-card mount/path check apply. The older ticker tape remains separately bounded. Existing historical files may have already expired or lack audit/rank evidence.
 - Regression definitions cover every gate, ranking, no-qualified-observation session recording, isolation, and collapsed/filtered audit rendering. Exact candidate verification and authenticated runtime publication not yet established. No capture scheduler changes, no live execution changes, no profitability claims.
+
+## StepUp paper entry rejection evidence — 2026-12-13
+
+```sterling-work-record
+{
+  "id": "pending:stepup-entry-rejection-evidence-20261213",
+  "status": "pending",
+  "title": "StepUp paper entry rejection evidence",
+  "branch": "fix/stepup-entry-rejection-evidence-20261213",
+  "goal": "Explain qualified candidates that fail option or portfolio admission without changing trade decisions.",
+  "scope": "Research paper lifecycle and multi-session comparison; no UI, order or live changes.",
+  "blocker": "No authenticated local KITE tracker/runtime access through the GitHub connector.",
+  "plan": [
+    "Record bounded per-side candidate-frame rejection counts.",
+    "Aggregate counts across matched complete replays without treating older missing counters as zero."
+  ],
+  "verification": [
+    "Run a new authorized original-source paper capture and exact replay at this revision; inspect policies.*.entry_rejection_observations_by_side.",
+    "Compare matched captures and inspect the same field; counts are candidate-frame observations, not unique missed trades."
+  ],
+  "validation": [
+    "Source inspected and exact replacements checked; tests, actual capture, replay and host verification not run."
+  ],
+  "reconciliation": "Find or create the KITE task, save branch/PR and verification status, read it back and reconcile this pending record."
+}
+```

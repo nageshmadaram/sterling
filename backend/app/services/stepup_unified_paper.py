@@ -107,6 +107,8 @@ class PaperLane:
         self.mark_frames=0
         self.missing_mark_frames=0
         self.session_halted=False
+        # Counts describe candidate-frame observations, not distinct trades.
+        self.entry_rejections={side:Counter() for side in ('CE','PE')}
 
     def required_contracts(self):
         return {x.contract["key"]:x.contract for x in self.pending.values()} | {
@@ -120,15 +122,20 @@ class PaperLane:
         return [p.commitment for k,p in self.positions.items() if k!=exclude]+[
             p.commitment for k,p in self.pending.items() if k!=exclude]
 
-    def entry_preview(self, contract, quote, receipt):
+    def entry_check(self, contract, quote, receipt):
         p=preview(contract,quote,receipt,slippage_bps=self.slippage_bps)
-        if p["status"]!="OBSERVED_DEPTH" or p["spread_fraction"]>self.max_spread:
-            return None
+        if p["status"]!="OBSERVED_DEPTH":
+            return None, "MISSING_OR_INVALID_DEPTH"
+        if p["spread_fraction"]>self.max_spread:
+            return None, "SPREAD_LIMIT"
         # Do not open a position whose immediate modeled liquidation already
         # consumes the entire planned premium stop.
         if p["round_trip_friction_inr"] >= p["ask"]*(1+self.slip)*contract["lot_size"]*self.risk_fraction:
-            return None
-        return p
+            return None, "FRICTION_EXHAUSTS_STOP_BUDGET"
+        return p, None
+
+    def entry_preview(self, contract, quote, receipt):
+        return self.entry_check(contract,quote,receipt)[0]
 
     def exit(self, p, reason, at):
         if p.exit_reason is None:
@@ -291,13 +298,16 @@ class PaperLane:
             c=contracts.get(key)
             side="CE" if r["direction"]=="BUY" else "PE"
             if not c or c["side"]!=side:
+                self.entry_rejections[side]["NO_MATCHING_CONTRACT"]+=1
                 continue
-            p=self.entry_preview(c,quotes.get(c["key"]),receipt)
+            p, rejection=self.entry_check(c,quotes.get(c["key"]),receipt)
             if not p:
+                self.entry_rejections[side][rejection]+=1
                 continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
             if reason:
+                self.entry_rejections[side]["PORTFOLIO:"+reason]+=1
                 self.emit("PORTFOLIO_REJECTED",at,ident,reason=reason)
                 continue
             self.used.add(ident)
@@ -340,6 +350,7 @@ class PaperLane:
                 "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
+                "entry_rejection_observations_by_side":{side:dict(counts) for side,counts in self.entry_rejections.items()},
                 "unresolved_positions":len(self.positions),"net_closed_pnl":self.net,
                 "complete_net_pnl":self.net if not self.positions else None,
                 "trades":self.trades,"events":self.events,"live_execution":False,
