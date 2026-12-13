@@ -14,6 +14,7 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import tempfile
 
 from sterling_storage_card import StorageError, load_config
 from sterling_card_workspace import require_workspace_paths
@@ -78,7 +79,9 @@ def restrict_writes(mount):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--probe", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--probe", action="store_true")
+    modes.add_argument("--self-test", action="store_true")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:
@@ -87,7 +90,33 @@ def main():
         if args.probe:
             # No write or application launch. A successful ABI query alone
             # is not a proof that a restricted process can run the workload.
-            print("LANDLOCK_ABI="+str(abi_version(kernel())))
+            abi=abi_version(kernel())
+            if abi < 3:
+                raise StorageError("Landlock ABI 3 or later required")
+            print("LANDLOCK_ABI="+str(abi))
+            return 0
+        if args.self_test:
+            marker = Path.home()/".config/sterling/storage-card.json"
+            if marker.stat().st_dev != Path("/").stat().st_dev:
+                raise StorageError("root-backed marker required for this self-test")
+            # Establish ordinary write-open permission without altering the
+            # marker contents. Then require the kernel to deny the same open.
+            os.close(os.open(marker, os.O_WRONLY | os.O_NOFOLLOW))
+            restrict_writes(mount)
+            try:
+                fd = os.open(marker, os.O_WRONLY | os.O_NOFOLLOW)
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EPERM):
+                    raise
+            else:
+                os.close(fd)
+                raise StorageError("root write-open unexpectedly allowed")
+            with tempfile.TemporaryDirectory(prefix=".sterling-write-proof-",dir=Path.cwd()) as name:
+                path=Path(name)/"probe"
+                path.write_bytes(b"card-only probe")
+                path.write_bytes(b"replacement")
+                path.rename(Path(name)/"renamed")
+            print("CARD_WRITE_SELF_TEST=PASS ROOT_MARKER_UNCHANGED")
             return 0
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if not command or not Path(command[0]).is_absolute():
