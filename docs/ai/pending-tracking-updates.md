@@ -1438,3 +1438,26 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile real KITE task and deployment evidence when tracker accessible."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:instabox-first-execution-20261213",
+  "status": "pending",
+  "title": "Persist InstaBox-first execution directive",
+  "branch": "main",
+  "goal": "Avoid operator terminal commands unless authorized InstaBox execution is blocked or operator intervention is necessary.",
+  "scope": "Repository contributor instructions only; no workflow, runtime or trading changes.",
+  "blocker": "Private KITE runtime tracker and authenticated InstaBox terminal unavailable in current connector session.",
+  "plan": [
+    "Add owner directive to AGENTS.md.",
+    "Preserve approval, production cutover and safety constraints."
+  ],
+  "verification": [
+    "Read AGENTS.md on main and dev and confirm the new directive."
+  ],
+  "validation": [
+    "Repository source inspected; instruction-only change, no runtime tests required."
+  ],
+  "reconciliation": "Save directive tracking in KITE when accessible and read back."
+}
+```
