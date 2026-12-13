@@ -577,3 +577,47 @@ and original Unified captures and a common instrument/contract universe and
 cost model; the 10 December legacy quote-only tape cannot establish the
 current Unified policy's performance. No comparison result has been measured.
 No GitHub CI trigger is required for this development work.
+
+### Unified historical qualification recovery (P0)
+
+Unified single-date and date-range history no longer falls back to the fixed
+42-symbol original ticker/minute endpoint. Recorded live qualifications,
+recorded modeled option entries and reconstructed original-source Unified
+qualifications are distinct sources. Legacy ticker/minute history remains
+in the separate Settings research tool.
+
+A completed original-source Unified capture can be recovered offline with
+the capture's exact clean source pin, original instrument master,
+classification and market observations. The exporter uses every qualified
+rank before option selection, regardless of the paper comparator's top-five
+setting. It must reproduce the frozen report exactly. Missing opening,
+classification, quote and session coverage are shown as limitations. There
+is no current-day universe substitution, synthetic ticker generation or
+fabricated option exit.
+
+For a newer capture pin containing the exporter:
+
+```bash
+STERLING_LIVE_EXECUTION=0 PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0 \
+  PYTHONPATH=/absolute/pin/backend:/absolute/pin \
+  /absolute/card/python -B -m scripts.export_stepup_unified_reconstructed_history \
+  --capture /absolute/completed/capture \
+  --output /private/new-reconstructed-history.json \
+  --minimum-free-bytes 2147483648 \
+  --publish-state-root /absolute/authorized/sterling/state
+```
+
+For an older compatible original-source capture pin, use the same environment
+and pinned interpreter, but execute the absolute path to the exporter from
+the new checkout instead of the module form. It reuses the old pinned engine
+and verifies a second exact replay. If the old pin lacks the necessary
+original qualification interface, recovery fails rather than inferring
+missing rows. Publication is optional, account-scoped, exclusive and requires
+the storage reserve. The daily launcher exports this evidence automatically
+after a completed original capture when running the new pin; publication
+requires the already authorized publish-state-root setting. An older
+installed research timer does not automatically adopt a new source pin.
+
+The 10 December legacy 42-instrument quote-only tape cannot establish
+historical full-universe Unified qualification. No exact reconstruction of
+that date or real-world profitability is claimed.

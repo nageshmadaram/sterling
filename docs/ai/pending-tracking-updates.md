@@ -1543,3 +1543,27 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile durable record into private KITE tracker when available."
 }
 ```
+
+## Unified historical qualification recovery — P0
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-history-p0-20261213",
+  "status": "pending",
+  "title": "Unified date-specific historical qualification recovery",
+  "branch": "fix/stepup-unified-history-p0-20261213",
+  "pr": "https://github.com/nageshmadaram/sterling/pull/1043",
+  "goal": "Eliminate legacy 42-symbol fallback and recover all genuine Unified qualified ranks from date-specific original captures",
+  "scope": "Date/range history, separate replay archive and offline recovery using exact frozen source, automatic export from authorized pinned daily capture, scope and card storage safeguards. Legacy history retained only in settings.",
+  "blocker": "No production host access; historical original Unified capture inventory and research scheduler pin unverified. Dec 10 legacy quote-only tape does not establish original ticker qualification.",
+  "validation": [
+    "Source reviewed and targeted regression definitions added; not executed. No GitHub CI requested.",
+    "Actual historical reconstruction and host deployment remain unverified."
+  ],
+  "verification": [
+    "Identify retained original-source capture manifests and matching clean source pins.",
+    "Reproduce report and verify recovered full-universe qualified ranks, account isolation, missing-data and range behavior.",
+    "Validate on host and update separate pinned daily research scheduler only with explicit operator-approved configuration."
+  ]
+}
+```

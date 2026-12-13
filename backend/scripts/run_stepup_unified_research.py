@@ -307,7 +307,7 @@ async def capture(args):
             await accounts.release_client(str(account.id))
 
 
-def reproduce(source, *, completed, alternative_settings=None):
+def reproduce(source, *, completed, alternative_settings=None, qualification_sink=None):
     manifest=read(source/"manifest.json")
     master_path=source/"master.json"
     frames=source/"frames.jsonl"
@@ -339,6 +339,8 @@ def reproduce(source, *, completed, alternative_settings=None):
             underlying_ticks=rec["underlying_ticker"] if session.original is not None else {}
             option_ticks=rec["option_ticker"] if session.original is not None else {}
             requested=session.observe_underlyings(rec["underlyings"] if usable else {},u_receipt,**underlying_ticks)
+            if qualification_sink is not None:
+                qualification_sink(session,u_receipt)
             recorded=rec["requested_options"]
             if not alternate and requested!=recorded:
                 raise ValueError("recorded contract requests differ from frozen replay")

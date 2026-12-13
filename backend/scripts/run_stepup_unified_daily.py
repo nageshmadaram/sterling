@@ -255,6 +255,15 @@ def run(config):
             finally:
                 temp.unlink(missing_ok=True)
         print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
+        if config.get("signal_source","original")=="original":
+            command=[sys.executable,"-m","scripts.export_stepup_unified_reconstructed_history",
+                     "--capture",str(capture),"--output",str(run_dir/"reconstructed-history.json"),
+                     "--minimum-free-bytes",str(reserve)]
+            if config.get("publish_state_root"):
+                command.extend(["--publish-state-root",str(Path(config["publish_state_root"]).expanduser().resolve(strict=True))])
+            result=subprocess.run(command,env=env,check=False)
+            print("UNIFIED_RECONSTRUCTION="+("COMPLETE" if result.returncode==0 else "FAILED"),
+                  "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
         # The completed capture/summary survives any offline comparison failure.
         # No additional broker calls and no automatic strategy promotion.
         manifest=read(capture/"manifest.json")

@@ -54,6 +54,7 @@ if doc.get("publish_state_root"):
     if not isinstance(scope, str) or not re.fullmatch(r"[a-f0-9]{24}", scope):
         raise SystemExit("INVALID_RESEARCH_SCOPE")
     require_card(str(Path(doc["publish_state_root"]) / "data" / "stepup-unified" / scope))
+    require_card(str(Path(doc["publish_state_root"]) / "data" / "stepup-unified-reconstructed" / scope))
 if type(doc.get("minimum_free_bytes")) is not int or doc["minimum_free_bytes"] < 2 * 1024**3:
     raise SystemExit("SD_RESERVE_BELOW_2_GIB")
 PY
