@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
 import { StepUpQualifiedPane, StepUpRuntimeSettings } from './StepUpQualifiedPane';
-import { StepUpObservedHistory } from './StepUpObservedHistory';
+import { StepUpObservedHistory, StepUpObservedRange } from './StepUpObservedHistory';
 import { StepUpUnifiedHistory } from './StepUpUnifiedHistory';
 import { useStepUpSignals, useStepUpHistory, type StepUpHistoricalWatch, type StepUpNextResponse } from '../../../hooks/useStepUp';
 
@@ -156,19 +156,44 @@ export function StepUpResearchPane({ data, sessionDate, blocked, loading, market
 }
 
 const todayIst = () => new Date(Date.now()+330*60000).toISOString().slice(0,10);
+function StepUpSessionDate({value,min,max,today,label,onChange}:{value:string;min:string;max:string;today:string;label:string;onChange:(v:string)=>void}){
+  return <span className={"stepup-date-control"+(value===today?" stepup-date-today":"")}>
+    <input type="date" className="stepup-input" aria-label={label} min={min} max={max} value={value} onChange={e=>onChange(e.target.value)}/>
+    {value===today&&<span className="stepup-date-today-label" aria-hidden="true">Today</span>}
+  </span>;
+}
+
 export function StepUpNextPane(){
   const [mode,setMode]=useState<'unified'|'sector'>('unified');
-  const [day,setDay]=useState('');
   const today=todayIst();
   const min=new Date(Date.parse(today+'T00:00:00Z')-89*86400000).toISOString().slice(0,10);
+  const [selection,setSelection]=useState<'live'|'single'|'range'>('live');
+  const [day,setDay]=useState(today);
+  const [from,setFrom]=useState(today);
+  const [to,setTo]=useState(today);
+  const rangeValid=from>=min&&from<=to&&to<=today;
+  const historyMode=mode==='sector'?'sectoral':'unified';
   return <section className="stepup-scroll stepup-next stepup-signal-workspace" aria-label="StepUp Next signals">
     <div className="stepup-version-tabs" role="tablist" aria-label="StepUp Next modes">
       <button type="button" role="tab" id="stepup-mode-unified" aria-controls="stepup-mode-content" aria-selected={mode==='unified'} onClick={()=>setMode('unified')}>Unified</button>
       <button type="button" role="tab" id="stepup-mode-sector" aria-controls="stepup-mode-content" aria-selected={mode==='sector'} onClick={()=>setMode('sector')}>Sectoral</button>
     </div>
-    <div className="stepup-signal-toolbar"><label>Session <input type="date" className="stepup-input" aria-label="Recorded session date" min={min} max={today} value={day} onChange={e=>setDay(e.target.value)}/></label><button type="button" className="stepup-btn" aria-pressed={!day} onClick={()=>setDay('')}>Live</button><span className="stepup-sub">Watches only · no orders</span></div>
+    <div className="stepup-signal-toolbar">
+      <button type="button" className="stepup-btn" aria-pressed={selection==='live'} onClick={()=>setSelection('live')}>Today · Live</button>
+      <button type="button" className="stepup-btn" aria-pressed={selection==='single'} onClick={()=>setSelection('single')}>Single date</button>
+      <button type="button" className="stepup-btn" aria-pressed={selection==='range'} onClick={()=>setSelection('range')}>Date range</button>
+    </div>
+    {selection==='single'&&<div className="stepup-signal-toolbar">
+      <label>Session <StepUpSessionDate label="Recorded session date" min={min} max={today} today={today} value={day} onChange={setDay}/></label>
+    </div>}
+    {selection==='range'&&<div className="stepup-signal-toolbar">
+      <label>From <StepUpSessionDate label="From date" min={min} max={to||today} today={today} value={from} onChange={setFrom}/></label>
+      <label>To <StepUpSessionDate label="To date" min={from||min} max={today} today={today} value={to} onChange={setTo}/></label>
+    </div>}
     <div id="stepup-mode-content" role="tabpanel" aria-labelledby={'stepup-mode-'+mode}>
-      {day?<StepUpObservedHistory day={day} mode={mode==='sector'?'sectoral':'unified'}/>:<StepUpQualifiedPane mode={mode}/>}
+      {selection==='live'?<><StepUpQualifiedPane mode={mode}/><details><summary>Today · recorded signals</summary><StepUpObservedHistory day={today} mode={historyMode}/></details></>:
+       selection==='single'?<StepUpObservedHistory day={day} mode={historyMode}/>:
+       rangeValid?<StepUpObservedRange key={from+to+historyMode} from={from} to={to} mode={historyMode}/>:<p role="status">Choose a valid date range within the last 90 calendar days.</p>}
     </div>
   </section>;
 }
