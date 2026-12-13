@@ -181,6 +181,15 @@ def drain(user_id, state, now):
     blocked = (not state["subscribed"] or status.get("connected") is not True
                or status.get("account_id") != state["account"])
     connected=status.get("connected") is True and status.get("account_id")==state["account"]
+    # Connection alone is insufficient: a shared stream can lose part of
+    # our subscription without disconnecting. Do not bridge that missing path.
+    missing=set(book.token_to_key)-set(status.get("subscribed") or []) if connected else set()
+    if missing:
+        blocked=True
+        state["subscribed"]=False
+        for token in sorted(missing):
+            book.invalidate_listing(token,"Ticker subscription missing; observed ladder path interrupted",
+                                    int(now.timestamp()*1000))
     if connected:
         state["ever_connected"]=True
     elif state.get("ever_connected"):
@@ -201,6 +210,8 @@ def drain(user_id, state, now):
             if queue[0][3]>boundary:
                 break
             token, tick, opening, received = queue.popleft()
+            if token in missing:
+                continue
             try:
                 observe_record(book, token, tick, opening, received)
             except (ValueError, TypeError, OverflowError, KeyError):
