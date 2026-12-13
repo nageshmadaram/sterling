@@ -6,7 +6,7 @@ simulated entry or exit. No broker writes, invented premiums, or order routes.
 """
 from dataclasses import dataclass
 from collections import Counter
-from datetime import time
+from datetime import datetime, time
 from math import isclose
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection, validate_trailing_controls
 from app.services.stepup_dynamic_book import ms, clock
@@ -66,8 +66,12 @@ def validate_entry_controls(controls):
     if controls is None:
         return None
     fields={"max_intent_age_ms","min_bid_return","max_ask_return","min_remaining_rr"}
-    if not isinstance(controls,dict) or set(controls)!=fields:
+    if not isinstance(controls,dict) or not fields<=set(controls)<=fields|{"max_signal_age_ms"}:
         raise ValueError("explicit entry control settings required")
+    if "max_signal_age_ms" in controls:
+        maximum=controls["max_signal_age_ms"]
+        if type(maximum) is not int or maximum<=0:
+            raise ValueError("invalid original signal age limit")
     age=controls["max_intent_age_ms"]
     if (type(age) is not int or age<=0
             or not number(controls["min_bid_return"]) or controls["min_bid_return"]<0
@@ -75,6 +79,25 @@ def validate_entry_controls(controls):
             or not number(controls["min_remaining_rr"]) or controls["min_remaining_rr"]<=0):
         raise ValueError("invalid entry controls")
     return dict(controls)
+
+
+def entry_signal_age_reason(row, receipt, controls):
+    """Measure original qualification age, not the latest ticker or intent age."""
+    if controls is None or "max_signal_age_ms" not in controls:
+        return None
+    try:
+        stamp=datetime.fromisoformat(row["original_qualified_at"])
+        if stamp.tzinfo is None or receipt.tzinfo is None:
+            raise ValueError("explicit qualification clock required")
+        stamp=stamp.astimezone(receipt.tzinfo)
+        if stamp.date()!=receipt.date() or stamp>receipt:
+            raise ValueError("noncausal qualification clock")
+        age=ms(receipt)-ms(stamp)
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return "ORIGINAL_SIGNAL_AGE_UNAVAILABLE"
+    if age>controls["max_signal_age_ms"]:
+        return "ORIGINAL_SIGNAL_EXPIRED"
+    return None
 
 
 def entry_geometry_reason(row, side, controls):
@@ -348,6 +371,7 @@ class PaperLane:
                         at-first_decided>=self.entry_controls["max_intent_age_ms"])
                     or not time(9,15)<=receipt.time()<time(15,0)
                     or not qualifies(key,ident,side)
+                    or entry_signal_age_reason(rows.get(key,{}),receipt,self.entry_controls)
                     or not same_contract(contract,contracts.get(key))
                     or (original_outcomes is not None and original_exit_reason(original_outcomes,key,ident[1]) is not None)):
                 self.used.add(ident)
@@ -371,6 +395,8 @@ class PaperLane:
                 reason="OPTION_SELECTION_CHANGED"
             elif not fresh_quote or request<=intent.decided:
                 reason="NO_LATER_EXECUTABLE_DEPTH"
+            elif (reason:=entry_signal_age_reason(row,receipt,self.entry_controls)):
+                pass
             elif (reason:=entry_geometry_reason(row,side,self.entry_controls)):
                 pass
             elif (reason:=entry_confirmation_reason(intent,p,at,self.entry_controls)):
@@ -450,7 +476,9 @@ class PaperLane:
             retry=self.depth_retry_after.get(ident)
             if retry is not None and ms(clock(p["quote_time"]))<=retry[0]:
                 continue
-            reason=entry_geometry_reason(rows.get(key,{}),r["direction"],self.entry_controls)
+            row=rows.get(key,{})
+            reason=(entry_signal_age_reason(row,receipt,self.entry_controls)
+                    or entry_geometry_reason(row,r["direction"],self.entry_controls))
             if reason:
                 self.emit("ENTRY_FILTER_REJECTED",at,ident,reason=reason)
                 continue
