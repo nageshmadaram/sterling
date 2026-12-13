@@ -1834,3 +1834,28 @@ class ObservedHistoryCardBoundary(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"unsafe observed history directory"):
                     h._directory("a"*24,create=True)
                 self.assertEqual(list(external.iterdir()),[])
+
+
+class CandidateDotenvBoundary(unittest.TestCase):
+    """Do not read real operator environment files in the acceptance gate."""
+    def test_runtime_dotenv_is_refused_even_if_ignored_or_symlinked(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.verify_stepup_unified_candidate import reject_runtime_env_files
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for directory in (root,root/"backend",root/"frontend"):
+                directory.mkdir(exist_ok=True)
+                (directory/".env.example").touch()
+            reject_runtime_env_files(root)
+            for relative in (".env","backend/.env","frontend/.env.production",
+                             "frontend/.env.test.local","backend/.env.local"):
+                path=root/relative
+                path.touch()
+                with self.subTest(relative=relative),self.assertRaisesRegex(ValueError,"runtime dotenv files"):
+                    reject_runtime_env_files(root)
+                path.unlink()
+            link=root/"backend/.env"
+            link.symlink_to(root/"missing")
+            with self.assertRaisesRegex(ValueError,"runtime dotenv files"):
+                reject_runtime_env_files(root)
