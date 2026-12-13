@@ -423,7 +423,20 @@ def sensitivity(args):
         max_gap_seconds=max_gap,classification_available=manifest["classification"] is not None)
     alternative["original_report_sha256"]=digest(source/"report.json")
     alternative["qualification"]="Alternative paper settings on recorded quotes only; absent contracts remain missing. Not independent out-of-sample proof."
-    write(args.output,alternative)
+    reserve=getattr(args,"minimum_free_bytes",None)
+    if reserve is None:
+        write(args.output,alternative)
+    else:
+        if type(reserve) is not int or reserve<=0:
+            raise ValueError("positive comparison storage reserve required")
+        payload=(json.dumps(alternative,allow_nan=False,sort_keys=True,default=str)+"\n").encode("utf-8")
+        if shutil.disk_usage(args.output.parent).free<reserve+len(payload):
+            raise ValueError("insufficient comparison storage reserve")
+        # Exclusive output; never replace an existing comparison or capture.
+        with args.output.open("xb") as out:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
     print(json.dumps({"alternative_replay":"COMPLETE","frames":alternative["frames"],
                       "unobserved_contract_requests":alternative["unobserved_alternative_contract_requests"],
                       "live_execution":False,"promotion_eligible":False}))
@@ -458,6 +471,7 @@ def main():
     rank=sub.add_parser("rank-compare",help="Compare top five vs every ranked Unified candidate using the same frozen capture")
     rank.add_argument("--capture",type=Path,required=True)
     rank.add_argument("--output",type=Path,required=True)
+    rank.add_argument("--minimum-free-bytes",type=int)
     args=p.parse_args()
     if args.command=="capture":
         if args.minimum_free_bytes<=0:

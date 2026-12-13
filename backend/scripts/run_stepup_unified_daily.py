@@ -129,6 +129,16 @@ def preflight(config, *, require_authorization=True):
     settings=read(Path(config["settings"]).expanduser())
     limits=Limits(**settings["limits"])
     friction=dict(settings["friction"])
+    # These configure the session, not PaperLane's constructor.
+    premium_entry=friction.pop("premium_entry_filter",None)
+    if premium_entry is not None:
+        from app.services.stepup_unified_premium_entry import PremiumEntryBook
+        PremiumEntryBook(premium_entry)
+    rank_limit=friction.pop("unified_rank_limit",5)
+    if not (type(rank_limit) is int and rank_limit==5 or rank_limit=="all" and config.get("signal_source","original")=="original"):
+        raise ValueError("unified rank limit must be 5 or original-source all")
+    if friction.get("target_extension") is not None and config.get("signal_source","original")!="original":
+        raise ValueError("target extension requires original ticker outcomes")
     if "slippage_scenarios" in friction:
         scenarios=friction.pop("slippage_scenarios")
         if ("slippage_bps" in friction or not isinstance(scenarios,list) or not scenarios
@@ -244,7 +254,18 @@ def run(config):
                     os.close(fd)
             finally:
                 temp.unlink(missing_ok=True)
-        print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE")
+        print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
+        # The completed capture/summary survives any offline comparison failure.
+        # No additional broker calls and no automatic strategy promotion.
+        manifest=read(capture/"manifest.json")
+        if (config.get("signal_source","original")=="original"
+                and manifest["settings"]["friction"].get("unified_rank_limit",5)==5):
+            destination=run_dir/"rank-comparison.json"
+            result=subprocess.run([sys.executable,"-m","scripts.run_stepup_unified_research",
+                "rank-compare","--capture",str(capture),"--output",str(destination),
+                "--minimum-free-bytes",str(reserve)],env=env,check=False)
+            print("UNIFIED_RANK_COMPARE="+("COMPLETE" if result.returncode==0 else "FAILED"),
+                  "EXIT_CODE="+str(result.returncode),"LIVE_EXECUTION=FALSE",flush=True)
 
 
 def main():

@@ -7,7 +7,7 @@ import fcntl,json,os,re,shutil,stat,tempfile
 from app.services import stepup_next_observed_history as history
 
 SCHEMA="stepup-unified-signal-history-v1"
-KINDS={"ENTRY_INTENT","PAPER_OPEN","EXIT_INTENT","PAPER_CLOSED","ENTRY_CANCELLED","TARGET_EXTENDED"}
+KINDS={"ENTRY_INTENT","PAPER_OPEN","EXIT_INTENT","PAPER_CLOSED","ENTRY_CANCELLED","TARGET_EXTENDED","PAPER_UNRESOLVED"}
 MAX_BYTES=2*1024*1024
 MAX_EVENTS=4096
 

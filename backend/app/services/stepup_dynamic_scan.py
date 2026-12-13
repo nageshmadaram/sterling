@@ -29,6 +29,38 @@ _log=logging.getLogger(__name__)
 
 
 
+async def flush_manual_history(state,scope,day):
+    """Persist actual emitted lifecycle events; retain unsaved events for retry."""
+    retained=state.get("manual_unified")
+    if retained is None:
+        return True
+    events=retained["lane"].events
+    cursor=retained.get("history_cursor",0)
+    if len(events)<=cursor:
+        return True
+    try:
+        saved=await asyncio.to_thread(signal_history.save,scope,day,events[cursor:])
+        state["adopted_history_status"]=saved
+        if saved in ("SAVED","UNCHANGED","CAPACITY_REACHED","NO_ADOPTED_EVENTS"):
+            retained["history_cursor"]=len(events)
+            return True
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        state["adopted_history_status"]="HISTORY_WRITE_UNAVAILABLE"
+    return False
+
+
+async def retire_state(state):
+    """Close a modeled lifecycle without inventing a market exit or fill."""
+    retained=state.get("manual_unified")
+    if retained is None:
+        return True
+    lane=retained["lane"]
+    if not lane.finished:
+        lane.finish()
+    retained["blocked"]=True
+    return await flush_manual_history(state,state["quote_scope"],state["identity"][0])
+
+
 async def scan(user, account_id, mode="unified", *, source="experimental", include_previews=True):
     if source not in ("experimental", "original"):
         raise HTTPException(422,"INVALID_SIGNAL_SOURCE")
@@ -55,10 +87,14 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
         identity=(day,stamp,universe_id,universe.revision(config),stepup_classification.digest(doc) if doc else None)
         for old_key in list(_states):
             if _states[old_key]["identity"][0]!=day:
-                _states.pop(old_key)
+                if await retire_state(_states[old_key]):
+                    _states.pop(old_key)
         state=_states.get(key)
         if state is None or state["identity"]!=identity:
-            state={"identity":identity,"book":DynamicSnapshotBook(day,eligible),
+            if state is not None and not await retire_state(state):
+                # Never overwrite an unsaved old modeled lifecycle.
+                raise HTTPException(503,"ADOPTED_HISTORY_RETIREMENT_PENDING")
+            state={"identity":identity,"quote_scope":quote_scope,"book":DynamicSnapshotBook(day,eligible),
                    "at":-1e9,"error":None,"market":Regime(),"sectors":{}}
             _states[key]=state
         book=state["book"]
@@ -398,18 +434,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         adopted=manual.unavailable(state,"ADOPTED_FRAME_UNAVAILABLE")
                         current["report"]=adopted
                 # Store all emitted lifecycle events, not the UI's last 30.
-                retained=state.get("manual_unified")
-                if retained is not None:
-                    events=retained["lane"].events
-                    cursor=retained.get("history_cursor",0)
-                    if len(events)>cursor:
-                        try:
-                            saved=await asyncio.to_thread(signal_history.save,quote_scope,day,events[cursor:])
-                            state["adopted_history_status"]=saved
-                            if saved in ("SAVED","UNCHANGED","CAPACITY_REACHED","NO_ADOPTED_EVENTS"):
-                                retained["history_cursor"]=len(events)
-                        except (OSError,ValueError,TypeError,KeyError,AttributeError):
-                            state["adopted_history_status"]="HISTORY_WRITE_UNAVAILABLE"
+                await flush_manual_history(state,quote_scope,day)
                 if current is not None and adopted.get("received_at"):
                     try:
                         if not 0<=ms(datetime.now(IST))-ms(clock(adopted["received_at"]))<=30_000:
@@ -555,7 +580,8 @@ async def supervise():
                 live_keys={universe.config_key(uid,aid) for uid,aid,_ in active}
                 for key in list(_states):
                     if key not in live_keys:
-                        _states.pop(key,None)
+                        if await retire_state(_states[key]):
+                            _states.pop(key,None)
             for uid,aid,stamp in sorted(active):
                 if not stepup_signals._account_matches(uid,aid,stamp):
                     continue
@@ -596,4 +622,8 @@ async def drain_supervise():
 async def stop():
     async with _lock:
         await ticker_book.prune(set())
-        _states.clear()
+        for key,state in list(_states.items()):
+            if await retire_state(state):
+                _states.pop(key,None)
+            else:
+                _log.error("StepUp modeled lifecycle archive unavailable during shutdown")

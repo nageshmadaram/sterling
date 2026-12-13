@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch, AsyncMock
 from collections import deque
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record, drain, on_stream_status, _collectors
+from app.services.stepup_next_dynamic_ticker import DynamicNextTickerBook, observe_record, drain, on_stream_status, _collectors, check_membership
 from app.services.stepup_next_qualification import select_original
 from app.services.stepup_next import StepUpNextBook
 from app.services.stepup_unified_coverage import issues_for_coverage
@@ -77,7 +77,7 @@ class OriginalIntegration(unittest.TestCase):
         self.assertIsNone(sample.session_open)
 
     def test_stream_disconnect_does_not_resume_unknown_path(self):
-        book=Mock(day="2026-12-11",overflow=False)
+        book=Mock(day="2026-12-11",overflow=False,token_to_key={})
         state={"account":"account","book":book,"subscribed":True,
                "queue":deque(),"ever_connected":True,"disconnect_pending":False}
         now=datetime(2026,12,11,10,0,tzinfo=IST)
@@ -106,6 +106,22 @@ class OriginalIntegration(unittest.TestCase):
         self.assertEqual(len(state["queue"]),1)
         book.observe.assert_not_called()
 
+
+    def test_removed_subscription_revokes_seeded_path_and_discards_queued_token(self):
+        now=datetime(2026,12,11,10,0,tzinfo=IST)
+        path=Mock(symbols={"A":Mock(price=100)},invalid={})
+        other=Mock(symbols={},invalid={})
+        book=Mock(token_to_key={1:"NSE:A",2:"NSE:B"},books={"NSE:A":("A",path),"NSE:B":("B",other)})
+        state={"account":"account","book":book,"subscribed":True,
+               "queue":deque([(1,{},None,1),(2,{},None,2)])}
+        missing=check_membership(state,{"account_id":"account","connected":True,"subscribed":[2]},now)
+        self.assertEqual(missing,{1})
+        self.assertFalse(state["subscribed"])
+        self.assertEqual(state["subscription_issue"],"TICKER_SUBSCRIPTION_MEMBERSHIP_LOST")
+        self.assertIn("A",path.invalid)
+        path._settle_signals.assert_called_once_with("A",100,int(now.timestamp()*1000),gap=True)
+        other._settle_signals.assert_not_called()
+        self.assertEqual([item[0] for item in state["queue"]],[2])
 
     def test_membership_edit_retains_only_unchanged_listing_identity(self):
         item={"key":"NSE:RELIANCE","quote_key":"NSE:RELIANCE",

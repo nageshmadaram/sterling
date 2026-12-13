@@ -150,10 +150,11 @@ function HistorySignals({day,account,mode,result,rows,connected}:{day:string;acc
   const candidates=valid?.minute_proxy_signals??[];
   const replayRows=candidates.filter(r=>validMinuteRow(r,day)).sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at));
   const closed=new Map(events.filter(e=>e.kind==='PAPER_CLOSED').map(e=>[JSON.stringify(e.signal_id),e]));
+  const unresolved=new Map(events.filter(e=>e.kind==='PAPER_UNRESOLVED').map(e=>[JSON.stringify(e.signal_id),e]));
   const optionRows:DisplaySignal[]=[...opens].sort((a,b)=>b.receipt_ms-a.receipt_ms).map(e=>{
     const exit=closed.get(JSON.stringify(e.signal_id)),contract=e.contract?.key??exit?.trade?.contract;
     const direction=e.contract?.side??exit?.trade?.side;
-    return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??'Entry observed (modeled)',detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):undefined};
+    return {id:JSON.stringify(e.signal_id),symbol:e.signal_id[0],contract,side:direction==='CE'||direction==='PE'?direction:null,time:new Date(e.receipt_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'}),entry:e.premium_proxy??exit?.trade?.buy_price_proxy,outcome:exit?.trade?.exit_reason??(unresolved.has(JSON.stringify(e.signal_id))?'Unresolved — no observed exit':'Entry observed (modeled)'),detail:exit?.trade?'Modeled exit '+px(exit.trade.sell_price_proxy)+' · Net ₹'+px(exit.trade.net):unresolved.get(JSON.stringify(e.signal_id))?.reason};
   });
   const qualifiedRows:DisplaySignal[]=rows.map(r=>({id:r.observation_id,symbol:r.symbol,contract:r.key,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:'Not tracked',detail:(r.rank!=null?'Rank #'+r.rank+' · ':'')+'R/R '+px(r.reward_risk)}));
   const reconstructed:DisplaySignal[]=replayRows.map(r=>({id:r.signal_id!,symbol:r.symbol,side:r.watch_side,time:r.qualified_at.slice(11,19),ltp:r.ltp,entry:r.entry,stop:r.stop,target:r.target,outcome:minuteOutcomes[r.outcome??'']??'Unavailable',detail:r.outcome_at?r.outcome_at.slice(11,19)+' IST':undefined}));
