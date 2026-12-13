@@ -64,8 +64,6 @@ def validate_summary(doc,day,scope):
     if doc["frames"]==0:
         raise ValueError("empty report")
     validate_coverage(doc.get("coverage"),doc["frames"],doc["requested_option_quotes"],doc["missing_required_option_quotes"])
-    if not set(issues_for_coverage(doc))<=set(doc["capture_issues"]):
-        raise ValueError("missing coverage warnings")
     source=doc.get("signal_source","experimental")
     if source not in ("original","experimental"):
         raise ValueError("invalid signal source")
@@ -79,6 +77,21 @@ def validate_summary(doc,day,scope):
                 doc["ticker_blocked_frames"]>doc["frames"] or
                 not isinstance(doc.get("ticker_unsupported"),dict)):
             raise ValueError("inconsistent ticker coverage")
+        # Older immutable reports did not record path invalidations. Accept
+        # those as legacy evidence, not as evidence of zero invalidations.
+        fields={"ticker_invalid_seeded","ticker_invalid_paths"}
+        if fields & doc.keys():
+            invalid=doc.get("ticker_invalid_paths")
+            count=doc.get("ticker_invalid_seeded")
+            if (not isinstance(invalid,dict) or type(count) is not int
+                    or not 0<=count<=doc["ticker_seeded"]
+                    or not count<=len(invalid)<=doc["ticker_supported"]
+                    or len(invalid)-count>doc["ticker_supported"]-doc["ticker_seeded"]
+                    or any(not isinstance(k,str) or not k or
+                           not isinstance(v,str) or not v for k,v in invalid.items())):
+                raise ValueError("inconsistent original ticker path coverage")
+    if not set(issues_for_coverage(doc))<=set(doc["capture_issues"]):
+        raise ValueError("missing coverage warnings")
     if not isinstance(doc.get("policies"),dict) or not doc["policies"] or len(doc["policies"])>707:
         raise ValueError("invalid policy set")
     grouped={}
