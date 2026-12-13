@@ -971,6 +971,12 @@ async def _get_history(user: UserContext, session_date: str, *, account_id: Opti
     recovery_window = _historical_recovery_window(now)
     if not missing:
         reason = None
+    elif minute_only and not refresh:
+        # Opening a historical session is a passive read, even on a cold
+        # cache. Explicit recovery is the only minute-only broker path.
+        if reason is None:
+            reason = ("HISTORICAL_BROKER_DATA_PARTIAL" if cached is not None
+                      else "HISTORICAL_RECONSTRUCTION_NOT_RETAINED")
     elif minute_only and not recovery_window and reason is None:
         reason = "HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET"
     elif cached is not None and not refresh:
