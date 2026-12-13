@@ -5,7 +5,7 @@ systemd user job after publishing main. No new SSH credential, runner token,
 research-specific production restart, or direct chat SSH access is required.
 The first request is `requests/current.json` with action `sync_qa`. To request
 a fresh sync/QA, commit a new unique request ID to canonical main. The first
-completed attempt binds the source SHA; retries never silently switch source.
+attempt binds the source SHA before remote execution; retries never silently switch source.
 Eight attempts maximum, at least five minutes apart. No arbitrary shell job,
 dataset export, live operation or broker credentials are supported.
 

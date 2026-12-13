@@ -165,7 +165,12 @@ def main(root, sha):
             if not SHA.fullmatch(sha) or r["job_id"] != job["id"]:
                 raise ValueError("invalid local receipt")
             git("merge-base", "--is-ancestor", sha, "origin/main")
-            publish(r)
+            try:
+                publish(r)
+            except (OSError, ValueError, sp.SubprocessError):
+                print("INSTABOX_RECEIPT_PUBLICATION_PENDING", file=sys.stderr)
+                if r["status"] == "passed" or r["attempt"] >= 8:
+                    raise
             if r["status"] == "passed" or r["attempt"] >= 8:
                 return
             if time.time() - r["finished_at"] < 300:
@@ -176,6 +181,12 @@ def main(root, sha):
              "source_commit": sha, "attempt": r["attempt"]+1,
              "started_at": int(time.time()), "status": "failed",
              "stage": "ssh_config", "live_trading_authorized": False}
+        # Persist the source and attempt before touching the remote host. An
+        # interrupted process must retry this exact source, never the new main.
+        r["status"] = "interrupted"
+        r["finished_at"] = r["started_at"]
+        write_json(receipt, r)
+        r["status"] = "failed"
         log = state / (job["id"]+".log")
         try:
             with log.open("wb") as out:
