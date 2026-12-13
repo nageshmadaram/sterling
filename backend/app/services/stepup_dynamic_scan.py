@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from app.services import strategy_universe_config as universe, stepup_signals, stepup_classification, stepup_unified_quote_gate
 from app.services.stepup_tape import scope_digest
-from app.services.strategy_universe import selected_keys, fingerprint
+from app.services.strategy_universe import selected_keys, fingerprint, token_of
 from app.services.stepup_dynamic_book import DynamicSnapshotBook, ms, clock
 from app.services.stepup_market_breadth import scanner_plan, sector_plan, summarize_breadth, Regime, gate_watches, sector_watches
 from app.services.kite_engine.market_hours import session_phase, is_trading_day
@@ -82,7 +82,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     shard_received=datetime.now(IST)
                     for k in chunk:
                         q=response.get(catalog[k]["quote_key"])
-                        if isinstance(q,dict) and q.get("instrument_token")==catalog[k]["instrument_token"]:
+                        if isinstance(q,dict) and token_of(q) is not None and token_of(q)==token_of(catalog[k]):
                             try:
                                 if clock(q.get("exchange_timestamp") or q.get("timestamp")) > shard_received:
                                     continue
