@@ -23,6 +23,7 @@ from app.services.kite_engine.market_hours import is_trading_day
 from scripts.run_stepup_unified_research import source_commit, read
 from app.services.stepup_unified_portfolio import Limits
 from app.services.stepup_unified_paper import PaperLane
+from app.services.stepup_unified_session import prospective_friction
 from app.services.strategy_universe import validate_config
 from app.services.stepup_classification import validate_document
 from app.services.stepup_next_observed_history import _verify_card_path
@@ -161,7 +162,9 @@ def preflight(config):
     settings=read(Path(config["settings"]).expanduser())
     limits=Limits(**settings["limits"])
     friction=dict(settings["friction"])
-    if config.get("signal_source","original")!="original" and "max_signal_age_ms" in (friction.get("entry_controls") or {}):
+    controls=friction.pop("prospective_challenger",None)
+    signal_source=config.get("signal_source","original")
+    if signal_source!="original" and "max_signal_age_ms" in (friction.get("entry_controls") or {}):
         raise ValueError("original ticker required for signal age control")
     if "slippage_scenarios" in friction:
         scenarios=friction.pop("slippage_scenarios")
@@ -169,10 +172,16 @@ def preflight(config):
                 or any(type(v) not in (int,float) or not 0<=v<=100 for v in scenarios)
                 or len(set(scenarios))!=len(scenarios)):
             raise ValueError("invalid slippage scenarios")
+        trial=prospective_friction(friction,controls,signal_source)
         for bps in scenarios:
             PaperLane("unified",limits,slippage_bps=bps,**friction)
+            if trial is not None:
+                PaperLane("unified",limits,slippage_bps=bps,**trial)
     else:
         PaperLane("unified",limits,**friction)
+        trial=prospective_friction(friction,controls,signal_source)
+        if trial is not None:
+            PaperLane("unified",limits,**trial)
     if config.get("universe_config"):
         validate_config(read(Path(config["universe_config"]).expanduser()))
     if config.get("classification"):
