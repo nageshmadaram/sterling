@@ -6,7 +6,7 @@ session can be extended, but already-covered instruments are never replaced.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 import fcntl
 import json
@@ -42,29 +42,6 @@ def _name(day):
     return day+".json"
 
 
-def _root(scope, *, create=False):
-    if not re.fullmatch(r"[0-9a-f]{24}",scope):
-        raise ValueError("invalid minute cache scope")
-    # Unlike older generic state paths, this new cache never falls back
-    # to root when the configured encrypted card is absent.
-    marker=Path.home()/".config/sterling/storage-card.json"
-    if not marker.exists():
-        raise OSError("minute cache requires configured storage card")
-    root=state_path("data")
-    _verify_card_path(root)
-    # Require the provisioned data directory; do not create it implicitly.
-    if not root.is_dir():
-        raise OSError("state data directory unavailable")
-    for part in ("stepup-legacy-minute",scope):
-        root=root/part
-        _verify_card_path(root)
-        if create:
-            root.mkdir(mode=0o700,exist_ok=True)
-        _verify_card_path(root)
-        st=root.lstat()
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
-            raise ValueError("unsafe minute cache directory")
-    return root
 
 
 def _validate(doc,scope,day):
@@ -122,15 +99,50 @@ def _read(dfd,scope,day):
 
 
 def _open(scope,create=False):
-    path=_root(scope,create=create)
-    _verify_card_path(path)
-    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    """Pin the verified card and traverse only relative directories on it."""
+    if not re.fullmatch(r"[0-9a-f]{24}",scope):
+        raise ValueError("invalid minute cache scope")
+    marker=Path.home()/".config/sterling/storage-card.json"
+    mfd=os.open(marker,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(mfd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_size>65536:
+            raise ValueError("unsafe storage card configuration")
+        mount=Path(json.loads(f.read(65537))["mountpoint"])
+    target=state_path("data").resolve()
+    _verify_card_path(target)
+    if not mount.is_absolute() or mount.resolve()!=mount or not mount.is_mount():
+        raise OSError("storage card unavailable")
+    relative=target.relative_to(mount)
+    flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+    fd=os.open(mount,flags)
     try:
-        _verify_card_path(path)
         st=os.fstat(fd)
-        current=path.stat()
-        if (st.st_dev,st.st_ino)!=(current.st_dev,current.st_ino):
-            raise OSError("minute cache directory changed")
+        current=mount.stat()
+        if ((st.st_dev,st.st_ino)!=(current.st_dev,current.st_ino)
+                or st.st_dev==Path("/").stat().st_dev or not mount.is_mount()):
+            raise OSError("wrong storage filesystem")
+        device=st.st_dev
+        for part in (*relative.parts,"stepup-legacy-minute",scope):
+            # Never create a missing provisioned state parent. Only cache
+            # directories may be created, relative to the pinned card.
+            if create and part in ("stepup-legacy-minute",scope):
+                try:
+                    os.mkdir(part,mode=0o700,dir_fd=fd)
+                except FileExistsError:
+                    pass
+            child=os.open(part,flags,dir_fd=fd)
+            try:
+                child_stat=os.fstat(child)
+                if child_stat.st_dev!=device:
+                    raise OSError("unexpected nested filesystem")
+                if part in ("stepup-legacy-minute",scope) and (child_stat.st_uid!=os.getuid() or child_stat.st_mode&0o077):
+                    raise ValueError("unsafe cache directory")
+            except BaseException:
+                os.close(child)
+                raise
+            os.close(fd)
+            fd=child
         return fd
     except BaseException:
         os.close(fd)
@@ -151,9 +163,11 @@ def load(scope,day):
 
 def save(scope,day,records):
     name=_name(day)
-    today=datetime.now(IST).date()
-    if not today-timedelta(days=RETENTION_DAYS)<=date.fromisoformat(day)<today:
-        raise ValueError("only completed prior sessions may be cached")
+    now=datetime.now(IST)
+    today=now.date()
+    session=date.fromisoformat(day)
+    if not today-timedelta(days=RETENTION_DAYS)<=session<=today or (session==today and now.time()<time(15,31)):
+        raise ValueError("only completed sessions may be cached")
     fd=_open(scope,create=True)
     temp=".tmp-"+uuid4().hex
     try:
