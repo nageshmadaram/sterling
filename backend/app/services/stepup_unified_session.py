@@ -120,7 +120,7 @@ class UnifiedPaperSession:
                     row["decisions"][policy]={"qualified":False,"reason":"MODE_RANK_LIMIT"}
         return signals,result
 
-    def observe_underlyings(self, quotes, receipt, *, ticker_events=None, ticker_connected=None):
+    def observe_underlyings(self, quotes, receipt, *, ticker_events=None, ticker_connected=None, comparison=None):
         if self.finished or self.pending_frame is not None:
             raise ValueError("previous frame incomplete or session finalized")
         if receipt.tzinfo is None or receipt.date()!=self.day or ms(receipt)<=self.last_option_receipt:
@@ -144,6 +144,7 @@ class UnifiedPaperSession:
         signal_rows,evaluated=self._evaluation(rows,market,sectors,receipt,at=ms(receipt))
         selected={}
         required={}
+        comparison_pairs={} if comparison is not None else None
         def add(c):
             k=c["key"]
             if k in required and required[k]["instrument_token"]!=c["instrument_token"]:
@@ -165,6 +166,8 @@ class UnifiedPaperSession:
             spot=signal.get("ltp") if original_ready else row.get("ltp")
             pair=select_pair(self.catalog[key],spot,self.master,self.day,self.segments)
             self.paired_candidate_observations+=int(set(pair)=={"CE","PE"})
+            if comparison_pairs is not None:
+                comparison_pairs[key]=pair
             for contract in pair.values():
                 add(contract)
             side="CE" if signal.get("direction")=="BUY" else "PE" if signal.get("direction")=="SELL" else None
@@ -174,9 +177,11 @@ class UnifiedPaperSession:
             for c in lane.required_contracts().values():
                 add(c)
         self.pending_frame=(receipt,rows,evaluated,selected,required)
+        if comparison is not None:
+            comparison.prepare(self,receipt,signal_rows,evaluated,comparison_pairs)
         return sorted(required)
 
-    def receive_options(self, quotes, started, receipt, *, ticker_events=None, ticker_connected=None):
+    def receive_options(self, quotes, started, receipt, *, ticker_events=None, ticker_connected=None, comparison=None):
         if self.pending_frame is None or self.finished:
             raise ValueError("missing underlying frame")
         if started.tzinfo is None or receipt.tzinfo is None:
@@ -215,6 +220,8 @@ class UnifiedPaperSession:
         market=self.market.update(breadth,ms(observed))
         sectors=sector_watches(current,self.sectors,market,self.sector_regimes,ms(observed))
         execution_rows,checked=self._evaluation(current,market,sectors,receipt,at=ms(observed))
+        if comparison is not None:
+            comparison.receive(self,observed,started,receipt,execution_rows,checked,quotes,required)
         # Receipt checks are veto-only. A newly admitted candidate cannot
         # exploit a quote that was requested before it qualified.
         by_key={r["symbol"]:r for r in checked["raw_watches"]}
