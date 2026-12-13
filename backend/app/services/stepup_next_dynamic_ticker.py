@@ -5,7 +5,7 @@ Each listing has its own book so normalization cannot alias distinct listings.
 An owner/account/session-bound collector must supply the actual ticker samples.
 """
 from app.engines.stepup.engine import normalize_symbol, resolve_instrument_type
-from app.services.stepup_next import StepUpNextBook
+from app.services.stepup_next import StepUpNextBook, _price
 
 
 class DynamicNextTickerBook:
@@ -239,8 +239,14 @@ def observe_record(book, token, tick, opening, received):
         tick, book.day, receipt.strftime("%H:%M:%S"))
     if post:
         return
+    # Do not silently discard malformed prices or impossible future source
+    # clocks: a seeded path may have missed an executable stop or target.
+    # Ordinary delayed last-trade observations retain the original lag policy.
+    price = tick["last_price"]
+    if not _price(price) or epoch * 1000 > received:
+        raise ValueError("Invalid ticker price or future source clock")
     sample = SimpleNamespace(source="ticker", from_post_close_feed=False,
-        received_ms=received, ts_s=epoch, hms=hms, ltp=tick["last_price"],
+        received_ms=received, ts_s=epoch, hms=hms, ltp=price,
         session_open=opening)
     book.observe(token, sample)
 
