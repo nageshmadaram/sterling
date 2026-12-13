@@ -347,3 +347,45 @@ def test_proof_scratch_rejects_overlap(tmp_path,monkeypatch):
     monkeypatch.setenv("STERLING_RECOVERY_PROOF_SCRATCH",str(nested))
     with pytest.raises(ValueError,match="overlap"):
         store._proof_scratch(repo,scratch,state,password)
+
+
+@pytest.mark.parametrize("exit_code",[0,1])
+def test_restic_cache_and_scratch_stay_on_verified_repository(tmp_path,monkeypatch,exit_code):
+    from types import SimpleNamespace
+    repository=tmp_path/"repository"
+    repository.mkdir()
+    password=tmp_path/"password"
+    checked=[]
+    children=[]
+    monkeypatch.setattr(store,"require_managed_workspace",
+        lambda p,**kw:checked.append((p,kw)))
+    for name in ("RESTIC_CACHE_DIR","TMPDIR","TMP","TEMP","XDG_CACHE_HOME"):
+        monkeypatch.setenv(name,"/root-backed-cache")
+    def run(cmd,**kw):
+        assert checked==[(repository,{"allow_independent":True})]
+        assert cmd[:4]==["restic","--no-cache","--repo",str(repository)]
+        env=kw["env"]
+        assert "RESTIC_CACHE_DIR" not in env
+        scratch=Path(env["TMPDIR"])
+        assert scratch.parent==repository and scratch.is_dir()
+        assert all(env[k]==str(scratch) for k in ("TMP","TEMP","XDG_CACHE_HOME"))
+        children.append(scratch)
+        return SimpleNamespace(returncode=exit_code,stdout="result")
+    monkeypatch.setattr(store.subprocess,"run",run)
+    if exit_code:
+        with pytest.raises(RuntimeError,match="Restic cat failed"):
+            store._restic(repository,password,"cat","config")
+    else:
+        assert store._restic(repository,password,"cat","config")=="result"
+    assert len(children)==1 and not children[0].exists()
+
+
+def test_restic_workspace_rejection_precedes_any_allocation(tmp_path,monkeypatch):
+    repository=tmp_path/"repository"
+    repository.mkdir()
+    def reject(*args,**kwargs):
+        raise ValueError("managed workspace rejected")
+    monkeypatch.setattr(store,"require_managed_workspace",reject)
+    with pytest.raises(ValueError,match="managed workspace rejected"):
+        store._restic(repository,tmp_path/"password","cat","config")
+    assert not list(repository.iterdir())
