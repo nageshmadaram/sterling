@@ -25,10 +25,13 @@ async def get_stepup_signals(
     account_id: Optional[str] = Query(None, max_length=128),
     refresh: bool = Query(False),
     history_date: Optional[str] = Query(None, max_length=10),
+    minute_only: bool = Query(False),
 ) -> dict[str, Any]:
     """Return StepUp V4 BUY/SELL signal tables computed from active Kite session data."""
     response.headers["Cache-Control"] = "no-store, private"
     if history_date is not None:
+        if minute_only or refresh:
+            return await stepup_signals.get_history(user, history_date, account_id=account_id, minute_only=minute_only, refresh=refresh)
         return await stepup_signals.get_history(user, history_date, account_id=account_id)
     return await stepup_signals.get_signals(user, account_id=account_id, refresh=refresh)
 
