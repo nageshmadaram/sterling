@@ -1429,3 +1429,34 @@ class OriginalEntryWindowConsistency(unittest.TestCase):
                 self.assertIsNone(audit["provisional_rank"])
                 self.assertEqual(row["unified"]["state"],"QUALIFIED")
                 self.assertEqual(row["unified_rank"],1)
+
+
+class CaptureShardClock(unittest.TestCase):
+    """Synthetic clock/shape fixtures only; no observed market prices."""
+    def test_only_requested_quotes_with_possible_source_times_survive(self):
+        from scripts.run_stepup_unified_research import filter_batch_quotes
+        received=datetime(2026,12,11,10,0,1,tzinfo=IST)
+        response={
+            "valid":{"exchange_timestamp":"2026-12-11T10:00:01+05:30"},
+            "naive":{"exchange_timestamp":"2026-12-11T10:00:00"},
+            "fallback":{"timestamp":"2026-12-11T04:30:00Z"},
+            "future":{"exchange_timestamp":"2026-12-11T10:00:02+05:30"},
+            "yesterday":{"exchange_timestamp":"2026-12-10T15:29:59+05:30"},
+            "bad":{"exchange_timestamp":"not a timestamp"},
+            "missing":{},
+            "shape":None,
+            "foreign":{"exchange_timestamp":"2026-12-11T10:00:01+05:30"},
+        }
+        accepted,rejected=filter_batch_quotes(response,
+            ["valid","naive","fallback","future","yesterday","bad","missing","shape","absent"],received)
+        self.assertEqual(set(accepted),{"valid","naive","fallback"})
+        self.assertEqual(rejected,5)
+        self.assertEqual(accepted["valid"],response["valid"])
+
+    def test_later_shard_receipt_cannot_rescue_earlier_invalid_quote(self):
+        from scripts.run_stepup_unified_research import filter_batch_quotes
+        early=datetime(2026,12,11,10,0,1,tzinfo=IST)
+        late=datetime(2026,12,11,10,0,3,tzinfo=IST)
+        raw={"NFO:TEST":{"exchange_timestamp":"2026-12-11T10:00:02+05:30"}}
+        self.assertEqual(filter_batch_quotes(raw,["NFO:TEST"],early),({},1))
+        self.assertEqual(filter_batch_quotes(raw,["NFO:TEST"],late),(raw,0))
