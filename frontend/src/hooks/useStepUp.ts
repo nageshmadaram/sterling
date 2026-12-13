@@ -75,6 +75,14 @@ export interface StepUpNextResponse {
   minute_proxy_signals?: StepUpHistoricalWatch[];
   minute_proxy_symbols?: number;
   minute_cache_status?: string;
+  minute_proxy_gate_audit?: {
+    source: 'completed_minute_close_proxy';
+    by_symbol: Record<string, {transition:number;transition_at:string;decision_at:string;direction:'BUY'|'SELL'|null;
+      confirmation:'WAIT'|'PASS';momentum:'PASS'|'FAIL'|'UNAVAILABLE';reward_risk:'PASS'|'FAIL'|'UNAVAILABLE';disposition:string}[]>;
+    unavailable_live_gates: string[];
+    live_execution: false;
+    unified_qualified: false;
+  };
   minute_proxy_as_of?: Record<string,string>;
   minute_proxy_errors?: Record<string,string>;
   minute_candidates?: StepUpHistoricalWatch[];
