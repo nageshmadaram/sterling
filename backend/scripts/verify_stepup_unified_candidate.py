@@ -1,0 +1,134 @@
+"""Offline acceptance gate for the current StepUp Unified candidate.
+
+Run only from a dedicated clean checkout on the installed Sterling card.
+Uses existing dependencies, synthetic regression fixtures and a fresh isolated
+test environment. Never logs in to a broker, deploys, or enables live orders.
+A passing source gate does not establish authenticated runtime or profitability.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+from scripts.run_stepup_unified_daily import require_card_path
+
+ROOT=Path(__file__).resolve().parents[2]
+MIN_FREE=3*1024**3
+
+
+def git(*args):
+    return subprocess.check_output(["git","--no-optional-locks","-C",str(ROOT),*args],text=True)
+
+
+def check_revision(commit):
+    if not re.fullmatch(r"[0-9a-f]{40}",commit) or git("rev-parse","HEAD").strip()!=commit:
+        raise ValueError("exact candidate commit required")
+    if git("status","--porcelain","--untracked-files=normal").strip():
+        raise ValueError("dedicated clean checkout required")
+
+
+def select_tests(paths):
+    backend=sorted(p.removeprefix("backend/") for p in paths
+        if p.startswith("backend/tests/unit/") and
+        (Path(p).name.startswith("test_stepup") and p.endswith(".py")
+         or Path(p).name=="test_strategy_universe.py"))
+    frontend=sorted(p.removeprefix("frontend/") for p in paths
+        if p.startswith("frontend/") and "stepup" in Path(p).name.lower()
+        and re.search(r"\.(test|spec)\.[jt]sx?$",p))
+    if "tests/unit/test_stepup_original_integration.py" not in backend:
+        raise ValueError("current original Unified integration suite missing")
+    if not frontend:
+        raise ValueError("StepUp frontend test suite missing")
+    return backend,frontend
+
+
+def card_check(path):
+    require_card_path(path)
+    if shutil.disk_usage(path if path.is_dir() else path.parent).free<MIN_FREE:
+        raise ValueError("insufficient offline validation storage reserve")
+
+
+def run(commit,output):
+    if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
+        raise ValueError("STERLING_LIVE_EXECUTION=0 required")
+    check_revision(commit)
+    require_card_path(ROOT)
+    if not output.is_absolute() or output.exists() or output.is_symlink():
+        raise ValueError("absolute unused validation directory required")
+    output=output.resolve()
+    if output.is_relative_to(ROOT) or not output.parent.is_dir():
+        raise ValueError("existing card parent outside checkout required")
+    card_check(output.parent)
+    backend,frontend=select_tests(git("ls-files","-z").split("\0"))
+    output.mkdir(mode=0o700)
+    card_check(output)
+    dirs={name:output/name for name in ("home","tmp","state","cache","config","data")}
+    for path in dirs.values():
+        path.mkdir(mode=0o700)
+        require_card_path(path)
+    # No inherited broker credentials, private dotenv paths, or operator DB.
+    env={k:v for k,v in os.environ.items() if k in ("PATH","LANG","LC_ALL","LC_CTYPE","TZ")}
+    env.update(HOME=str(dirs["home"]),TMPDIR=str(dirs["tmp"]),
+        XDG_CACHE_HOME=str(dirs["cache"]),XDG_CONFIG_HOME=str(dirs["config"]),
+        XDG_DATA_HOME=str(dirs["data"]),npm_config_cache=str(dirs["cache"]/"npm"),
+        STERLING_LIVE_EXECUTION="0",STERLING_UNDER_TEST="1",
+        STERLING_ROOT=str(ROOT),STERLING_STATE_ROOT=str(dirs["state"]),
+        STERLING_DB_PATH=str(dirs["tmp"]/"research-test.sqlite3"),
+        PYTHONPATH=str(ROOT/"backend")+os.pathsep+str(ROOT),
+        PYTHONDONTWRITEBYTECODE="1",PYTHONUNBUFFERED="1",GIT_OPTIONAL_LOCKS="0")
+    stages=[
+        ("backend_stepup",[sys.executable,"-m","pytest","-q","-p","no:cacheprovider",*backend],ROOT/"backend"),
+        ("frontend_stepup",[str(ROOT/"frontend/node_modules/.bin/vitest"),"run",*frontend],ROOT/"frontend"),
+        ("frontend_types",[str(ROOT/"frontend/node_modules/.bin/tsc"),"--noEmit"],ROOT/"frontend")]
+    results={}
+    for name,cmd,cwd in stages:
+        card_check(output)
+        log=output/(name+".log")
+        require_card_path(log)
+        with log.open("x",encoding="utf-8") as fh:
+            try:
+                code=subprocess.run(cmd,cwd=cwd,env=env,stdout=fh,
+                    stderr=subprocess.STDOUT,check=False).returncode
+            except OSError as exc:
+                fh.write(type(exc).__name__+": "+str(exc)+"\n")
+                code=None
+            fh.flush()
+            os.fsync(fh.fileno())
+        results[name]={"exit_code":code,"status":"PASS" if code==0 else
+                       "NOT_RUN" if code is None else "FAIL","log":log.name}
+        print(name,results[name]["status"],flush=True)
+    card_check(output)
+    check_revision(commit)
+    passed=all(v["status"]=="PASS" for v in results.values())
+    receipt={"schema":"stepup-unified-source-acceptance-v1","source_commit":commit,
+             "backend_test_files":backend,"frontend_test_files":frontend,
+             "stages":results,"source_tests_passed":passed,
+             "authenticated_runtime_verified":False,"profitability_verified":False,
+             "deployment_performed":False,"promotion_eligible":False,"live_execution":False}
+    target=output/"source-acceptance.json"
+    require_card_path(target)
+    with target.open("x",encoding="utf-8") as fh:
+        json.dump(receipt,fh,indent=2,allow_nan=False)
+        fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    print("SOURCE_ACCEPTANCE="+("PASS" if passed else "FAIL"),flush=True)
+    print("RUNTIME_AND_PROFITABILITY=NOT_VERIFIED",flush=True)
+    return 0 if passed else 1
+
+
+def main():
+    os.umask(0o077)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit",required=True)
+    parser.add_argument("--output",type=Path,required=True)
+    args=parser.parse_args()
+    return run(args.commit,args.output.expanduser())
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
