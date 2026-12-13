@@ -51,6 +51,7 @@ export interface StepUpNextRow {
 
 export interface StepUpHistoricalWatch extends Omit<StepUpNextRow, 'status'> {
   status: 'HISTORICAL';
+  data_eligible?: false;
   qualified_at: string;
   replayed?: boolean;
   signal_id?: string;
