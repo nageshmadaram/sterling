@@ -311,7 +311,7 @@ schedule_cleanup
 
 # Run only the committed bridge, independently of the production publisher.
 if ! systemd-run --user --no-block --collect --unit=sterling-instabox-bridge \
-    --property=RuntimeMaxSec=65min --property=UMask=0077 \
+    --property=RuntimeMaxSec=115min --property=UMask=0077 \
     /bin/bash -o pipefail -c 'git -C "$1" show "$2:tools/instabox-qa/scripts/bridge.py" | /usr/bin/python3 -I - "$1" "$2"' -- "$ROOT" "$target"; then
   report advisory 'InstaBox bridge busy or unavailable; next deployment poll retries'
 fi

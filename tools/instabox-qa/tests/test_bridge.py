@@ -26,6 +26,16 @@ class RequestTests(unittest.TestCase):
             with self.subTest(raw=raw[:100]), self.assertRaises(ValueError):
                 bridge.parse_request(raw)
 
+    def test_replay_request(self):
+        d = {"schema":1, "id":"replay-1", "action":"snapback_replay",
+             "dataset_sha256":"a"*64}
+        import json
+        self.assertEqual(bridge.parse_request(json.dumps(d).encode()), d)
+        for value in ("../file", "a"*63, None):
+            with self.assertRaises(ValueError):
+                bridge.parse_request(json.dumps(dict(d, dataset_sha256=value)).encode())
+        self.assertEqual(bridge.parse_request(b'{"schema":1,"id":"smoke","action":"snapback_synthetic"}')["action"], "snapback_synthetic")
+
     def test_shell_syntax(self):
         for script in (bridge.REMOTE, bridge.QA, bridge.SYNC_PIPE, bridge.QA_PIPE):
             subprocess.run(["bash", "-n"], input=script.encode(), check=True)

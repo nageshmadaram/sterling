@@ -1,7 +1,7 @@
 name: InstaBox research source acceptance
 on:
   push:
-    branches: [main, engineering/instabox-qa-migration-20261213, engineering/instabox-execution-bridge-20261213]
+    branches: [main, engineering/instabox-qa-migration-20261213, engineering/instabox-execution-bridge-20261213, engineering/instabox-replay-bridge-20261213]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
           python -I -m unittest discover -s tools/instabox-qa/tests -p test_transport.py
           node --test tools/instabox-qa/tests/*.test.mjs
           python -I -m unittest discover -s tools/instabox-qa/tests -p test_bridge.py
+          python -I -m unittest discover -s tools/instabox-qa/tests -p test_replay_job.py
       - name: Install repository pinned dependencies
         run: |
           python -m pip install --disable-pip-version-check -r backend/requirements.lock.txt
