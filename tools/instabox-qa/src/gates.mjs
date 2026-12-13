@@ -23,7 +23,7 @@ export function evaluateSnapshot(source, now=new Date()) {
   const ageMs=now.getTime()-time;
   const fresh=ageMs>=0 && ageMs<=15*minutes;
   const output={
-    schema:'sterling-main-box-audit-v1',generatedAt:now.toISOString(),
+    schema:'sterling-main-instabox-audit-v1',generatedAt:now.toISOString(),
     sourceGeneratedAt:source.generatedAt,sourceAgeMinutes:Math.max(0,Math.round(ageMs/minutes)),
     sourceFresh:fresh,repository:source.repository,mainSha:source.mainSha,
     sourceCloneAvailable:false,productionApproved:false,liveTradingAuthorized:false,
