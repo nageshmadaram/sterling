@@ -34,12 +34,14 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Manual replay, recovery, sensitivity, summary and multi-session reports
+# have no scheduler reserve argument. Keep their output on the same card and
+# retain a conservative explicit reserve.
+DEFAULT_REPORT_RESERVE_BYTES=2*1024**3
+
+
 def write(path,doc):
-    with path.open("x",encoding="utf-8") as f:
-        json.dump(doc,f,allow_nan=False,sort_keys=True,default=str)
-        f.write("\n")
-        f.flush()
-        os.fsync(f.fileno())
+    write_capture_document(path,doc,DEFAULT_REPORT_RESERVE_BYTES)
 
 
 def require_capture_card(path):
@@ -52,6 +54,8 @@ def require_capture_card(path):
 
 def write_capture_document(path,doc,reserve):
     """Check the full serialized payload before allocating storage."""
+    if type(reserve) is not int or reserve<=0:
+        raise ValueError("positive report storage reserve required")
     require_capture_card(path)
     encoded=(json.dumps(doc,allow_nan=False,sort_keys=True,default=str)+"\n").encode("utf-8")
     if shutil.disk_usage(path.parent).free<reserve+len(encoded):
