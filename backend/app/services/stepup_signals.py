@@ -17,6 +17,7 @@ import time as _time
 from typing import Any, Mapping, Optional
 from zoneinfo import ZoneInfo
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from app.core.auth import UserContext
 from app.engines.stepup import (
@@ -886,7 +887,32 @@ def _next_minute_refresh_due(runner: SessionRunner, now: datetime) -> bool:
     return any(runner.next_book.minute_proxy_as_of.get(sym)!=close for sym in STEPUP_UNIVERSE_42)
 
 
+_history_locks = WeakValueDictionary()
+
+
+def _historical_recovery_window(now):
+    if not time(9,0)<=now.time()<time(15,30):
+        return True
+    try:
+        return not is_trading_day(now.date(),"NSE")
+    except LookupError:
+        return False
+
+
 async def get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None, minute_only: bool = False, refresh: bool = False) -> dict[str, Any]:
+    """Coalesce duplicate date recovery without taking the live scanner lock."""
+    acct,_=_connection_reason(user)
+    aid=str(acct.id) if acct is not None else account_id
+    key=(asyncio.get_running_loop(),user.user_id,aid,session_date)
+    lock=_history_locks.get(key)
+    if lock is None:
+        lock=asyncio.Lock()
+        _history_locks[key]=lock
+    async with lock:
+        return await _get_history(user,session_date,account_id=account_id,minute_only=minute_only,refresh=refresh)
+
+
+async def _get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None, minute_only: bool = False, refresh: bool = False) -> dict[str, Any]:
     """Independent historical query; never replaces the live runner or subscribes."""
     now = datetime.now(IST)
     empty = {"session_date": session_date, "reason": None, "next_strategy": None}
@@ -940,7 +966,7 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     missing = set(STEPUP_UNIVERSE_42)-set(book.minute_proxy)
     # A cache hit never needs broker access. Explicit retry only fills gaps.
     # Avoid historical broker traffic during the live capture window.
-    recovery_window = not (time(9,0) <= now.time() < time(15,30) and is_trading_day(now.date(),"NSE"))
+    recovery_window = _historical_recovery_window(now)
     if not missing:
         reason = None
     elif minute_only and not recovery_window and reason is None:
@@ -966,6 +992,9 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
                     await _pace_historical_request()
                     if not _account_matches(user.user_id, acct_id, stamp, client):
                         return
+                    if minute_only and not _historical_recovery_window(datetime.now(IST)):
+                        book.minute_proxy_errors[sym]="Recovery deferred during market"
+                        return
                     try:
                         result = await client.get_historical(token, "minute", session_date + " 09:15:00",
                                                              session_date + " 15:29:00", continuous=False, oi=False)
@@ -984,7 +1013,7 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
             await asyncio.gather(*(replay_one(sym, token) for sym, token in tokens.items() if sym in missing))
             if not _account_matches(user.user_id, acct_id, stamp, client):
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
-            if book.minute_proxy and day<now.date():
+            if book.minute_proxy and (day<now.date() or now.time()>=time(15,31)):
                 try:
                     retained=await asyncio.to_thread(cache.save,scope,session_date,book.minute_proxy)
                     book.minute_proxy.update(retained)
@@ -1003,6 +1032,8 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
             or current.is_paper or accounts.is_sim_account(current)
             or getattr(current, "last_login_at_ms", None) != original_stamp):
         return {**empty, "reason": "ACCOUNT_CHANGED"}
+    for sym in book.minute_proxy:
+        book.minute_proxy_errors.pop(sym,None)
     for sym in set(STEPUP_UNIVERSE_42)-set(book.minute_proxy):
         book.minute_proxy_errors.setdefault(sym,"Completed minute coverage unavailable")
     result=book.snapshot(now,market_open=False)
