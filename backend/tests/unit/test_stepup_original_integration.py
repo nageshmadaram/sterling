@@ -1666,6 +1666,7 @@ class CandidateOfflineAcceptance(unittest.TestCase):
         from scripts.verify_stepup_unified_candidate import select_tests, INGESTION_TESTS
         paths=[
             "backend/tests/unit/test_stepup_original_integration.py",
+            "backend/tests/unit/test_stepup_paper_lifecycle.py",
             "backend/tests/unit/test_stepup_adaptive.py",
             "backend/tests/unit/test_strategy_universe.py",
             "backend/tests/unit/test_other.py",
@@ -1677,7 +1678,8 @@ class CandidateOfflineAcceptance(unittest.TestCase):
         ]
         backend,frontend=select_tests(paths)
         self.assertEqual(backend,sorted(["tests/unit/test_stepup_adaptive.py",
-            "tests/unit/test_stepup_original_integration.py","tests/unit/test_strategy_universe.py",
+            "tests/unit/test_stepup_original_integration.py","tests/unit/test_stepup_paper_lifecycle.py",
+            "tests/unit/test_strategy_universe.py",
             *(p.removeprefix("backend/") for p in INGESTION_TESTS)]))
         self.assertEqual(frontend,["src/components/StepUp.test.tsx"])
         self.assertEqual(select_tests(paths+paths),(backend,frontend))
@@ -1685,6 +1687,8 @@ class CandidateOfflineAcceptance(unittest.TestCase):
             select_tests(paths[1:])
         with self.assertRaisesRegex(ValueError,"frontend test suite missing"):
             select_tests([p for p in paths if not p.endswith("StepUp.test.tsx")])
+        with self.assertRaisesRegex(ValueError,"paper lifecycle regression suite missing"):
+            select_tests([p for p in paths if not p.endswith("test_stepup_paper_lifecycle.py")])
         for required in INGESTION_TESTS:
             with self.subTest(required=required),self.assertRaisesRegex(ValueError,"Kite ingestion regression suite missing"):
                 select_tests([p for p in paths if p!=required])
