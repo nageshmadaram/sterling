@@ -24,8 +24,15 @@ def issues_for_coverage(report):
     if coverage["invalid_option_depth"]:
         issues.append("INVALID_OR_STALE_OPTION_DEPTH")
     for side,row in coverage["option_sides"].items():
-        if not row["requested"]:
+        requested=row["requested"]
+        if not requested:
             issues.append(side+"_OPTION_COVERAGE_ABSENT")
+            continue
+        valid=requested-row["missing"]-row["invalid_depth"]
+        if valid<=0:
+            issues.append(side+"_OPTION_VALID_DEPTH_ABSENT")
+        elif valid/requested<.80:
+            issues.append(side+"_OPTION_VALID_DEPTH_COVERAGE_LOW")
     if report.get("signal_source")=="original":
         supported=report.get("ticker_supported",0)
         seeded=report.get("ticker_seeded",0)
