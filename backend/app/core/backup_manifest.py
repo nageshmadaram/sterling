@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -887,6 +888,40 @@ def _safe_restore_member(
     return source, destination
 
 
+def restore_workspace_parent(directory: Path, destination: Path | None) -> Path:
+    """Never use the implicit system temp directory for restore copies.
+
+    On a configured card host, implicit proofs require the verified card.
+    Explicit proofs may use separate encrypted media, never the root device.
+    Portable test/container installations retain same-volume scratch behavior.
+    """
+    parent = (directory.parent if destination is None else destination.parent).resolve(strict=True)
+    marker = Path.home()/".config/sterling/storage-card.json"
+    managed = marker.exists() or marker.is_symlink() or os.environ.get("STERLING_CARD_REQUIRED") == "1"
+    if not managed:
+        return parent
+    target = parent if destination is None else destination.resolve()
+    existing = target
+    while not existing.exists():
+        existing = existing.parent
+    if existing.stat().st_dev == Path("/").stat().st_dev:
+        raise ValueError("restore workspace must not use the root filesystem")
+    if destination is None:
+        guard = Path(__file__).resolve().parents[3]/"scripts/sterling_card_workspace.py"
+        subprocess.run(["/usr/bin/python3","-B",str(guard),str(parent)],
+                       check=True, capture_output=True, timeout=30)
+    else:
+        # Independent backup proof already validates physical separation.
+        source = subprocess.check_output(
+            ["findmnt","-rn","-T",str(existing),"-o","SOURCE"],
+            text=True,timeout=10).strip()
+        kind = subprocess.check_output(
+            ["lsblk","-dn","-o","TYPE",source],text=True,timeout=10).strip()
+        if kind != "crypt":
+            raise ValueError("explicit restore workspace requires encrypted media")
+    return parent
+
+
 def prove_restore(
     backup_dir: Path | str,
     manifest: BackupManifest | None = None,
@@ -918,9 +953,18 @@ def prove_restore(
             failures.append(f"{required}: missing checksum evidence")
 
     own_tmp = destination is None
-    target = Path(destination) if destination is not None else Path(
-        tempfile.mkdtemp(prefix="sterling-restore-check-")
-    )
+    try:
+        requested = Path(destination) if destination is not None else None
+        parent = restore_workspace_parent(directory, requested)
+        target = requested if requested is not None else Path(
+            tempfile.mkdtemp(prefix="sterling-restore-check-", dir=parent)
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return RestoreProof(
+            backup_id=stored.backup_id, passed=False,
+            checked_at=datetime.now(timezone.utc).isoformat(),
+            failures=("safe restore workspace unavailable; no root fallback",),
+        )
     if destination is not None:
         # An isolated proof must never follow an operator-supplied symlink
         # into live state or overwrite files left by a previous operation.
