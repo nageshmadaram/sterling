@@ -952,14 +952,16 @@ async def _get_history(user: UserContext, session_date: str, *, account_id: Opti
     scope = stepup_tape.scope_digest(user.user_id, acct_id)
     cache_status = "NOT_RETAINED"
     cached = None
+    gate_audit = {}
     if not minute_only:
         loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
         await asyncio.to_thread(book.restore_history, loaded)
     try:
         cached = await asyncio.to_thread(cache.load, scope, session_date)
         if cached is not None:
-            book.minute_proxy.update(cached)
-            book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in cached})
+            book.minute_proxy.update(cached["records"])
+            gate_audit.update(cached["gate_audit"])
+            book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in cached["records"]})
             cache_status = "RETAINED"
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         cache_status = "CACHE_UNAVAILABLE"
@@ -999,9 +1001,11 @@ async def _get_history(user: UserContext, session_date: str, *, account_id: Opti
                         result = await client.get_historical(token, "minute", session_date + " 09:15:00",
                                                              session_date + " 15:29:00", continuous=False, oi=False)
                         candles = result.get("candles", []) if isinstance(result, dict) else []
+                        decisions = []
                         records = await asyncio.to_thread(replay_completed_minutes, sym, session_date,
-                                                          _parse_1m_candles(session_date, candles))
+                                                          _parse_1m_candles(session_date, candles),gate_audit=decisions)
                         if records is not None:
+                            gate_audit[sym] = decisions
                             book.minute_proxy[sym] = records
                             book.minute_proxy_as_of[sym] = session_date + "T15:30:00+05:30"
                         else:
@@ -1015,9 +1019,10 @@ async def _get_history(user: UserContext, session_date: str, *, account_id: Opti
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
             if book.minute_proxy and (day<now.date() or now.time()>=time(15,31)):
                 try:
-                    retained=await asyncio.to_thread(cache.save,scope,session_date,book.minute_proxy)
-                    book.minute_proxy.update(retained)
-                    book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in retained})
+                    retained=await asyncio.to_thread(cache.save,scope,session_date,book.minute_proxy,gate_audit)
+                    book.minute_proxy.update(retained["records"])
+                    gate_audit.update(retained["gate_audit"])
+                    book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in retained["records"]})
                     cache_status="RETAINED"
                 except (OSError,ValueError,TypeError,KeyError,AttributeError):
                     cache_status="CACHE_WRITE_UNAVAILABLE"
@@ -1038,6 +1043,10 @@ async def _get_history(user: UserContext, session_date: str, *, account_id: Opti
         book.minute_proxy_errors.setdefault(sym,"Completed minute coverage unavailable")
     result=book.snapshot(now,market_open=False)
     result["minute_cache_status"]=cache_status
+    result["minute_proxy_gate_audit"]={"source":"completed_minute_close_proxy","by_symbol":gate_audit,
+        "unavailable_live_gates":["exact_5_second_confirmation","exact_30_second_momentum",
+            "independent_stock_trend","market_sector_context","relative_strength_acceleration","option_depth_and_costs"],
+        "live_execution":False,"unified_qualified":False}
     return {**empty,"reason":reason,"next_strategy":result}
 
 
