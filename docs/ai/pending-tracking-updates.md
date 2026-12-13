@@ -1206,17 +1206,19 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "title": "StepUp paper entry rejection evidence",
   "branch": "fix/stepup-entry-rejection-evidence-20261213",
   "goal": "Explain qualified candidate rejections and observed net premium excursions without changing trade decisions.",
-  "scope": "Research paper lifecycle and multi-session comparison; no UI, order or live changes.",
+  "scope": "Research paper lifecycle, multi-session comparison and opt-in premium entry sensitivity; no UI, order or live changes.",
   "blocker": "No authenticated local KITE tracker/runtime access through the GitHub connector.",
   "plan": [
     "Record bounded per-side candidate-frame rejection counts.",
     "Aggregate counts across matched complete replays without treating older missing counters as zero.",
-    "Record sampled executable bid net extrema, giveback and entry/exit latency for closed paper trades; retain missing observation counts."
+    "Record sampled executable bid net extrema, giveback and entry/exit latency for closed paper trades; retain missing observation counts.",
+    "Implement an explicitly configured premium momentum and extension challenger using the same observed quote tape; keep default behavior unchanged."
   ],
   "verification": [
     "Run a new authorized original-source paper capture and exact replay at this revision; inspect policies.*.entry_rejection_observations_by_side.",
     "Compare matched captures and inspect the same field; counts are candidate-frame observations, not unique missed trades.",
-    "Inspect observed_excursions and per-trade extrema, latency, and missing marks; compare by side and exit reason. No market fixtures or interpolated prices."
+    "Inspect observed_excursions and per-trade extrema, latency, and missing marks; compare by side and exit reason. No market fixtures or interpolated prices.",
+    "Freeze six explicit premium filter settings, use sensitivity replay on the pinned baseline capture, and inspect separate CE/PE premium rejection counters and costed net results."
   ],
   "validation": [
     "Source inspected and exact replacements checked; tests, actual capture, replay and host verification not run."

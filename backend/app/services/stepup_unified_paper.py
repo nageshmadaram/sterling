@@ -188,7 +188,7 @@ class PaperLane:
             p.exit_reason,p.exit_at=reason,at
             self.emit("EXIT_INTENT",at,p.intent.ident,reason=reason)
 
-    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None):
+    def step(self, rows, evaluation, contracts, quotes, underlying_at, started, receipt, *, correlation=None, original_outcomes=None, premium_entry_gate=None):
         """Contracts keyed by underlying; depth keyed by exchange-qualified contract.
 
         The caller must capture all selected and required held/pending contract
@@ -251,6 +251,10 @@ class PaperLane:
             else:
                 commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
                 reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
+                if reason is None and premium_entry_gate is not None:
+                    reason=premium_entry_gate(c)
+                    if reason:
+                        self.entry_rejections[c["side"]]["PENDING:"+reason]+=1
             if reason:
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason=reason)
                 continue
@@ -360,6 +364,11 @@ class PaperLane:
             if not p:
                 self.entry_rejections[side][rejection]+=1
                 continue
+            if premium_entry_gate is not None:
+                rejection=premium_entry_gate(c)
+                if rejection:
+                    self.entry_rejections[side][rejection]+=1
+                    continue
             commitment=Commitment(k,r.get("sector"),side,p["one_lot_cash_inr"])
             reason=admission(self.limits,self.commitments(),commitment,self.net,correlation=correlation)
             if reason:

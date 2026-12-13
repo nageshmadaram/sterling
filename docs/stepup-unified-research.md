@@ -320,3 +320,33 @@ acceptance; the previous exact commit 447f1cd67cf6ea031e5b690989c6c4b2fdcd3709
 passed CI 48823494907. Runtime evidence from an older deployed commit does not
 validate this branch. Verify the intended runtime release before collecting
 any actual-session evidence.
+
+### Opt-in premium entry challenger
+
+The default paper strategy remains unchanged. An explicitly configured
+`friction.premium_entry_filter` in alternative replay settings enables an
+independent comparison using the existing `sensitivity` command and the
+same recorded market observations, source revision, capital and costs.
+Do not change other settings in that comparison.
+
+The filter requires exactly six fields: integer `window_seconds`,
+`min_span_seconds`, `max_gap_seconds`, `min_samples`, and positive finite
+fractions `min_move_fraction` and `max_extension_fraction`. The minimum
+move must be less than the maximum extension. No default values or
+profitability claims are provided. Freeze the settings before evaluation.
+Both bid and ask must confirm the minimum move from the oldest retained
+observation, neither may decline from the preceding observation, and
+the current ask must not exceed the specified extension from the observed
+window low. Identical source timestamps are not fresh observations; invalid
+or missing depth, changed contract identities and excessive gaps break
+continuity. Exact observed contract history is required again at the later
+entry proxy. This is a hypothesis about premium momentum and exhaustion,
+not a validated predictor. It does not change protection or exit rules.
+
+The output records the explicit filter settings and separate CE/PE rejection
+reasons. Pending filter cancellations are counted with a PENDING: prefix.
+Candidate-frame counts are not unique trades. The sensitivity report is
+research-only and missing alternative contract observations remain missing.
+Use a new capture at the pinned source revision, reproduce the baseline,
+then replay with only this opt-in filter enabled. Do not present a replay
+on the same sessions as independent out-of-sample validation.
