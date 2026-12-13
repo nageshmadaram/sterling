@@ -1173,6 +1173,18 @@ class PaperEntryChallenger(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(entry_confirmation_reason(intent,quote,at,self.controls),expected)
 
+    def test_inclusive_premium_thresholds_are_not_rejected_by_roundoff(self):
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import entry_confirmation_reason
+        intent=SimpleNamespace(decided=1000,reference_bid=100,reference_ask=100)
+        self.assertIsNone(entry_confirmation_reason(intent,{"bid":101,"ask":105},2000,self.controls))
+        self.assertIsNone(entry_confirmation_reason(intent,{"bid":115,"ask":120},2000,
+            {**self.controls,"min_bid_return":.15,"max_ask_return":.25}))
+        self.assertEqual(entry_confirmation_reason(intent,{"bid":100.95,"ask":105},2000,self.controls),
+                         "PREMIUM_MOMENTUM_UNCONFIRMED")
+        self.assertEqual(entry_confirmation_reason(intent,{"bid":101,"ask":105.05},2000,self.controls),
+                         "PREMIUM_ENTRY_EXHAUSTED")
+
     def test_retry_cannot_bridge_a_qualification_gap(self):
         lane=PaperEntryDepthRetry()._run_frames(gap=True)
         self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
