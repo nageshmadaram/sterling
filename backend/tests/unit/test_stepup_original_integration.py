@@ -174,7 +174,7 @@ class ObservedHistoryStructure(unittest.TestCase):
         from pathlib import Path
         with TemporaryDirectory() as d:
             root=Path(d)/"data"
-            with patch.object(h,"state_path",return_value=root):
+            with patch.object(h,"state_path",return_value=root), patch.object(h,"_verify_card_path"):
                 self.assertEqual(h.save("a"*24,"2026-12-11",[]),"NO_QUALIFIED_OBSERVATIONS")
                 self.assertFalse(root.exists())
                 result=h.load("a"*24,"2026-12-11")
@@ -187,7 +187,7 @@ class ObservedHistoryStructure(unittest.TestCase):
         from pathlib import Path
         import json
         with TemporaryDirectory() as d:
-            with patch.object(h,"state_path",return_value=Path(d)/"data"):
+            with patch.object(h,"state_path",return_value=Path(d)/"data"), patch.object(h,"_verify_card_path"):
                 path=h._directory("a"*24,create=True)/"2026-12-11.json"
                 doc=h._empty("2026-12-11","a"*24)
                 doc["active_state_restorable"]=True
@@ -600,7 +600,7 @@ class QualificationAuditContract(unittest.TestCase):
         def evidence(r):
             return h.audit_rows({"signal_source":"original","market_open":True,"live_execution":False,
                 "session_date":day,"evaluated_at":at,"unified":{"audit":[r]}})
-        with TemporaryDirectory() as d, patch.object(h,"state_path",return_value=Path(d)/"data"), patch.object(h,"MIN_FREE",0):
+        with TemporaryDirectory() as d, patch.object(h,"state_path",return_value=Path(d)/"data"), patch.object(h,"MIN_FREE",0), patch.object(h,"_verify_card_path"):
             self.assertEqual(h.save("a"*24,day,[],audit=evidence(row)),"SAVED")
             saved=h.load("a"*24,day)
             self.assertEqual(saved["rows"],[])
@@ -1785,3 +1785,52 @@ class OriginalPathCoverage(unittest.TestCase):
         report["ticker_invalid_seeded"]=0
         report["ticker_invalid_paths"]={}
         self.assertEqual(issues_for_coverage(report),[])
+
+
+class ObservedHistoryCardBoundary(unittest.TestCase):
+    """Filesystem fixtures only; no access to the installed operator card."""
+    def test_missing_card_marker_refuses_history_before_allocating_state(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app.services import stepup_next_observed_history as h
+        with TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            target=home/"data"
+            with patch.object(h.Path,"home",return_value=home), \
+                 patch.object(h,"state_path",return_value=target):
+                with self.assertRaisesRegex(ValueError,"card configuration required"):
+                    h._directory("a"*24,create=True)
+                self.assertFalse(target.exists())
+                with self.assertRaisesRegex(ValueError,"card configuration required"):
+                    h.load("a"*24,"2026-12-11")
+
+    def test_nested_path_guard_runs_before_creation(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app.services import stepup_next_observed_history as h
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"data"
+            child=root/"stepup-next-observed"
+            def guard(path):
+                if path==child:
+                    raise ValueError("wrong filesystem")
+            with patch.object(h,"state_path",return_value=root), \
+                 patch.object(h,"_verify_card_path",side_effect=guard):
+                with self.assertRaisesRegex(ValueError,"wrong filesystem"):
+                    h._directory("a"*24,create=True)
+                self.assertFalse(child.exists())
+
+    def test_symlinked_history_subdirectory_is_never_followed(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app.services import stepup_next_observed_history as h
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"data"
+            root.mkdir()
+            external=Path(tmp)/"external"
+            external.mkdir()
+            (root/"stepup-next-observed").symlink_to(external,target_is_directory=True)
+            with patch.object(h,"state_path",return_value=root), patch.object(h,"_verify_card_path"):
+                with self.assertRaisesRegex(ValueError,"unsafe observed history directory"):
+                    h._directory("a"*24,create=True)
+                self.assertEqual(list(external.iterdir()),[])
