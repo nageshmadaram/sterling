@@ -261,7 +261,11 @@ class PaperLane:
         """
         reason=original_exit_reason(original_outcomes,p.intent.key,p.intent.ident[1])
         controls=self.target_extension_controls
-        if controls is None or reason!="ORIGINAL_TARGET_OBSERVED":
+        if controls is None:
+            return reason
+        if reason!="ORIGINAL_TARGET_OBSERVED":
+            if p.extension_deadline is not None:
+                return reason or "TARGET_EXTENSION_EVIDENCE_LOST"
             return reason
         at=ms(receipt)
         guard=p.premium_guard
