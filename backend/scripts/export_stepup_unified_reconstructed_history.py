@@ -46,6 +46,7 @@ def replay_with_qualifications(capture,manifest,collect):
             or read(capture/"manifest.json")!=manifest):
         raise ValueError("capture or pinned source changed")
     session,_=make_session(manifest,read(master_path))
+    known=clock(manifest["master_received"])
     if session.original is None:
         raise ValueError("original Unified engine required")
     with (capture/"frames.jsonl").open(encoding="utf-8") as handle:
@@ -55,17 +56,22 @@ def replay_with_qualifications(capture,manifest,collect):
             frame=json.loads(line)
             if frame["sequence"]!=i:
                 raise ValueError("capture sequence mismatch")
-            receipt=clock(frame["underlying_received"])
+            started,receipt=clock(frame["underlying_started"]),clock(frame["underlying_received"])
+            option_started,option_received=clock(frame["option_started"]),clock(frame["option_received"])
+            if not known<=started<=receipt<=option_started<=option_received:
+                raise ValueError("capture clock mismatch")
+            usable=(receipt-started).total_seconds()<=10
+            if frame["underlying_usable"] is not usable:
+                raise ValueError("capture usability mismatch")
             requested=session.observe_underlyings(
-                frame["underlyings"] if frame["underlying_usable"] else {},
-                receipt,**frame["underlying_ticker"])
-            if requested!=frame["requested_options"]:
+                frame["underlyings"] if usable else {},receipt,**frame["underlying_ticker"])
+            recorded=frame["requested_options"]
+            if not isinstance(recorded,list) or len(recorded)!=len(set(recorded)) or requested!=recorded:
                 raise ValueError("frozen option request mismatch")
             collect(session,receipt)
             recorded=set(frame["requested_options"])
             quotes={k:v for k,v in frame["options"].items() if k in recorded}
-            session.receive_options(quotes,clock(frame["option_started"]),clock(frame["option_received"]),
-                                    **frame["option_ticker"])
+            session.receive_options(quotes,option_started,option_received,**frame["option_ticker"])
     replay=session.finish()
     replay.update(capture_completed=True,manifest_sha256=manifest_hash,frames_sha256=frames_hash)
     if (replay!=report or digest(master_path)!=master_hash
@@ -122,7 +128,10 @@ def recover(capture):
     report=replay_with_qualifications(capture,manifest,collect)
     if report!=original:
         raise ValueError("capture does not reproduce its frozen report")
-    if digest(capture/"manifest.json")!=report["manifest_sha256"] or digest(capture/"frames.jsonl")!=report["frames_sha256"]:
+    if (digest(capture/"manifest.json")!=report["manifest_sha256"]
+            or digest(capture/"frames.jsonl")!=report["frames_sha256"]
+            or digest(capture/"master.json")!=manifest["master_sha256"]
+            or read(capture/"report.json")!=original):
         raise ValueError("capture changed during recovery")
     issues=issues_for_coverage(report)
     if clock(report["first_receipt"]).time()>time(9,16):
