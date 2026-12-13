@@ -288,9 +288,22 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     # When context is unavailable still request already-held
                     # contracts; no new signal is introduced from stale rows.
                     choices=checked["unified"] if not latest["feed_blocked"] and not state.get("error") and now.hour*60+now.minute<900 else []
+                    advancing=False
                     try:
-                        master,_,_=await client.get_strategy_instrument_catalog()
-                        selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
+                        try:
+                            master,_,_=await client.get_strategy_instrument_catalog()
+                        except HTTPException:
+                            raise
+                        except Exception:
+                            # Catalog outage: continue protecting existing signal
+                            # contracts using their exact retained identities.
+                            master=None
+                        if master is None:
+                            choices=[]
+                            selected_contracts={}
+                            required=current["lane"].required_contracts()
+                        else:
+                            selected_contracts,required=manual.select_frame(choices,catalog,master,date.fromisoformat(day),config["segments"],current["lane"])
                         started=datetime.now(IST)
                         try:
                             quotes=await paced_quote(client,quote_scope,sorted(required)) if required else {}
@@ -321,7 +334,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         if rechecked["feed_blocked"] or state.get("error") or receipt.hour*60+receipt.minute>=900 or session_phase(receipt,exchange="NSE")!="continuous":
                             final={**final,"unified":[],"raw_watches":[]}
                         # Check selected contract still matches the later spot.
-                        option_idx=index_master(master)
+                        option_idx=index_master(master) if master is not None else {}
                         for r in final["unified"]:
                             c=selected_contracts.get(r["key"])
                             fresh_c=select_contract(catalog[r["key"]],r,option_idx,date.fromisoformat(day),config["segments"]) if c else None
@@ -330,12 +343,16 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         observed=clock(state["last_context_receipt_at"]) if state.get("last_context_receipt_at") else started
                         if receipt.date().isoformat()!=day or not isinstance(quotes,dict):
                             raise ValueError("invalid option frame")
+                        advancing=True
                         adopted=manual.evaluate_frame(current,choices,final,rechecked["rows"],selected_contracts,required,quotes,
                             observed,started,receipt,book,plan,ticker_state["book"].observed_outcomes())
                     except HTTPException:
                         raise
                     except Exception:
-                        current["blocked"]=True
+                        # Only an exception during state mutation is terminal:
+                        # pre-frame broker/validation failures can be retried.
+                        if advancing:
+                            current["blocked"]=True
                         adopted=manual.unavailable(state,"ADOPTED_FRAME_UNAVAILABLE")
                         current["report"]=adopted
                 if current is not None and adopted.get("received_at"):
