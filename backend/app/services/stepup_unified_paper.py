@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from collections import Counter
 from datetime import time
 from app.services.stepup_adaptive import UnderlyingProtection, LongPremiumProtection
+from app.services.stepup_unified_premium_trail import ObservedPremiumTrail, validate_config as validate_trail_config
 from app.services.stepup_dynamic_book import ms, clock
 from app.services.stepup_unified import POLICIES
 from app.services.stepup_unified_options import preview, MAX_QUOTE_AGE_MS
@@ -70,7 +71,7 @@ class Position:
     entry_fee: float
     entry_at: int
     underlying: UnderlyingProtection
-    premium_guard: LongPremiumProtection
+    premium_guard: LongPremiumProtection | ObservedPremiumTrail
     last_quote: int
     exit_reason: str | None = None
     exit_at: int | None = None
@@ -123,7 +124,7 @@ def excursion_summary(trades):
 
 
 class PaperLane:
-    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction):
+    def __init__(self, policy, limits, *, slippage_bps, premium_risk_fraction, max_spread_fraction, premium_trailing=None):
         if policy not in (*POLICIES, 'sectoral'):
             raise ValueError("unknown Unified policy")
         if not number(slippage_bps) or not 0<=slippage_bps<=100:
@@ -135,6 +136,7 @@ class PaperLane:
         self.policy,self.limits=policy,limits
         self.slippage_bps=slippage_bps
         self.risk_fraction=premium_risk_fraction
+        self.premium_trailing=validate_trail_config(premium_trailing) if premium_trailing is not None else None
         self.max_spread=max_spread_fraction
         self.slip=slippage_bps/10000
         self.pending={}
@@ -223,6 +225,8 @@ class PaperLane:
             if mark is None or mark[1]<pos.last_quote:
                 prior_mark_complete=False
                 pos.excursion_missing_frames+=1
+                if isinstance(pos.premium_guard,ObservedPremiumTrail):
+                    pos.premium_guard.break_continuity()
                 continue
             sell=mark[0]*(1-self.slip)
             mark_net=(sell-pos.premium)*contract["lot_size"]-pos.entry_fee-fees(contract,"SELL",sell)
@@ -261,7 +265,9 @@ class PaperLane:
             try:
                 guard=UnderlyingProtection.start(side,row["ltp"],row["stop"],row["target"])
                 premium=p["ask"]*(1+self.slip)
-                premium_guard=LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+                premium_guard=(LongPremiumProtection.start(premium,c["lot_size"],risk_fraction=self.risk_fraction)
+                               if self.premium_trailing is None else
+                               ObservedPremiumTrail(premium,c["lot_size"],self.risk_fraction,self.premium_trailing))
             except (ValueError,TypeError,KeyError):
                 self.emit("ENTRY_CANCELLED",at,intent.ident,reason="INVALID_CURRENT_GEOMETRY")
                 continue
@@ -272,6 +278,8 @@ class PaperLane:
             sell=p["bid"]*(1-self.slip)
             mark_net=(sell-premium)*c["lot_size"]-position.entry_fee-fees(c,"SELL",sell)
             position.observe_excursion(mark_net,position.last_quote)
+            if isinstance(position.premium_guard,ObservedPremiumTrail):
+                position.premium_guard.seed(mark_net,position.last_quote)
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
         self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
@@ -291,6 +299,8 @@ class PaperLane:
                        "sell_price_proxy":sell,"gross":gross,"net":net,"exit_reason":p.exit_reason,
                        "entry_delay_ms":p.entry_at-p.intent.decided,"exit_delay_ms":at-p.exit_at,
                        **p.excursion_result(net)}
+                if isinstance(p.premium_guard,ObservedPremiumTrail):
+                    trade["premium_trailing_evidence"]=p.premium_guard.evidence()
                 self.trades.append(trade)
                 del self.positions[k]
                 self.emit("PAPER_CLOSED",at,p.intent.ident,trade=trade)
@@ -315,7 +325,9 @@ class PaperLane:
                 p.last_quote=q[1]
                 sell=q[0]*(1-self.slip)
                 liquidation=(sell-p.premium)*c["lot_size"]-p.entry_fee-fees(c,"SELL",sell)
-                reason=p.premium_guard.observe(liquidation)
+                reason=(p.premium_guard.observe(liquidation,q[1])
+                        if isinstance(p.premium_guard,ObservedPremiumTrail)
+                        else p.premium_guard.observe(liquidation))
                 if reason:
                     self.exit(p,reason,at)
             elif at-p.last_quote>30_000:
@@ -414,6 +426,7 @@ class PaperLane:
                 "mark_frames":self.mark_frames,"missing_mark_frames":self.missing_mark_frames,
                 "session_halted":self.session_halted,"peak_cash_committed":self.peak_committed,
                 "peak_positions":self.peak_positions,"by_side":side_metrics,
+                **({"premium_trailing":dict(self.premium_trailing)} if self.premium_trailing is not None else {}),
                 "observed_excursions":excursion_summary(self.trades),
                 "event_counts":dict(Counter(e["kind"] for e in self.events)),
                 "entry_rejection_observations_by_side":{side:dict(counts) for side,counts in self.entry_rejections.items()},

@@ -350,3 +350,33 @@ research-only and missing alternative contract observations remain missing.
 Use a new capture at the pinned source revision, reproduce the baseline,
 then replay with only this opt-in filter enabled. Do not present a replay
 on the same sessions as independent out-of-sample validation.
+
+### Opt-in observed premium variation trailing challenger
+
+The existing fixed 1R activation / 0.5R distance guard remains the default.
+For a new baseline capture at this revision, the sensitivity replay can
+change only `friction.premium_trailing` to an explicit six-field object:
+`activation_r`, `min_distance_r`, `max_distance_r`,
+`variation_multiplier`, integer `min_changes` and integer
+`max_gap_seconds`. No optimized settings are asserted or supplied.
+The initial premium risk fraction and all other inputs remain common.
+
+The challenger estimates recent sampled net-liquidation variation as the
+median absolute successive change divided by the original risk budget.
+The trailing distance is that measure times the multiplier, bounded by the
+explicit minimum and maximum distances. An existing stop is evaluated
+before tightening; tightening occurs only at a new observed high with
+enough continuous observations and sufficient activation profit.
+A committed stop never loosens, including after missing depth or a long
+gap. No intervening highs, guaranteed fills, or annualized volatility are
+inferred. The original underlying stop/target, portfolio and time exits
+continue to apply, so this is a premium overlay comparison only.
+
+Each closed challenger trade records its final committed stop, initial
+risk, observed guard peak, stage, last distance and tightening count.
+Compare costed net expectancy, sampled MFE/MAE, profit giveback, drawdown
+and exit delay with the exact baseline. Insufficient samples can delay
+trailing, and a wider distance may increase giveback; the hypothesis
+requires independent future sessions before any promotion. The same
+configuration must be frozen before replay comparisons. Do not combine
+this filter with premium entry changes in the first ablation.
