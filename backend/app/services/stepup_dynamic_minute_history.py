@@ -70,6 +70,17 @@ def _read(fd,scope,day):
     if (len(keys)>MAX_KEYS or not keys or not set(doc["bars"])<=keys
             or not set(doc["errors"])<=keys or set(doc["bars"])&set(doc["errors"])):
         raise ValueError("invalid archive coverage")
+    if doc.get("membership")!="CURRENT_UNIVERSE_PROXY":
+        raise ValueError("invalid retrospective universe provenance")
+    report=doc.get("report")
+    if report is not None:
+        if (not isinstance(report,dict) or report.get("research_only") is not True
+                or report.get("actionable") is not False or report.get("live_execution") is not False
+                or not isinstance(report.get("rows"),list) or len(report["rows"])>MAX_ROWS
+                or any(not isinstance(r,dict) or r.get("actionable") is not False
+                       or r.get("live_execution") is not False or r.get("data_eligible") is not False
+                       or r.get("status")!="HISTORICAL" for r in report["rows"])):
+            raise ValueError("invalid research report boundary")
     return doc
 
 
@@ -200,6 +211,7 @@ def replay(doc):
     start=signals._hms_to_epoch(day,"09:15:00")
     bars=doc["bars"]
     by_symbol={}
+    replay_errors={}
     signals_at={}
     for key,item in doc["supported"].items():
         if key not in bars:
@@ -210,9 +222,13 @@ def replay(doc):
         parsed=[(start+i*60,"",bar["open"] if i==0 else None,None,None,p)
                 for i,p in enumerate(bar["closes"])]
         audit=[]
-        records=replay_completed_minutes(item["symbol"],day,parsed,gate_audit=audit,explicit_type=item["kind"])
-        if records is None:
-            raise ValueError("saved minute grid invalid")
+        try:
+            records=replay_completed_minutes(item["symbol"],day,parsed,gate_audit=audit,explicit_type=item["kind"])
+            if records is None:
+                raise ValueError("saved minute grid invalid")
+        except (ValueError,TypeError,KeyError,ArithmeticError,RuntimeError):
+            replay_errors[key]="LADDER_REPLAY_UNAVAILABLE"
+            continue
         by_symbol[key]={"transitions":len(audit),
             "confirmation_pending":sum(x["confirmation"]=="WAIT" for x in audit),
             "momentum_failed":sum(x["momentum"]=="FAIL" for x in audit),
@@ -266,7 +282,7 @@ def replay(doc):
             row["rank"]=rank
     rows.sort(key=lambda r:(r["qualified_at"],r["key"]),reverse=True)
     return {"rows":rows[:MAX_ROWS],"row_count":len(rows),"row_cap_reached":len(rows)>MAX_ROWS,
-            "context_counts":counts,"context_reasons":reasons,"gate_audit_by_symbol":by_symbol,
+            "context_counts":counts,"context_reasons":reasons,"gate_audit_by_symbol":by_symbol,"replay_errors":replay_errors,
             "candidate_covered":len(by_symbol),"reference_covered":sum(k in bars for k in doc["references"].values()),
             "research_only":True,"actionable":False,"live_execution":False}
 
@@ -278,7 +294,7 @@ def public(doc,day,reason=None):
     if doc is None:
         return {**base,"status":"NOT_RETAINED","report":None}
     pending=set(doc["listings"])-set(doc["bars"])-set(doc["errors"])
-    return {**base,"status":"RECOVERING" if pending else "FINALIZATION_PENDING" if doc["report"] is None else "PARTIAL" if doc["errors"] or doc["unsupported"] or doc["quarantined_count"] else "COMPLETE",
+    return {**base,"status":"RECOVERING" if pending else "FINALIZATION_PENDING" if doc["report"] is None else "PARTIAL" if doc["errors"] or doc["unsupported"] or doc["quarantined_count"] or doc["report"].get("replay_errors") else "COMPLETE",
             "membership":doc["membership"],"membership_as_of":doc["membership_as_of"],
             "universe_fingerprint":doc["universe_fingerprint"],"classification_digest":doc["classification_digest"],
             "candidate_count":doc["candidate_count"],"supported_count":len(doc["supported"]),
