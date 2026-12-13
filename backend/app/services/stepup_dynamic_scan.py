@@ -491,7 +491,45 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                 "adopted_config_status":adopted_config_status,
                 "adopted_history_status":result["adopted_history_status"],
             }
+        # Publish only completed, supervisor-owned Unified evaluations.
+        # The read endpoint never enters the scanner lock or acquires a broker client.
+        if source=="original" and mode=="unified" and not include_previews:
+            state["read_snapshot"]=result
         return result
+
+
+def read_unified_snapshot(user, account_id):
+    """Return the last completed account-scoped evaluation, without scanning."""
+    now=datetime.now(IST)
+    day=now.date().isoformat()
+    open_now=(session_phase(now,exchange="NSE")=="continuous")
+    empty={"session_date":day,"market_open":open_now,"evaluated_at":None,
+           "signal_source":"original","mode":"unified","watches":[],
+           "original_ticker":None,"adopted_unified":None,"unified":None,
+           "fresh_count":0,"reference_count":0,"classification_issue":None,
+           "live_execution":False,"research_only":True,"profitability_verified":False}
+    acct,reason=stepup_signals._connection_reason(user)
+    if acct is None or str(acct.id)!=account_id or reason:
+        return {**empty,"reason":reason or "ACCOUNT_CHANGED"}
+    stamp=acct.last_login_at_ms
+    if not stepup_signals._account_matches(user.user_id,account_id,stamp):
+        return {**empty,"reason":"ACCOUNT_CHANGED"}
+    if not open_now:
+        return {**empty,"reason":"MARKET_CLOSED_USE_RECORDED_HISTORY"}
+    key=universe.config_key(user.user_id,account_id)
+    state=_states.get(key)
+    if not state or state["identity"][:2]!=(day,stamp):
+        return {**empty,"reason":"WAITING_FOR_BACKGROUND_SNAPSHOT"}
+    snapshot=state.get("read_snapshot")
+    if not snapshot or not snapshot.get("market_open"):
+        return {**empty,"reason":"WAITING_FOR_BACKGROUND_SNAPSHOT"}
+    try:
+        age=ms(now)-ms(clock(snapshot["evaluated_at"]))
+    except (ValueError,TypeError,KeyError,OverflowError):
+        return {**empty,"reason":"BACKGROUND_SNAPSHOT_INVALID"}
+    if not 0<=age<=20_000:
+        return {**empty,"reason":"BACKGROUND_SNAPSHOT_STALE"}
+    return snapshot
 
 
 def runtime_status(user, account_id):
