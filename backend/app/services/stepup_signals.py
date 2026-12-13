@@ -886,7 +886,7 @@ def _next_minute_refresh_due(runner: SessionRunner, now: datetime) -> bool:
     return any(runner.next_book.minute_proxy_as_of.get(sym)!=close for sym in STEPUP_UNIVERSE_42)
 
 
-async def get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None) -> dict[str, Any]:
+async def get_history(user: UserContext, session_date: str, *, account_id: Optional[str] = None, minute_only: bool = False, refresh: bool = False) -> dict[str, Any]:
     """Independent historical query; never replaces the live runner or subscribes."""
     now = datetime.now(IST)
     empty = {"session_date": session_date, "reason": None, "next_strategy": None}
@@ -922,11 +922,32 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
     acct_id = str(acct.id)
     original_stamp = getattr(acct, "last_login_at_ms", None)
     book = StepUpNextBook(session_date)
-    loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
-    await asyncio.to_thread(book.restore_history, loaded)
-    # Retain observations even if the broker session is expired. Minute
-    # reconstruction, unlike local tape access, requires a live entitlement.
-    if reason is None:
+    from app.services import stepup_minute_history_cache as cache
+    scope = stepup_tape.scope_digest(user.user_id, acct_id)
+    cache_status = "NOT_RETAINED"
+    cached = None
+    if not minute_only:
+        loaded = await asyncio.to_thread(stepup_tape.load_session_tape, session_date, user.user_id, acct_id)
+        await asyncio.to_thread(book.restore_history, loaded)
+    try:
+        cached = await asyncio.to_thread(cache.load, scope, session_date)
+        if cached is not None:
+            book.minute_proxy.update(cached)
+            book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in cached})
+            cache_status = "RETAINED"
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        cache_status = "CACHE_UNAVAILABLE"
+    missing = set(STEPUP_UNIVERSE_42)-set(book.minute_proxy)
+    # A cache hit never needs broker access. Explicit retry only fills gaps.
+    # Avoid historical broker traffic during the live capture window.
+    recovery_window = not (time(9,0) <= now.time() < time(15,30) and is_trading_day(now.date(),"NSE"))
+    if not missing:
+        reason = None
+    elif minute_only and not recovery_window and reason is None:
+        reason = "HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET"
+    elif cached is not None and not refresh:
+        reason = "HISTORICAL_BROKER_DATA_PARTIAL"
+    elif reason is None:
         try:
             client = await accounts.acquire_client(acct)
             stamp = original_stamp
@@ -935,7 +956,7 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
             tokens = await _resolve_tokens(client)
             sem = asyncio.Semaphore(_HISTORICAL_CONCURRENCY)
             for sym in STEPUP_UNIVERSE_42:
-                if sym not in tokens:
+                if sym in missing and sym not in tokens:
                     book.minute_proxy_errors[sym] = "Instrument token unavailable"
 
             async def replay_one(sym, token):
@@ -960,9 +981,17 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
                         book.minute_proxy_errors[sym] = "Historical request or replay failed"
                         _log.debug("StepUp history minute series unavailable for %s", sym)
 
-            await asyncio.gather(*(replay_one(sym, token) for sym, token in tokens.items()))
+            await asyncio.gather(*(replay_one(sym, token) for sym, token in tokens.items() if sym in missing))
             if not _account_matches(user.user_id, acct_id, stamp, client):
                 return {**empty, "reason": "ACCOUNT_CHANGED"}
+            if book.minute_proxy and day<now.date():
+                try:
+                    retained=await asyncio.to_thread(cache.save,scope,session_date,book.minute_proxy)
+                    book.minute_proxy.update(retained)
+                    book.minute_proxy_as_of.update({sym:session_date+"T15:30:00+05:30" for sym in retained})
+                    cache_status="RETAINED"
+                except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                    cache_status="CACHE_WRITE_UNAVAILABLE"
             if not book.minute_proxy:
                 reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
             elif len(book.minute_proxy) < len(STEPUP_UNIVERSE_42):
@@ -974,7 +1003,11 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
             or current.is_paper or accounts.is_sim_account(current)
             or getattr(current, "last_login_at_ms", None) != original_stamp):
         return {**empty, "reason": "ACCOUNT_CHANGED"}
-    return {**empty, "reason": reason, "next_strategy": book.snapshot(now, market_open=False)}
+    for sym in set(STEPUP_UNIVERSE_42)-set(book.minute_proxy):
+        book.minute_proxy_errors.setdefault(sym,"Completed minute coverage unavailable")
+    result=book.snapshot(now,market_open=False)
+    result["minute_cache_status"]=cache_status
+    return {**empty,"reason":reason,"next_strategy":result}
 
 
 async def get_signals(
