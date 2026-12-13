@@ -312,3 +312,21 @@ describe('compact StepUp history',()=>{
     expect(mockGet.mock.calls.filter(([p])=>String(p).includes('/stepup/signals?'))).toHaveLength(1);
   });
 });
+
+it('preserves distinct exchange-qualified underlying identities in both layouts',async()=>{
+  const day=today();
+  const rows=['NSE','BSE'].map((exchange,i)=>({observation_id:exchange+'-1',mode:'unified',key:exchange+':TEST',symbol:'TEST',sector:null,watch_side:'CE',ltp:100+i,entry:100+i,stop:98,target:104,reward_risk:2,rank:i+1,qualified_at:day+'T10:00:00+05:30',received_at:day+'T10:00:00+05:30',actionable:false,outcome:'NOT_TRACKED'}));
+  mockGet.mockImplementation(async(path:string)=>{
+    if(path.includes('next-observed-history?'))return {session_date:day,rows,reason:null,live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false};
+    throw Error('Unexpected request '+path);
+  });
+  const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const {container}=render(<QueryClientProvider client={qc}><StepUpObservedHistory day={day} mode="unified"/></QueryClientProvider>);
+  await screen.findByText('2 signals');
+  expect(screen.getByText('NSE:TEST')).toBeTruthy();
+  expect(screen.getByText('BSE:TEST')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Switch to card view'}));
+  expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(2);
+  expect(screen.getByText(/NSE:TEST/)).toBeTruthy();
+  expect(screen.getByText(/BSE:TEST/)).toBeTruthy();
+});
