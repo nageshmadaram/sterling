@@ -37,3 +37,24 @@ def configure_runtime(root, component, env=None):
     env["PYTHONPYCACHEPREFIX"]=str(paths["cache"]/"pycache")
     env["PYTHONDONTWRITEBYTECODE"]="1"
     return True
+
+
+def main():
+    import argparse
+    import subprocess
+    import sys
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root",type=Path)
+    parser.add_argument("component",choices=("backend","web","deploy"))
+    args=parser.parse_args()
+    try:
+        configured=configure_runtime(args.root,args.component)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        print("SERVICE_STORAGE_BLOCKED",file=sys.stderr)
+        return 2
+    print("CARD" if configured else "PORTABLE")
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
