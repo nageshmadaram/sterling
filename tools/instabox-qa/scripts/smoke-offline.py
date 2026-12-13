@@ -61,6 +61,39 @@ def main():
         checked(WORKER, dataset, out)
         after = {p: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns) for p in files}
         require(before == after, "Checkpoint recovery rewrote completed work")
+        # Run independent sequential and parallel replays against identical
+        # non-flat deterministic input. Compare every checkpoint and summary.
+        varied = [[r[0], 100+(i%31)/10, 101+(i%31)/10,
+                   99+(i%31)/10, 100.2+(i%31)/10, 100+i]
+                  for i,r in enumerate(rows)]
+        data["contracts"] = [
+            dict(data["contracts"][0], option_symbol=f"SYNTHETIC26DEC{k}PE",
+                 underlying_rows=varied, option_rows=varied)
+            for k in (100,110,120)]
+        dataset.write_text(json.dumps(data, allow_nan=False))
+        serial = path / "serial"
+        parallel = path / "parallel"
+        checked(WORKER, dataset, serial, "--workers", "1")
+        first = subprocess.run([sys.executable, "-I", str(WORKER), str(dataset),
+                                str(parallel), "--workers", "4", "--max-new-checkpoints", "4"],
+                                capture_output=True, text=True)
+        print(first.stdout, end="")
+        require(first.returncode == 75, "Parallel batch did not yield")
+        # CI must exercise actual multi-process computation, not just a fallback.
+        import re
+        match = re.search(r"REPLAY_WORKERS=(\d+)", first.stdout)
+        require(match is not None, "Missing worker count")
+        if __import__("os").environ.get("STERLING_REQUIRE_PARALLEL_SMOKE") == "1":
+            require(int(match.group(1)) >= 2, "CI did not exercise parallel computation")
+        partial = {p: (p.read_bytes(),p.stat().st_mtime_ns) for p in parallel.glob("*/*.json")}
+        require(len(partial) == 4, "Parallel batch checkpoint count mismatch")
+        checked(WORKER, dataset, parallel, "--workers", "4", "--max-new-checkpoints", "4")
+        require(all((p.read_bytes(),p.stat().st_mtime_ns)==old for p,old in partial.items()),
+                "Parallel recovery rewrote completed checkpoints")
+        def outputs(folder):
+            return {str(p.relative_to(folder)):json.loads(p.read_text()) for p in folder.glob("*/*.json")}
+        require(outputs(serial) == outputs(parallel), "Parallel results differ from sequential reference")
+        print("PARALLEL_SEQUENTIAL_PARITY=PASS")
     print("OFFLINE_SYNTHETIC_SMOKE=PASS; profitability and live trading remain unverified")
 
 

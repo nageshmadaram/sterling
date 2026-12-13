@@ -226,8 +226,8 @@ def remote(action, sha, digest):
             python = ROOT / "backend/.venv/bin/python"
             if not python.is_file():
                 raise ValueError("Dedicated backend/.venv is not provisioned")
-            # No inherited broker/production environment. One CPU-bound replay
-            # at a time per job; cap BLAS thread fan-out.
+            # No inherited broker/production environment. Up to four bounded
+            # processes within one job; cap BLAS thread fan-out.
             env = {"PATH": "/usr/bin:/bin", "HOME": str(job), "LANG": "C.UTF-8",
                    "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
                    "MKL_NUM_THREADS": "1", "STERLING_LIVE_EXECUTION": "0"}
@@ -236,7 +236,8 @@ def remote(action, sha, digest):
                 fcntl.flock(compute, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return subprocess.call(["timeout", "--kill-after=15s", "10m", str(python),
                 "-I", str(ROOT / "backend/scripts/offline_snapback_replay.py"),
-                    str(dataset), str(results), "--max-new-checkpoints", str(BATCH_CHECKPOINTS)], cwd=job, env=env)
+                    str(dataset), str(results), "--max-new-checkpoints", str(BATCH_CHECKPOINTS),
+                    "--workers", "4"], cwd=job, env=env)
         else:
             raise ValueError("Unsupported remote action")
     return 0
