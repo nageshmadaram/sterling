@@ -210,6 +210,23 @@ class ObservedHistoryStructure(unittest.TestCase):
             self.assertEqual(h.observation_rows(snapshot,1),[])
 
 
+class ObservedHistoryWriteValidation(unittest.TestCase):
+    def test_invalid_rows_rejected_before_history_directory_allocation(self):
+        from app.services import stepup_next_observed_history as h
+        base={"mode":"unified","watch_side":"CE","observation_id":"a"*64,
+              "actionable":False,"outcome":"NOT_TRACKED"}
+        with patch.object(h,"_directory") as directory:
+            for row in ({**base,"actionable":True},
+                        {**base,"observation_id":"bad"},
+                        {**base,"outcome":"FILLED"},
+                        base):
+                with self.subTest(row=row), self.assertRaises(ValueError):
+                    h.save("a"*24,"2026-12-11",[row])
+            with self.assertRaises(ValueError):
+                h.save("a"*24,"2026-12-11",[],audit=[{}])
+            directory.assert_not_called()
+
+
 class SupervisorEnrollment(unittest.TestCase):
     def test_regular_preopen_enrolls_only_current_real_account(self):
         from app.services import db, stepup_dynamic_scan as scan
