@@ -621,6 +621,26 @@ class ObservedHistoryFailureStatus(unittest.IsolatedAsyncioTestCase):
         save.assert_not_called()
 
 
+class UsableOptionDepthCoverage(unittest.TestCase):
+    """Coverage counters are not market data or realized fills."""
+    def test_requested_quotes_do_not_establish_usable_side_coverage(self):
+        report={"coverage":{
+            "candidate_observations":10,"fresh_candidate_observations":10,
+            "paired_candidate_observations":10,"reference_observations":10,
+            "ready_reference_observations":10,"sector_mapping_coverage":1.0,
+            "identity_quarantined":0,"invalid_option_depth":2,
+            "option_sides":{"CE":{"requested":10,"missing":3,"invalid_depth":0},
+                            "PE":{"requested":10,"missing":8,"invalid_depth":2}}}}
+        issues=issues_for_coverage(report)
+        self.assertIn("CE_OPTION_VALID_DEPTH_COVERAGE_LOW",issues)
+        self.assertIn("PE_OPTION_VALID_DEPTH_ABSENT",issues)
+        self.assertIn("INVALID_OR_STALE_OPTION_DEPTH",issues)
+        report["coverage"]["invalid_option_depth"]=0
+        report["coverage"]["option_sides"]={
+            side:{"requested":10,"missing":2,"invalid_depth":0}
+            for side in ("CE","PE")}
+        self.assertEqual(issues_for_coverage(report),[])
+
 class ContractIdentityRevalidation(unittest.TestCase):
     """Listing metadata fixtures only, not quotes, fills, or market evidence."""
 
