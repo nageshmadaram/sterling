@@ -2,6 +2,7 @@
 import asyncio
 from datetime import date, datetime, time
 import json
+from math import isclose
 import os
 import re
 import stat
@@ -17,6 +18,34 @@ MAX_BYTES=1024*1024
 COUNTS=("closed_trades","unresolved_positions","mark_frames","missing_mark_frames","peak_positions")
 METRICS=("net_closed_pnl","complete_net_pnl","net_expectancy","profit_factor","win_rate",
          "closed_trade_drawdown","observed_mark_drawdown","complete_mark_drawdown","peak_cash_committed","modeled_charges")
+
+
+def validate_policy_reconciliation(row,frames,issues):
+    """Reject internally contradictory paper performance summaries."""
+    closed=row["closed_trades"]
+    net=row["net_closed_pnl"]
+    charges=row["modeled_charges"]
+    if not number(net) or not number(charges) or charges<0:
+        raise ValueError("invalid closed P&L or charges")
+    if row["mark_frames"]+row["missing_mark_frames"]!=frames:
+        raise ValueError("mark frames do not reconcile")
+    if closed:
+        if not number(row["net_expectancy"]) or not isclose(row["net_expectancy"],net/closed,rel_tol=1e-9,abs_tol=1e-8):
+            raise ValueError("net expectancy does not reconcile")
+        if not number(row["win_rate"]):
+            raise ValueError("missing trade win rate")
+    elif net!=0 or charges!=0 or any(row[k] is not None for k in ("net_expectancy","win_rate","profit_factor")):
+        raise ValueError("zero trades cannot establish performance")
+    if row["unresolved_positions"]:
+        if row["complete_net_pnl"] is not None or "UNRESOLVED_PAPER_POSITIONS" not in issues:
+            raise ValueError("unresolved position mislabeled")
+    elif row["complete_net_pnl"]!=net:
+        raise ValueError("complete net P&L does not reconcile")
+    if row["missing_mark_frames"]:
+        if row["complete_mark_drawdown"] is not None or "MISSING_LIQUIDATION_MARKS" not in issues:
+            raise ValueError("missing marks mislabeled")
+    elif row["complete_mark_drawdown"]!=row["observed_mark_drawdown"]:
+        raise ValueError("complete mark drawdown does not reconcile")
 
 
 def validate_summary(doc,day,scope):
@@ -71,10 +100,7 @@ def validate_summary(doc,day,scope):
                 raise ValueError("invalid metric")
         if row["win_rate"] is not None and not 0<=row["win_rate"]<=1:
             raise ValueError("invalid win rate")
-        if row["unresolved_positions"] and row["complete_net_pnl"] is not None:
-            raise ValueError("unresolved position mislabeled")
-        if row["missing_mark_frames"] and row["complete_mark_drawdown"] is not None:
-            raise ValueError("missing marks mislabeled")
+        validate_policy_reconciliation(row,doc["frames"],doc["capture_issues"])
     if any(v!=set(policies) for v in grouped.values()):
         raise ValueError("incomplete comparison lanes")
     return doc
