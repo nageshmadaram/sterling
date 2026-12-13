@@ -28,6 +28,7 @@ from app.services.stepup_classification import validate_document
 from app.services.stepup_next_observed_history import _verify_card_path
 
 IST=ZoneInfo("Asia/Kolkata")
+ROOT=Path(__file__).resolve().parents[2]
 
 
 def require_private_directory(path):
@@ -96,6 +97,20 @@ def require_card_path(path):
     _verify_card_path(path)
 
 
+def research_process_paths(run_dir):
+    """Contain child-process temporary files and caches on the verified card."""
+    require_card_path(run_dir)
+    paths={}
+    for key,name in (("TMPDIR","tmp"),("XDG_CACHE_HOME","cache")):
+        path=run_dir/name
+        require_card_path(path)
+        paths[key]=str(require_private_directory(path))
+        require_card_path(path)
+    paths.update(TMP=paths["TMPDIR"],TEMP=paths["TMPDIR"],
+                 PYTHONPYCACHEPREFIX=str(Path(paths["XDG_CACHE_HOME"])/"pycache"))
+    return paths
+
+
 def preflight(config):
     """Validate local setup without database writes or broker requests."""
     if not isinstance(config,dict):
@@ -106,6 +121,7 @@ def preflight(config):
         raise ValueError("explicit operator market data authorization required")
     if os.environ.get("STERLING_LIVE_EXECUTION")!="0":
         raise ValueError("STERLING_LIVE_EXECUTION=0 required")
+    require_card_path(ROOT)
     if config.get("source_commit")!=source_commit():
         raise ValueError("configured source revision does not match checkout")
     if not isinstance(config.get("account_scope"),str) or not re.fullmatch(r"[0-9a-f]{24}",config["account_scope"]):
@@ -201,8 +217,8 @@ def run(config):
         raise ValueError("source database must be outside isolated research directory")
     env=os.environ.copy()
     env["STERLING_LIVE_EXECUTION"]="0"
-    env["STERLING_ROOT"]=str(Path(__file__).resolve().parents[2])
-    env["PYTHONPATH"]=str(Path(__file__).resolve().parents[1])+os.pathsep+env["STERLING_ROOT"]
+    env["STERLING_ROOT"]=str(ROOT)
+    env["PYTHONPATH"]=str(ROOT/"backend")+os.pathsep+env["STERLING_ROOT"]
     env["PYTHONDONTWRITEBYTECODE"]="1"
     env["GIT_OPTIONAL_LOCKS"]="0"
     lock_fd=os.open(base/".daily.flock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
@@ -227,6 +243,7 @@ def run(config):
             raise ValueError("storage reserve exhausted during snapshot")
         if datetime.now(IST).time()>=time(9,15):
             raise ValueError("snapshot preparation exceeded pre-open window; preserve attempt")
+        env.update(research_process_paths(run_dir))
         env["STERLING_STATE_ROOT"]=str(state)
         env["STERLING_DB_PATH"]=str(db)
         capture=run_dir/"capture"
@@ -238,14 +255,14 @@ def run(config):
         for k,arg in (("classification","--classification"),("universe_config","--universe-config")):
             if config.get(k):
                 command.extend([arg,str(Path(config[k]).expanduser().resolve(strict=True))])
-        subprocess.run(command,env=env,check=True)
+        subprocess.run(command,cwd=ROOT,env=env,check=True)
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
         require_card_path(run_dir)
         summary=run_dir/"summary.json"
         subprocess.run([sys.executable,"-m","scripts.publish_stepup_unified_summary",
                         "--capture",str(capture),"--output",str(summary),
-                        "--minimum-free-bytes",str(reserve)],env=env,check=True)
+                        "--minimum-free-bytes",str(reserve)],cwd=ROOT,env=env,check=True)
         # The research process never publishes into production by default.
         # An explicit operator-selected state root enables atomic no-overwrite
         # publication only for this verified scope.
