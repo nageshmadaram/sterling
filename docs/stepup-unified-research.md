@@ -402,8 +402,8 @@ Retrospective sensitivity cannot recover option depth for contracts that the
 baseline stopped holding. To capture both paths prospectively, freeze an
 optional `friction.prospective_challenger` object inside the existing research
 settings before starting an original-ticker capture. It contains only
-`entry_controls` and/or `trailing_controls` overrides, using the existing
-validated control schemas. At least one effective control must differ from
+`entry_controls`, `trailing_controls` and/or `target_extension_controls`
+overrides, using the validated control schemas. At least one effective control must differ from
 the baseline. There is no default challenger and no recommended threshold.
 
 Each Unified slippage scenario gets a separate paper lane with identical
@@ -421,3 +421,34 @@ capture latency, so do not treat concurrent results as a claim about the
 latency of a baseline-only collector. Predeclaration is not by itself
 independent holdout validation; no profitability or live eligibility
 is established.
+
+
+### Conditional target extension (prospective challenger only)
+
+The optional `friction.prospective_challenger.target_extension_controls`
+object has exactly two fields:
+
+- `min_locked_r`: positive multiple of the initial premium-risk budget that
+  must already be protected by the modeled premium trailing stop.
+- `max_extension_ms`: positive integer maximum extension duration, measured
+  from the original target observation receipt, not the next poll.
+
+No default values are selected. At the original target observation boundary,
+extension requires already-active premium trailing protection, a sufficiently
+recent previous option quote, a current eligible original ticker row in the
+same direction, and a price still on the favorable side of the position's
+original target. The target observation must follow the paper entry and have
+a valid same-session receipt clock. The deadline never resets. A later quote
+cannot retroactively authorize extension. After activation, fresh executable
+bid depth is required at each option observation boundary. Lost underlying
+eligibility, a directional reversal, a retracement through the original
+target, missing depth, loss of the recorded target outcome, the premium stop,
+the session loss limit or the extension/session deadline can trigger an
+exit intent. Liquidation still requires later observed executable depth.
+
+The original underlying target ledger and baseline exit remain unchanged;
+the separate paper challenger records a TARGET_EXTENSION_STARTED event.
+The prospective comparison measures its subsequent liquidation and costs
+using shared capture evidence. A modeled protected profit is not a guaranteed
+fill or guaranteed return. Retrospective settings cannot enable this
+extension because the additional held-contract evidence may not exist.
