@@ -160,6 +160,19 @@ async def prepare(user_id, account_id, stamp, day, catalog, plan, identity, *, s
     tokens = list(state["book"].token_to_key)
     status = ticker_manager.status(user_id)
     subscribed = set(status.get("subscribed") or [])
+    # Detect a lost subscription before an immediate subscribe can conceal it.
+    # Only previously requested listings have an established path to protect.
+    if state["subscribed"] and status.get("account_id")==account_id:
+        missing=set(tokens)-subscribed
+        if missing:
+            received=int(datetime.now(IST).timestamp()*1000)
+            for token in sorted(missing):
+                state["book"].invalidate_listing(token,"Ticker subscription missing; observed ladder path interrupted",received)
+            queue=state["queue"]
+            retained=[item for item in queue if item[0] not in missing]
+            queue.clear()
+            queue.extend(retained)
+            state["subscribed"]=False
     # Conservative local per-socket budget; actual entitlement still requires verification.
     if subscribe and tokens and len(set(tokens)|subscribed)>3000:
         state["subscription_issue"]="SHARED_TICKER_CAPACITY_EXCEEDED"
