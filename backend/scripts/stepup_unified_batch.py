@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
+import tempfile
 from zoneinfo import ZoneInfo
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -111,9 +113,10 @@ def invoke(root,python,args,*,stdin=None):
     env=dict(os.environ,STERLING_ROOT=str(root),PYTHONPATH=str(root/"backend")+os.pathsep+str(root),
              STERLING_LIVE_EXECUTION="0",GIT_OPTIONAL_LOCKS="0",PYTHONDONTWRITEBYTECODE="1")
     # Replay/validation require no broker DB. Do not inherit a production DB override.
-    env["STERLING_STATE_ROOT"]=os.environ["STERLING_WORK"]+"/tmp"
-    env["STERLING_DB_PATH"]=os.environ["STERLING_WORK"]+"/tmp/stepup-offline-unused.sqlite3"
-    subprocess.run([str(python),"-B",*args],cwd=root,env=env,check=True,input=stdin,text=True)
+    with tempfile.TemporaryDirectory(prefix="unified-ablation-",dir=card_path(Path(os.environ["STERLING_WORK"])/"tmp")) as scratch:
+        env["STERLING_STATE_ROOT"]=scratch
+        env["STERLING_DB_PATH"]=str(Path(scratch)/"offline.sqlite3")
+        subprocess.run([str(python),"-B",*args],cwd=root,env=env,check=True,input=stdin,text=True)
 
 def validate_overlays(root,python,overlays):
     code="""import json,sys
@@ -138,7 +141,9 @@ def unified_metrics(report):
     return lanes
 
 def run_batch(root,python,capture,plan_path,out):
+    plan_hash=digest(plan_path)
     plan=read(plan_path)
+    before={name:digest(card_path(capture/name)) for name in FILES}
     manifest=read(capture/"manifest.json")
     variants=match_plan(plan,manifest)
     if source_revision(root)!=plan["source_commit"]:
@@ -146,8 +151,14 @@ def run_batch(root,python,capture,plan_path,out):
     original=read(capture/"report.json")
     if original.get("capture_completed") is not True:
         raise ValueError("complete original report required")
-    before={name:digest(capture/name) for name in FILES}
-    plan_hash=digest(plan_path)
+    if digest(plan_path)!=plan_hash or before!={name:digest(capture/name) for name in FILES}:
+        raise ValueError("capture or plan changed while opening")
+    # Conservative preflight for four full reports; exact disk use depends on
+    # observed events. Do not consume the managed card's 2 GiB reserve.
+    reserve=2*1024**3
+    estimated=8*(capture/"report.json").stat().st_size+64*1024**2
+    if shutil.disk_usage(out.parent).free<reserve+estimated:
+        raise ValueError("insufficient SD-card space for offline comparison")
     out.mkdir(mode=0o700,exist_ok=False)
     write(out/"frozen-plan.json",plan)
     invoke(root,python,["-m","scripts.run_stepup_unified_research","replay","--capture",str(capture),"--output",str(out/"baseline.json")])
@@ -156,6 +167,8 @@ def run_batch(root,python,capture,plan_path,out):
         raise ValueError("baseline did not reproduce")
     reports={}
     for name,settings in variants.items():
+        if shutil.disk_usage(out).free<reserve+max(estimated//4,64*1024**2):
+            raise ValueError("SD-card reserve reached; partial comparison retained")
         settings_path=out/(name+".settings.json")
         result_path=out/(name+".json")
         write(settings_path,settings)
@@ -178,6 +191,8 @@ def run_batch(root,python,capture,plan_path,out):
     if (before!={name:digest(capture/name) for name in FILES} or digest(plan_path)!=plan_hash
             or source_revision(root)!=plan["source_commit"]):
         raise ValueError("source, capture or plan changed during batch")
+    if shutil.disk_usage(out).free<reserve+64*1024**2:
+        raise ValueError("SD-card reserve reached; no completion index")
     summary=dict(schema="stepup-unified-ablation-summary-v1",day=manifest["day"],
                  source_commit=plan["source_commit"],frozen_plan_sha256=plan_hash,capture_sha256=before,
                  baseline=unified_metrics(baseline),challengers=reports,research_only=True,live_execution=False,
@@ -215,10 +230,10 @@ def main():
         baseline=read(card_path(a.baseline))
         overlays=read(card_path(a.overlays))
         revision=source_revision(root)
-        plan=plan_for(a.day,revision,baseline,overlays,datetime.now(IST).isoformat())
         validate_overlays(root,a.python,overlays)
         if source_revision(root)!=revision:
             raise ValueError("source changed during plan freeze")
+        plan=plan_for(a.day,revision,baseline,overlays,datetime.now(IST).isoformat())
         write(out,plan)
         print("UNIFIED_ABLATION_PLAN=FROZEN LIVE_EXECUTION=FALSE")
     else:
