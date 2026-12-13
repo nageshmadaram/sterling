@@ -19,8 +19,102 @@ def fingerprint(value):
     return sha256(json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 
 
-def summarize(sources):
+def validate_challenger_settings(baseline, challenger):
+    """Only entry and trailing controls may differ in a paired comparison."""
+    if not isinstance(challenger,dict) or set(challenger)!=set(baseline):
+        raise ValueError("challenger must match baseline settings schema")
+    if not isinstance(challenger.get("friction"),dict):
+        raise ValueError("challenger friction settings required")
+    controls={"entry_controls","trailing_controls"}
+    def fixed(settings):
+        return {**settings,"friction":{k:v for k,v in settings["friction"].items() if k not in controls}}
+    if fingerprint(fixed(baseline))!=fingerprint(fixed(challenger)):
+        raise ValueError("challenger must preserve capital, costs and other risk settings")
+    if fingerprint(baseline)==fingerprint(challenger):
+        raise ValueError("challenger settings identical to baseline")
+
+
+def paired_session(original, alternate, issues):
+    """A retrospective difference is descriptive, never promotion evidence."""
+    if (original["frames"]!=alternate["frames"]
+            or original["frames_sha256"]!=alternate["frames_sha256"]
+            or original["manifest_sha256"]!=alternate["manifest_sha256"]
+            or original["first_receipt"]!=alternate["first_receipt"]
+            or original["last_receipt"]!=alternate["last_receipt"]
+            or set(original["policies"])!=set(alternate["policies"])):
+        raise ValueError("challenger replay evidence does not match baseline")
+    warnings=list(issues)+issues_for_coverage(alternate)
+    missing=alternate["unobserved_alternative_contract_requests"]
+    if type(missing) is not int or missing<0:
+        raise ValueError("invalid alternate request count")
+    if missing:
+        warnings.append("UNOBSERVED_CHALLENGER_CONTRACTS")
+    if alternate["missing_required_option_quotes"]:
+        warnings.append("MISSING_CHALLENGER_OPTION_QUOTES")
+    lanes={}
+    for name,base in original["policies"].items():
+        if name.split("@",1)[0]!="unified":
+            continue
+        trial=alternate["policies"][name]
+        if base["slippage_bps"]!=trial["slippage_bps"]:
+            raise ValueError("challenger slippage mismatch")
+        lane_issues=list(warnings)
+        if any(p["unresolved_positions"] or p["missing_mark_frames"]
+               or p["complete_net_pnl"] is None or p["complete_mark_drawdown"] is None
+               for p in (base,trial)):
+            lane_issues.append("INCOMPLETE_MATCHED_LIQUIDATION")
+        delta=trial["net_closed_pnl"]-base["net_closed_pnl"]
+        lanes[name]={"baseline_closed_trades":base["closed_trades"],
+            "challenger_closed_trades":trial["closed_trades"],
+            "baseline_closed_net":base["net_closed_pnl"],
+            "challenger_closed_net":trial["net_closed_pnl"],
+            "observed_closed_net_delta":delta,
+            "complete_matched_net_delta":None if lane_issues else delta,
+            "baseline_mark_drawdown":base["complete_mark_drawdown"],
+            "challenger_mark_drawdown":trial["complete_mark_drawdown"],
+            "baseline_modeled_charges":base["modeled_charges"],
+            "challenger_modeled_charges":trial["modeled_charges"],
+            "issues":sorted(set(lane_issues))}
+    if not lanes:
+        raise ValueError("no matched Unified lanes")
+    return {"unobserved_challenger_contract_requests":missing,"lanes":lanes}
+
+
+def summarize_paired(days, challenger_settings):
+    ordered=sorted(days)
+    names=tuple(sorted(days[ordered[0]]["lanes"]))
+    if any(tuple(sorted(days[d]["lanes"]))!=names for d in ordered):
+        raise ValueError("challenger lane mismatch across sessions")
+    lanes={}
+    for name in names:
+        daily=[{"day":d,**days[d]["lanes"][name]} for d in ordered]
+        complete=all(r["complete_matched_net_delta"] is not None for r in daily)
+        base_trades=sum(r["baseline_closed_trades"] for r in daily)
+        trial_trades=sum(r["challenger_closed_trades"] for r in daily)
+        base_net=sum(r["baseline_closed_net"] for r in daily)
+        trial_net=sum(r["challenger_closed_net"] for r in daily)
+        lanes[name]={"sessions":len(daily),"complete_sessions":sum(r["complete_matched_net_delta"] is not None for r in daily),
+            "baseline_closed_trades":base_trades,"challenger_closed_trades":trial_trades,
+            "baseline_closed_net":base_net,"challenger_closed_net":trial_net,
+            "baseline_observed_net_expectancy":base_net/base_trades if base_trades else None,
+            "challenger_observed_net_expectancy":trial_net/trial_trades if trial_trades else None,
+            "observed_closed_net_delta":trial_net-base_net,
+            "complete_matched_net_delta":trial_net-base_net if complete else None,
+            "worst_baseline_mark_drawdown":max(r["baseline_mark_drawdown"] for r in daily) if complete else None,
+            "worst_challenger_mark_drawdown":max(r["challenger_mark_drawdown"] for r in daily) if complete else None,
+            "baseline_modeled_charges":sum(r["baseline_modeled_charges"] for r in daily),
+            "challenger_modeled_charges":sum(r["challenger_modeled_charges"] for r in daily),
+            "daily":daily}
+    return {"settings_sha256":fingerprint(challenger_settings),
+            "settings":challenger_settings,"days":ordered,"lanes":lanes,
+            "unobserved_challenger_contract_requests":sum(days[d]["unobserved_challenger_contract_requests"] for d in ordered),
+            "retrospective_only":True,"profitability_verified":False,"promotion_eligible":False,
+            "qualification":"Matched recorded observations; no independent out-of-sample evidence."}
+
+
+def summarize(sources, *, challenger_settings=None):
     days={}
+    paired={}
     common=None
     for path in sources:
         source=path.resolve(strict=True)
@@ -71,6 +165,10 @@ def summarize(sources):
         if any(p["unresolved_positions"] or p["missing_mark_frames"] for p in reproduced["policies"].values()):
             issues.append("UNRESOLVED_OR_INCOMPLETE_LIQUIDATION")
         days[day]={"report":reproduced,"issues":issues,"max_gap_seconds":max_gap}
+        if challenger_settings is not None:
+            validate_challenger_settings(manifest["settings"],challenger_settings)
+            trial=reproduce(source,completed=True,alternative_settings=challenger_settings)
+            paired[day]=paired_session(reproduced,trial,issues)
     if not days:
         raise ValueError("no real capture sessions supplied")
     ordered=sorted(days)
@@ -123,6 +221,8 @@ def summarize(sources):
             "capture_schema":common[5],"underlying_exit_model":common[6],"option_risk_model":common[7],
             "comparison_has_capture_issues":any(days[d]["issues"] for d in ordered),
             "qualification":"Fixed daily research capital; sums of closed paper returns, not compounded or actual account returns.",
+            **({"matched_challenger":summarize_paired(paired,challenger_settings)}
+               if challenger_settings is not None else {}),
             "research_only":True,"live_execution":False,"promotion_eligible":False}
 
 
@@ -132,8 +232,10 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture",type=Path,action="append",required=True)
     parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--challenger-settings",type=Path)
     args=parser.parse_args()
-    result=summarize(args.capture)
+    result=summarize(args.capture,challenger_settings=read(args.challenger_settings)
+                     if args.challenger_settings is not None else None)
     write(args.output,result)
     print(json.dumps({"sessions":len(result["days"]),"lanes":len(result["policies"]),
                       "output":str(args.output),"live_execution":False}))
