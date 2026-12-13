@@ -232,6 +232,8 @@ def run(config):
             if config.get(k):
                 command.extend([arg,str(Path(config[k]).expanduser().resolve(strict=True))])
         reference=None
+        reference_failed=False
+        overlap_failed=False
         if config.get("php_reference_authorized") is True:
             try:
                 reference=subprocess.Popen([sys.executable,"-m","scripts.capture_stepup_unified_php",
@@ -239,6 +241,7 @@ def run(config):
                     datetime.combine(now.date(),time(15,30),tzinfo=IST).isoformat(),
                     "--minimum-free-bytes",str(reserve),"--authorized"],env=env)
             except OSError as exc:
+                reference_failed=True
                 print("UNIFIED_PHP_REFERENCE_START_FAILED",type(exc).__name__,flush=True)
         try:
             subprocess.run(command,env=env,check=True)
@@ -261,6 +264,7 @@ def run(config):
                 except subprocess.TimeoutExpired:
                     reference.kill()
                     ref_rc=reference.wait()
+            reference_failed=ref_rc!=0
             print("UNIFIED_PHP_REFERENCE_EXIT_CODE="+str(ref_rc),flush=True)
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
@@ -336,12 +340,14 @@ def run(config):
                     "--history",str(run_dir/"reconstructed-history.json"),
                     "--reference",str(reference_dir),"--output",str(run_dir/"php-observation-overlap.json"),
                     "--minimum-free-bytes",str(reserve)],env=env,check=False)
+                overlap_failed=result.returncode!=0
                 print("UNIFIED_PHP_OVERLAP_EXIT_CODE="+str(result.returncode),flush=True)
             else:
+                overlap_failed=True
                 print("UNIFIED_PHP_OVERLAP=EVIDENCE_UNAVAILABLE",flush=True)
         # Failed reference collection is independent of original evidence;
         # failed post-processing is visible in systemd without deleting data.
-        if summary_failed or publication_failed or reconstruction_failed or rank_failed:
+        if summary_failed or publication_failed or reconstruction_failed or rank_failed or reference_failed or overlap_failed:
             raise ValueError("completed capture has incomplete post-processing")
         print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
 
