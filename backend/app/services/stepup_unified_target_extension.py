@@ -36,6 +36,7 @@ class TargetExtension:
         self.underlying_floor = None
         self.target_at = None
         self.decision = None
+        self.continuity_broken = False
 
     def observe(self, net, stamp):
         if not isfinite(net) or type(stamp) is not int:
@@ -44,12 +45,17 @@ class TargetExtension:
         if old and stamp <= old[0]:
             self.reset()
             return
+        if old and stamp-old[0] > self.config["max_gap_seconds"]*1000:
+            self.reset()
+            old = None
         self.rising = (min(self.config["min_rising_changes"],self.rising+1)
                        if old and stamp-old[0] <= self.config["max_gap_seconds"]*1000
                        and net > old[1] else 0)
         self.previous = (stamp,net)
 
     def reset(self):
+        if self.started_at is not None:
+            self.continuity_broken = True
         self.previous = None
         self.rising = 0
 
@@ -90,7 +96,7 @@ class TargetExtension:
             return original_reason or "TARGET_EXTENSION_ORIGINAL_OUTCOME_CHANGED"
         if at-self.started_at >= self.config["max_extension_seconds"]*1000:
             return "TARGET_EXTENSION_TIME_LIMIT"
-        if net is None or stamp is None or self.previous != (stamp,net):
+        if self.continuity_broken or net is None or stamp is None or self.previous != (stamp,net):
             return "TARGET_EXTENSION_DEPTH_UNAVAILABLE"
         spot = row.get("ltp")
         sign = 1 if side == "CE" else -1
