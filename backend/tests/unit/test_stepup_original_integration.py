@@ -1549,3 +1549,42 @@ class ResearchFrameContinuity(unittest.TestCase):
                 self.assertEqual("ORIGINAL_TICKER_FEED_GAPS" in issues_for_coverage(report),
                                  bool(expected))
                 self.assertFalse(any(p["closed_trades"] for p in report["policies"].values()))
+
+
+class ReplayShardEvidence(unittest.TestCase):
+    """Synthetic timestamps and counters only; no market prices or outcomes."""
+    def test_batch_receipts_and_counts_reconcile(self):
+        from datetime import timedelta
+        from copy import deepcopy
+        from scripts.run_stepup_unified_research import validate_batch_evidence
+        start=datetime(2026,12,11,10,tzinfo=IST)
+        t=lambda n:start+timedelta(seconds=n)
+        keys=[f"K{i:03}" for i in range(501)]
+        quotes={keys[0]:{"timestamp":t(1).isoformat()},
+                keys[-1]:{"timestamp":t(4).isoformat()}}
+        def batch(a,b,n):
+            return {"started":t(a).isoformat(),"received":t(b).isoformat(),
+                    "requested":n,"returned":1,"accepted":1,
+                    "rejected_clock_or_shape":0,"error":None}
+        batches=[batch(0,1,500),batch(3,4,1)]
+        validate_batch_evidence(quotes,keys,batches,t(0),t(4))
+        validate_batch_evidence({},[],[],t(0),t(0))
+        cases=(
+            ("future early quote",lambda q,k,b:q[k[0]].update(timestamp=t(2).isoformat())),
+            ("foreign quote",lambda q,k,b:q.update(FOREIGN={})),
+            ("duplicate request",lambda q,k,b:k.append(k[-1])),
+            ("missing batch",lambda q,k,b:b.pop()),
+            ("overlap",lambda q,k,b:b[1].update(started=t(0).isoformat())),
+            ("count mismatch",lambda q,k,b:b[0].update(accepted=2)),
+            ("boolean count",lambda q,k,b:b[0].update(accepted=True)),
+            ("rejected count overflow",lambda q,k,b:b[0].update(rejected_clock_or_shape=1)),
+            ("error with quote",lambda q,k,b:b[0].update(error="timeout")),
+            ("final receipt mismatch",lambda q,k,b:b[1].update(received=t(3).isoformat())),
+            ("malformed quote",lambda q,k,b:q.update({k[0]:None})),
+        )
+        for name,mutate in cases:
+            with self.subTest(case=name):
+                q,k,b=deepcopy((quotes,keys,batches))
+                mutate(q,k,b)
+                with self.assertRaises(ValueError):
+                    validate_batch_evidence(q,k,b,t(0),t(4))
