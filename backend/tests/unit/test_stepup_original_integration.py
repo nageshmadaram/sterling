@@ -1460,3 +1460,63 @@ class CaptureShardClock(unittest.TestCase):
         raw={"NFO:TEST":{"exchange_timestamp":"2026-12-11T10:00:02+05:30"}}
         self.assertEqual(filter_batch_quotes(raw,["NFO:TEST"],early),({},1))
         self.assertEqual(filter_batch_quotes(raw,["NFO:TEST"],late),(raw,0))
+
+
+class ChallengerRetryAnchor(unittest.TestCase):
+    """Synthetic control-path fixtures; not actual option fills or performance."""
+    def run_retry(self, retry_at, fill_at=None):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from app.services.stepup_unified_paper import PaperLane
+        from app.services.stepup_dynamic_book import ms
+        limits=SimpleNamespace(capital=10000,max_session_loss_fraction=.1)
+        lane=PaperLane("stock",limits,slippage_bps=0,
+            premium_risk_fraction=.2,max_spread_fraction=.1,
+            entry_controls={"max_intent_age_ms":5000,"min_bid_return":.01,
+                "max_ask_return":.05,"min_remaining_rr":1.5})
+        base=datetime(2026,12,11,10,0,tzinfo=IST)
+        key="NSE:TEST"
+        contract={"key":"NFO:TEST","exchange":"NFO","side":"CE","expiry":"2026-12-31",
+                  "strike":100,"lot_size":1,"instrument_token":1}
+        row={"symbol":key,"economic_id":"TEST","transitions":1,"direction":"BUY",
+             "sector":None,"ltp":100,"stop":90,"target":130,
+             "decisions":{"stock":{"qualified":True}}}
+        def frame(offset,quote_offset,bid,ask):
+            receipt=base+timedelta(seconds=offset)
+            quote={"quote_time":(base+timedelta(seconds=quote_offset)).isoformat(),
+                   "one_lot_cash_inr":ask,"bid":bid,"ask":ask,"round_trip_friction_inr":ask-bid}
+            lane.step({key:row},{"raw_watches":[row],"lanes":{"stock":[row]}},
+                {key:contract},{contract["key"]:quote},receipt-timedelta(milliseconds=500),
+                receipt-timedelta(milliseconds=250),receipt)
+        with patch.object(lane,"entry_preview",side_effect=lambda c,q,r:q), \
+             patch("app.services.stepup_unified_paper.admission",return_value=None):
+            frame(1,0,99,100)
+            frame(2,0,99,100)
+            self.assertFalse(lane.pending)
+            frame(retry_at,retry_at-.1,102,104)
+            if retry_at<6:
+                retry=lane.pending["TEST"]
+                self.assertEqual(retry.first_decided,ms(base)+1000)
+                self.assertEqual((retry.reference_bid,retry.reference_ask),(99,100))
+            else:
+                self.assertFalse(lane.pending)
+            if fill_at is not None:
+                frame(fill_at,fill_at-.1,104,106)
+                self.assertFalse(lane.pending)
+                self.assertFalse(lane.positions)
+        return lane
+
+    def test_retry_cannot_rebase_price_extension(self):
+        lane=self.run_retry(3,4)
+        self.assertTrue(any(e["kind"]=="ENTRY_CANCELLED" and
+            e["reason"]=="PREMIUM_ENTRY_EXHAUSTED" for e in lane.events))
+
+    def test_retry_cannot_extend_original_deadline(self):
+        lane=self.run_retry(3,7)
+        self.assertTrue(any(e["kind"]=="ENTRY_CANCELLED" and
+            e["reason"]=="ENTRY_INTENT_EXPIRED" for e in lane.events))
+
+    def test_retry_is_not_reopened_at_original_deadline(self):
+        lane=self.run_retry(6)
+        self.assertEqual(sum(e["kind"]=="ENTRY_INTENT" for e in lane.events),1)
+        self.assertTrue(any(e["kind"]=="ENTRY_RETRY_INVALIDATED" for e in lane.events))
