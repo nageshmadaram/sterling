@@ -1,5 +1,5 @@
-import React,{useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import React,{useEffect,useRef,useState} from 'react';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
@@ -44,7 +44,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   return <div className="stepup-signal-content">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
     {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} mode={mode} result={result} rows={rows}/>}
-    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={account+':'+day} day={day} account={account} initiallyOpen={!rows.length&&!result.reconstructed_history&&!result.adopted_history?.events?.some(e=>e.kind==='PAPER_OPEN')&&broker.data?.connected===true}/>}
+    {mode==='unified'&&day<dateIst()&&enabled&&result&&<MinuteRecovery key={account+':'+day} day={day} account={account} initiallyOpen={!rows.length&&!result.reconstructed_history&&!result.adopted_history?.events?.some(e=>e.kind==='PAPER_OPEN')}/>}
     {result&&<details key={account+day} className="stepup-watch-details" onToggle={e=>setShowDetails(e.currentTarget.open)}>
       <summary>Data details</summary>
       {showDetails&&<>
@@ -60,27 +60,69 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
 }
 
 
-type RangeDay={day:string;qualified_count:number|null;audit_count:number;adopted_entries:number|null;reconstructed_count?:number|null;capacity_reached:boolean;reason:string|null};
+type RangeDay={day:string;qualified_count:number|null;audit_count:number;adopted_entries:number|null;reconstructed_count?:number|null;prior_trading_session?:boolean|null;minute_proxy_symbols?:number|null;minute_proxy_count?:number|null;capacity_reached:boolean;reason:string|null};
 type RangeResponse={from_date:string;to_date:string;offset:number;mode:string;days:RangeDay[];total_days:number;next_offset:number|null;reason:string|null;live_execution:false};
 export function StepUpObservedRange({from,to,mode}:{from:string;to:string;mode:'unified'|'sectoral'}){
   const broker=useKiteStatus(),sim=useIsSimulation();
   const account=(broker.data as {account_id?:string|null}|undefined)?.account_id??'';
   const [offset,setOffset]=useState(0);
   const [selected,setSelected]=useState('');
+  const client=useQueryClient();
+  const recovery=useRef<AbortController|null>(null);
+  const [recovering,setRecovering]=useState(false);
+  const [receipts,setReceipts]=useState<string[]>([]);
+  useEffect(()=>{
+    setRecovering(false);setReceipts([]);
+    return ()=>{recovery.current?.abort();recovery.current=null;};
+  },[account,from,to,mode,offset]);
   const enabled=!sim&&!!account&&from>=dateIst(-89)&&from<=to&&to<=dateIst();
   const q=useQuery<RangeResponse>({queryKey:['stepup-history-range',account,from,to,mode,offset],
     queryFn:({signal})=>api.get<RangeResponse>('/api/v1/stepup/next-observed-history-range?'+new URLSearchParams({account_id:account,from_date:from,to_date:to,mode,offset:String(offset)}),{signal}),
     enabled,retry:false,gcTime:30*60_000,staleTime:to===dateIst()?0:5*60_000,refetchOnWindowFocus:to===dateIst(),refetchInterval:to===dateIst()?30000:false});
   const result=enabled&&!q.isError&&q.data?.from_date===from&&q.data.to_date===to&&q.data.mode===mode&&q.data.offset===offset&&q.data.live_execution===false?q.data:undefined;
+  const batch=(result?.days??[]).filter(d=>d.prior_trading_session===true&&d.minute_proxy_symbols!==42).slice(0,5);
+  async function recoverBatch(){
+    if(!enabled||mode!=='unified'||broker.data?.connected!==true||!batch.length||recovery.current)return;
+    const controller=new AbortController();
+    recovery.current=controller;setRecovering(true);setReceipts([]);
+    try{
+      for(const d of batch){
+        if(controller.signal.aborted)break;
+        try{
+          const response=await api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:d.day,minute_only:'true',refresh:'true'}),{signal:controller.signal});
+          if(controller.signal.aborted)break;
+          const x=response.next_strategy;
+          if(response.session_date!==d.day||!x||x.research_only!==true||x.live_execution!==false||x.option_economics_verified!==false||x.profitability_verified!==false){
+            setReceipts(prev=>[...prev,d.day+' · '+(response.reason??'Evidence unavailable')]);continue;
+          }
+          client.setQueryData(['stepup-unified-minute-recovery',account,d.day],response);
+          setReceipts(prev=>[...prev,d.day+' · '+(x.minute_proxy_symbols??0)+'/42 covered · '+(x.minute_proxy_signals?.length??0)+' underlying candidates · '+(x.minute_cache_status??'Storage unverified')+(response.reason?' · '+response.reason:'')]);
+          if(response.reason==='HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET')break;
+        }catch{
+          if(!controller.signal.aborted)setReceipts(prev=>[...prev,d.day+' · Request failed; retry missing coverage later']);
+        }
+      }
+      if(!controller.signal.aborted)await q.refetch();
+    }finally{
+      if(recovery.current===controller){recovery.current=null;setRecovering(false);}
+    }
+  }
   return <div className="stepup-signal-content">
     <p className="stepup-sub">{from===dateIst()?'Today':from} – {to===dateIst()?'Today':to} · Select a session to view its signals.</p>
     {!enabled?<p role="status">Select a real account and valid range.</p>:q.isError?<p role="status">Range history unavailable.</p>:q.isFetching&&!result?<p role="status">Loading sessions…</p>:null}
     {result?.reason&&<p role="status">{result.reason}</p>}
+    {mode==='unified'&&result&&<section aria-label="Batch candle recovery">
+      <button type="button" className="stepup-btn" disabled={recovering||!batch.length||broker.data?.connected!==true} onClick={()=>void recoverBatch()}>Recover {batch.length} incomplete trading sessions</button>
+      {recovering&&<button type="button" className="stepup-btn" onClick={()=>recovery.current?.abort()}>Stop recovery</button>}
+      <p className="stepup-sub">Up to five sessions per batch, one date at a time. Reuse saved coverage; no live entries or historical option fills. Broker recovery is deferred during regular market hours.</p>
+      <div role="status">{receipts.map(line=><div key={line}>{line}</div>)}</div>
+    </section>}
     {result?.days.map(d=><div key={d.day} className="stepup-range-session">
       <button type="button" className="stepup-btn stepup-range-row" aria-expanded={selected===d.day} onClick={()=>setSelected(selected===d.day?'':d.day)}>
         <strong>{d.day===dateIst()?'Today':d.day}</strong><span>{d.qualified_count===null?'Qualification evidence unavailable':d.qualified_count+' recorded qualifications'}</span>
         {mode==='unified'&&<span>{d.adopted_entries===null?'Option history unavailable':d.adopted_entries+' recorded entries'}</span>}
         {mode==='unified'&&d.reconstructed_count!=null&&<span>{d.reconstructed_count} reconstructed Unified qualifications</span>}
+        {mode==='unified'&&d.minute_proxy_symbols!=null&&<span>{d.minute_proxy_count??0} minute-close candidates · {d.minute_proxy_symbols}/42 covered</span>}
         {d.capacity_reached&&<span>Partial archive</span>}
       </button>
       {selected===d.day&&<StepUpObservedHistory day={d.day} mode={mode}/>}
@@ -170,10 +212,19 @@ function validMinuteRow(row:StepUpHistoricalWatch,day:string){
 }
 function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;initiallyOpen:boolean}){
   const [open,setOpen]=useState(initiallyOpen);
+  const [retrying,setRetrying]=useState(false);
+  const client=useQueryClient();
   const q=useQuery<StepUpHistoryResponse>({queryKey:['stepup-unified-minute-recovery',account,day],
-    queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day}),{signal}),
+    queryFn:({signal})=>api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day,minute_only:'true'}),{signal}),
     enabled:open,retry:false,staleTime:30*60_000,gcTime:30*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
   const response=open&&!q.isError&&q.data?.session_date===day?q.data:undefined;
+  async function retryMissing(){
+    setRetrying(true);
+    try{
+      const value=await api.get<StepUpHistoryResponse>('/api/v1/stepup/signals?'+new URLSearchParams({account_id:account,history_date:day,minute_only:'true',refresh:'true'}));
+      if(value.session_date===day)client.setQueryData(['stepup-unified-minute-recovery',account,day],value);
+    }finally{setRetrying(false);}
+  }
   const data=response?.next_strategy;
   const valid=data?.research_only===true&&data.live_execution===false&&data.option_economics_verified===false&&data.profitability_verified===false?data:undefined;
   const candidates=valid?.minute_proxy_signals??[];
@@ -186,6 +237,8 @@ function MinuteRecovery({day,account,initiallyOpen}:{day:string;account:string;i
       {q.isFetching&&<p role="status">Retrieving completed candles and replaying the original strategy…</p>}
       {q.isError&&<><p role="status">Historical replay request failed. Verify Kite connection or retry.</p><button type="button" className="stepup-btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>Retry reconstruction</button></>}
       {response?.reason&&<p role="status">{response.reason}</p>}
+      {valid&&<p className="stepup-sub">Archive: {valid.minute_cache_status??'Unverified'}</p>}
+      {valid&&(valid.minute_proxy_symbols!==42||valid.minute_cache_status!=='RETAINED')&&<button type="button" className="stepup-btn" disabled={retrying||q.isFetching} onClick={()=>void retryMissing().catch(()=>void q.refetch())}>{retrying?'Recovering missing coverage…':'Retry missing coverage'}</button>}
       {response&&!valid&&<p role="status">No verified reconstruction response.</p>}
       {valid&&<><div className="stepup-audit-heading"><strong>{rows.length} reconstructed underlying signals</strong><span className="stepup-sub">{valid.minute_proxy_symbols??'—'} of 42 legacy instruments covered</span></div>
       {Object.keys(valid.minute_proxy_errors??{}).length>0&&<p role="status">Partial broker coverage: {Object.keys(valid.minute_proxy_errors??{}).length} instruments unavailable.</p>}
