@@ -17,7 +17,7 @@ from app.services.stepup_unified import evaluate as evaluate_unified
 from app.services import stepup_next_dynamic_ticker as ticker_book
 from app.services import stepup_next_observed_history as observed_history
 from app.services.stepup_next_qualification import select_original
-from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS
+from app.services.stepup_unified_options import select_contract, preview, index_master, MAX_QUOTE_AGE_MS, same_contract, add_required_contract
 
 IST=ZoneInfo("Asia/Kolkata")
 _states={}
@@ -160,7 +160,11 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                     option_index=index_master(master)
                     state["option_index"]=option_index
                     contracts={r["key"]:select_contract(catalog[r["key"]],r,option_index,date.fromisoformat(day),config["segments"]) for r in watches}
-                    keys=sorted({c["key"] for c in contracts.values() if c})
+                    required={}
+                    for contract in contracts.values():
+                        if contract is not None:
+                            add_required_contract(required,contract)
+                    keys=sorted(required)
                     if keys:
                         if len(keys)>500:
                             raise ValueError("option preview batch too large")
@@ -239,7 +243,7 @@ async def scan(user, account_id, mode="unified", *, source="experimental", inclu
                         prior_contract=p.get("contract") or {}
                         if not 0<=quote_age<=MAX_QUOTE_AGE_MS:
                             p={"status":"WAIT","reason":"OPTION_DEPTH_STALE","contract":prior_contract,"live_execution":False}
-                        elif not current_contract or current_contract["instrument_token"]!=prior_contract.get("instrument_token") or current_contract["key"]!=prior_contract.get("key"):
+                        elif not same_contract(current_contract,prior_contract):
                             p={"status":"WAIT","reason":"OPTION_SELECTION_CHANGED","contract":current_contract,"live_execution":False}
                     item["option_preview"]=p
                 confirmed.append(item)
