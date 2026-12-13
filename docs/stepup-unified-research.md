@@ -497,3 +497,5 @@ named market session before 09:30. No live-entry authorization or other
 strategy changes. The combined lane is a provisional research hypothesis,
 not a demonstrated improvement; monitor coverage and retain the independent
 control. Authenticated UI integration and actual market validation are separate.
+
+Observer status refreshes at least every five seconds during ordinary input waits, labels pre-open waiting and input older than 30 seconds, and records its own check time. These are monitoring thresholds, not signal parameters. No market state is advanced by a heartbeat. Final report size is checked against the SD reserve before writing.

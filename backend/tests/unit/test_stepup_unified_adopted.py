@@ -1,6 +1,7 @@
 """Control/configuration invariants; no fabricated market observations."""
 import unittest
-from scripts.observe_stepup_unified_adopted import adopted_settings
+from datetime import datetime,timedelta
+from scripts.observe_stepup_unified_adopted import adopted_settings,heartbeat
 from app.services.stepup_unified_attribution import OVERLAYS
 
 class AdoptedObserverInvariants(unittest.TestCase):
@@ -20,3 +21,20 @@ class AdoptedObserverInvariants(unittest.TestCase):
         for changed in ({"source_commit":"other"},{"live_execution":True},{"settings":{}},{"day":"2026-12-15"}):
             with self.subTest(changed=changed),self.assertRaises(ValueError):
                 adopted_settings(self.plan,{**self.manifest,**changed})
+
+    def test_heartbeat_waiting_fresh_and_stale(self):
+        now=datetime.fromisoformat("2026-12-14T09:16:00+05:30")
+        empty={"frames":0,"last_receipt":None}
+        waiting=heartbeat(empty,now)
+        self.assertEqual(waiting["state"],"WAITING_FOR_CAPTURE")
+        self.assertIsNone(waiting["observer_lag_seconds"])
+        doc={"frames":1,"last_receipt":now.isoformat(),"policies":{"unified":{"closed_trades":0}}}
+        fresh=heartbeat(doc,now+timedelta(seconds=30))
+        self.assertEqual(fresh["state"],"OBSERVING")
+        stale=heartbeat(doc,now+timedelta(seconds=31))
+        self.assertEqual(stale["state"],"STALE_INPUT")
+        self.assertEqual(stale["observer_lag_seconds"],31)
+        self.assertEqual(stale["policies"],doc["policies"])
+        self.assertEqual(stale["frames"],1)
+        self.assertNotIn("state",doc)
+        self.assertEqual(heartbeat(doc,now+timedelta(hours=1))["observer_lag_seconds"],3600)

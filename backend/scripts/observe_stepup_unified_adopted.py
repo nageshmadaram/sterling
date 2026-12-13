@@ -23,6 +23,8 @@ IST=ZoneInfo("Asia/Kolkata")
 SCHEMA="stepup-unified-adopted-observer-v1"
 MAX_FRAME=32*1024*1024
 RESERVE=2*1024**3
+HEARTBEAT_SECONDS=5
+STALE_SECONDS=30
 
 def canonical(doc):
     return json.dumps(doc,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
@@ -100,6 +102,19 @@ def snapshot(session):
                       entry_rejections={k:dict(v) for k,v in lane.entry_rejections.items()})
             for name,lane in session.lanes.items()}
 
+def heartbeat(doc,now):
+    """Refresh clock evidence only; never advance simulated strategy state."""
+    result={**doc,"status_checked_at":now.isoformat()}
+    last=doc.get("last_receipt")
+    if last is None:
+        result["observer_lag_seconds"]=None
+        result["state"]="WAITING_FOR_CAPTURE"
+    else:
+        lag=max(0.,(now-clock(last)).total_seconds())
+        result["observer_lag_seconds"]=lag
+        result["state"]="STALE_INPUT" if lag>STALE_SECONDS else "OBSERVING"
+    return result
+
 def atomic_status(out,doc):
     if shutil.disk_usage(out).free<RESERVE+1024**2:
         raise ValueError("observer SD reserve reached")
@@ -125,7 +140,20 @@ def observe(config,plan,plan_hash,out):
     deadline=datetime.combine(d,time(9,30),tzinfo=IST)
     end=datetime.combine(d,time(15,35),tzinfo=IST)
     cap=None
+    status=dict(schema=SCHEMA,day=day,source_commit=plan["source_commit"],plan_sha256=plan_hash,
+                frames=0,last_receipt=None,unobserved_alternative_contract_requests=0,
+                policies={},paper_only=True,actionable=False,live_execution=False)
+    next_heartbeat=0.
+    def publish_status(force=False):
+        nonlocal next_heartbeat
+        if force or monotonic.monotonic()>=next_heartbeat:
+            current=heartbeat(status,datetime.now(IST))
+            atomic_status(out,current)
+            next_heartbeat=monotonic.monotonic()+HEARTBEAT_SECONDS
+            return current
+        return None
     while cap is None and datetime.now(IST)<deadline:
+        publish_status()
         cap=capture_candidate(root,day,scope)
         if cap is None:
             monotonic.sleep(2)
@@ -166,16 +194,14 @@ def observe(config,plan,plan_hash,out):
                 n+=1
                 missing+=unseen
                 hash_frames.update(raw)
-                status=dict(schema=SCHEMA,day=day,source_commit=plan["source_commit"],plan_sha256=plan_hash,
-                            state="OBSERVING",frames=n,last_receipt=last.isoformat(),
-                            observer_lag_seconds=max(0,(datetime.now(IST)-last).total_seconds()),
-                            unobserved_alternative_contract_requests=missing,policies=snapshot(session),
-                            paper_only=True,actionable=False,live_execution=False)
-                atomic_status(out,status)
+                status.update(frames=n,last_receipt=last.isoformat(),
+                              unobserved_alternative_contract_requests=missing,policies=snapshot(session))
+                current=publish_status(force=True)
                 if n==1 or n%20==0:
-                    print(json.dumps(status,allow_nan=False),flush=True)
+                    print(json.dumps(current,allow_nan=False),flush=True)
                 continue
             f.seek(offset)
+            publish_status()
             report_path=cap/"report.json"
             if not raw and report_path.exists():
                 try:
@@ -195,18 +221,25 @@ def observe(config,plan,plan_hash,out):
     if (digest(manifest_path)!=manifest_hash or digest(master_path)!=manifest["master_sha256"]
             or source_commit()!=plan["source_commit"]):
         raise ValueError("capture identity changed")
+    if shutil.disk_usage(out).free<RESERVE+1024**2:
+        raise ValueError("observer SD reserve reached before finalization")
     result=session.finish()
     result.update(observer_schema=SCHEMA,plan_sha256=plan_hash,baseline_manifest_sha256=manifest_hash,
                   observed_frames_sha256=hash_frames.hexdigest(),
                   original_capture_completed=complete,
                   unobserved_alternative_contract_requests=missing,
                   qualification="Combined adopted Unified paper hypothesis; no additional quote requests, actual fills, or promotion claim.")
-    with (out/"report.json").open("x",encoding="utf-8") as f:
-        f.write(canonical(result).decode()+"\n")
-    atomic_status(out,dict(schema=SCHEMA,day=day,source_commit=plan["source_commit"],plan_sha256=plan_hash,
-                          state="CAPTURE_OBSERVED" if complete else "PARTIAL_ONLY",frames=n,last_receipt=last.isoformat(),
-                          unobserved_alternative_contract_requests=missing,policies=snapshot(session),
-                          paper_only=True,actionable=False,live_execution=False))
+    encoded=canonical(result)+b"\n"
+    if shutil.disk_usage(out).free<RESERVE+len(encoded)+1024**2:
+        raise ValueError("observer SD reserve insufficient for final report")
+    with (out/"report.json").open("xb") as f:
+        f.write(encoded)
+        f.flush()
+        os.fsync(f.fileno())
+    final=heartbeat(status,datetime.now(IST))
+    final.update(state="CAPTURE_OBSERVED" if complete else "PARTIAL_ONLY",
+                 policies=snapshot(session))
+    atomic_status(out,final)
     print("UNIFIED_ADOPTED_OBSERVER="+("COMPLETE" if complete else "PARTIAL_ONLY"),flush=True)
     return complete
 
@@ -238,7 +271,9 @@ def main():
     except Exception as exc:
         # Keep any prior observations; never leave a stale successful status.
         (out/".status.tmp").unlink(missing_ok=True)
-        atomic_status(out,dict(schema=SCHEMA,state="FAILED",reason=type(exc).__name__,
+        previous=read(out/"status.json") if (out/"status.json").exists() else {}
+        atomic_status(out,dict(previous,schema=SCHEMA,state="FAILED",reason=type(exc).__name__,
+                              status_checked_at=datetime.now(IST).isoformat(),
                               paper_only=True,actionable=False,live_execution=False))
         raise
     if not ok:
