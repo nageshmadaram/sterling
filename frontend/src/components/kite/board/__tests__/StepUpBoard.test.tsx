@@ -281,16 +281,31 @@ it('keeps classification, research and runtime verification in independent StepU
 });
 
 describe('compact StepUp history',()=>{
-  it('renders one board, deduplicates replay IDs, paginates and switches layouts without refetching',async()=>{
+  it('never fetches or displays legacy replay when a past Unified session has no evidence',async()=>{
+    const day=new Date(Date.now()+330*60000-86400000).toISOString().slice(0,10);
+    mockGet.mockImplementation(async(path:string)=>{
+      if(path.includes('next-observed-history?'))return {session_date:day,rows:[],reason:'NO_RECORDED_EVIDENCE',live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false,reconstructed_history:null};
+      throw Error('Unexpected request '+path);
+    });
+    const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={qc}><StepUpObservedHistory day={day} mode="unified"/></QueryClientProvider>);
+    await screen.findByText('Signals —');
+    expect(screen.getByText(/Unified historical evidence unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/Original StepUp replay/)).toBeNull();
+    expect(screen.queryByText(/42\/42/)).toBeNull();
+    expect(mockGet.mock.calls.some(([p])=>String(p).includes('/stepup/signals?')||String(p).includes('next-legacy-records'))).toBe(false);
+  });
+  it('renders full-universe reconstructed qualifications, deduplicates IDs, paginates and switches layouts without refetching',async()=>{
     const day=new Date(Date.now()+330*60000-86400000).toISOString().slice(0,10);
     const records=Array.from({length:12},(_,i)=>({
-      symbol:'STOCK'+String(i).padStart(2,'0'),signal_id:day+':'+i,status:'HISTORICAL',evidence_kind:'MINUTE_CLOSE_PROXY',
-      replayed:true,data_eligible:false,watch_side:i%2?'PE':'CE',qualified_at:day+'T10:'+String(i).padStart(2,'0')+':00+05:30',
-      ltp:100,entry:100,stop:98,target:104,outcome:'TARGET_CLOSE_PROXY'
+      symbol:'STOCK'+String(i).padStart(2,'0'),key:'NSE:STOCK'+String(i).padStart(2,'0'),observation_id:day+':'+i,
+      mode:'unified',actionable:false,outcome:'NOT_TRACKED',watch_side:i%2?'PE':'CE',
+      qualified_at:day+'T10:'+String(i).padStart(2,'0')+':00+05:30',
+      received_at:day+'T10:'+String(i).padStart(2,'0')+':00+05:30',
+      ltp:100,entry:100,stop:i%2?102:98,target:i%2?96:104,reward_risk:2,rank:i+1
     }));
     mockGet.mockImplementation(async(path:string)=>{
-      if(path.includes('next-observed-history?'))return {session_date:day,rows:[],reason:'NO_RECORDED_EVIDENCE',live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false};
-      if(path.includes('/stepup/signals?'))return {session_date:day,next_strategy:{research_only:true,live_execution:false,option_economics_verified:false,profitability_verified:false,minute_proxy_symbols:42,minute_proxy_signals:[...records,records[0]]}};
+      if(path.includes('next-observed-history?'))return {session_date:day,rows:[],reason:'NO_RECORDED_EVIDENCE',live_execution:false,research_only:true,active_state_restorable:false,capacity_reached:false,reconstructed_history:{source:'original_unified_capture_replay',rows:[...records,records[0]],candidate_count:220,ticker_supported:220,ticker_seeded:211,frames:1200,capacity_reached:false,capture_issues:[],source_commit:'a'.repeat(40),live_execution:false,actionable:false}};
       throw Error('Unexpected request '+path);
     });
     const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -309,7 +324,8 @@ describe('compact StepUp history',()=>{
     fireEvent.change(screen.getByRole('searchbox',{name:'Search historical signals'}),{target:{value:'STOCK00'}});
     expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(1);
     expect(screen.getByText('1–1 of 1')).toBeTruthy();
-    expect(mockGet.mock.calls.filter(([p])=>String(p).includes('/stepup/signals?'))).toHaveLength(1);
+    expect(mockGet.mock.calls.filter(([p])=>String(p).includes('/stepup/signals?'))).toHaveLength(0);
+    expect(screen.getByText(/220 eligible candidates/)).toBeTruthy();
   });
 });
 
