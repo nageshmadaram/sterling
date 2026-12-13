@@ -978,14 +978,14 @@ async def get_history(user: UserContext, session_date: str, *, account_id: Optio
                 reason = "HISTORICAL_BROKER_DATA_PARTIAL"
         except Exception:
             reason = "HISTORICAL_BROKER_DATA_UNAVAILABLE"
+    if (cached is None and reason is None and day < now.date()
+            and set(book.minute_proxy) == set(STEPUP_UNIVERSE_42) and not book.minute_proxy_errors):
+        await asyncio.to_thread(minute_cache.save, scope, session_date, STEPUP_UNIVERSE_42, book.minute_proxy)
     current = accounts.get_active(user.user_id)
     if (current is None or current.user_id != user.user_id or str(current.id) != acct_id
             or current.is_paper or accounts.is_sim_account(current)
             or getattr(current, "last_login_at_ms", None) != original_stamp):
         return {**empty, "reason": "ACCOUNT_CHANGED"}
-    if (cached is None and reason is None and day < now.date()
-            and set(book.minute_proxy) == set(STEPUP_UNIVERSE_42) and not book.minute_proxy_errors):
-        await asyncio.to_thread(minute_cache.save, scope, session_date, STEPUP_UNIVERSE_42, book.minute_proxy)
     return {**empty, "reason": reason, "next_strategy": book.snapshot(now, market_open=False)}
 
 
