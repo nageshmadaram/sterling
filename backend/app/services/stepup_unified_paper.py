@@ -104,6 +104,16 @@ def entry_confirmation_reason(intent, current, at, controls):
     return None
 
 
+def entry_session_loss_reason(limits, marked_equity, preview):
+    """Reject a fill whose immediate modeled friction breaches the loss limit."""
+    friction=preview.get("round_trip_friction_inr")
+    if not number(marked_equity) or not number(friction) or friction<0:
+        return "ENTRY_LIQUIDATION_EVIDENCE_UNAVAILABLE"
+    if marked_equity-friction<=-limits.capital*limits.max_session_loss_fraction:
+        return "PROJECTED_SESSION_LOSS_LIMIT"
+    return None
+
+
 @dataclass
 class Intent:
     key: str
@@ -350,6 +360,8 @@ class PaperLane:
                 pass
             elif (reason:=entry_confirmation_reason(intent,p,at,self.entry_controls)):
                 pass
+            elif (reason:=entry_session_loss_reason(self.limits,prior_equity,p)):
+                pass
             else:
                 commitment=Commitment(k,intent.commitment.sector,c["side"],p["one_lot_cash_inr"])
                 reason=admission(self.limits,self.commitments(),commitment,before_net,correlation=correlation)
@@ -371,6 +383,8 @@ class PaperLane:
                                       guard,premium_guard,ms(clock(p["quote_time"])))
             self.emit("PAPER_OPEN",at,intent.ident,contract=c,premium_proxy=premium,
                       cash_committed=commitment.cash)
+            # Include this fill's immediate liquidation cost before checking the next pending entry.
+            prior_equity-=p["round_trip_friction_inr"]
         self.peak_committed=max(self.peak_committed,sum(p.commitment.cash for p in self.positions.values()))
         self.peak_positions=max(self.peak_positions,len(self.positions))
         # Mark every open long option at the available real bid, net of
