@@ -1284,3 +1284,26 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Reconcile with authenticated tracker when accessible."
 }
 ```
+
+
+## Provisional StepUp Unified adoption — 13 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:stepup-unified-prospective-adoption-20261213",
+  "status": "pending",
+  "title": "Observe adopted combined Unified paper configuration",
+  "branch": "fix/stepup-unified-prospective-adoption-20261213",
+  "goal": "Prospectively evaluate all three frozen challengers together in a separate Unified-only paper lane.",
+  "scope": "Local SD-card observer; no broker requests, original scheduler unchanged, other strategies untouched.",
+  "blocker": "Original real market capture not available until regular session; app selector and actual order execution not modified.",
+  "verification": [
+    "Verify exact source imports, shell syntax and configuration isolation.",
+    "Start observer against original frozen capture; confirm lag, missing contract counts and completed input digest."
+  ],
+  "validation": [
+    "Original release and frozen plan preflight confirmed by operator. New observer candidate unverified."
+  ],
+  "reconciliation": "Reconcile with real tracker when available."
+}
+```
