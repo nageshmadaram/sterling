@@ -91,7 +91,8 @@ class DynamicNextTickerBook:
             row=result["rows"][0]
             recorded=book.signal_ledger.get(f"{self.day}:{symbol}:{row['transitions']}")
             rows[key] = {**row, "symbol": key, "display_symbol": symbol,
-                         "original_outcome":recorded.get("outcome") if recorded else None}
+                         "original_outcome":recorded.get("outcome") if recorded else None,
+                         "original_qualified_at":recorded.get("qualified_at") if recorded else None}
         return {"rows": rows, "expected": len(self.books)+len(self.unsupported),
                 "supported": len(self.books), "observed": sum(bool(b.symbols) for _, b in self.books.values()),
                 "unsupported": dict(self.unsupported),
