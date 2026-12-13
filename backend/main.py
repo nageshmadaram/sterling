@@ -433,6 +433,9 @@ async def _application_lifespan(app: FastAPI):
     stepup_next_task = asyncio.create_task(stepup_dynamic_scan.supervise(), name="stepup-next-context-supervisor")
     stepup_next_drain_task = asyncio.create_task(stepup_dynamic_scan.drain_supervise(), name="stepup-next-ticker-drain")
 
+    from app.services import gti_approx_collector
+    gti_research_task = asyncio.create_task(gti_approx_collector.supervise(), name="gti-research-collector")
+
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
         'gamma_unwind': gamma_move_task,
@@ -454,6 +457,8 @@ async def _application_lifespan(app: FastAPI):
     asyncio.get_running_loop().call_later(90, tv_epg.warm)
     yield
 
+    gti_research_task.cancel()
+    await asyncio.gather(gti_research_task, return_exceptions=True)
     apex_dispatch_task.cancel()
     await asyncio.gather(apex_dispatch_task, return_exceptions=True)
     apex_scanner_task.cancel()
