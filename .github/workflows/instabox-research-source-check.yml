@@ -1,0 +1,53 @@
+name: InstaBox research source acceptance
+on:
+  push:
+    branches: [engineering/instabox-qa-migration-20261213]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STERLING_LIVE_EXECUTION: "0"
+      PYTHONDONTWRITEBYTECODE: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Shell and Python source validation
+        run: |
+          bash -n tools/instabox-qa/scripts/provision.sh
+          bash -n tools/instabox-qa/scripts/run-remote.sh
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          paths = list(Path("tools/instabox-qa").rglob("*.py"))
+          paths += [Path("backend/scripts/offline_snapback_replay.py"),
+                    Path("backend/scripts/backtest_snapback_timeframes.py"),
+                    Path("backend/tests/test_offline_snapback_dataset.py")]
+          for path in paths:
+              ast.parse(path.read_text(), filename=str(path))
+          print("SOURCE_SYNTAX=PASS", len(paths))
+          PY
+      - name: Independent dataset and transport tests
+        run: |
+          python -I -m unittest discover -s backend/tests -p test_offline_snapback_dataset.py
+          python -I -m unittest discover -s tools/instabox-qa/tests -p test_transport.py
+          node --test tools/instabox-qa/tests/*.test.mjs
+      - name: Install repository pinned dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r backend/requirements.lock.txt
+          python -m pip check
+      - name: Synthetic offline batch and recovery smoke
+        run: python -I tools/instabox-qa/scripts/smoke-offline.py

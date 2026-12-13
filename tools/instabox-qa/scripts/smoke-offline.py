@@ -35,7 +35,16 @@ def main():
         dataset = path / "dataset.json"
         dataset.write_text(json.dumps(data, allow_nan=False))
         out = path / "results"
-        checked(WORKER, dataset, out)
+        first = subprocess.run([sys.executable, "-I", str(WORKER), str(dataset),
+                                str(out), "--max-new-checkpoints", "1"], check=False)
+        require(first.returncode == 75, "Expected a resumable batch yield")
+        partial = list(out.glob("*/*.json"))
+        require(len(partial) == 1 and partial[0].name == "0000-baseline.json",
+                "Batch must save exactly one checkpoint and no summary")
+        before_partial = (hashlib.sha256(partial[0].read_bytes()).hexdigest(), partial[0].stat().st_mtime_ns)
+        checked(WORKER, dataset, out, "--max-new-checkpoints", "1")
+        require(before_partial == (hashlib.sha256(partial[0].read_bytes()).hexdigest(), partial[0].stat().st_mtime_ns),
+                "Batch resume overwrote completed checkpoint")
         summaries = list(out.glob("*/summary.json"))
         require(len(summaries) == 1, "Expected one research summary")
         report = json.loads(summaries[0].read_text())
