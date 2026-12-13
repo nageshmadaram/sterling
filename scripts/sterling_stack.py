@@ -1961,8 +1961,6 @@ def main():
         # Check storage before creating runtime state or installing/building.
         # Import by adjacent file so pinned supervisor launches do not resolve
         # the backend's different scripts package.
-        import importlib.util
-        import sys
         script_dir=str(ROOT/"scripts")
         sys.path.insert(0,script_dir)
         try:
