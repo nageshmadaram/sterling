@@ -161,6 +161,8 @@ def preflight(config):
     settings=read(Path(config["settings"]).expanduser())
     limits=Limits(**settings["limits"])
     friction=dict(settings["friction"])
+    if config.get("signal_source","original")!="original" and "max_signal_age_ms" in (friction.get("entry_controls") or {}):
+        raise ValueError("original ticker required for signal age control")
     if "slippage_scenarios" in friction:
         scenarios=friction.pop("slippage_scenarios")
         if ("slippage_bps" in friction or not isinstance(scenarios,list) or not scenarios
