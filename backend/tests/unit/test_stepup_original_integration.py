@@ -62,18 +62,18 @@ class OriginalIntegration(unittest.TestCase):
         self.assertIn("ORIGINAL_TICKER_OPENING_COVERAGE_LOW",issues)
 
 
-    def test_binary_epoch_clock_conversion_without_market_price(self):
-        # This exercises the wire-clock parser, not a price or signal outcome.
+    def test_binary_epoch_clock_conversion_with_synthetic_price(self):
+        # Parser-only fixture; no broker observation or trading outcome.
         book=Mock(day="2026-12-11")
         stamp=int(datetime(2026,12,11,9,15,25,tzinfo=IST).timestamp())
         observe_record(book,1,{"last_trade_time":stamp,"exchange_timestamp":stamp,
-                               "last_price":None},None,stamp*1000+10)
+                               "last_price":100},None,stamp*1000+10)
         book.observe.assert_called_once()
         token,sample=book.observe.call_args.args
         self.assertEqual(token,1)
         self.assertEqual(sample.ts_s,stamp)
         self.assertEqual(sample.received_ms,stamp*1000+10)
-        self.assertIsNone(sample.ltp)
+        self.assertEqual(sample.ltp,100)
         self.assertIsNone(sample.session_open)
 
     def test_stream_disconnect_does_not_resume_unknown_path(self):
@@ -1397,3 +1397,35 @@ class DirectCaptureStorageBoundary(unittest.TestCase):
                 research.write_capture_document(target,{"control":"changed"},50)
             self.assertEqual(research.read(target),{"control":"metadata"})
             verify.assert_called_with(target)
+
+
+class OriginalEntryWindowConsistency(unittest.TestCase):
+    """Synthetic qualification control states only, not market outcomes."""
+    def test_all_current_projections_share_entry_boundary(self):
+        from app.services.stepup_dynamic_scan import _enforce_original_entry_window
+        decision={"stage":5,"state":"QUALIFIED","reason":"fixture"}
+        row={"key":"NSE:TEST","unified":decision,"sectoral":decision,
+             "unified_rank":1,"sectoral_rank":1,"provisional_rank":1}
+        checked={"raw_watches":[row],"lanes":{"stock":[row],"unified":[row]},
+                 "unified":[row],"sectoral":[row],
+                 "qualified_all":{"unified":[row],"sectoral":[row]},
+                 "qualified_counts":{"stock":1,"unified":1},"audit":[row]}
+        now=datetime(2026,12,11,14,59,tzinfo=IST)
+        self.assertIs(_enforce_original_entry_window(checked,open_now=True,now=now,
+                      feed_blocked=False),checked)
+        for stamp,opened,blocked in ((now.replace(hour=15,minute=0),True,False),
+                                     (now,False,False),(now,True,True)):
+            with self.subTest(stamp=stamp,opened=opened,blocked=blocked):
+                result=_enforce_original_entry_window(checked,open_now=opened,
+                    now=stamp,feed_blocked=blocked)
+                for field in ("raw_watches","unified","sectoral"):
+                    self.assertFalse(result[field])
+                for field in ("lanes","qualified_all","qualified_counts"):
+                    self.assertFalse(any(result[field].values()))
+                audit=result["audit"][0]
+                for mode in ("unified","sectoral"):
+                    self.assertEqual(audit[mode]["state"],"UNAVAILABLE")
+                    self.assertIsNone(audit[mode+"_rank"])
+                self.assertIsNone(audit["provisional_rank"])
+                self.assertEqual(row["unified"]["state"],"QUALIFIED")
+                self.assertEqual(row["unified_rank"],1)
