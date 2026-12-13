@@ -28,7 +28,14 @@ def run(*args,**kw):
 
 
 def active(unit):
-    return out("systemctl","--user","show",unit,"-p","ActiveState","--value")
+    result=sp.run(["systemctl","--user","show",unit,"-p","LoadState","-p","ActiveState"],
+                  capture_output=True,text=True)
+    fields=dict(line.split("=",1) for line in result.stdout.splitlines() if "=" in line)
+    if fields.get("LoadState")=="not-found":
+        return "inactive"
+    if result.returncode or "ActiveState" not in fields:
+        raise ValueError("unable to inspect research unit")
+    return fields["ActiveState"]
 
 
 def card_path(path,card,exists=True):
@@ -218,18 +225,25 @@ def main():
     new_env=re.sub(r"(?m)^[ \t]*STERLING_UNIFIED_SOURCE_ROOT=.*$",
                    lambda _: 'STERLING_UNIFIED_SOURCE_ROOT="'+str(pin)+'"',old_env.decode())
     was_active=active(TIMER)=="active"
+    new_cfg=(json.dumps(c,indent=2)+"\n").encode()
+    new_env=new_env.encode()
+    changed=[]
     run("systemctl","--user","stop",TIMER)
     try:
         if active(SERVICE)!="inactive" or cfg.read_bytes()!=old_cfg or envfile.read_bytes()!=old_env:
             raise ValueError("research service or configuration changed")
-        atomic(cfg,(json.dumps(c,indent=2)+"\n").encode())
-        atomic(envfile,new_env.encode())
+        for path,before,after in ((cfg,old_cfg,new_cfg),(envfile,old_env,new_env)):
+            atomic(path,after)
+            changed.append((path,before,after))
         run("bash",str(pin/"scripts/run-stepup-unified-on-card.sh"),"--check",
             env={**os.environ,**e,"STERLING_UNIFIED_SOURCE_ROOT":str(pin),"STERLING_LIVE_EXECUTION":"0"})
     except BaseException:
-        atomic(cfg,old_cfg)
-        atomic(envfile,old_env)
-        print("RESEARCH_SYNC=ROLLED_BACK")
+        for path,before,after in reversed(changed):
+            if path.read_bytes()==after:
+                atomic(path,before)
+            else:
+                print("RESEARCH_SYNC_CONCURRENT_CHANGE_PRESERVED",path.name)
+        print("RESEARCH_SYNC=FAILED; original configuration backed up")
         raise
     finally:
         if was_active:
