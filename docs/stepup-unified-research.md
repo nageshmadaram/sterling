@@ -733,3 +733,24 @@ This is operational status, not an order control or a guarantee of future disk
 space. Retired encrypted recovery images may be relocated only with verified
 copies and retained source links; the independent canonical backup repository
 must remain physically separate and is not a cache to purge.
+
+Operational verification on 14 December: release 298b0d9 was observed healthy
+in both local backend and web identities. Tomorrow's original capture,
+independent reference and adopted observer timers were active; the frozen plan's
+source, baseline and timer hash matched. One broker-capture timer was identified;
+the reference and adopted observer have separate non-order roles. The source-only
+reference access check parsed all 42 rows in its frozen reference set.
+
+Root pressure was reduced by relocating two unused encrypted recovery containers
+with full source/copy hash verification and retained source links. Existing
+canonical recovery repositories were preserved. Retired scratch database copies
+can be compressed inside the encrypted card with byte comparison before removing
+only their expanded duplicates; market captures and ledgers are retained.
+The initial full-database probe during heavy SD contention timed out and must not
+be treated as normal capture-throughput evidence. Recheck actual preparation
+without bulk maintenance and observe the genuine session. No profitability
+acceptance is inferred from these operational checks.
+
+Routine publication now preserves the candidate's author-written release fields
+in the first-parent merge body, which is the history consumed by the release UI.
+This does not change merge protection or trading authorization.
