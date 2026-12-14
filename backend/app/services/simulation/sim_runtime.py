@@ -156,8 +156,11 @@ def _snapshot_all(led: SimLedger, moment: datetime, owners: Optional[List[str]])
         if _last_snapshot_bucket.get(owner) == bucket:
             continue
         try:
-            led.add_snapshot(owner, led.account_view(owner, moment.date().isoformat()),
-                             ts_ms=bucket * SNAPSHOT_EVERY_S * 1000)
+            # A worker-thread snapshot must see one ledger state: a virtual fill
+            # cannot interleave between account reads and the persisted equity row.
+            with led.transaction():
+                view = led.account_view(owner, moment.date().isoformat())
+                led.add_snapshot(owner, view, ts_ms=bucket * SNAPSHOT_EVERY_S * 1000)
             _last_snapshot_bucket[owner] = bucket
             written += 1
         except Exception as exc:  # noqa: BLE001
