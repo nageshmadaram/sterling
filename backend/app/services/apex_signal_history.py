@@ -3,6 +3,7 @@ from contextlib import closing
 from hashlib import sha256
 import json
 import sqlite3
+import threading
 
 from app.core.state_paths import state_path
 
@@ -204,8 +205,8 @@ def record_progress(scope, session_date, signal_id, progress):
 class DurableSignalWriter:
     """Scoped reusable WAL connection, FULL synchronous commits.
 
-    No background acknowledgement, queueing or dropped updates. Caller owns
-    the connection on the creating thread and closes it after finalization.
+    No background acknowledgement, queueing or dropped updates. Calls are
+    serialized so the async scanner may consume frames on a worker thread.
     Keep opt-in until host validation establishes benefit.
     """
     def __init__(self,scope,session_date):
@@ -214,7 +215,10 @@ class DurableSignalWriter:
         self.scope,self.session_date = scope,session_date
         path = _path()
         path.parent.mkdir(parents=True,exist_ok=True)
-        self.db = sqlite3.connect(path,timeout=2)
+        # APEX consumes frames in a worker thread. Calls share this connection
+        # sequentially, with explicit serialization across threads.
+        self._lock = threading.RLock()
+        self.db = sqlite3.connect(path,timeout=2,check_same_thread=False)
         try:
             mode = self.db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
             if mode.lower() != "wal":
@@ -227,17 +231,20 @@ class DurableSignalWriter:
             raise
 
     def record(self,row):
-        with self.db:
-            return _insert_emission(self.db,self.scope,self.session_date,row)
+        with self._lock:
+            with self.db:
+                return _insert_emission(self.db,self.scope,self.session_date,row)
 
     def record_progress(self,signal_id,progress):
         payload = _validate_progress(self.scope,signal_id,progress)
-        with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            _update_progress(self.db,self.scope,self.session_date,signal_id,progress,payload)
+        with self._lock:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                _update_progress(self.db,self.scope,self.session_date,signal_id,progress,payload)
 
     def close(self):
-        self.db.close()
+        with self._lock:
+            self.db.close()
 
 
 def read(scope, session_date, limit=100, offset=0):
