@@ -1,7 +1,7 @@
 name: InstaBox research source acceptance
 on:
   push:
-    branches: [main, engineering/instabox-qa-migration-20261213, engineering/instabox-execution-bridge-20261213, engineering/instabox-replay-bridge-20261213]
+    branches: [main, engineering/instabox-qa-migration-20261213, engineering/instabox-execution-bridge-20261213, engineering/instabox-replay-bridge-20261213, engineering/instabox-parallel-replay-20261213]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,4 +53,6 @@ jobs:
           python -m pip install --disable-pip-version-check -r backend/requirements.lock.txt
           python -m pip check
       - name: Synthetic offline batch and recovery smoke
+        env:
+          STERLING_REQUIRE_PARALLEL_SMOKE: '1'
         run: python -I tools/instabox-qa/scripts/smoke-offline.py
