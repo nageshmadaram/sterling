@@ -79,7 +79,7 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/Sterling
 Environment=GIT_OPTIONAL_LOCKS=0
-ExecStart=/bin/bash -o pipefail -c "git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && git show origin/main:scripts/deploy.sh | /bin/bash -s -- --poll"
+ExecStart=/bin/bash %h/Sterling/scripts/routine_deploy_worker.sh
 TimeoutStartSec=25min
 UNIT
   cat > "$HOME/.config/systemd/user/sterling-routine-deploy.timer" <<'UNIT'
@@ -123,6 +123,14 @@ git_dir="$(git rev-parse --absolute-git-dir)"
 exec 9>"$git_dir/sterling-deploy.flock"
 if ! flock -n 9; then
   report deferred 'DEPLOY_BUSY: another Sterling poll owns the deployment lock; timer will retry'
+  exit 0
+fi
+# Publication and every linked worktree share remote-tracking refs. A
+# worktree-local deployment lock alone cannot protect those Git writes.
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+exec 8>"$common/sterling-publication.lock"
+if ! flock -n 8; then
+  report deferred 'GIT_WRITE_BUSY: publication or branch cleanup owns the common Git lock; timer will retry'
   exit 0
 fi
 check_index_lock() {

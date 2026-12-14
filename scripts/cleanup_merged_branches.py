@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import fcntl
 from pathlib import Path
 import re
 import subprocess
@@ -136,7 +137,14 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) != 2:
             raise ValueError("usage: cleanup_merged_branches.py DEPLOYED_SHA")
-        raise SystemExit(main(sys.argv[1]))
+        common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
+        with (common / "sterling-publication.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("Branch cleanup deferred: another Sterling Git writer is active")
+                raise SystemExit(0)
+            raise SystemExit(main(sys.argv[1]))
     except (OSError, ValueError, subprocess.SubprocessError, RuntimeError) as exc:
         print(f"Branch cleanup deferred: {type(exc).__name__}", file=sys.stderr)
         raise SystemExit(1)
