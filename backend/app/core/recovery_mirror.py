@@ -218,6 +218,8 @@ def main() -> int:
     for name in ("primary-id", "independent-id", "primary-device", "independent-device"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--baseline", nargs=2, metavar=("PRIMARY_SNAPSHOT", "INDEPENDENT_SNAPSHOT"))
+    parser.add_argument("--retain-duplicates", action="store_true",
+                        help="After mirroring, freshly verify and remove unreferenced exact duplicate snapshot aliases")
     args = parser.parse_args()
     print(json.dumps(mirror_pending(
         args.primary, args.independent, args.scratch, args.password,
@@ -225,6 +227,14 @@ def main() -> int:
         primary_device=args.primary_device, independent_device=args.independent_device,
         baseline=tuple(args.baseline) if args.baseline else None,
     ), indent=2))
+    if args.retain_duplicates:
+        from app.core.recovery_retention import retain_duplicates
+        print(json.dumps({"retention": retain_duplicates(
+            args.primary, args.independent, args.scratch, args.password,
+            primary_id=args.primary_id, independent_id=args.independent_id,
+            primary_device=args.primary_device, independent_device=args.independent_device,
+            apply=True,
+        )}, indent=2))
     return 0
 
 
