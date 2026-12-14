@@ -45,3 +45,13 @@ def test_timezone_equivalence(monkeypatch):
     d=fixture(monkeypatch)
     d["expected_sessions"][0]["signals"][0]["signal_at"]=DAY+"T04:30:00+00:00"
     assert p.compare(d)["parity_pass"]
+
+
+def test_no_signal_evidence_is_not_a_parity_pass(monkeypatch):
+    d=fixture(monkeypatch)
+    d["expected_sessions"][0]["signals"]=[]
+    actual={**CONTEXT,"atr":100,"weekly_profile":[1,2,3],"signals":[]}
+    monkeypatch.setattr(p,"replay",lambda *args,**kwargs:{"sessions":[actual]})
+    r=p.compare(d)
+    assert r["context_and_event_match"]
+    assert not r["signal_evidence_present"] and not r["parity_pass"]
