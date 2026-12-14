@@ -30,7 +30,7 @@ jobs:
         working-directory: backend
         run: |
           python -m compileall -q app/engines/gti_approx*.py app/services/gti_approx*.py app/api/v1/endpoints/gti_approx.py main.py
-          python -m pytest -q tests/test_gti_approx*.py
+          python -m pytest -q tests/test_gti_approx*.py tests/test_gti_pine_reference_export.py
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
