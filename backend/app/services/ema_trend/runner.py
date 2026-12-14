@@ -206,7 +206,7 @@ async def run_user(uid:str):
         scanning=bool(scans and scans[0]["status"] in {"QUEUED","RUNNING"})
         if cfg.enabled and selected and scanner.watch_symbols(cfg) and not scanning and now-_last_scan.get(uid,0)>=interval:
             _last_scan[uid]=now
-            scanner.start_scan(uid,selected,settings["revision"])
+            await scanner.start_scan(uid,selected,settings["revision"])
         from app.services.kite_engine import state as shared_state
         master=bool(shared_state.get_config(execution.sim_uid(uid)).auto_execute)
         if cfg.enabled and cfg.auto_execute and master and not settings.get("paused"):
