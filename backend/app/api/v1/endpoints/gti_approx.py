@@ -215,6 +215,7 @@ async def option_research(response: Response, session_date: date,
 
 @router.get("/performance")
 async def performance(response: Response, start: date, end: date,
+                      stress: bool=Query(False),
                       fees: float=Query(...,ge=0,le=10000),
                       slippage: float=Query(...,ge=0,le=100),
                       interval: int=Query(5,ge=3,le=5),
@@ -229,6 +230,9 @@ async def performance(response: Response, start: date, end: date,
     try:
         result=await asyncio.to_thread(gti_approx_performance.report,research.scope(user.user_id,account_id),
                                        start,end,interval,fees,slippage,regular)
+        if stress:
+            result["cost_sensitivity"]=await asyncio.to_thread(gti_approx_performance.sensitivity,
+                research.scope(user.user_id,account_id),start,end,interval,fees,slippage,regular)
         _active(user,account_id)
         return result
     except ValueError as exc:
