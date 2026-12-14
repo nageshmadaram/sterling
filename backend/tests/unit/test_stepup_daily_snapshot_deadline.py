@@ -58,6 +58,57 @@ class SnapshotDeadline(unittest.TestCase):
             with sqlite3.connect(dest) as db:
                 self.assertEqual(db.execute('SELECT value FROM preparation_check').fetchall(), [('metadata only',)])
 
+    def test_wal_writer_does_not_change_pinned_copy(self):
+        with TemporaryDirectory() as tmp:
+            source, dest = Path(tmp) / 'source.sqlite3', Path(tmp) / 'copy.sqlite3'
+            connect = sqlite3.connect
+            writer = connect(source)
+            self.addCleanup(writer.close)
+            writer.execute('PRAGMA journal_mode=WAL')
+            writer.execute('CREATE TABLE control (payload BLOB)')
+            writer.execute('INSERT INTO control VALUES (zeroblob(2097152))')
+            writer.commit()
+            copied = []
+            class PinnedSource:
+                def __init__(self, conn):
+                    self.conn = conn
+                def __getattr__(self, name):
+                    return getattr(self.conn, name)
+                def backup(self, target, **kwargs):
+                    callback = kwargs['progress']
+                    def progress(*args):
+                        if not copied:
+                            writer.execute('INSERT INTO control VALUES (NULL)')
+                            writer.commit()
+                            copied.append(True)
+                        callback(*args)
+                    self.conn.backup(target, **{**kwargs, 'progress': progress})
+            def connection(path, **kwargs):
+                conn = connect(path, **kwargs)
+                return PinnedSource(conn) if kwargs.get('uri') else conn
+            with patch.object(daily.sqlite3, 'connect', side_effect=connection):
+                daily.snapshot(source, dest)
+            self.assertTrue(copied)
+            self.assertEqual(writer.execute('SELECT count(*) FROM control').fetchone(), (2,))
+            with connect(dest) as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM control').fetchone(), (1,))
+
 
 if __name__ == '__main__':
     unittest.main()
+
+class AttemptReceipt(unittest.TestCase):
+    def test_failure_receipt_is_operational_only_and_keeps_existing_evidence(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            marker=root/'recorded-evidence'
+            marker.write_bytes(b'unchanged')
+            daily.attempt_status(root,'a'*40,'PREPARING_DATABASE')
+            daily.attempt_status(root,'a'*40,'PREPARATION_FAILED','SNAPSHOT_DEADLINE_EXCEEDED')
+            result=json.loads((root/'status.json').read_text())
+            self.assertEqual(result['state'],'PREPARATION_FAILED')
+            self.assertFalse(result['market_evidence'])
+            self.assertFalse(result['live_execution'])
+            self.assertEqual(marker.read_bytes(),b'unchanged')
+            self.assertEqual((root/'status.json').stat().st_mode&0o777,0o600)

@@ -700,3 +700,36 @@ promised to terminate at an exact wall-clock instant. Source prices, risk
 settings and signal logic are unchanged. This change does not recover today's
 missing opening or activate capture. The pinned research runtime must adopt
 the change before it takes effect there.
+
+### P0/P1 capture operations follow-up
+
+The daily source database is now read within a pinned SQLite read transaction.
+This prevents concurrent WAL writes from repeatedly restarting incremental
+backup. The original opening cutoff still applies. The capture timer starts at
+09:00 IST to allow preparation before 09:15. Broker login and the correct account
+must be available before the scheduled start; the job never bypasses login.
+
+Explicit research synchronization updates both the private source pin and the
+systemd launcher override, checks for duplicate daily-capture timer commands,
+and retires inactive duplicates without touching running capture processes.
+The adopted observer identity includes a digest of its settings as well as source
+revision, so a source-identical settings change no longer reuses an old plan.
+Use `--adopted-day YYYY-MM-DD` before that session to freeze and arm the plan.
+
+When PHP reference access is authorized and a session day is supplied, sync arms
+an independent 08:59 IST source-only reference service. It has no broker DB,
+quote requests or orders, and survives failure of Unified database preparation.
+The daily pipeline joins the independently captured reference only after its
+summary is available. Reference observations remain separate from original
+strategy input. Completed original captures still drive exact replay,
+account-scoped reconstruction/publication, all-ranks versus top-five comparison,
+and common-instrument PHP paper comparison under the existing shared assumptions.
+Missing evidence, quotes, marks or unresolved positions cannot become a complete
+profitability result. Those numerical acceptance results need genuine sessions.
+
+The storage-pressure unit records root/card free bytes and reserve status every
+five minutes on the verified card. It never deletes backups or observations.
+This is operational status, not an order control or a guarantee of future disk
+space. Retired encrypted recovery images may be relocated only with verified
+copies and retained source links; the independent canonical backup repository
+must remain physically separate and is not a cache to purge.

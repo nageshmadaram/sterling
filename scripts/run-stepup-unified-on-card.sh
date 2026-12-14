@@ -45,7 +45,7 @@ if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode 
 doc = json.loads(cfg.read_text())
 for key in ("source_db", "research_root", "settings"):
     require_card(doc[key])
-for key in ("classification", "universe_config", "publish_state_root"):
+for key in ("classification", "universe_config", "publish_state_root", "php_reference_external_root"):
     if doc.get(key):
         require_card(doc[key])
 if doc.get("publish_state_root"):
