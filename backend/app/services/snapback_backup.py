@@ -18,10 +18,13 @@ import os
 import shutil
 import sqlite3
 import tempfile
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import List, Optional
+
+from app.core.storage_capacity import require_capacity
 
 log = logging.getLogger(__name__)
 
@@ -88,20 +91,29 @@ def create_backup(
     if not source_db.exists():
         raise FileNotFoundError(f"Snapback prospective database not found: {source_db}")
 
+    with closing(_open_source_readonly(source_db)) as estimate_source:
+        logical = (estimate_source.execute("PRAGMA page_count").fetchone()[0]
+                   * estimate_source.execute("PRAGMA page_size").fetchone()[0])
+    extra = Path(freeze_record).stat().st_size if freeze_record is not None and Path(freeze_record).exists() else 0
+    require_capacity(((backup_root, 2 * logical + extra + 1024**2),))
     directory = backup_root / now.date().isoformat()
     directory.mkdir(parents=True, exist_ok=True)
 
+    # Unique attempts also serialize by namespace when callers run concurrently.
+    # Earlier evidence and abandoned partials are never overwritten.
+    directory = Path(tempfile.mkdtemp(prefix="attempt-", dir=directory))
+
     db_path = directory / DB_FILENAME
     tmp_path = directory / (DB_FILENAME + ".partial")
-    if tmp_path.exists():
-        tmp_path.unlink()
 
     try:
         src = _open_source_readonly(source_db)
         try:
             dst = sqlite3.connect(str(tmp_path))
             try:
-                src.backup(dst)
+                def check_capacity(status, remaining, total):
+                    require_capacity(((directory, 1024**2),))
+                src.backup(dst, pages=256, progress=check_capacity)
                 integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]
             finally:
                 dst.close()
@@ -192,6 +204,7 @@ def restore_backup(
             f"Backup {backup_db} failed checksum verification; destination left untouched"
         )
 
+    require_capacity(((destination_db.parent, 2 * backup_db.stat().st_size),))
     destination_db.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
         prefix=destination_db.name + ".restore.", dir=str(destination_db.parent)
@@ -200,6 +213,7 @@ def restore_backup(
     tmp_path = Path(tmp_name)
     try:
         shutil.copyfile(backup_db, tmp_path)
+        require_capacity(((destination_db.parent, 1024**2),))
         # The source can change between its initial verification and copy.
         # Certify the bytes to be installed against the captured checksum.
         if sha256_file(tmp_path) != expected:

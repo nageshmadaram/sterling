@@ -28,11 +28,14 @@ def digest(raw):
 
 
 def atomic_json(path, obj):
+    from app.core.storage_capacity import require_capacity
+    encoded = json.dumps(obj, allow_nan=False, sort_keys=True)
+    require_capacity(((path.parent, 2 * len(encoded.encode("utf-8")) + 1024**2),))
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".pending-")
     try:
         with os.fdopen(fd, "w") as out:
-            json.dump(obj, out, allow_nan=False, sort_keys=True)
+            out.write(encoded)
             out.flush()
             os.fsync(out.fileno())
         os.replace(name, path)
@@ -105,10 +108,31 @@ def source_commit():
     return sha
 
 
+def research_config(path=None):
+    """Explicit offline scenario; never reads or changes broker/live settings."""
+    from app.engines.snapback import validate
+    values = {}
+    if path is not None:
+        if path.stat().st_size > 64 * 1024:
+            raise ValueError("Research configuration exceeds 64 KiB")
+        values = json.loads(path.read_text())
+        allowed = {"capital_inr", "scalp_risk_pct", "scalp_round_trip_cost_points",
+                   "scalp_fixed_cost_inr", "scalp_target_points", "scalp_stop_points",
+                   "scalp_trail_points", "scalp_lock_points", "lots", "max_lots"}
+        if not isinstance(values, dict) or set(values) - allowed:
+            raise ValueError("Only explicit offline risk, quantity and cost settings are allowed")
+        if any(type(v) not in (int, float) or not math.isfinite(v) for v in values.values()):
+            raise ValueError("Finite numeric research settings required")
+    return validate({**values, "trading_mode": "scalp", "scalp_timeframe_minutes": 1,
+                     "hedge_mode": "none", "auto_execute": False, "sizing_mode": "LOTS"})
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dataset", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--research-config", type=Path,
+                   help="Explicit offline capital/risk/cost/quantity JSON; never broker account configuration")
     p.add_argument("--max-new-checkpoints", type=int, default=0,
                    help="Yield with exit 75 after this many new checkpoints (0 = unlimited)")
     args = p.parse_args()
@@ -120,14 +144,15 @@ def main():
     raw = args.dataset.read_bytes()
     data = json.loads(raw)
     contracts = validate_dataset(data)
+    from app.core.storage_capacity import require_capacity
+    require_capacity(((args.output, max(64 * 1024**2, 2 * len(raw))),))
     sha = source_commit()
     from dataclasses import asdict
     import numpy as np
-    from app.engines.snapback import Bars, validate
+    from app.engines.snapback import Bars
     from app.engines.snapback.challenger import CHALLENGER_ID
     from app.engines.snapback.intraday import replay_intraday
-    cfg = validate({"trading_mode": "scalp", "scalp_timeframe_minutes": 1,
-                    "hedge_mode": "none", "auto_execute": False})
+    cfg = research_config(args.research_config)
     identity = {"dataset_sha256": digest(raw), "source_commit": sha, "policy": POLICY,
                 "config": json.loads(json.dumps(asdict(cfg))), "numpy": np.__version__,
                 "python": sys.version, "source_classification": data["source"]}
@@ -154,6 +179,7 @@ def main():
                         raise ValueError("Checkpoint mismatch")
                     result = saved["result"]
                 else:
+                    require_capacity(((job, 64 * 1024**2),))
                     if args.max_new_checkpoints and created >= args.max_new_checkpoints:
                         print(f"CHECKPOINT_BATCH_COMPLETE={created}", flush=True)
                         return 75

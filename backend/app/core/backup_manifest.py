@@ -33,6 +33,7 @@ from app.core.backup_coverage import Coverage as BackupCoverage
 from app.core.backup_coverage import REQUIRED_ARTIFACTS
 from app.core.backup_coverage import coverage_report as backup_coverage_report
 from app.core.state_paths import state_root
+from app.core.storage_capacity import require_capacity
 from app.services.snapback_backup import BackupIntegrityError, sha256_file
 
 log = logging.getLogger(__name__)
@@ -392,6 +393,9 @@ def snapshot_database(source: Path | str, destination: Path | str) -> str:
     source, destination = Path(source), Path(destination)
     if not source.is_file():
         raise FileNotFoundError(f"snapshot source database does not exist: {source}")
+    wal = Path(str(source) + '-wal')
+    estimate = source.stat().st_size + (wal.stat().st_size if wal.is_file() else 0)
+    require_capacity(((destination.parent, 2 * estimate + 1024**2),))
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     source_uri = source.resolve(strict=True).as_uri()
@@ -415,7 +419,8 @@ def snapshot_database(source: Path | str, destination: Path | str) -> str:
         try:
             dst = sqlite3.connect(str(partial))
             try:
-                src.backup(dst)
+                src.backup(dst, pages=256,
+                           progress=lambda *args: require_capacity(((destination.parent, 1024**2),)))
                 integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]
             finally:
                 dst.close()
@@ -453,6 +458,23 @@ class FullBackup:
     referenced: tuple[str, ...] = field(default_factory=tuple)
     #: Artifacts that exist on this host and were NOT captured. Always a defect.
     gaps: tuple[str, ...] = field(default_factory=tuple)
+
+
+def _copy_bytes(path: Path) -> int:
+    if path.is_symlink():
+        # The copier rejects links and records a coverage gap. Never follow
+        # their targets merely to estimate an allocation that will not occur.
+        return 0
+    if path.is_dir():
+        return sum(_copy_bytes(p) for p in path.iterdir())
+    return path.stat().st_size
+
+
+def _declared_copy_bytes(root: Path) -> int:
+    from app.core.backup_coverage import ArtifactKind, resolve_artifacts
+    return sum(_copy_bytes(path) for artifact,path in resolve_artifacts(root)
+               if path is not None and path.exists()
+               and artifact.kind not in (ArtifactKind.DATABASE, ArtifactKind.REFERENCED))
 
 
 def create_full_backup(
@@ -509,6 +531,11 @@ def create_full_backup(
         )
     # Validate before creating a backup directory, so a rejected declaration
     # does not leave a misleading partial backup artifact on disk.
+    estimate = _declared_copy_bytes(base)
+    for source in present:
+        wal = Path(str(source) + '-wal')
+        estimate += source.stat().st_size + (wal.stat().st_size if wal.is_file() else 0)
+    require_capacity(((Path(backup_root), 2 * estimate + 1024**2),))
     directory = Path(backup_root) / backup_id
     directory.mkdir(parents=True, exist_ok=False)
 
@@ -606,6 +633,7 @@ def _capture_declared_artifacts(
     from app.core.backup_coverage import ArtifactKind, resolve_artifacts
 
     state_dir = directory / ARTIFACT_SUBDIR
+    require_capacity(((directory, 2 * _declared_copy_bytes(root) + 1024**2),))
     # A same-day backup directory may already contain an earlier capture. Never
     # let files that disappeared from the source survive into the new manifest:
     # stale safety/manifests are worse than an explicit GAP/ABSENT verdict.
@@ -918,6 +946,15 @@ def prove_restore(
             failures.append(f"{required}: missing checksum evidence")
 
     own_tmp = destination is None
+    try:
+        amount = sum(p.stat().st_size for p in directory.rglob('*')
+                     if not p.is_symlink() and p.is_file())
+        where = Path(destination) if destination is not None else Path(tempfile.gettempdir())
+        require_capacity(((where, amount + 1024**2),))
+    except (OSError, RuntimeError, ValueError) as exc:
+        return RestoreProof(backup_id=stored.backup_id, passed=False,
+                            checked_at=datetime.now(timezone.utc).isoformat(),
+                            failures=(f"Restore capacity unavailable: {exc}",))
     target = Path(destination) if destination is not None else Path(
         tempfile.mkdtemp(prefix="sterling-restore-check-")
     )

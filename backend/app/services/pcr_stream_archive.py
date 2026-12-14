@@ -61,6 +61,7 @@ def persist(owner,account,capture_id,frames,*,guard=None):
     size=len(raw.encode("utf-8"))
     if size>MAX_BATCH_BYTES:
         raise store.ResearchError("Passive stream batch exceeds byte cap")
+    store.require_storage_headroom(size)
     digest=hashlib.sha256(raw.encode("utf-8")).hexdigest()
     first,last=rows[0]["sequence"],rows[-1]["sequence"]
     with store.connection() as conn:

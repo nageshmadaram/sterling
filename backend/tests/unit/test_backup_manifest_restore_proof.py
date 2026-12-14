@@ -93,6 +93,29 @@ def test_untested_is_not_a_pass(backup_dir):
     assert str(manifest.restore_test_status) == "UNTESTED"
 
 
+def test_restore_capacity_failure_does_not_allocate_target(backup_dir,tmp_path,monkeypatch):
+    import app.core.backup_manifest as bm
+    target=tmp_path/'not-created'
+    def refuse(*args,**kwargs): raise RuntimeError('STORAGE_CAPACITY')
+    monkeypatch.setattr(bm,'require_capacity',refuse)
+    result=prove_restore(backup_dir,destination=target)
+    assert result.passed is False
+    assert any('capacity' in failure.lower() for failure in result.failures)
+    assert not target.exists()
+
+
+def test_snapshot_capacity_failure_preserves_existing_destination(tmp_path,monkeypatch):
+    import app.core.backup_manifest as bm
+    source=_make_db(tmp_path/'source.db')
+    destination=tmp_path/'destination.db';destination.write_bytes(b'earlier snapshot')
+    def refuse(*args,**kwargs): raise RuntimeError('STORAGE_CAPACITY')
+    monkeypatch.setattr(bm,'require_capacity',refuse)
+    with pytest.raises(RuntimeError,match='STORAGE_CAPACITY'):
+        bm.snapshot_database(source,destination)
+    assert destination.read_bytes()==b'earlier snapshot'
+    assert not list(tmp_path.glob('.*.partial'))
+
+
 def test_restore_proof_passes_on_an_intact_backup(backup_dir):
     proof = prove_restore(backup_dir)
 

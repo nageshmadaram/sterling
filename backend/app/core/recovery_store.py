@@ -328,18 +328,8 @@ def _logical_estimate(state, databases):
 
 def _require_capacity(requirements, *, reserve=_SPACE_RESERVE):
     """Combine competing temporary allocations on the same filesystem."""
-    devices = {}
-    for path, size in requirements:
-        device = path.stat().st_dev
-        prior = devices.get(device, (path, 0))
-        devices[device] = (path, prior[1] + size)
-    for path, size in devices.values():
-        free = shutil.disk_usage(path).free
-        required = size + reserve
-        if free < required:
-            raise RuntimeError(
-                f"RECOVERY_CAPACITY: {path}: available={free} required={required}; "
-                "no new capture authorized")
+    from app.core.storage_capacity import require_capacity
+    require_capacity(requirements, reserve=reserve, label="RECOVERY_CAPACITY")
 
 
 def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
@@ -447,11 +437,19 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
     original = Path(paths[0])
     if not original.is_absolute() or ".." in original.parts or original == Path("/"):
         raise ValueError("Unsafe recovery snapshot source path")
+    stats = json.loads(_restic(repository, password_file, "stats", "--json",
+                               "--mode", "restore-size", snapshot_id))
+    logical = stats.get("total_size")
+    if type(logical) is not int or logical <= 0:
+        raise ValueError("Recovery restore size unavailable")
+    # Enforce at the public allocation boundary, including direct CLI callers.
+    _require_capacity(((scratch, 2 * logical),))
     target = Path(tempfile.mkdtemp(prefix="sterling-materialized-", dir=scratch))
     try:
         _restic(repository, password_file, "restore", snapshot_id, "--target", str(target))
         restored = target / original.relative_to("/")
         _inventory(restored)
+        _require_capacity(((scratch, logical),))
         proof = _proof(restored, scratch)
         if stamp_proof:
             # Stamp only this disposable verified materialization, never the

@@ -46,6 +46,59 @@ def _create_live_wal_db(path: Path) -> sqlite3.Connection:
     return conn
 
 
+def test_capacity_failure_precedes_backup_directory_creation(tmp_path, monkeypatch):
+    from app.services import snapback_backup as backup
+    source = tmp_path / "source.db"
+    _create_live_wal_db(source).close()
+    root = tmp_path / "new-backups"
+    def refuse(*args, **kwargs):
+        raise RuntimeError("STORAGE_CAPACITY")
+    monkeypatch.setattr(backup, "require_capacity", refuse)
+    with pytest.raises(RuntimeError, match="STORAGE_CAPACITY"):
+        backup.create_backup(source_db=source, backup_root=root)
+    assert not root.exists()
+    with sqlite3.connect(source) as db:
+        assert db.execute("select count(*) from evidence").fetchone()[0] == 2
+
+
+def test_same_day_backup_preserves_previous_snapshot_and_abandoned_partial(tmp_path):
+    from app.services import snapback_backup as backup
+    source = tmp_path / "source.db"
+    conn = _create_live_wal_db(source)
+    now = datetime(2026, 9, 16, tzinfo=timezone.utc)
+    root = tmp_path / "backups"
+    first = backup.create_backup(source_db=source, backup_root=root, now=now)
+    before = first.db_path.read_bytes()
+    partial = root / now.date().isoformat() / (backup.DB_FILENAME + ".partial")
+    partial.write_bytes(b"preserve abandoned evidence")
+    conn.execute("insert into evidence(value) values ('later')")
+    conn.commit()
+    second = backup.create_backup(source_db=source, backup_root=root, now=now)
+    conn.close()
+    assert first.directory != second.directory
+    assert first.db_path.read_bytes() == before
+    assert partial.read_bytes() == b"preserve abandoned evidence"
+    with sqlite3.connect(second.db_path) as db:
+        assert db.execute("select count(*) from evidence").fetchone()[0] == 3
+
+
+def test_capacity_failure_preserves_restore_destination(tmp_path, monkeypatch):
+    from app.services import snapback_backup as backup
+    source = tmp_path / "source.db"
+    _create_live_wal_db(source).close()
+    checksum = tmp_path / "checksum"
+    checksum.write_text(_sha256(source))
+    destination = tmp_path / "destination.db"
+    destination.write_bytes(b"original")
+    def refuse(*args, **kwargs):
+        raise RuntimeError("STORAGE_CAPACITY")
+    monkeypatch.setattr(backup, "require_capacity", refuse)
+    with pytest.raises(RuntimeError, match="STORAGE_CAPACITY"):
+        backup.restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.read_bytes() == b"original"
+    assert not list(tmp_path.glob("destination.db.restore.*"))
+
+
 def test_backup_uses_sqlite_consistent_snapshot_while_wal_db_is_open(tmp_path):
     source = tmp_path / "prospective_freeze_1.db"
     live_conn = _create_live_wal_db(source)

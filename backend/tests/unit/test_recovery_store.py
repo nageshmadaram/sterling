@@ -315,6 +315,50 @@ def test_capacity_combines_allocations_on_same_filesystem(tmp_path, monkeypatch)
     store._require_capacity(((a,40),(b,45)),reserve=10)
 
 
+@pytest.mark.parametrize("size", [None, True, -1, "1024"])
+def test_shared_capacity_rejects_unknown_estimates(tmp_path, size):
+    from app.core.storage_capacity import require_capacity
+    with pytest.raises(ValueError, match="allocation size"):
+        require_capacity(((tmp_path, size),))
+
+
+@pytest.mark.parametrize("size,free,expected", [
+    (1024, 10 * 1024**3, True), (1024, 0, False),
+    (None, 10 * 1024**3, False), (True, 10 * 1024**3, False),
+    (0, 10 * 1024**3, False), (-1, 10 * 1024**3, False),
+])
+def test_direct_materialization_requires_capacity_before_allocation(tmp_path, monkeypatch, size, free, expected):
+    from types import SimpleNamespace
+    from app.core import state_paths
+    source, repo, scratch, password = _setup(tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    sid = "a" * 64
+    calls = []
+    monkeypatch.setattr(state_paths, "state_root", lambda: state)
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    monkeypatch.setattr(store.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
+    monkeypatch.setattr(store, "_proof", lambda *args: SimpleNamespace(passed=True))
+    def restic(repository, credentials, *args):
+        calls.append(args[0])
+        if args[0] == "snapshots":
+            return json.dumps([{"id":sid,"tags":["sterling-recovery"],"paths":[str(source)]}])
+        if args[0] == "stats": return json.dumps({"total_size": size})
+        if args[0] == "restore":
+            shutil.copytree(source, Path(args[-1]) / source.relative_to("/"))
+            return ""
+        raise AssertionError(args)
+    monkeypatch.setattr(store, "_restic", restic)
+    if expected:
+        result = store.materialize_snapshot(sid, repo, scratch, password)
+        assert result["restore_verified"] is True
+    else:
+        with pytest.raises((RuntimeError, ValueError)):
+            store.materialize_snapshot(sid, repo, scratch, password)
+        assert "restore" not in calls
+        assert not list(scratch.iterdir())
+
+
 def test_insufficient_capacity_never_creates_staging(tmp_path,monkeypatch):
     from types import SimpleNamespace
     from app.core import backup_coverage,state_paths,backup_manifest

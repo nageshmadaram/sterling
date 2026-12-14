@@ -11,10 +11,12 @@ import math
 import re
 import sqlite3
 import time
+from pathlib import Path
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from app.services import db
+from app.core.storage_capacity import require_capacity
 from app.engines.pcr import recorder
 from app.engines.pcr.archive_evidence import quote_evidence, quote_time, quote_ohlc
 
@@ -243,6 +245,21 @@ def _archive_usage(conn, owner, account):
     return count, account_bytes, total_bytes
 
 
+def require_storage_headroom(payload_bytes):
+    """Physical SQLite/WAL admission in addition to account payload quotas."""
+    if type(payload_bytes) is not int or payload_bytes < 0:
+        raise ResearchError("Invalid research allocation estimate")
+    path = db._DB_PATH
+    if str(path) == ":memory:" or str(path).startswith("file::memory:"):
+        return
+    if not path:
+        raise ResearchUnavailable("Research database location unavailable")
+    try:
+        require_capacity(((Path(path).parent, 4 * payload_bytes + 8 * 1024**2),))
+    except (OSError, RuntimeError, ValueError):
+        raise ResearchUnavailable("Research physical storage headroom unavailable; prior evidence retained") from None
+
+
 def _require_capacity(conn, owner, account, payload_bytes=0):
     count, account_bytes, total_bytes = _archive_usage(conn,owner,account)
     if count >= MAX_SNAPSHOTS:
@@ -291,6 +308,7 @@ def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None, o
         raise ResearchError("Research snapshot exceeds the supported storage size")
     if lease is not None and receipt is None:
         raise ResearchError("Recorder requires server receipt evidence")
+    require_storage_headroom(payload_bytes)
     identity = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     with connection() as conn:
         now = int(time.time()*1000)

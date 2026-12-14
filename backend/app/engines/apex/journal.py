@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .capture import Frame
 from .experiment import experiment_key, require_same
+from app.core.storage_capacity import require_capacity
 
 CAPTURE_BOUNDARY_PROTOCOL = 1
 BOUNDARY_REASONS = frozenset({"feed_disconnected", "worker_stopped"})
@@ -24,6 +25,7 @@ BOUNDARY_REASONS = frozenset({"feed_disconnected", "worker_stopped"})
 class Journal:
     def __init__(self, path):
         p = Path(path)
+        require_capacity(((p.parent, 16 * 1024**2),))
         p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not p.exists():
             p.touch(mode=0o600, exist_ok=True)
@@ -176,6 +178,8 @@ class Journal:
                 "last_price","volume_traded","oi","depth") if k in s.tick}
             rows.append((run,f.sequence,s.epoch,s.received_ms,
                          f.received_unix_ms,self.encode(tick)))
+        require_capacity(((self.path.parent,
+                           2 * sum(len(row[-1].encode("utf-8")) + 512 for row in rows) + 1024**2),))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             self.authorize(db,run,owner,account,True)
@@ -233,6 +237,7 @@ class Journal:
 
     def event(self, run, owner, account, event_id, payload):
         encoded = self.encode(payload)
+        require_capacity(((self.path.parent, 2 * len(encoded.encode("utf-8")) + 1024**2),))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             self.authorize(db,run,owner,account,True)

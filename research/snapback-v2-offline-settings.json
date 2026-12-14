@@ -1,0 +1,12 @@
+{
+  "capital_inr": 100000,
+  "scalp_risk_pct": 0.5,
+  "scalp_round_trip_cost_points": 1.0,
+  "scalp_fixed_cost_inr": 40.0,
+  "scalp_target_points": 5.0,
+  "scalp_stop_points": 4.0,
+  "scalp_trail_points": 2.0,
+  "scalp_lock_points": 1.0,
+  "lots": 1,
+  "max_lots": 1
+}

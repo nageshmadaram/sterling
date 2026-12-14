@@ -11,6 +11,8 @@ import gzip
 from hashlib import sha256
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from queue import Empty, Full, Queue
 from shutil import disk_usage
@@ -27,6 +29,26 @@ MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 FOOTER_RESERVE = 4096
 DEFAULT_QUEUE_BATCHES = 512
 MAX_WRITE_BATCHES = 16
+
+
+def _source_identity():
+    """Record reproducible source selection, not broker fills or code attestation."""
+    try:
+        from app.services.snapback_identity import build_sha
+        commit = build_sha()
+        root = Path(__file__).resolve().parents[4]
+        clean = subprocess.run(['git','diff','--quiet',commit,'--','backend/app'],
+                               cwd=root,timeout=3,capture_output=True)
+        tree = subprocess.check_output(['git','rev-parse',commit+':backend/app'],
+                                       cwd=root,timeout=3,stderr=subprocess.DEVNULL,text=True).strip()
+        if clean.returncode == 0 and len(commit) == len(tree) == 40:
+            return {'runtime_commit':commit,'app_tree':tree,'python':sys.version.split()[0]}
+    except (OSError,subprocess.SubprocessError,ValueError):
+        pass
+    return None
+
+
+_SOURCE_IDENTITY = _source_identity()
 # Capture already owns a deepcopy of decoded ticks. Restrict the tape to fields
 # used by the scanner so unrelated account or broker fields cannot leak.
 TICK_FIELDS = ("instrument_token", "mode", "tradable", "exchange_timestamp",
@@ -97,6 +119,8 @@ class ResearchTape:
         self.partial = self.path.with_suffix(self.path.suffix + ".part")
         self.header = {"kind": "header", "version": VERSION, "date": day.isoformat(),
                        "min_lot": min_lot, "universe": asdict(universe)}
+        if _SOURCE_IDENTITY is not None:
+            self.header['source_identity'] = dict(_SOURCE_IDENTITY)
         self.max_bytes, self.min_free_bytes = max_bytes, min_free_bytes
         self.queue = Queue(maxsize=queue_batches)
         self.closing = Event()
@@ -216,7 +240,7 @@ class ResearchTape:
                         break
 
 
-def replay(path, *, adaptive_policy=None, independent_entry_score=None):
+def replay(path, *, adaptive_policy=None, independent_entry_score=None, require_original_source=False):
     """Replay recorded scanner decisions, not orders or exchange executions.
 
     Only a finalized tape with a matching footer may produce a result. Capture
@@ -246,6 +270,12 @@ def replay(path, *, adaptive_policy=None, independent_entry_score=None):
         header = json.loads(next(source))
         if header.get("kind") != "header" or header.get("version") != VERSION:
             raise ValueError("unsupported research tape")
+        recorded_source = header.get('source_identity')
+        source_matches = (isinstance(recorded_source,dict) and _SOURCE_IDENTITY is not None
+                          and all(recorded_source.get(k)==_SOURCE_IDENTITY.get(k)
+                                  for k in ('app_tree','python')))
+        if require_original_source and (not source_matches or adaptive_policy is not None):
+            raise ValueError("original policy source unavailable or mismatched")
         data = header["universe"]
         contracts = tuple(Contract(**{**row, "expiry": date.fromisoformat(row["expiry"]),
                                       "strike": Decimal(row["strike"]),
@@ -296,6 +326,11 @@ def replay(path, *, adaptive_policy=None, independent_entry_score=None):
     result = {"signals": list(signals.values()), "progress": list(progress.values()), "events": count,
               "diagnostics": dict(engine.diagnostics),
               "execution": "NOT_MODELED", "scope": "SCANNER_DELIVERED_EVENTS"}
+    result['source_provenance'] = {
+        'recorded':recorded_source,'replay':_SOURCE_IDENTITY,
+        'original_policy_source_matches':bool(source_matches and adaptive_policy is None),
+        'original_output_parity_verified':False,
+    }
     if adaptive_policy is not None:
         report = engine.research_report()
         report["recorded_universe_min_lot"] = header["min_lot"]
