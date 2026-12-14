@@ -816,3 +816,21 @@ def test_web_recovery_can_repair_unhealthy_publication(history,mutation,expected
         'ROOT':str(repo),'CURRENT_STATUS':json.dumps(state),'TARGET_SHA':target},
         capture_output=True,text=True,timeout=15)
     assert (result.returncode==0) is expected, result.stderr
+
+
+@pytest.mark.parametrize('linked',[False,True])
+def test_deploy_defers_before_fetch_when_linked_publisher_holds_common_lock(history,tmp_path,linked):
+    import fcntl
+    repo,_,_=history
+    execution=repo
+    if linked:
+        execution=tmp_path/'linked'
+        git(repo,'worktree','add','--detach',str(execution),'HEAD')
+    lock=repo/'.git/sterling-publication.lock'
+    with lock.open('w') as held:
+        fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        result=subprocess.run(['bash',str(SOURCE.parent/'deploy.sh'),'--poll'],
+            cwd=execution,capture_output=True,text=True,timeout=10)
+    assert result.returncode==0, result.stderr
+    assert 'GIT_WRITE_BUSY' in result.stderr
+    assert 'PHASE=fetch' not in result.stderr

@@ -18,6 +18,12 @@ The worker also serializes direct poll invocations with a worktree-scoped
 advisory lock; normal callers should use the oneshot service. Do not run the internal
 `--poll` worker directly. `bash scripts/deploy.sh --status` is observational.
 
+Deployment bootstrap fetches, the worker, publication and merged-branch cleanup
+share `sterling-publication.lock` in the common Git directory. This protects
+remote-tracking refs shared by linked worktrees as well as checkout mutations.
+Re-enroll an existing host with `bash scripts/deploy.sh --install` to load the
+serialized bootstrap entrypoint. Busy workers defer to the next timer cycle.
+
 Use `bash scripts/publish.sh` from a development worktree to publish changes.
 The deployment worker follows main, uses normal Git fast-forward operations,
 restarts a changed or inactive backend, and lets the existing presentation
