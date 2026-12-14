@@ -1581,33 +1581,37 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "status": "pending",
   "title": "Keep SQLite snapshot and lifecycle alert contention off the async runtime path",
   "branch": "fix/sqlite-contention-runtime-snapshots-20261214",
-  "goal": "Prevent simulation equity snapshot SQLite waits from blocking the asyncio event loop, and preserve lifecycle alerts when SQLite is busy during outbox schema initialization.",
-  "scope": "backend/app/services/simulation/sim_runtime.py and backend/app/services/notifications/telegram_lifecycle.py only. Snapshot computation and persistence run in a worker thread; SQLITE OperationalError during lifecycle outbox initialization follows existing mirror-and-spool handling. No trading logic, broker operations, control-plane state or live authorization changes.",
+  "goal": "Prevent simulation equity snapshot SQLite waits from blocking the asyncio event loop, preserve lifecycle alerts on schema-lock errors, and bound critical-notification backlog work and log volume without dropping alerts.",
+  "scope": "backend/app/services/simulation/sim_runtime.py, backend/app/services/notifications/telegram_lifecycle.py and backend/app/services/notifications/notification_router.py. Snapshot computation and persistence run in a worker thread; SQLite OperationalError during lifecycle outbox initialization follows existing mirror-and-spool handling; stale critical notifications are escalated in batches of at most 100 with one summary log per batch. Alerts and delivery retries are preserved. No trading logic, broker operations, control-plane state or live authorization changes.",
   "blocker": "The configured InstaBox execution environment and local Sterling runtime/To-do database are not attached to this session, and no InstaBox connector or CLI is available. Source review and GitHub operations are available; host runtime verification and authenticated KITE To-do read-back cannot be performed here.",
   "plan": [
     "Move the synchronous per-owner simulation equity snapshot pass to asyncio.to_thread so SQLite waits cannot hold the event loop.",
     "Move lifecycle schema initialization into the existing SQLite OperationalError handler so busy initialization retains the alert in the bounded spool and mirrors it to the router.",
+    "Bound each stale-critical escalation pass to 100 rows, cache channel configuration per owner, and replace per-alert ERROR logs with one backlog summary while preserving all records and delivery attempts.",
     "Review the patch and record actual validation without running unrequested tests.",
     "After operator publication, confirm snapshots continue to be recorded and lifecycle alerts drain after contention clears; reconcile with the real KITE To-do item when the runtime is available."
   ],
   "verification": [
     "1. After the change is deployed, observe a simulation pass during SQLite write contention; the event-loop watchdog must not attribute time waiting for an equity snapshot to the event-loop thread.",
     "2. Trigger lifecycle alert outbox initialization while another writer holds the SQLite lock; expect the event to be mirrored and retained in the bounded spool, then flushed after the lock clears.",
-    "3. Confirm a subsequent same-minute retry records one equity snapshot and duplicate timestamps remain idempotent via the existing INSERT OR REPLACE behavior."
+    "3. Confirm a subsequent same-minute retry records one equity snapshot and duplicate timestamps remain idempotent via the existing INSERT OR REPLACE behavior.",
+    "4. With a stale critical backlog, confirm each dispatcher pass escalates no more than 100 records, emits a single summary line, and leaves every notification pending until delivered or acknowledged."
   ],
   "validation": [
     "Reviewed the current main source and confirmed synchronous snapshot writes occur in run_pass and lifecycle _init() was outside the OperationalError spool handler.",
+    "Runtime output also showed repeated same-second escalation lines; source inspection confirmed _prepare() escalated and logged every stale CRITICAL row in one transaction. The candidate bounds that batch and aggregates its log output.",
     "Changed only the two scoped code paths. No tests, build, host execution, deployment, database mutation or broker action was run."
   ],
   "reconciliation": "When the configured Sterling host/runtime is available, find or create the real KITE To-do item, save the branch and verification results, read back its actual 12-character ID, and mark this record reconciled with todo_id while preserving this history."
 }
 ```
 
-User summary: Keep simulation snapshot SQLite waits off the event loop and retain lifecycle alerts when outbox initialization is locked.
+User summary: Keep simulation snapshot SQLite waits off the event loop, retain alerts during schema locks, and bound critical backlog escalation.
 User detail: Run the complete simulation snapshot query/write pass in a worker thread.
 User detail: Route SQLite lock errors during lifecycle outbox initialization through the existing mirror-and-spool fallback.
-Why it matters: A contended database should not freeze async work or silently drop a lifecycle alert during schema setup.
+User detail: Process at most 100 stale critical alerts per dispatch pass and emit one summary log, preserving every alert.
+Why it matters: Contention and a stale alert backlog should not block async work, hide new errors in log floods, or discard unresolved alerts.
 
-Delivery status: Isolated branch only; not merged, deployed or verified on the operator host.
+Delivery status: PR 1050 open on an isolated branch; not merged, deployed or verified on the operator host.
 Verification: 1. Observe event-loop health during snapshot contention. 2. Force an initialization lock and confirm spool/mirror then flush. 3. Confirm the next pass records the snapshot.
 Validation: Source review only; no tests or builds run, and no runtime or deployment verification is claimed.
