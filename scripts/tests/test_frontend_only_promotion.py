@@ -148,6 +148,7 @@ def history(tmp_path,monkeypatch):
 @pytest.mark.parametrize('path', [
     'backend/tests/test_telegram_login_upgrade.py',
     'scripts/tests/test_snapback_secret_scan_redaction.py',
+    'scripts/tests/test_identical_tree_compatibility.py',
 ])
 def test_reviewed_offline_test_change_is_not_a_backend_restart_gate(history,path):
     repo, old, _ = history

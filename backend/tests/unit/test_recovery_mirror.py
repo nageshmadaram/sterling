@@ -46,6 +46,8 @@ def setup(tmp_path, monkeypatch):
             return json.dumps({"id": aid if repo == primary else bid, "version": 2})
         if args[0] == "snapshots":
             return json.dumps([source] if repo == primary else copied)
+        if args[0] == "stats":
+            return json.dumps({"total_size": 1024})
         if args[0] == "copy":
             assert repo == independent and args[-1] == sid
             copied.append(destination)
@@ -123,3 +125,36 @@ def test_ambiguous_mirror_is_rejected(setup):
 def test_same_mount_cannot_be_independent(tmp_path):
     with pytest.raises(ValueError, match="separate repository mounts"):
         mirror._verify_mounts(tmp_path, tmp_path, "/dev/same", "/dev/same")
+
+
+def test_capacity_failure_prevents_copy_and_proof(setup, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise RuntimeError("RECOVERY_CAPACITY")
+    monkeypatch.setattr(store, "_require_capacity", refuse)
+    with pytest.raises(RuntimeError, match="RECOVERY_CAPACITY"):
+        setup.run()
+    assert "copy" not in setup.calls and "proof" not in setup.calls
+    assert not list(setup.ledger.glob("*.json"))
+
+
+def test_existing_copy_requires_restore_capacity(setup, monkeypatch):
+    setup.copied.append(setup.destination)
+    def refuse(*args, **kwargs):
+        raise RuntimeError("RECOVERY_CAPACITY")
+    monkeypatch.setattr(store, "_require_capacity", refuse)
+    with pytest.raises(RuntimeError, match="RECOVERY_CAPACITY"):
+        setup.run()
+    assert "copy" not in setup.calls and "proof" not in setup.calls
+
+
+@pytest.mark.parametrize("size", [None, 0, -1, True, "1024"])
+def test_unverifiable_restore_size_blocks_copy(setup, monkeypatch, size):
+    original = store._restic
+    def restic(repo, password, *args):
+        if args[0] == "stats":
+            return json.dumps({"total_size": size})
+        return original(repo, password, *args)
+    monkeypatch.setattr(store, "_restic", restic)
+    with pytest.raises(ValueError, match="size unavailable"):
+        setup.run()
+    assert "copy" not in setup.calls and "proof" not in setup.calls
