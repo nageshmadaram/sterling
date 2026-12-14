@@ -17,6 +17,8 @@ This module contains no strategy or execution logic and never places orders.
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import shutil
 import json
 import logging
 import os
@@ -34,6 +36,8 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 POST_MARKET_START = time(15, 40)
 
 _POLL_INTERVAL_SECONDS = 60
+_BACKUP_RETRY_SECONDS = 3600
+_BACKUP_RESERVE_BYTES = 512 * 1024**2
 
 _task: Optional[asyncio.Task] = None
 
@@ -266,26 +270,137 @@ class SnapbackOpsScheduler:
         return result
 
     def run_due(self, *, now_ist: Optional[datetime] = None) -> OpsCycleResult:
-        """Run the once-per-session post-market chain when it is due."""
+        """Serialize post-market work and persist retry throttling."""
         now_ist = now_ist or datetime.now(_IST)
         session_date = now_ist.date()
-        session_key = session_date.isoformat()
+        session = session_date.isoformat()
 
         try:
-            trading_day = bool(self.is_trading_day_fn(session_date))
+            trading_day = bool(
+                self.is_trading_day_fn(session_date)
+            )
         except Exception as exc:
-            log.warning("Snapback ops: calendar check failed: %s", exc)
+            log.warning(
+                "Snapback ops: calendar check failed: %s",
+                exc,
+            )
             return OpsCycleResult(
                 status="CALENDAR_UNAVAILABLE",
-                session_date=session_key,
+                session_date=session,
                 errors=[f"calendar_unavailable:{exc}"],
             )
 
         if not trading_day:
-            return OpsCycleResult(status="NON_TRADING_DAY", session_date=session_key)
+            return OpsCycleResult(
+                status="NON_TRADING_DAY",
+                session_date=session,
+            )
 
         if now_ist.timetz().replace(tzinfo=None) < POST_MARKET_START:
-            return OpsCycleResult(status="NOT_DUE", session_date=session_key)
+            return OpsCycleResult(
+                status="NOT_DUE",
+                session_date=session,
+            )
+
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+
+        lock_path = self.state_path.with_suffix(".lock")
+        retry_path = self.state_path.with_suffix(".retry.json")
+
+        fd = os.open(
+            lock_path,
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+            0o600,
+        )
+
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return OpsCycleResult(
+                    status="BACKUP_BUSY", session_date=session
+                )
+
+            state = self._read_state()
+            if (
+                state.get("last_completed_session") == session
+                and state.get("package_complete") is True
+            ):
+                return OpsCycleResult(
+                    status="ALREADY_COMPLETE", session_date=session
+                )
+
+            try:
+                retry = json.loads(retry_path.read_text())
+            except FileNotFoundError:
+                retry = {}
+            except (OSError, ValueError):
+                return OpsCycleResult(
+                    status="RETRY_STATE_UNAVAILABLE",
+                    session_date=session,
+                )
+
+            try:
+                if not isinstance(retry, dict):
+                    raise ValueError("Invalid retry state")
+                next_attempt = float(
+                    retry.get("next_attempt", 0)
+                )
+                if not 0 <= next_attempt < float("inf"):
+                    raise ValueError("Invalid retry timestamp")
+            except (TypeError, ValueError, OverflowError):
+                return OpsCycleResult(
+                    status="RETRY_STATE_UNAVAILABLE",
+                    session_date=session,
+                    errors=["invalid_backup_retry_state"],
+                )
+
+            if (
+                retry.get("session") == session
+                and next_attempt > now_ist.timestamp()
+            ):
+                return OpsCycleResult(
+                    status="RETRY_BACKOFF", session_date=session
+                )
+
+            # Persist before expensive work, including crash recovery.
+            retry_fd, retry_tmp = tempfile.mkstemp(
+                prefix=".backup-retry-",
+                dir=str(retry_path.parent),
+            )
+            try:
+                with os.fdopen(retry_fd, "w") as fh:
+                    json.dump({
+                        "session": session,
+                        "next_attempt": (
+                            now_ist.timestamp()
+                            + _BACKUP_RETRY_SECONDS
+                        ),
+                    }, fh)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(retry_tmp, retry_path)
+            finally:
+                Path(retry_tmp).unlink(missing_ok=True)
+
+            result = self._run_due_impl(now_ist=now_ist)
+
+            if result.status in (
+                "COMPLETE", "ALREADY_COMPLETE",
+                "NON_TRADING_DAY", "NOT_DUE",
+                "CALENDAR_UNAVAILABLE",
+            ):
+                retry_path.unlink(missing_ok=True)
+
+            return result
+        finally:
+            os.close(fd)
+
+    def _run_due_impl(self, *, now_ist: Optional[datetime] = None) -> OpsCycleResult:
+        """Run the once-per-session post-market chain when it is due."""
+        now_ist = now_ist or datetime.now(_IST)
+        session_date = now_ist.date()
+        session_key = session_date.isoformat()
 
         state = self._read_state()
         # A legacy state file cannot prove the phases this cycle now requires.
@@ -362,6 +477,22 @@ class SnapbackOpsScheduler:
             backup_ok = False
             artifact = None
             try:
+                self.backup_root.mkdir(
+                    parents=True, exist_ok=True
+                )
+                free = shutil.disk_usage(self.backup_root).free
+                source_bytes = (
+                    self.source_db.stat().st_size
+                    if self.source_db.is_file() else 0
+                )
+                required = (
+                    2 * source_bytes
+                    + _BACKUP_RESERVE_BYTES
+                )
+                if free < required:
+                    raise RuntimeError(
+                        "Backup blocked: insufficient free storage"
+                    )
                 artifact = self.backup_fn(
                     source_db=self.source_db,
                     backup_root=self.backup_root,

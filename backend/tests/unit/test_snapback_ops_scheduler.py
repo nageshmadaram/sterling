@@ -268,7 +268,12 @@ def test_incomplete_full_backup_does_not_mark_session_complete_or_hide_alerts(
     assert "backup_failed" in {a.code for a in dispatcher.calls[0][0]}
 
     second = scheduler.run_due(now_ist=_dt(15, 45))
-    assert second.status == "PARTIAL_FAILURE"
+    assert second.status == "RETRY_BACKOFF"
+    assert calls.count("backup") == 1
+    assert calls.count("augment") == 1
+
+    third = scheduler.run_due(now_ist=_dt(16, 40))
+    assert third.status == "PARTIAL_FAILURE"
     assert calls.count("backup") == 2
     assert calls.count("augment") == 2
 
@@ -324,7 +329,11 @@ def test_failed_core_cycle_is_not_marked_complete(tmp_path):
 
     assert first.status == "PARTIAL_FAILURE"
 
-    # Retry, rather than silently considering the day complete.
+    assert second.status == "RETRY_BACKOFF"
+    assert calls.count("backup") == 1
+
+    third = scheduler.run_due(now_ist=_dt(16, 40))
+    assert third.status == "PARTIAL_FAILURE"
     assert calls.count("backup") == 2
 
 
@@ -469,3 +478,42 @@ def test_deduplicated_scheduler_failure_does_not_fallback(tmp_path, monkeypatch)
     assert not result.backup_ok and not result.report_ok
     assert calls == ["capture", "health"]
     assert not (tmp_path / "ops-state.json").exists()
+
+
+def test_storage_guard_blocks_insufficient_capacity(
+    tmp_path, calls=None, monkeypatch=None
+):
+    from app.services import snapback_ops_scheduler as module
+    calls = []
+    from unittest.mock import patch
+
+    with patch.object(
+        module.shutil, "disk_usage",
+        return_value=SimpleNamespace(free=0),
+    ):
+        result = _scheduler(
+            tmp_path, calls
+        ).run_due(now_ist=_dt(15, 40))
+
+    assert result.status == "PARTIAL_FAILURE"
+    assert result.backup_ok is False
+    assert "backup" not in calls
+    assert "report" not in calls
+
+
+def test_backup_backoff_survives_restart(tmp_path):
+    calls = []
+    first = _scheduler(
+        tmp_path, calls,
+        verify_backup_fn=lambda *_: False,
+    )
+    assert first.run_due(
+        now_ist=_dt(15, 40)
+    ).status == "PARTIAL_FAILURE"
+
+    restarted = _scheduler(tmp_path, calls)
+    assert restarted.run_due(
+        now_ist=_dt(15, 45)
+    ).status == "RETRY_BACKOFF"
+
+    assert calls.count("backup") == 1

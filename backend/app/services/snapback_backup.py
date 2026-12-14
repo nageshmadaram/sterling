@@ -96,16 +96,21 @@ def create_backup(
     if tmp_path.exists():
         tmp_path.unlink()
 
-    src = _open_source_readonly(source_db)
     try:
-        dst = sqlite3.connect(str(tmp_path))
+        src = _open_source_readonly(source_db)
         try:
-            src.backup(dst)
-            integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]
+            dst = sqlite3.connect(str(tmp_path))
+            try:
+                src.backup(dst)
+                integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                dst.close()
         finally:
-            dst.close()
-    finally:
-        src.close()
+            src.close()
+    except BaseException:
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(str(tmp_path) + suffix).unlink(missing_ok=True)
+        raise
 
     if integrity != "ok":
         tmp_path.unlink(missing_ok=True)
