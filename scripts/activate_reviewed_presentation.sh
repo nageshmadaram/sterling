@@ -27,7 +27,7 @@ current_command="$(timeout 20s systemctl --user show sterling-web.service -p Exe
 
 read_status() { timeout 20s ./sterling.sh status; }
 status="$(read_status)" || stop 'unable to inspect current presentation state'
-CURRENT_STATUS="$status" ROOT="$ROOT" python3 - <<'PY' || stop 'named tunnel or web-manager ownership preflight failed'
+CURRENT_STATUS="$status" ROOT="$ROOT" TARGET_SHA="$TARGET" python3 - <<'PY' || stop 'named tunnel or web-manager ownership preflight failed'
 import json, os, pathlib, sys
 from urllib.parse import urlsplit
 s=json.loads(os.environ['CURRENT_STATUS'])
@@ -38,7 +38,34 @@ def reject(reason):
 if s.get('manager_running') is not True or s.get('gateway_running') is not True:
     reject('MANAGER_OR_GATEWAY_UNVERIFIED')
 phase=s.get('phase')
-if phase=='connecting':
+def recovery_backend_verified():
+    # Publication can be repairing a stale frontend whose public health is
+    # already unavailable. Verify the owned backend and exact immutable
+    # contracts instead of requiring the broken publication to be healthy.
+    import re, subprocess
+    target=os.environ.get('TARGET_SHA','')
+    backend=s.get('backend_runtime_sha','')
+    if not (re.fullmatch(r'[a-f0-9]{40}',target)
+            and isinstance(backend,str) and re.fullmatch(r'[a-f0-9]{40}',backend)
+            and s.get('release_target_commit')==target
+            and s.get('backend_ready') is True
+            and s.get('backend_process_verified') is True):
+        return False
+    try:
+        for sha in (backend,target):
+            subprocess.run(['git','cat-file','-e',sha+'^{commit}'],cwd=os.environ['ROOT'],
+                           check=True,capture_output=True,timeout=10)
+        return subprocess.run(['git','diff','--quiet',backend,target,'--','backend',
+            'scripts/serve_frontend.mjs','frontend/vite.config.ts',
+            'frontend/buildBackendFingerprint.ts','frontend/src/utils/api.ts',
+            'frontend/src/appearance/preferences.ts'],cwd=os.environ['ROOT'],
+            capture_output=True,timeout=10).returncode==0
+    except (OSError,subprocess.SubprocessError):
+        return False
+
+if phase in {'connecting','reconnecting'} and recovery_backend_verified():
+    pass
+elif phase=='connecting':
     # The tunnel reconnect loop can set this phase before the status command
     # completes its own live listener and signed local/public identity probes.
     # Only accept that transition when both probes attest the same old release.

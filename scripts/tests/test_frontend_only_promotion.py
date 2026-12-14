@@ -787,3 +787,32 @@ def test_web_activation_accepts_only_verified_connecting_phase(tmp_path,override
         denied=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
             'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
         assert denied.returncode!=0 and 'CONFIGURED_HOSTNAME_MISMATCH' in denied.stderr
+
+
+@pytest.mark.parametrize('mutation,expected', [
+    ('none',True),('backend',False),('owner',False),('health',False),
+    ('target',False),('hostname',False),('unknown_commit',False),
+])
+def test_web_recovery_can_repair_unhealthy_publication(history,mutation,expected):
+    import os, sys
+    repo,old,_=history
+    write(repo,'scripts/offline_recovery.txt','operator change\n')
+    if mutation=='backend':
+        write(repo,'backend/main.py','changed runtime\n')
+    target=commit(repo,'recovery target')
+    state={'phase':'reconnecting','manager_running':True,'gateway_running':True,
+        'manager_script_kind':'pinned','mode':'named','cloudflare_url':'https://www.sterlinghq.me',
+        'public_ready':{'cloudflare':False},'release_target_commit':target,
+        'backend_runtime_sha':old,'backend_ready':True,'backend_process_verified':True}
+    if mutation=='owner': state['backend_process_verified']=False
+    if mutation=='health': state['backend_ready']=False
+    if mutation=='target': state['release_target_commit']=old
+    if mutation=='hostname': state['cloudflare_url']='https://wrong.example'
+    if mutation=='unknown_commit': state['backend_runtime_sha']='f'*40
+    write(repo,'backend/.env','STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n')
+    source=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
+    preflight=source.split("<<'PY' || stop 'named tunnel or web-manager ownership preflight failed'\n",1)[1].split('\nPY\n',1)[0]
+    result=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
+        'ROOT':str(repo),'CURRENT_STATUS':json.dumps(state),'TARGET_SHA':target},
+        capture_output=True,text=True,timeout=15)
+    assert (result.returncode==0) is expected, result.stderr
