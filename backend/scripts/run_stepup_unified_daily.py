@@ -75,15 +75,28 @@ def allocate_attempt(day_dir, now):
     return require_private_directory(retry)
 
 
-def snapshot(source,dest):
+def snapshot(source,dest, *, deadline=None):
+    """Copy read-only source, abandoning preparation when opening is missed.
+
+    SQLite invokes progress on busy retries as well as copied page batches.
+    Preserve an interrupted destination for diagnosis; it is never a capture.
+    The deadline is checked at progress boundaries, not a hard I/O timeout.
+    """
+    def check_deadline(*_):
+        if deadline is not None and datetime.now(IST)>=deadline:
+            raise TimeoutError("snapshot preparation exceeded pre-open window; preserve attempt")
+
+    check_deadline()
     if not source.is_file() or dest.exists():
         raise ValueError("existing source database and unused snapshot destination required")
     with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=30)) as src:
         src.execute("PRAGMA query_only=ON")
         with closing(sqlite3.connect(dest)) as out:
-            src.backup(out,pages=256,sleep=.1)
+            src.backup(out,pages=256,sleep=.1,progress=check_deadline)
+            check_deadline()
             if out.execute("PRAGMA quick_check").fetchone()!=("ok",):
                 raise ValueError("isolated database snapshot failed quick check")
+            check_deadline()
     os.chmod(dest,0o600)
 
 
@@ -215,7 +228,7 @@ def run(config):
         run_dir=allocate_attempt(day_dir,now)
         state=require_private_directory(run_dir/"state")
         db=state/"research.sqlite3"
-        snapshot(source,db)
+        snapshot(source,db,deadline=datetime.combine(now.date(),time(9,15),tzinfo=IST))
         if shutil.disk_usage(base).free<reserve:
             raise ValueError("storage reserve exhausted during snapshot")
         if datetime.now(IST).time()>=time(9,15):

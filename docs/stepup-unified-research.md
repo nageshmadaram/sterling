@@ -671,3 +671,32 @@ eligible candidate count, supported ticker token count, and pre-open
 subscription frames sent (not broker acknowledgment). The completed report
 provides observed seeded instrument count. Capture writes recheck card mount
 and minimum reserve, and incomplete attempts remain intact.
+
+### Runtime acceptance review — 14 December 2026
+
+Authenticated Unified and Sectoral navigation, single-date/range history,
+account universe display and passive Runtime verification were inspected on
+release `116b85449a939ebc57db03845d7f316fb834b727`. The universe displayed
+451 selected listings and 228 option-eligible listings at inspection; these
+are observations, not configured fixed scanner counts. The live view reported
+missing opening evidence and no actionable watches. At the closed-session
+check the worker was unenrolled, with no completed evaluation in that worker.
+This does not verify populated cards, market cadence or option protection.
+
+The configured daily research preflight passed locally without broker calls.
+The inspected 14 December attempt contained an isolated database but no
+capture frames; its adopted observer reported FAILED with zero frames.
+The snapshot file's last-write time was 10:14 IST. This alone does not identify
+why preparation took that long. No completed original-source frames were
+found in the inspected active research root or StepUp runtime attempts.
+There is no current Unified CE/PE net-expectancy result from this inspection.
+
+Daily snapshot preparation now checks its opening deadline before allocating
+a destination, during SQLite backup progress (including busy retries), and
+around integrity validation. The daily launcher passes the existing 09:15 IST
+cutoff. Interrupted attempts remain preserved and cannot become a late full
+session. Checks occur at progress boundaries; blocked filesystem I/O is not
+promised to terminate at an exact wall-clock instant. Source prices, risk
+settings and signal logic are unchanged. This change does not recover today's
+missing opening or activate capture. The pinned research runtime must adopt
+the change before it takes effect there.
