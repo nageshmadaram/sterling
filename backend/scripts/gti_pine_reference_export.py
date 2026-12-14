@@ -64,6 +64,9 @@ float gtiRefExitPrice = na
     # chart volume. Keep visible data-window series for CSV export.
     fields={
         "active":"bc and inSess ? 1 : 0",
+        "bar_index":"bar_index",
+        "interval":"timeframe.in_seconds() / 60",
+        "chart_ok":'syminfo.prefix == "NSE" and syminfo.ticker == "NIFTY" and chart.is_standard and syminfo.mintick == 0.05 ? 1 : 0',
         "alt_volume":"useAlt ? 1 : 0",
         "volume":"vol",
         "compression":"compCount",
@@ -120,13 +123,14 @@ def convert(reader,interval,start,end,reference_source):
             raise ValueError("missing or ambiguous CSV column: "+name)
         return options[0]
     headers={n:col(n) for n in ("time","open","high","low","close")}
-    fields=("active","alt_volume","volume","compression","bias","no_trade","skipped","atr","weekly_poc",
+    fields=("active","bar_index","interval","chart_ok","alt_volume","volume","compression","bias","no_trade","skipped","atr","weekly_poc",
             "side","kind","zone","entry","stop","target","exit","exit_price","default_rules")
     headers.update({n:col(MARKER+n) for n in fields})
     bars=[]
     days={}
     prev=None
     active=None
+    prior_index=None
     for row in reader:
         v=lambda n:row[headers[n]]
         t=_time(v("time"))
@@ -139,6 +143,12 @@ def convert(reader,interval,start,end,reference_source):
         if not regular(t.date()):
             raise ValueError("nonregular exchange session in CSV")
         prev=t
+        idx=_int(v("bar_index"))
+        if _int(v("chart_ok"))!=1 or _int(v("interval"))!=interval:
+            raise ValueError("NSE:NIFTY standard chart and selected timeframe required")
+        if idx!=(0 if prior_index is None else prior_index+1):
+            raise ValueError("export all loaded regular-session bars from chart bar zero")
+        prior_index=idx
         if _int(v("default_rules"))!=1 or (t.date()>=start and _int(v("alt_volume"))!=1):
             raise ValueError("Pine defaults or alternate volume source changed")
         day=t.date()
@@ -189,7 +199,7 @@ def convert(reader,interval,start,end,reference_source):
             if not d["warmup"]:
                 raise ValueError("reference warmup incomplete")
             evaluated.append({k:v for k,v in d.items() if k not in ("times","warmup")})
-    if not evaluated or min(days)>=start:
+    if not evaluated or min(days)>=start or sum(day<start for day in days)<14:
         raise ValueError("evaluation range or warmup missing")
     return dict(schema=SCHEMA,settings="pine_v6_defaults",reference_source=reference_source,
         interval=interval,as_of=(prev+timedelta(minutes=interval)).isoformat(),bars=bars,expected_sessions=evaluated)
