@@ -27,7 +27,12 @@ def replace_once(src,old,new):
 
 def instrument(src):
     # The supplied Google document may include the rulebook after the code.
-    src=src.split("GTI Approx: How It Works & Rulebook",1)[0].rstrip()
+    # Accept the document title and blank lines introduced by copy/paste.
+    start=src.find("//@version=6")
+    if start<0:
+        raise ValueError("Pine v6 source marker missing")
+    src=src[start:].split("GTI Approx: How It Works & Rulebook",1)[0].rstrip()
+    src="\n".join(line for line in src.splitlines() if line.strip())
     if not src.startswith("//@version=6") or MARKER in src:
         raise ValueError("unmodified supplied Pine v6 source required")
     src=replace_once(src,"// outputs of the signal block (reset every bar)", """// Independent observation only: reset exported events every bar.
@@ -59,6 +64,7 @@ float gtiRefExitPrice = na
     # chart volume. Keep visible data-window series for CSV export.
     fields={
         "active":"bc and inSess ? 1 : 0",
+        "alt_volume":"useAlt ? 1 : 0",
         "volume":"vol",
         "compression":"compCount",
         "bias":"bias",
@@ -69,7 +75,7 @@ float gtiRefExitPrice = na
         "side":"gtiRefSide","kind":"gtiRefKind","zone":"gtiRefZone",
         "entry":"gtiRefEntry","stop":"gtiRefStop","target":"gtiRefTarget",
         "exit":"gtiRefExit","exit_price":"gtiRefExitPrice",
-        "default_rules":'profMode == MODE_VP and dRows == 30 and wRows == 50 and binPts == 0 and vaPct == 70 and showDaily and showWeekly and zoneShape == SHAPE_EDGE and padMode == PAD_PTS and padPts == 15 and volMode == VOL_AUTO and altSym == "NSE:NIFTY1!" and useAlt and reqCompA and reqCompB and useVerB and atrMult == 0.8 and atrLen == 14 and not useGap and not useNR and fakeFrom == 4 and not blockFake and biasMode == BIAS_SOFT and biasTf == TF_BOTH and openTol == 0.05 and useA and closeConfirm and cutH == 11 and cutM == 15 and useB and applyCutB and atkHV and maxWait == 6 and maxSig == 2 and onePos and rr == 1.7 and tgtMode == TGT_ZONE_RR and usePocTgt and atrCapMult == 2 and minZoneR == 1 and maxTgtR == 3 and capOn and capPts == 90 and capAction == CAP_TIGHT and exitH == 15 and exitM == 15 and volLen == 20 and kBB == 1.5 ? 1 : 0',
+        "default_rules":'profMode == MODE_VP and dRows == 30 and wRows == 50 and binPts == 0 and vaPct == 70 and showDaily and showWeekly and zoneShape == SHAPE_EDGE and padMode == PAD_PTS and padPts == 15 and volMode == VOL_AUTO and altSym == "NSE:NIFTY1!" and reqCompA and reqCompB and useVerB and atrMult == 0.8 and atrLen == 14 and not useGap and not useNR and fakeFrom == 4 and not blockFake and biasMode == BIAS_SOFT and biasTf == TF_BOTH and openTol == 0.05 and useA and closeConfirm and cutH == 11 and cutM == 15 and useB and applyCutB and atkHV and maxWait == 6 and maxSig == 2 and onePos and rr == 1.7 and tgtMode == TGT_ZONE_RR and usePocTgt and atrCapMult == 2 and minZoneR == 1 and maxTgtR == 3 and capOn and capPts == 90 and capAction == CAP_TIGHT and exitH == 15 and exitM == 15 and volLen == 20 and kBB == 1.5 ? 1 : 0',
     }
     for name,expr in fields.items():
         src+=f'\nplot(bc and inSess ? ({expr}) : na, title="{MARKER}{name}", display=display.data_window)'
@@ -114,7 +120,7 @@ def convert(reader,interval,start,end,reference_source):
             raise ValueError("missing or ambiguous CSV column: "+name)
         return options[0]
     headers={n:col(n) for n in ("time","open","high","low","close")}
-    fields=("active","volume","compression","bias","no_trade","skipped","atr","weekly_poc",
+    fields=("active","alt_volume","volume","compression","bias","no_trade","skipped","atr","weekly_poc",
             "side","kind","zone","entry","stop","target","exit","exit_price","default_rules")
     headers.update({n:col(MARKER+n) for n in fields})
     bars=[]
@@ -133,7 +139,7 @@ def convert(reader,interval,start,end,reference_source):
         if not regular(t.date()):
             raise ValueError("nonregular exchange session in CSV")
         prev=t
-        if _int(v("default_rules"))!=1:
+        if _int(v("default_rules"))!=1 or (t.date()>=start and _int(v("alt_volume"))!=1):
             raise ValueError("Pine defaults or alternate volume source changed")
         day=t.date()
         if day not in days:
