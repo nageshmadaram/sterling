@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from fastapi import Response
 from app.core.logging import get_logger
 from app.engines.gti_approx import IST
-from app.services import gti_approx_research as research, gti_approx_archive as archive
+from app.services import gti_approx_research as research, gti_approx_archive as archive, gti_approx_roll as roll
 from app.services.exchanges.kite import accounts
 
 log=get_logger(__name__)
@@ -22,6 +22,8 @@ def phase(now):
         return "catalog"
     if time(15,23)<=now.time()<time(15,29):
         return "archive"
+    if time(15,31)<=now.time()<time(15,45):
+        return "roll_close"
     return None
 
 def eligible(key):
@@ -48,6 +50,25 @@ async def capture_once(key,now):
         if await asyncio.to_thread(research.load,key,now.date()) is None:
             await api.capture_catalog(Response(),aid,user)
             log.info("GTI premarket catalog captured")
+        if await asyncio.to_thread(roll.get,key,now.date(),"binding") is None:
+            client=await accounts.acquire_client(a)
+            rows=await client.get_pcr_instrument_master("NFO")
+            if not accounts.client_is_current(client,user_id=a.user_id):
+                raise ValueError("GTI broker identity changed")
+            await asyncio.to_thread(roll.bind,key,rows,datetime.now(IST))
+        return
+    if mode=="roll_close":
+        pending=[i for i in (3,5) if await asyncio.to_thread(roll.get,key,now.date(),str(i)) is None]
+        if not pending:
+            return
+        await asyncio.to_thread(archive.require_space)
+        client=await accounts.acquire_client(a)
+        rows=await client.get_pcr_instrument_master("NFO")
+        for i in pending:
+            doc=await roll.capture_day(key,client,rows,now.date(),i)
+            if eligible(key).id!=a.id or not accounts.client_is_current(client,user_id=a.user_id):
+                raise ValueError("GTI broker identity changed")
+            await asyncio.to_thread(roll.put,key,now.date(),str(i),doc)
         return
     snapshot=await asyncio.to_thread(research.load,key,now.date())
     if snapshot is None:
