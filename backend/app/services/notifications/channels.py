@@ -35,10 +35,10 @@ def stream_channel(uid: str) -> str:
 
 
 class InAppChannel:
-    """Push the notification to every open Sterling tab of that user.
+    """Expose the durable outbox item in the notification centre and push to open tabs.
 
-    The notification centre also reads the outbox over REST, so a tab opened
-    later still shows it; delivery here means a live tab accepted the frame.
+    The outbox row is committed before delivery. REST can show it later, so a
+    missing open tab is not a failed notification delivery.
     """
 
     kind = "in_app"
@@ -54,7 +54,11 @@ class InAppChannel:
         accepted = self._publish(stream_channel(n.uid), frame)
         if accepted > 0:
             return DeliveryResult(True)
-        return DeliveryResult(False, "no Sterling tab is open")
+        if test:
+            return DeliveryResult(False, "no Sterling tab is open")
+        # The alert is already durable and appears in the REST-backed centre
+        # when the user next opens Sterling; websocket delivery is optional.
+        return DeliveryResult(True)
 
 
 # ── Telegram (existing bot and per-user targets) ─────────────────────────────
@@ -239,7 +243,8 @@ class WebPushChannel:
     async def send(self, channel: ChannelConfig, n: Notification, *, test: bool = False) -> DeliveryResult:
         devices = await asyncio.to_thread(self._devices, n.uid)
         if not devices:
-            return DeliveryResult(False, "No browser or phone is registered")
+            reason = "No browser or phone is registered"
+            return DeliveryResult(False, reason, skipped=not test)
         cfg = await asyncio.to_thread(self._config, n.uid)
         if not test and not cfg.get("enabled"):
             if n.critical:

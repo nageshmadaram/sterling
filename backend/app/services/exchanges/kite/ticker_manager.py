@@ -364,7 +364,9 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             sb_monitor = get_stop_monitor()
             for tick in ticks or []:
                 try:
-                    sb_monitor.on_tick(_snapback_tick(tick))
+                    # Stop monitoring reads/writes the warehouse; keep SQLite
+                    # contention off the event loop, preserving tick order.
+                    await asyncio.to_thread(sb_monitor.on_tick, _snapback_tick(tick))
                 except Exception as tick_exc:
                     log.debug("Snapback stop monitor tick failed: %s", tick_exc)
         except Exception as exc:

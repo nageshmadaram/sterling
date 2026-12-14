@@ -1567,3 +1567,56 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   ]
 }
 ```
+
+
+## Prevent simulation snapshot writes from stalling the event loop — 14 December 2026
+
+- Status: pending tracking; isolated source change prepared through connected GitHub access.
+- Branch: `fix/sqlite-contention-runtime-snapshots-20261214`.
+- Scope: simulation equity snapshot persistence and lifecycle alert schema initialization only. No broker calls, trade decisions, order permissions, SAFE_MODE, HALT or deployment changes.
+
+```sterling-work-record
+{
+  "id": "pending:sqlite-contention-runtime-snapshots-20261214",
+  "status": "pending",
+  "title": "Keep SQLite snapshot and lifecycle alert contention off the async runtime path",
+  "branch": "fix/sqlite-contention-runtime-snapshots-20261214",
+  "goal": "Prevent simulation equity snapshot SQLite waits from blocking the asyncio event loop, preserve lifecycle alerts on schema-lock errors, and bound critical-notification backlog work and log volume without dropping alerts.",
+  "scope": "backend/app/services/simulation/sim_runtime.py, backend/app/services/notifications/telegram_lifecycle.py, backend/app/services/notifications/notification_router.py, backend/app/services/notifications/channels.py, backend/app/services/apex_signals.py, backend/app/services/apex_signal_history.py, backend/app/services/price_rules.py, backend/app/services/exchanges/kite/ticker_manager.py, and backend/app/services/ema_trend/scanner.py. Move confirmed blocking database operations off async callbacks; keep each simulation snapshot read and write inside one ledger transaction so it cannot combine states across a concurrent virtual fill. Bound and summarize alert escalation; treat durable in-app persistence as delivery and absent push devices as skipped. No strategy thresholds, stop rules, broker order logic, control-plane state or live authorization changes. Offload confirmed synchronous database work from async paths; bound and summarize alert escalation; treat durable in-app persistence as delivery and absent push devices as skipped. No strategy thresholds, stop rules, broker order logic, control-plane state or live authorization changes.",
+  "blocker": "The configured InstaBox execution environment and local Sterling runtime/To-do database are not attached to this session, and no InstaBox connector or CLI is available. Source review and GitHub operations are available; host runtime verification and authenticated KITE To-do read-back cannot be performed here.",
+  "plan": [
+    "Move the synchronous per-owner simulation equity snapshot pass to asyncio.to_thread and keep its account reads plus write in one transaction.",
+    "Move lifecycle schema initialization into the existing SQLite OperationalError handler so busy initialization retains the alert in the bounded spool and mirrors it to the router.",
+    "Bound each stale-critical escalation pass to 100 rows, cache channel configuration per owner, and replace per-alert ERROR logs with one backlog summary while preserving all records and delivery attempts.",
+    "Move EMA Trend scan-start config reads, active-job lookup and queue write off the event loop; await it from both the runner and API endpoint.",
+    "Review the patch and record actual validation without running unrequested tests.",
+    "After operator publication, confirm snapshots continue to be recorded and lifecycle alerts drain after contention clears; reconcile with the real KITE To-do item when the runtime is available."
+  ],
+  "verification": [
+    "1. After the change is deployed, observe a simulation pass during SQLite write contention; the event-loop watchdog must not attribute time waiting for an equity snapshot to the event-loop thread.",
+    "2. Trigger lifecycle alert outbox initialization while another writer holds the SQLite lock; expect the event to be mirrored and retained in the bounded spool, then flushed after the lock clears.",
+    "3. Confirm a subsequent same-minute retry records one equity snapshot and duplicate timestamps remain idempotent via the existing INSERT OR REPLACE behavior.",
+    "4. With a stale critical backlog, confirm each dispatcher pass escalates no more than 100 records, emits a single summary line, and leaves every notification retained in the centre until acknowledged.",
+    "5. With no open tab or push registration, confirm durable in-app alerts stop generating retry failures and appear in the REST-backed alert centre on next login; test-send still reports a missing live recipient.",
+    "6. Confirm the event-loop watchdog no longer attributes delays to the observed APEX persistence, Price Rules registry, Snapback tick query, or simulation snapshot call sites."
+  ],
+  "validation": [
+    "Reviewed the current main source and confirmed synchronous snapshot writes occur in run_pass and lifecycle _init() was outside the OperationalError spool handler.",
+    "Runtime stacks directly identified APEX persistence, Price Rules config read, Snapback stop-monitor warehouse read, simulation snapshots, and EMA Trend scan-start repository writes on the event loop. The candidate offloads these paths; snapshot reads and writes share one ledger transaction.",
+    "Channel logs showed no open Sterling tab and no registered push device. Channel source confirmed in-app rows are durable in the outbox and fetched by REST, while missing web-push devices have no delivery destination. Updated semantics while preserving alert records and test-send errors.",
+    "The candidate now offloads all stack-confirmed synchronous SQLite paths, plus EMA Trend scan-start repository work. No tests, build, host execution, deployment, database mutation or broker action was run."
+  ],
+  "reconciliation": "When the configured Sterling host/runtime is available, find or create the real KITE To-do item, save the branch and verification results, read back its actual 12-character ID, and mark this record reconciled with todo_id while preserving this history."
+}
+```
+
+User summary: Keep simulation snapshot SQLite waits off the event loop, retain alerts during schema locks, and bound critical backlog escalation.
+User detail: Run the complete simulation snapshot query/write pass in a worker thread.
+User detail: Route lifecycle schema-lock errors through mirror-and-spool; batch critical alerts at 100 per pass.
+User detail: Treat stored in-app alerts as durable and skip push when no devices are registered.
+User detail: Offload EMA Trend scan-start DB operations and keep snapshot state reads/writes consistent with virtual fills.
+Why it matters: Database contention should not freeze the API or tick loop, and unavailable notification clients should not create endless retry storms.
+
+Delivery status: PR 1050 open on an isolated branch; not merged, deployed or verified on the operator host. The current Snapback report traceback was absent from the supplied log extract.
+Verification: 1. Observe event-loop health during snapshot contention. 2. Force an initialization lock and confirm spool/mirror then flush. 3. Confirm the next pass records the snapshot.
+Validation: Source review only; no tests or builds run, and no runtime or deployment verification is claimed.

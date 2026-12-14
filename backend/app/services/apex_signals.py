@@ -247,8 +247,13 @@ async def _consume_scan_batch(owner, state, frames, health):
                 recorded.append({"kind":"frame", "frame":frame, "now_ms":now_ms,
                                  "connected":bool(health.get("connected")),
                                  "epoch":health["epoch"]})
-            engine.consume(frame,now_ms=now_ms,connected=bool(health.get("connected")),
-                           epoch=health["epoch"])
+            # consume() invokes synchronous persistence callbacks. Run its full
+            # compute/write step off the event loop so SQLite contention cannot
+            # stall health, websocket receive, or order-control tasks.
+            await asyncio.to_thread(
+                engine.consume, frame, now_ms=now_ms,
+                connected=bool(health.get("connected")), epoch=health["epoch"],
+            )
             offset += 1
             if perf_counter_ns() - started >= SCAN_PROCESS_BUDGET_NS:
                 if offset < end:

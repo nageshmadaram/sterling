@@ -282,20 +282,21 @@ async def run_job(uid: str, job_id: str):
                   "finished_ms": repo.now_ms()}, latest["revision"])
 
 
-def start_scan(uid: str, modes: list[str] | None, expected_revision: int):
-    current = config_store.get(uid)
+async def start_scan(uid: str, modes: list[str] | None, expected_revision: int):
+    current = await _off_loop(config_store.get, uid)
     if current["revision"] != expected_revision:
         raise repo.Conflict("STALE_REVISION")
-    cfg = config_store.config(uid)
+    cfg = await _off_loop(config_store.config, uid)
     selected = [canonical_mode(m) for m in (modes or cfg.modes)]
     if any(m not in cfg.modes for m in selected):
         raise ValueError("MODE_NOT_ENABLED")
     if not watch_symbols(cfg):
         raise ValueError("SELECT_SPOT_INDICES_OR_EXCHANGE_QUALIFIED_INSTRUMENTS_FIRST")
-    if any(j["status"] in {"QUEUED", "RUNNING"} for j in repo.list_documents(uid, "scan", limit=10)):
+    existing = await _off_loop(repo.list_documents, uid, "scan", limit=10)
+    if any(j["status"] in {"QUEUED", "RUNNING"} for j in existing):
         raise repo.Conflict("SCAN_ALREADY_RUNNING")
     ident = stable_id(uid, "scan", repo.now_ms())
-    job = repo.put(uid, "scan", ident, {"status": "QUEUED", "progress": 0,
+    job = await _off_loop(repo.put, uid, "scan", ident, {"status": "QUEUED", "progress": 0,
         "modes": selected, "config_revision": expected_revision, "errors": [], "results": []}, 0)
     task = asyncio.create_task(run_job(uid, ident), name=f"ema-trend-scan-{ident}")
     _tasks[ident] = task

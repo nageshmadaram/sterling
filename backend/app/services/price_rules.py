@@ -662,7 +662,8 @@ async def cycle(uid):
 async def run_loop():
     while True:
         try:
-            owners = store.known_uids()
+            # This strict registry read opens SQLite; do not block the asyncio loop.
+            owners = await asyncio.to_thread(store.known_uids)
         except Exception:
             log.exception("Price Rules owner registry unavailable")
             owners = []

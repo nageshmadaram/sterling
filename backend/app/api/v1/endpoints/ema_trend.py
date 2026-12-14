@@ -148,7 +148,7 @@ async def post_scan(body:ScanRequest,user:UserContext=Depends(get_current_user))
         selected = [require_original(mode) for mode in (body.modes if body.modes is not None else ['swing'])]
         if selected != ['swing']:
             raise ValueError('EMA_ORIGINAL_DAILY_WEEKLY_ONLY')
-        return scanner.start_scan(uid(user),selected,body.expected_revision)
+        return await scanner.start_scan(uid(user),selected,body.expected_revision)
     except Exception as exc:
         raise refusal(exc) from exc
 

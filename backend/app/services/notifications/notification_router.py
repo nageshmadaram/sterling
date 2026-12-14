@@ -884,12 +884,19 @@ class NotificationRouter:
             stale = conn.execute(
                 f"""SELECT * FROM {_OUTBOX}
                     WHERE severity='CRITICAL' AND acknowledged_at_ms=0 AND first_delivered_ms=0
-                      AND created_at_ms <= ? AND (escalated_at_ms=0 OR escalated_at_ms <= ?)""",
+                      AND created_at_ms <= ? AND (escalated_at_ms=0 OR escalated_at_ms <= ?)
+                    ORDER BY created_at_ms ASC
+                    LIMIT 100""",
                 (now_ms - window_ms, now_ms - window_ms),
             ).fetchall()
+            channel_cache: dict[str, list[ChannelConfig]] = {}
             for row in stale:
                 n = _row_to_notification(row)
-                self._ensure_deliveries(conn, n, load_channels(n.uid), now_ms=now_ms)
+                channels = channel_cache.get(n.uid)
+                if channels is None:
+                    channels = load_channels(n.uid)
+                    channel_cache[n.uid] = channels
+                self._ensure_deliveries(conn, n, channels, now_ms=now_ms)
                 conn.execute(
                     f"""UPDATE {_DELIVERIES} SET state='pending', next_attempt_ms=?
                         WHERE notification_id=? AND state != 'delivered'""",
@@ -900,10 +907,14 @@ class NotificationRouter:
                         WHERE notification_id=?""",
                     (now_ms, n.notification_id),
                 )
+            if stale:
+                oldest_created_ms = min(int(row["created_at_ms"] or now_ms) for row in stale)
+                # Preserve each critical notification and retry, but bound DB work
+                # and log volume when a long outage leaves a large stale backlog.
                 log.error(
-                    "CRITICAL alert undelivered on every channel after %ss; escalating "
-                    "(attempt %s) [%s] %s",
-                    (now_ms - n.created_at_ms) // 1000, n.escalations + 1, n.category, n.title,
+                    "CRITICAL notification escalation batch: count=%s oldest_age_s=%s; "
+                    "remaining backlog is retained for subsequent passes",
+                    len(stale), max(0, (now_ms - oldest_created_ms) // 1000),
                 )
             rows = conn.execute(
                 f"""SELECT o.*, d.channel_id AS d_channel, d.attempts AS d_attempts

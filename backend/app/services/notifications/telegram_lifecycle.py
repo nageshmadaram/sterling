@@ -261,7 +261,6 @@ def enqueue(
     flushed by the next drain cycle, so a busy database cannot stall the trading
     coroutine that raised the alert.
     """
-    _init()
     owner = str(uid or "").strip()
     key = str(dedupe_key or "").strip()
     if not owner or not key:
@@ -278,6 +277,10 @@ def enqueue(
         "created_at_ms": int(created_at_ms or _now_ms()),
     }
     try:
+        # Initialization also takes a SQLite write lock. Keep it inside the
+        # contention handler so a busy schema lock retains this event in the
+        # same bounded spool as a busy insert.
+        _init()
         with _fast_conn() as conn:
             inserted = _insert(conn, row)
     except sqlite3.OperationalError as exc:

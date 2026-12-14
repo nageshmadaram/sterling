@@ -136,7 +136,7 @@ async def run_pass(*, owners: Optional[List[str]] = None, now: Optional[datetime
                 except Exception as exc:  # noqa: BLE001
                     log.debug("sim runtime: watch refresh failed for %s: %s", owner, exc)
             if live:
-                report["snapshots"] = _snapshot_all(led, moment, owners)
+                report["snapshots"] = await asyncio.to_thread(_snapshot_all, led, moment, owners)
         _state.update(passes=_state["passes"] + 1, last_pass_ms=int(time.time() * 1000),
                       last_error="; ".join(report["errors"].values()), last_report=report)
     except asyncio.CancelledError:
@@ -156,8 +156,11 @@ def _snapshot_all(led: SimLedger, moment: datetime, owners: Optional[List[str]])
         if _last_snapshot_bucket.get(owner) == bucket:
             continue
         try:
-            led.add_snapshot(owner, led.account_view(owner, moment.date().isoformat()),
-                             ts_ms=bucket * SNAPSHOT_EVERY_S * 1000)
+            # A worker-thread snapshot must see one ledger state: a virtual fill
+            # cannot interleave between account reads and the persisted equity row.
+            with led.transaction():
+                view = led.account_view(owner, moment.date().isoformat())
+                led.add_snapshot(owner, view, ts_ms=bucket * SNAPSHOT_EVERY_S * 1000)
             _last_snapshot_bucket[owner] = bucket
             written += 1
         except Exception as exc:  # noqa: BLE001
