@@ -27,6 +27,7 @@ from app.engines.stepup import (
     project_row,
     sort_stepup_rows,
 )
+from app.engines.stepup.php_directional import create_php_engine
 from app.services import db, stepup_tape
 from app.services.stepup_next import StepUpNextBook, replay_completed_minutes
 from app.services.exchanges.kite import accounts, ticker_manager
@@ -52,7 +53,7 @@ class SessionRunner:
     login_stamp: int
     session_date: str
     engine: StepUpLadderEngine = field(
-        default_factory=lambda: StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
+        default_factory=lambda: create_php_engine()
     )
     tokens: dict[str, int] = field(default_factory=dict)
     token_to_sym: dict[int, str] = field(default_factory=dict)
@@ -61,6 +62,7 @@ class SessionRunner:
     live_open_seeded: set[str] = field(default_factory=set)
     data_sources: dict[str, str] = field(default_factory=dict)
     close_settled_labels: dict[str, tuple[str, str]] = field(default_factory=dict)
+    settlement_observations: dict[str, tuple[str, float, str]] = field(default_factory=dict)
     last_bar_ts_s: dict[str, int] = field(default_factory=dict)
     tick_queue: deque[tuple[int, stepup_tape.TapeTick]] = field(
         default_factory=lambda: deque(maxlen=_MAX_LIVE_TICKS)
@@ -172,13 +174,24 @@ def _runtime_session_date(now_ist: datetime) -> date:
 
 
 def _parse_ts(val: object) -> Optional[datetime]:
-    """Parse Kite ISO string, space-separated timestamp, or datetime into IST."""
-    if val is None or val == "":
+    """Normalize Kite REST ISO clocks and binary WebSocket Unix seconds to IST."""
+    if val is None or val == "" or isinstance(val, bool):
         return None
     if isinstance(val, datetime):
         return val.astimezone(IST) if val.tzinfo else val.replace(tzinfo=IST)
+    # ticker.parse_packet decodes full-mode clocks as unsigned 32-bit seconds.
+    # Never interpret a missing clock as receipt time or guess milliseconds.
+    if type(val) is int:
+        if not 0 < val <= 0xFFFFFFFF:
+            return None
+        try:
+            return datetime.fromtimestamp(val, tz=IST)
+        except (ValueError, OverflowError, OSError):
+            return None
+    if not isinstance(val, str):
+        return None
     try:
-        dt = datetime.fromisoformat(str(val).strip())
+        dt = datetime.fromisoformat(val.strip())
     except (ValueError, TypeError, OverflowError):
         return None
     return dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
@@ -399,6 +412,13 @@ def _update_close_settled_label(
         runner.close_settled_labels.pop(sym, None)
 
 
+def _record_settlement(runner: SessionRunner, sym: str, hms: str, ltp: float, source: str) -> None:
+    """Keep settlement evidence separate from the regular-session ladder."""
+    previous = runner.settlement_observations.get(sym)
+    if previous is None or hms > previous[0]:
+        runner.settlement_observations[sym] = (hms, float(ltp), source)
+
+
 def _ensure_tape_writer(runner: SessionRunner) -> stepup_tape.SessionTickTape:
     if runner.tick_tape is None:
         runner.tick_tape = stepup_tape.SessionTickTape(
@@ -428,8 +448,20 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     st = runner.engine.get_state(sym)
     if st is None or not st.active:
         return
-    # Do not let a late quote bridge a large unreconstructed regular-session gap.
-    if post_close_idx and (not st.last_ts or st.last_ts < "15:29:00"):
+    # Keep broker settlement observations for audit/display, never as signals.
+    if post_close_idx:
+        previous = runner.settlement_observations.get(sym)
+        if previous is not None and engine_hms <= previous[0]:
+            return
+        _record_settlement(runner, sym, engine_hms, ltp, "quote")
+        tape = _ensure_tape_writer(runner)
+        tape.record_tick(
+            sym=sym, ltp=float(ltp), hms=engine_hms, ts_s=ts_s,
+            session_open=float(s_open), post_close_feed=True, close_note=note,
+            **({"source": "quote", "received_ms": runner.quote_received_ms,
+                "observation_id": uuid4().hex}
+               if runner.quote_received_ms is not None else {}),
+        )
         return
     # Polling snapshots are not an ordered tick stream. Never reapply an
     # equal-time snapshot or replace the completed-bar boundary observation.
@@ -525,13 +557,14 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
             continue
         hms, ltp = sample.hms, sample.ltp
         post_close_tick, c_note = sample.from_post_close_feed, sample.close_note
+        if post_close_tick or hms > "15:30:00":
+            _record_settlement(runner, sym, hms, ltp, "ticker")
+            continue
         if sample.session_open is not None and sample.session_open != float(st.session_open):
             st.active = False
             st.unavailable_reason = "Opening price changed; resync required"
             continue
         if not st.active or (st.last_ts and hms < st.last_ts):
-            continue
-        if post_close_tick and (not st.last_ts or st.last_ts < "15:29:00"):
             continue
         try:
             _, events, _ = runner.engine.on_tick(
@@ -574,6 +607,35 @@ def _parse_1m_candles(session_date: str, candles: list[Any]) -> list[tuple[int, 
     return parsed
 
 
+def _php_replay_observations(ticks, now_ist):
+    """Known-as-of market events, ordered by source clock then receipt clock.
+
+    A tick that arrives after the replay cutoff was not known at that cutoff.
+    Legacy observations without receipt clocks remain explicit historical proxies;
+    they cannot prove live parity. Deduplicate by identity, never by price/time.
+    """
+    cutoff_ms = int(now_ist.timestamp() * 1000)
+    seen = {}
+    result = []
+    for tick in ticks:
+        if tick.ts_s * 1000 > cutoff_ms:
+            continue
+        if tick.received_ms is not None and (
+                tick.received_ms > cutoff_ms or tick.received_ms < tick.ts_s * 1000):
+            continue
+        key = tick.observation_id
+        if key is not None:
+            if key in seen:
+                if seen[key] != tick:
+                    raise ValueError("Conflicting StepUp observation identity")
+                continue
+            seen[key] = tick
+        result.append(tick)
+    # Python's stable sort preserves original order for identical clocks.
+    result.sort(key=lambda t: (t.ts_s, t.received_ms if t.received_ms is not None else t.ts_s * 1000))
+    return result
+
+
 def _replay_symbol_hybrid(
     runner: SessionRunner,
     sym: str,
@@ -601,41 +663,71 @@ def _replay_symbol_hybrid(
         runner.data_sources[sym] = "incomplete_history"
         return False
 
-    # Closing-session bars are optional observed market data, not proof of
-    # a continuous executable session. Reject duplicate closing timestamps.
+    # Closing-session candles cannot advance the regular-session ladder.
+    # Keep valid closing observations separately; duplicate clocks are ambiguous.
     late = [b for b in available if b[0] >= stop]
-    if len({b[0] for b in late}) != len(late):
-        runner.hydrate_error = "HISTORICAL_DATA_PARTIAL"
+    if len({b[0] for b in late}) == len(late):
+        for ts_s, _, _, _, _, c in late:
+            _record_settlement(runner, sym, datetime.fromtimestamp(ts_s + 60, IST).strftime("%H:%M:%S"), c, "closing_candle")
+    _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
+    local_engine = create_php_engine()
+    close_ts = start + 60
+    sym_tape = loaded_tape.by_symbol.get(sym)
+    try:
+        replay_ticks = _php_replay_observations(sym_tape.ticks if sym_tape else [], now_ist)
+    except ValueError:
+        runner.hydrate_error = "CONFLICTING_OBSERVATION_IDENTITY"
         runner.data_sources[sym] = "incomplete_history"
         return False
-    parsed.extend(late)
-    _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
-    local_engine = StepUpLadderEngine(inclusive_stop=True, php_quirks=True)
-    close_ts = start + 60
-    local_engine.seed_from_open_bar(
-        symbol=sym, session_date=runner.session_date, session_open=session_open,
-        bar0_close=bar0_c, ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
-        day_high=bar0_h, day_low=bar0_l)
-    runner.close_settled_labels[sym] = (
-        "09:16:00", "Opening-minute close proxy; actual initial trigger time unknown")
+    runner.live_open_seeded.discard(sym)
+    # Opening-ticker initialization is an explicitly unverified local rule.
+    # Do not use a late first tick, legacy clock, or inconsistent candle price.
+    opening_ticks = [
+        tick for tick in replay_ticks
+        if tick.causal and tick.source == "ticker" and not tick.from_post_close_feed
+        and start <= tick.ts_s < close_ts
+        and tick.session_open == session_open and bar0_l <= tick.ltp <= bar0_h
+        and tick.received_ms is not None
+        and tick.ts_s * 1000 <= tick.received_ms < (tick.ts_s + 5) * 1000
+        and tick.received_ms < close_ts * 1000
+    ]
+    opening_ticks.sort(key=lambda tick: (tick.ts_s, tick.received_ms))
+    seed = opening_ticks[0] if opening_ticks and opening_ticks[0].ts_s < start + 5 else None
+    if seed is not None:
+        local_engine.seed_from_open_bar(
+            symbol=sym, session_date=runner.session_date, session_open=session_open,
+            bar0_close=seed.ltp, ts=seed.hms)
+        runner.live_open_seeded.add(sym)
+        runner.close_settled_labels[sym] = (
+            seed.hms, "Observed opening ticker; initial direction rule and publisher parity unverified")
+    else:
+        local_engine.seed_from_open_bar(
+            symbol=sym, session_date=runner.session_date, session_open=session_open,
+            bar0_close=bar0_c, ts=datetime.fromtimestamp(close_ts, IST).strftime("%H:%M:%S"),
+            day_high=bar0_h, day_low=bar0_l)
+        runner.close_settled_labels[sym] = (
+            "09:16:00", "Opening-minute close proxy; actual initial trigger time unknown")
     # Merge actual timestamped observations *inside* completed candles before
     # their closing observation. Retain bar close as an explicit proxy for
     # missing tick coverage; never synthesize high/low chronology.
     run_high, run_low = bar0_h, bar0_l
-    ticks_replayed = 0
-    sym_tape = loaded_tape.by_symbol.get(sym)
-    last_ts_s = close_ts
+    ticks_replayed = int(seed is not None)
+    last_ts_s = seed.ts_s if seed is not None else close_ts
     observed_cutoff = int(now_ist.timestamp())
     events_stream = []
-    for ts_s, _, o, h, l, c in parsed[1:]:
+    if seed is not None:
+        for seq, tick in enumerate(opening_ticks[1:]):
+            events_stream.append((tick.ts_s, 1, seq, tick.ltp, None, None, tick))
+    for ts_s, _, o, h, l, c in (parsed if seed is not None else parsed[1:]):
         events_stream.append((ts_s + 60, 0, 0, c, h, l, None))
     if sym_tape:
-        for seq, tick in enumerate(sym_tape.ticks):
+        for seq, tick in enumerate(replay_ticks):
             if (not tick.causal
                     or not close_ts <= tick.ts_s <= observed_cutoff
                     or (tick.session_open is not None and tick.session_open != session_open)):
                 continue
-            if tick.ts_s > stop and cutoff < stop:
+            if tick.from_post_close_feed or tick.ts_s > stop:
+                _record_settlement(runner, sym, tick.hms, tick.ltp, tick.source or "recorded")
                 continue
             events_stream.append((tick.ts_s, 1, seq, tick.ltp, None, None, tick))
     # A candle ending at T is available at T; observed ticks at T belong
@@ -658,13 +750,9 @@ def _replay_symbol_hybrid(
                         if tick.source == "ticker" else
                         "Recorded broker observation clock; reference publisher trigger time unknown"))
         elif evs:
-            if ts_s > stop:
-                _update_close_settled_label(runner, sym, hms, True,
-                    "Completed closing-session candle; exact trigger and execution time unknown")
-            else:
-                start_hms = datetime.fromtimestamp(ts_s - 60, IST).strftime("%H:%M:%S")
-                _update_close_settled_label(runner, sym, hms, False,
-                    f"Completed candle close proxy ({start_hms}–{hms}); exact trigger time unknown")
+            start_hms = datetime.fromtimestamp(ts_s - 60, IST).strftime("%H:%M:%S")
+            _update_close_settled_label(runner, sym, hms, False,
+                f"Completed candle close proxy ({start_hms}–{hms}); exact trigger time unknown")
         last_ts_s = ts_s
     replayed = local_engine.get_state(sym)
     if replayed is not None:
@@ -1208,6 +1296,13 @@ async def get_signals(
             )
         if st is None and runner.data_sources.get(sym) == "incomplete_history":
             row["unavailable_reason"] = "Missing, duplicate or invalid completed symbol candles"
+        elif st is None and sym not in runner.tokens:
+            row["unavailable_reason"] = "Kite instrument token unresolved; awaiting instrument master"
+        settlement = runner.settlement_observations.get(sym)
+        row["settlement_observation"] = (
+            {"time": settlement[0], "ltp": settlement[1], "source": settlement[2]}
+            if settlement else None)
+        row["publisher_parity_verified"] = False
         rows.append(row)
     buy_rows, sell_rows, pending_rows = sort_stepup_rows(rows)
     abstained = len(pending_rows)

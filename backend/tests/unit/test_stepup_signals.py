@@ -25,6 +25,9 @@ from tests.route_surface import routes_under
 
 @pytest.fixture(autouse=True)
 def _reset_stepup_state(tmp_path, monkeypatch):
+    # These existing numeric regressions intentionally exercise the legacy V4 profile.
+    from app.engines.stepup import php_directional
+    monkeypatch.setattr(php_directional, "DEFAULT_PROFILE", "frozen")
     monkeypatch.setattr(stepup_tape, "_TAPE_DIR_OVERRIDE", tmp_path)
     stepup_signals.clear()
     yield
@@ -390,11 +393,10 @@ def test_replay_uses_only_causal_tail_after_completed_bar():
     ("TVSMOTOR", 4355.5, "BUY", 0, 4404.1, ("BUY", 4396, 4437, 4386)),
     ("RELIANCE", 1322.1, "BUY", -1, 1324.9, ("BUY", 1322.1, 1334, 1316.1)),
 ])
-def test_reported_closing_price_crossings_recover_expected_levels(
+def test_reported_closing_price_crossings_do_not_mutate_session(
         monkeypatch, symbol, opening, direction, rung, ltp, expected):
-    # Conditional transition checks, not end-to-end source parity: initial
-    # states and LTP are the user's recorded Sterling snapshot; broker time
-    # below is a synthetic observation clock for the test.
+    # Prices which previously triggered a post-close transition must now
+    # remain audit-only, even if a fully hydrated state exists.
     from decimal import Decimal
     from app.engines.stepup import resolve_instrument_type
     class FixedClock(datetime):
@@ -411,16 +413,14 @@ def test_reported_closing_price_crossings_recover_expected_levels(
     q = {"last_price": ltp, "ohlc": {"open": opening},
          "last_trade_time": f"{DAY}T15:29:59+05:30",
          "timestamp": f"{DAY}T17:35:05+05:30"}
-    stepup_signals._apply_quote_sample(runner, symbol, q, "23:34:08")
     st = engine.get_state(symbol)
-    assert (st.direction, float(st.entry_price), float(st.target_price),
-            float(st.initial_stop)) == expected
-    assert st.signal_time == "17:35:05"
-    assert runner.close_settled_labels[symbol][0] == "17:35:05"
-    assert "not an executable trade" in runner.close_settled_labels[symbol][1]
-    # The same observation is not re-applied at a fictional newer time.
+    before = vars(st).copy()
+    stepup_signals._apply_quote_sample(runner, symbol, q, "23:34:08")
+    assert engine.get_state(symbol) is st and vars(st) == before
+    assert runner.settlement_observations[symbol] == ("17:35:05", ltp, "quote")
+    assert symbol not in runner.close_settled_labels
     stepup_signals._apply_quote_sample(runner, symbol, q, "23:34:09")
-    assert engine.get_state(symbol) is st
+    assert engine.get_state(symbol) is st and vars(st) == before
 
 
 def test_intraminute_recorded_tick_changes_state_before_completed_close():
@@ -811,3 +811,48 @@ def test_cold_minute_history_read_never_fetches_broker(monkeypatch,hour):
     if hour==10:
         retry=asyncio.run(stepup_signals.get_history(user,"2026-12-11",minute_only=True,refresh=True))
         assert retry["reason"]=="HISTORICAL_RECOVERY_DEFERRED_DURING_MARKET"
+
+
+
+def test_php_settlement_ticker_and_replay_do_not_advance_regular_state():
+    from datetime import timedelta
+    candles = [_bar((_at("09:15:00") + timedelta(minutes=i)).strftime("%H:%M:%S"))
+               for i in range(375)]
+    late = stepup_tape.TapeTick(ts_s=int(_at("16:20:29").timestamp()),
+        hms="16:20:29", ltp=26100., session_open=25937.9, causal=True,
+        from_post_close_feed=True, source="ticker")
+    tape = stepup_tape.LoadedSessionTape({"NIFTY": stepup_tape.SymbolTape(None, [late])}, [], 1)
+    runner = _runner()
+    assert stepup_signals._replay_symbol_hybrid(runner, "NIFTY", candles + [
+        _bar("15:30:00", 25942., 26100., 25940., 26100.)], tape, {}, _at("17:00:00"))
+    st = runner.engine.get_state("NIFTY")
+    assert st.entry_label == "open" and st.last_ts == "15:30:00"
+    assert runner.settlement_observations["NIFTY"] == ("16:20:29", 26100., "ticker")
+    before = vars(st).copy()
+    runner.token_to_sym[256265] = "NIFTY"
+    runner.tick_queue.append((256265, late))
+    stepup_signals._drain_live_ticks(runner)
+    assert vars(st) == before and runner.engine.get_state("NIFTY") is st
+
+
+def test_php_opening_tick_replay_preserves_recorded_crossing():
+    def sample(hms, px):
+        ts = int(_at(hms).timestamp())
+        return stepup_tape.TapeTick(ts_s=ts, hms=hms, ltp=px,
+            session_open=25937.9, causal=True, source="ticker", received_ms=ts*1000+123)
+    ticks = [sample("09:15:01", 25942.), sample("09:15:20", 26005.)]
+    tape = stepup_tape.LoadedSessionTape({"NIFTY": stepup_tape.SymbolTape(None, ticks)}, [], 2)
+    runner = _runner()
+    assert stepup_signals._replay_symbol_hybrid(runner, "NIFTY", [
+        _bar("09:15:00", 25937.9, 26005., 25930., 25995.)], tape, {}, _at("09:16:00"))
+    st = runner.engine.get_state("NIFTY")
+    assert st.entry_label == "high1" and st.signal_time == "09:15:20"
+    assert runner.live_open_seeded == {"NIFTY"}
+    assert runner.recorded_ticks_used == 2
+
+
+def test_php_bse_geometry_discrepancy_is_not_silently_retuned():
+    from app.engines.stepup import compute_level
+    # 14-Dec report, one unsynchronized observation; not a calibration dataset.
+    assert compute_level(4090, 1, "stock") == 4128
+    assert compute_level(4090, 1, "stock") != 4135

@@ -116,6 +116,7 @@
         '<tr>' +
           '<td><strong>' + escapeHtml(r.rank + '.' + r.symbol) + '</strong>' + abstain + '</td>' +
           '<td class="num"><strong class="' + moveCls + '">' + escapeHtml(fmtPx(r.ltp)) + '</strong>' +
+            (r.settlement_observation ? '<span class="sub" title="Post-close broker observation; not a signal trigger">Settlement: ' + escapeHtml(fmtPx(r.settlement_observation.ltp)) + ' · ' + escapeHtml(r.settlement_observation.time) + '</span>' : '') +
             '<span class="sub ' + moveCls + '">' + escapeHtml(chgText) + ' ' + escapeHtml(pctText) + '</span></td>' +
           '<td class="' + cls + '"' + (r.signal_time_note ? ' title="' + escapeHtml(r.signal_time_note) + '"' : '') + '><strong>' + escapeHtml(r.direction || '—') + '</strong>' +
             '<span class="sub num">' + escapeHtml(r.signal_time || '—') + '</span></td>' +

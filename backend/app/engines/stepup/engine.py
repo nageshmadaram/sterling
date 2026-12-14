@@ -301,15 +301,30 @@ class StepUpLadderEngine:
         inclusive_stop: bool = True,
         max_target_steps: int = 32,
         php_quirks: bool = True,
+        level_factors: Optional[Mapping[InstrumentType, Mapping[int, Decimal]]] = None,
+        regular_session_only: bool = False,
+        inclusive_target: bool = True,
+        opening_tie_sell: bool = False,
     ) -> None:
         self.inclusive_stop = inclusive_stop
         self.max_target_steps = max_target_steps
         self.php_quirks = php_quirks
+        self._level_factors = {kind: dict(values) for kind, values in level_factors.items()} if level_factors is not None else None
+        self._regular_session_only = regular_session_only
+        self.inclusive_target = inclusive_target
+        self.opening_tie_sell = opening_tie_sell
         self._states: dict[str, StepUpState] = {}
 
     def get_state(self, symbol: str) -> Optional[StepUpState]:
         """Return active or fail-closed cached state for symbol, if initialized."""
         return self._states.get(normalize_symbol(symbol))
+
+    def _level(self, session_open: Decimal, index: int, kind: InstrumentType) -> Decimal:
+        if self._level_factors is None:
+            return compute_level(session_open, index, kind)
+        if index == 0:
+            return session_open
+        return (session_open * (Decimal(1) + self._level_factors[kind][index])).quantize(Decimal(1), rounding=ROUND_HALF_UP)
 
     def _build_state(
         self,
@@ -326,9 +341,9 @@ class StepUpLadderEngine:
         last_low: Optional[Decimal],
     ) -> StepUpState:
         step = 1 if direction == "BUY" else -1
-        entry_px = compute_level(session_open, entry_index, itype)
+        entry_px = self._level(session_open, entry_index, itype)
         target_idx = entry_index + step
-        target_px = compute_level(session_open, target_idx, itype)
+        target_px = self._level(session_open, target_idx, itype)
         dist = compute_stop_distance(symbol, entry_px, explicit_type=itype)
         stop_px = entry_px - step * dist
         return StepUpState(
@@ -369,7 +384,7 @@ class StepUpLadderEngine:
         itype = resolve_instrument_type(sym, explicit_type)
         open_px = _to_decimal(session_open, "session_open")
         close_px = _to_decimal(bar0_close, "bar0_close")
-        direction: Direction = "BUY" if close_px >= open_px else "SELL"
+        direction: Direction = "BUY" if (close_px > open_px or (close_px == open_px and not self.opening_tie_sell)) else "SELL"
         status = format_last_status(
             "open_init",
             direction=direction,
@@ -417,6 +432,10 @@ class StepUpLadderEngine:
         low_d = _to_decimal(day_low, "day_low") if day_low is not None else None
 
         st = self._states.get(sym)
+        # A closing-price update cannot reverse a regular-session PHP signal.
+        # 15:30:00 is allowed for the final completed one-minute candle.
+        if self._regular_session_only and not "09:15:00" <= ts <= "15:30:00":
+            return st, [], {"outside_regular_session": True}
         if st is None:
             return None, [], {"unavailable_reason": "Uninitialized symbol"}
         if st.last_ts and ts < st.last_ts and session_date == st.session_date:
@@ -470,7 +489,10 @@ class StepUpLadderEngine:
             ))
 
         for _ in range(self.max_target_steps):
-            reached = ltp_d >= st.target_price if direction == "BUY" else ltp_d <= st.target_price
+            if direction == "BUY":
+                reached = ltp_d >= st.target_price if self.inclusive_target else ltp_d > st.target_price
+            else:
+                reached = ltp_d <= st.target_price if self.inclusive_target else ltp_d < st.target_price
             if not reached:
                 break
             k += 1 if direction == "BUY" else -1
