@@ -60,13 +60,28 @@ if s.get('mode') != 'named' or not s.get('cloudflare_url'):
 name=urlsplit(s['cloudflare_url']).hostname
 if not name or name != 'www.sterlinghq.me':
     reject('UNEXPECTED_PUBLIC_HOSTNAME')
-values={}
+# The manager requires a bare HTTPS origin, not just a matching parsed hostname.
+# Its dotenv fallback uses the first exact key; never silently accept conflicting
+# duplicates or a value which the manager would reject on the next restart.
+key_name='STERLING_CLOUDFLARE_HOSTNAME'
+configured=[]
 for line in (pathlib.Path(os.environ['ROOT'])/'backend/.env').read_text().splitlines():
-    key,sep,value=line.partition('=')
-    if sep: values[key.strip()]=value.strip().strip('"\'')
-configured=values.get('STERLING_CLOUDFLARE_HOSTNAME','')
-if urlsplit(configured).hostname != name:
-    reject('CONFIGURED_HOSTNAME_MISMATCH')  # Named site must remain configured across restarts.
+    key,sep,value=line.strip().partition('=')
+    if not sep or key.strip()!=key_name:
+        continue
+    if key!=key_name:
+        reject('CONFIGURED_HOSTNAME_MISMATCH: INVALID_ASSIGNMENT')
+    configured.append(value.strip().strip(chr(34)+chr(39)))
+if not configured:
+    reject('CONFIGURED_HOSTNAME_MISMATCH: MISSING_ASSIGNMENT')
+if len(configured)!=1:
+    reject('CONFIGURED_HOSTNAME_MISMATCH: DUPLICATE_ASSIGNMENT')
+if not configured[0]:
+    reject('CONFIGURED_HOSTNAME_MISMATCH: EMPTY_ASSIGNMENT')
+if configured[0]==name:
+    reject('CONFIGURED_HOSTNAME_MISMATCH: HTTPS_ORIGIN_REQUIRED')
+if configured[0] not in {'https://'+name, 'https://'+name+'/'}:
+    reject('CONFIGURED_HOSTNAME_MISMATCH: EXPECTED_CANONICAL_HTTPS_ORIGIN')
 PY
 
 # An old manager can continually republish its old pinned ref after any

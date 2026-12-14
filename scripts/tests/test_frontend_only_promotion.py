@@ -786,3 +786,33 @@ def test_web_activation_accepts_only_verified_connecting_phase(tmp_path,override
         denied=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
             'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
         assert denied.returncode!=0 and 'CONFIGURED_HOSTNAME_MISMATCH' in denied.stderr
+
+
+@pytest.mark.parametrize('configuration,reason', [
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n', None),
+    ('STERLING_CLOUDFLARE_HOSTNAME="https://www.sterlinghq.me/"\n', None),
+    ('STERLING_CLOUDFLARE_HOSTNAME=www.sterlinghq.me\n', 'HTTPS_ORIGIN_REQUIRED'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=\n', 'EMPTY_ASSIGNMENT'),
+    ('# no hostname\n', 'MISSING_ASSIGNMENT'),
+    ('STERLING_CLOUDFLARE_HOSTNAME =https://www.sterlinghq.me\n', 'INVALID_ASSIGNMENT'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://wrong.example\nSTERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n', 'DUPLICATE_ASSIGNMENT'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\nSTERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me\n', 'DUPLICATE_ASSIGNMENT'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=http://www.sterlinghq.me\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me/path\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me:443\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://user@www.sterlinghq.me\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://www.sterlinghq.me?x=1\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+    ('STERLING_CLOUDFLARE_HOSTNAME=https://wrong.example\n', 'EXPECTED_CANONICAL_HTTPS_ORIGIN'),
+])
+def test_web_activation_canonical_hostname_contract(tmp_path, configuration, reason):
+    import os, sys
+    source=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
+    preflight=source.split("<<'PY' || stop 'named tunnel or web-manager ownership preflight failed'\n",1)[1].split('\nPY\n',1)[0]
+    state={'phase':'ready','manager_running':True,'gateway_running':True,
+        'manager_script_kind':'pinned','mode':'named','cloudflare_url':'https://www.sterlinghq.me'}
+    write(tmp_path,'backend/.env',configuration)
+    result=subprocess.run([sys.executable,'-c',preflight],env={**os.environ,
+        'ROOT':str(tmp_path),'CURRENT_STATUS':json.dumps(state)},capture_output=True,text=True,timeout=10)
+    assert (result.returncode==0) is (reason is None), result.stderr
+    if reason is not None:
+        assert 'CONFIGURED_HOSTNAME_MISMATCH: '+reason in result.stderr
