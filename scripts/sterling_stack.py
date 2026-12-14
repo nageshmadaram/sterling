@@ -1047,7 +1047,29 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
     if changed is None:
         return reject('GIT_DIFF_UNAVAILABLE')
     if not changed:
-        return reject('NO_CHANGED_FILES')
+        # A merge commit can change commit identity without
+        # changing any committed source or file mode.
+        old_tree = git('rev-parse', '--verify',
+                       f'{backend_sha}^{{tree}}')
+        new_tree = git('rev-parse', '--verify',
+                       f'{ui_sha}^{{tree}}')
+
+        if not old_tree or not new_tree or old_tree != new_tree:
+            return reject('EMPTY_DIFF_TREE_UNVERIFIED')
+
+        if not _verified_backend_listener_pids():
+            return reject('IDENTICAL_TREE_BACKEND_OWNERSHIP_UNVERIFIED')
+
+        if not _backend_http_ready():
+            return reject('IDENTICAL_TREE_BACKEND_NOT_READY')
+
+        print(
+            f'Immutable source compatibility VERIFIED: '
+            f'{backend_sha[:12]} -> {ui_sha[:12]} '
+            f'(identical complete Git trees)',
+            flush=True,
+        )
+        return True
     try:
         paths=changed.decode('utf-8','strict').split('\0')
     except UnicodeDecodeError:
