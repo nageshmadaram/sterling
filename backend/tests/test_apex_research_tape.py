@@ -85,6 +85,28 @@ def test_record_replay_matches_direct_engine_and_redacts_unrelated_fields(tmp_pa
     assert result["execution"] == "NOT_MODELED"
 
 
+@pytest.mark.parametrize('recorded,current,allowed',[
+    (None,None,False),
+    ({'runtime_commit':'a'*40,'app_tree':'b'*40,'python':'3.12'},
+     {'runtime_commit':'c'*40,'app_tree':'b'*40,'python':'3.12'},True),
+    ({'runtime_commit':'a'*40,'app_tree':'b'*40,'python':'3.12'},
+     {'runtime_commit':'a'*40,'app_tree':'c'*40,'python':'3.12'},False),
+])
+def test_original_source_replay_requires_recorded_compatible_source(tmp_path,monkeypatch,recorded,current,allowed):
+    from app.engines.apex import research_tape as module
+    monkeypatch.setattr(module,'_SOURCE_IDENTITY',recorded)
+    tape=ResearchTape(tmp_path/'source-proof.jsonl.gz',universe(),DAY,1,min_free_bytes=0)
+    assert tape.close()['finished']
+    monkeypatch.setattr(module,'_SOURCE_IDENTITY',current)
+    if allowed:
+        result=replay(tape.path,require_original_source=True)
+        assert result['source_provenance']['original_policy_source_matches'] is True
+        assert result['source_provenance']['original_output_parity_verified'] is False
+    else:
+        with pytest.raises(ValueError,match='original policy source'):
+            replay(tape.path,require_original_source=True)
+
+
 def test_queue_overflow_never_claims_complete(tmp_path, monkeypatch):
     release = Event()
     original = ResearchTape._write

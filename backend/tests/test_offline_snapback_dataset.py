@@ -3,11 +3,43 @@ import importlib.util
 from pathlib import Path
 import unittest
 from datetime import datetime, timedelta, timezone
+import pytest
 
 path = Path(__file__).resolve().parents[1] / "scripts/offline_snapback_replay.py"
 spec = importlib.util.spec_from_file_location("offline_snapback_replay", path)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+
+
+def test_checkpoint_capacity_failure_preserves_existing_file(tmp_path,monkeypatch):
+    from app.core import storage_capacity
+    path=tmp_path/'checkpoint.json'
+    path.write_text('preserve earlier evidence')
+    def refuse(*args,**kwargs): raise RuntimeError('STORAGE_CAPACITY')
+    monkeypatch.setattr(storage_capacity,'require_capacity',refuse)
+    with pytest.raises(RuntimeError,match='STORAGE_CAPACITY'):
+        m.atomic_json(path,{'new':'result'})
+    assert path.read_text()=='preserve earlier evidence'
+    assert not list(tmp_path.glob('.pending-*'))
+
+
+def test_explicit_research_settings_remain_offline_and_bound_costs(tmp_path):
+    import json
+    path=tmp_path/'settings.json'
+    path.write_text(json.dumps({'capital_inr':100000,'scalp_fixed_cost_inr':80}))
+    cfg=m.research_config(path)
+    assert cfg.auto_execute is False and cfg.hedge_mode=='none'
+    assert cfg.capital_inr==100000 and cfg.scalp_fixed_cost_inr==80
+
+
+@pytest.mark.parametrize('payload',[
+    {'auto_execute':True},{'account_id':'other-account'},
+    {'capital_inr':True},{'scalp_fixed_cost_inr':float('nan')},
+])
+def test_research_configuration_rejects_authority_and_invalid_values(tmp_path,payload):
+    import json
+    path=tmp_path/'settings.json';path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError):m.research_config(path)
 
 
 class OfflineDatasetTest(unittest.TestCase):

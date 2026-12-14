@@ -26,3 +26,14 @@ def test_no_invalid_or_boolean_plan():
     for contracts,cycles in ((True,1),(1,True),(0,1),(1,33),(33,1)):
         with pytest.raises(ValueError):
             blocker(ROOM,contracts,cycles)
+
+
+def test_physical_capacity_refusal_precedes_research_database_write(tmp_path,monkeypatch):
+    from app.services import research_workspace as store
+    path=tmp_path/'absent.db'
+    monkeypatch.setattr(store.db,'_DB_PATH',str(path))
+    def refuse(*args,**kwargs): raise RuntimeError('STORAGE_CAPACITY')
+    monkeypatch.setattr(store,'require_capacity',refuse)
+    with pytest.raises(store.ResearchUnavailable,match='headroom'):
+        store.archive('owner','account',{'observation':'preserve'})
+    assert not path.exists()
