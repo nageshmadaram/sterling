@@ -74,3 +74,34 @@ def report(key,start,end,interval,fees,slippage,regular):
                 sessions=sessions,fees_per_round_trip=fees,slippage_points_each_side=slippage,
                 research_only=True,live_execution=False,promotion_eligible=False,
                 executable_fill_verified=False)
+
+
+def sensitivity(key,start,end,interval,fees,slippage,regular):
+    """Predeclared cost stresses; never compare changing evidence cohorts.
+
+    Costs include the supplied total round-trip fees, plus per-side premium
+    slippage. Re-evaluate stops as the modeled entry changes. These are not
+    estimates of statutory charges or execution quality.
+    """
+    scenarios=(("base",fees,slippage),
+               ("slippage_plus_0_5",fees,slippage+0.5),
+               ("slippage_plus_1",fees,slippage+1),
+               ("fees_plus_25pct",fees*1.25,slippage),
+               ("combined_stress",fees*1.5,slippage+1))
+    reports=[]
+    baseline=None
+    for label,f,s in scenarios:
+        r=report(key,start,end,interval,f,s,regular)
+        cohort=tuple((row["date"],row.get("volume_basis"),row.get("trade_count"))
+                     for row in r["sessions"] if row["status"]=="COMPLETE")
+        if baseline is None:
+            baseline=cohort
+        same=bool(baseline) and cohort==baseline
+        reports.append(dict(scenario=label,fees_per_round_trip=f,slippage_points_each_side=s,
+             complete_sessions=r["complete_sessions"],missing_sessions=r["missing_sessions"],
+             matched_base_cohort=same,complete_range=r["complete_range"],
+             by_volume_basis=r["by_volume_basis"] if same else {},
+             reason=None if same else "empty or changed evidence cohort"))
+    return dict(expected_sessions=r["expected_sessions"],scenarios=reports,
+                all_scenarios_comparable=all(r["matched_base_cohort"] for r in reports),
+                research_only=True,live_execution=False,promotion_eligible=False)
