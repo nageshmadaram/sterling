@@ -26,6 +26,11 @@ BRANCH="integration/publish-$CANDIDATE"
 COMMON="$(git rev-parse --path-format=absolute --git-common-dir)"
 exec 9>"$COMMON/sterling-publication.lock"
 flock -n 9 || fail 'PUBLICATION_IN_PROGRESS: another publisher owns lock'
+# The release UI reads first-parent merge bodies. Preserve the candidate's
+# author-written summary/details there, not solely in an unmerged child or PR.
+BODY_FILE="$(mktemp "$COMMON/sterling-publication-body-XXXXXX")"
+trap 'rm -f -- "$BODY_FILE"' EXIT
+git show -s --format=%B "$CANDIDATE" > "$BODY_FILE"
 phase=fetch
 fetch_refs() {
   timeout 60s git fetch --no-tags origin \
@@ -55,14 +60,14 @@ else
   if [[ -z "$PR" ]]; then
     PR="$(timeout 60s gh pr create --repo "$REPO" --head "$BRANCH" --base main \
       --title "Publish Sterling ${CANDIDATE:0:12}" \
-      --body "Owner-directed routine publication. Exact candidate: $CANDIDATE. No live-entry authorization.")"
+      --body-file "$BODY_FILE")"
   fi
   fetch_refs
   [[ "$(git rev-parse origin/main)" == "$MAIN" ]] ||
     fail 'MAIN_ADVANCED: reconcile before merging'
   # GitHub applies its normal protection policy. No admin bypass or force push.
   phase=merge
-  if ! timeout 90s gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$CANDIDATE"; then
+  if ! timeout 90s gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$CANDIDATE" --body-file "$BODY_FILE"; then
     printf 'MERGE_RESPONSE_UNCERTAIN: checking canonical main before any retry\n' >&2
   fi
   fetch_refs
