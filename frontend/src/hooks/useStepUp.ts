@@ -19,6 +19,8 @@ export interface StepUpRow {
   direction: 'BUY' | 'SELL' | null;
   signal_time: string | null;
   signal_time_note?: string | null;
+  settlement_observation?: { time: string; ltp: number; source: string } | null;
+  publisher_parity_verified?: false;
   data_source?: string | null;
   entry: number | null;
   entry_level: string | null;

@@ -146,7 +146,7 @@ beforeEach(() => {
     throw Error('Unexpected request '+path);
   });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('StepUpBoard', () => {
   it('renders dual BUY and SELL PHP-compatible 8-column tables and controls', () => {
@@ -182,6 +182,8 @@ describe('StepUpBoard', () => {
   });
 
   it('keeps PHP intact and shows only Unified/Sectoral signals and dated history', async () => {
+    // PHP fidelity clock fixture: Wednesday, 10:00 IST, independent of real wall clock.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-09T10:00:00+05:30'));
     renderBoard();
     expect(screen.getByRole('tab',{name:'StepUp PHP'}).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getByRole('tab',{name:/StepUp Next New/}));
@@ -194,10 +196,24 @@ describe('StepUpBoard', () => {
     await waitFor(()=>expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('mode=sector'),expect.anything()));
     fireEvent.click(screen.getByRole('button',{name:'Single date'}));
     fireEvent.change(screen.getByLabelText('Recorded session date'),{target:{value:today()}});
-    await screen.findByText(/Historical evidence unavailable for this session/);
+    await screen.findByText(/historical evidence unavailable for this session/i);
     expect(screen.queryByText('WATCH CE')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Today · Live'}));
     await screen.findByText(/Market closed/);
+    fireEvent.click(screen.getByRole('tab',{name:'StepUp PHP'}));
+    expect(screen.getByRole('table',{name:'NIFTY & WEIGHTAGE STOCKS'})).toBeTruthy();
+  });
+
+  it('opens recorded history after close without requesting live scanner', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-09T16:50:00+05:30'));
+    renderBoard();
+    fireEvent.click(screen.getByRole('tab',{name:/StepUp Next New/}));
+    expect(screen.getByRole('button',{name:'Today · Recorded'})).toBeTruthy();
+    await screen.findByText(/historical evidence unavailable for this session/i);
+    expect(mockGet.mock.calls.some(([path])=>String(path).includes('dynamic-scan?'))).toBe(false);
+    expect(screen.queryByText('WATCH CE')).toBeNull();
+    fireEvent.click(screen.getByRole('tab',{name:'Sectoral'}));
+    await screen.findByText(/historical evidence unavailable for this session/i);
     fireEvent.click(screen.getByRole('tab',{name:'StepUp PHP'}));
     expect(screen.getByRole('table',{name:'NIFTY & WEIGHTAGE STOCKS'})).toBeTruthy();
   });

@@ -113,6 +113,11 @@ function StepUpSideTable({
                     </td>
                     <td className="stepup-num">
                       <strong className={moveCls}>{fmtPx(row.ltp)}</strong>
+                      {row.settlement_observation && (
+                        <span className="stepup-sub" title="Post-close broker observation; not a signal trigger">
+                          Settlement: {fmtPx(row.settlement_observation.ltp)} · {row.settlement_observation.time}
+                        </span>
+                      )}
                       <span className={`stepup-sub ${moveCls}`}>
                         {fmtPx(row.chg)} {fmtPct(row.pct_chg)}
                       </span>
@@ -242,7 +247,7 @@ export function StepUpBoard({ onOpenChart }: Props) {
               Feed: <strong>{data.provenance.backfill_1m_bars > 0 ? '1m close proxy + observed quotes' : 'Coverage unverified'}</strong>
             </span>
           )}
-          <span>PHP-compatible baseline · exact parity unverified · read-only</span>
+          <span>Local PHP reconstruction · publisher parity unverified · regular-session signals only</span>
         </div>
 
         <div className="stepup-controls">
