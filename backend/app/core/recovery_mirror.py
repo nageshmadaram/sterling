@@ -166,6 +166,14 @@ def mirror_pending(primary: Path, independent: Path, scratch: Path, password: Pa
                                 "status": "OPERATOR_VERIFIED_BASELINE"})
                 continue
             if existing is None:
+                # Use the immutable source's restore size, including legacy
+                # receipts without logical_bytes. Never assume dedup savings.
+                stats = json.loads(store._restic(
+                    primary, password, "stats", "--json", "--mode", "restore-size", sid))
+                logical = stats.get("total_size")
+                if type(logical) is not int or logical <= 0:
+                    raise ValueError("Source recovery size unavailable")
+                store._require_capacity(((independent, logical), (scratch, 2 * logical)))
                 store._restic(independent, password, "copy", "--from-repo", str(primary),
                               "--from-password-file", str(password), sid)
                 existing = _matching(source, json.loads(store._restic(
@@ -173,6 +181,13 @@ def mirror_pending(primary: Path, independent: Path, scratch: Path, password: Pa
             if existing is None:
                 raise RuntimeError("Independent copy unavailable after transfer")
             mirror_id = existing["id"]
+            # Recheck after copy growth and on retries of an existing copy.
+            stats = json.loads(store._restic(
+                independent, password, "stats", "--json", "--mode", "restore-size", mirror_id))
+            logical = stats.get("total_size")
+            if type(logical) is not int or logical <= 0:
+                raise ValueError("Independent recovery size unavailable")
+            store._require_capacity(((scratch, 2 * logical),))
             # Only disposable reconstruction is cleaned, even on failure.
             # The immutable source/destination objects and original capture
             # receipts are never altered; a retry uses the same mirror ID.

@@ -895,6 +895,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/web_entrypoint.py',
     'scripts/web_release_lock.sh',
     'scripts/tests/test_frontend_only_promotion.py',
+    'scripts/tests/test_identical_tree_compatibility.py',  # Offline Git-tree proof regressions.
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
 })
 # Exact reviewed research bridge blobs, invoked separately by the deployment worker.
