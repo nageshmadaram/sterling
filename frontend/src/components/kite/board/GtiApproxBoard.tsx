@@ -17,11 +17,17 @@ type OptionRow = {signal_at:string;zone:string;status:string;reason?:string;
   result?:{entry_premium:number;premium_stop:number;exit_premium:number;exit_reason:string;gross_pnl:number;net_pnl:number;quantity:number}|null};
 type OptionSnapshot = Snapshot & {option_research:{rows:OptionRow[];modeled_count:number;unavailable_count:number;
   complete_net_pnl:number|null;modeled_subset_net_pnl:number|null}};
+type Performance = {expected_sessions:number;complete_sessions:number;missing_sessions:number;complete_range:boolean;
+  by_volume_basis:Record<string,{trades:number;net_pnl:number;win_rate:number|null;profit_factor:number|null;net_expectancy:number|null;closed_trade_drawdown:number;premium_stop_count:number}>;
+  sessions:{date:string;status:string;reason?:string}[]};
+const basisName=(basis:string)=>basis==='observed_nearest_expiry_per_session'?'Observed per-session near-expiry futures':'Single listed futures proxy (not continuous)';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const fmt=(n:number|null|undefined)=>n==null?'—':n.toFixed(2);
 export function GtiApproxBoard(){
   const [date,setDate]=useState(today);
   const [interval,setInterval]=useState(5);
+  const [rangeStart,setRangeStart]=useState('');
+  const [rangeEnd,setRangeEnd]=useState('');
   const [fees,setFees]=useState('');
   const [slippage,setSlippage]=useState('');
   const broker=useKiteStatus();
@@ -49,6 +55,17 @@ export function GtiApproxBoard(){
       return api.get<OptionSnapshot>('/api/v1/gti-approx/option-research?'+qs,{signal});
     }
   });
+  const rangeValid=!!rangeStart&&!!rangeEnd&&rangeStart<=rangeEnd&&rangeEnd<today();
+  const perf=useQuery<Performance>({
+    queryKey:['gti-approx-performance',account,rangeStart,rangeEnd,interval,fees,slippage],
+    enabled:false,retry:false,gcTime:0,
+    queryFn:({signal})=>{
+      if(!enabled||!account||!costsValid||!rangeValid)throw new Error('Completed dates and explicit costs required');
+      const qs=new URLSearchParams({account_id:account,start:rangeStart,end:rangeEnd,interval:String(interval),fees,slippage});
+      return api.get<Performance>('/api/v1/gti-approx/performance?'+qs,{signal});
+    }
+  });
+  const report=enabled&&costsValid&&rangeValid&&!perf.isError&&!perf.isFetching?perf.data:undefined;
   const research=enabled&&costsValid&&!options.isError&&!options.isFetching?options.data?.option_research:undefined;
   const data=enabled&&!query.isError?query.data:undefined;
   const s=data?.session;
@@ -85,13 +102,33 @@ export function GtiApproxBoard(){
       </details>)}
     </section>}
 
+    <details style={{border:'1px solid var(--k-border)',borderRadius:8,padding:10}}>
+      <summary><strong>Historical performance</strong></summary>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginTop:8}}>
+        <label>From <input type="date" value={rangeStart} max={today()} onChange={e=>setRangeStart(e.target.value)}/></label>
+        <label>To <input type="date" value={rangeEnd} max={today()} onChange={e=>setRangeEnd(e.target.value)}/></label>
+        <button type="button" disabled={!enabled||!costsValid||!rangeValid||perf.isFetching} onClick={()=>void perf.refetch()}>Evaluate archive</button>
+      </div>
+      {enabled&&perf.isFetching&&<p role="status">Reading archived sessions…</p>}
+      {enabled&&rangeValid&&costsValid&&perf.isError&&<p role="alert">{perf.error.message}</p>}
+      {report&&<>
+        <p>{report.complete_sessions}/{report.expected_sessions} complete sessions · {report.missing_sessions} unavailable · {report.complete_range?'Complete single-basis range':'Incomplete or mixed-basis range'}</p>
+        {Object.entries(report.by_volume_basis).map(([basis,m])=><section key={basis}>
+          <strong>{basisName(basis)}</strong>
+          <div>{m.trades} trades · Net ₹{fmt(m.net_pnl)} · Win rate {m.win_rate===null?'—':fmt(m.win_rate*100)+'%'}</div>
+          <div>Profit factor {fmt(m.profit_factor)} · Expectancy ₹{fmt(m.net_expectancy)} · Closed-trade drawdown ₹{fmt(m.closed_trade_drawdown)} · Premium stops {m.premium_stop_count}</div>
+        </section>)}
+        {report.sessions.filter(r=>r.status!=='COMPLETE').map(r=><div key={r.date}><small>{r.date}: {r.reason??'Unavailable'}</small></div>)}
+        <small>Modeled fills, closed-trade drawdown only, no profitability or execution approval.</small>
+      </>}
+    </details>
     {!enabled&&<p>Connect a real Kite account to load confirmed candles.</p>}
     {enabled&&query.isFetching&&<p role="status">Loading confirmed market data…</p>}
     {enabled&&query.isError&&<p role="alert">Research data unavailable: {query.error instanceof Error?query.error.message:'Broker history incomplete'}</p>}
     {s&&data&&<>
       <div><strong>{s.no_trade?'NO TRADE':'COMPRESSION D'+s.compression_count}</strong> · {s.bias===1?'BUY bias':s.bias===-1?'SELL bias':'Neutral'}
       {s.fake_breakout_risk?' · Fake-breakout risk':''} · ATR {fmt(s.atr)}</div>
-      <small>Volume: {data.volume_source} (single futures contract proxy; not continuous) · As of {data.as_of}</small>
+      <small>Volume: {data.volume_source} ({basisName(data.volume_basis)}) · As of {data.as_of}</small>
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
         {Object.entries(s.zones).map(([name,z])=><div key={name}><small>{name.replaceAll('_',' ')}</small><div>{z?fmt(z[0])+' – '+fmt(z[1]):'Unavailable'}</div></div>)}
       </div>
