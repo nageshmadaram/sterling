@@ -60,6 +60,7 @@ assert routes["/stepup/dynamic-minute-history/recover"]=={"POST"}
 print("UNIFIED_READ_ONLY_ROUTES=PASS")
 PY
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_original_integration.py -v
+"$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_daily_snapshot_deadline.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_challenger_invariants.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_batch.py -v
 "$STERLING_PYTHON" -m unittest discover -s backend/tests/unit -p test_stepup_unified_adopted.py -v

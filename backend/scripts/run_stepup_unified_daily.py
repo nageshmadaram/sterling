@@ -29,6 +29,22 @@ from app.services.stepup_classification import validate_document
 IST=ZoneInfo("Asia/Kolkata")
 
 
+def attempt_status(directory,commit,state,reason=None):
+    """Private operational receipt, never market evidence or credentials."""
+    import tempfile
+    doc={"schema":"stepup-unified-daily-status-v1","source_commit":commit,
+         "checked_at":datetime.now(IST).isoformat(),"state":state,"reason":reason,
+         "live_execution":False,"market_evidence":False}
+    with tempfile.NamedTemporaryFile(dir=directory,prefix=".status-",delete=False) as f:
+        temporary=Path(f.name)
+        f.write((json.dumps(doc,sort_keys=True)+"\n").encode())
+        f.flush();os.fsync(f.fileno())
+    try:
+        os.replace(temporary,directory/"status.json")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def require_private_directory(path):
     path.mkdir(mode=0o700,parents=True,exist_ok=True)
     if path.is_symlink() or path.stat().st_uid!=os.getuid() or path.stat().st_mode&0o077:
@@ -75,15 +91,32 @@ def allocate_attempt(day_dir, now):
     return require_private_directory(retry)
 
 
-def snapshot(source,dest):
+def snapshot(source,dest, *, deadline=None):
+    """Copy read-only source, abandoning preparation when opening is missed.
+
+    SQLite invokes progress on busy retries as well as copied page batches.
+    Preserve an interrupted destination for diagnosis; it is never a capture.
+    The deadline is checked at progress boundaries, not a hard I/O timeout.
+    """
+    def check_deadline(*_):
+        if deadline is not None and datetime.now(IST)>=deadline:
+            raise TimeoutError("snapshot preparation exceeded pre-open window; preserve attempt")
+
+    check_deadline()
     if not source.is_file() or dest.exists():
         raise ValueError("existing source database and unused snapshot destination required")
     with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=30)) as src:
         src.execute("PRAGMA query_only=ON")
+        # Pin one WAL read snapshot. Without this transaction, concurrent
+        # production writes can repeatedly restart SQLite's incremental copy.
+        src.execute("BEGIN")
+        src.execute("SELECT rootpage FROM sqlite_master LIMIT 1").fetchone()
         with closing(sqlite3.connect(dest)) as out:
-            src.backup(out,pages=256,sleep=.1)
+            src.backup(out,pages=256,sleep=.1,progress=check_deadline)
+            check_deadline()
             if out.execute("PRAGMA quick_check").fetchone()!=("ok",):
                 raise ValueError("isolated database snapshot failed quick check")
+            check_deadline()
     os.chmod(dest,0o600)
 
 
@@ -161,6 +194,10 @@ def preflight(config, *, require_authorization=True):
         root=Path(config["publish_state_root"]).expanduser()
         if not root.is_absolute() or not root.is_dir():
             raise ValueError("publication state root must exist")
+    if config.get("php_reference_external_root"):
+        external=Path(config["php_reference_external_root"])
+        if not external.is_absolute() or external.is_symlink() or not config.get("php_reference_authorized"):
+            raise ValueError("authorized absolute external reference root required")
     print("UNIFIED_PREFLIGHT=PASS LOCAL_CONFIG_ONLY CAPTURE_AUTHORIZED="+str(config["authorized"]).upper()+" LIVE_EXECUTION=FALSE")
 
 
@@ -213,9 +250,15 @@ def run(config):
         if shutil.disk_usage(base).free<reserve+snapshot_bytes(source):
             raise ValueError("insufficient storage reserve before attempt")
         run_dir=allocate_attempt(day_dir,now)
+        attempt_status(run_dir,commit,"PREPARING_DATABASE")
         state=require_private_directory(run_dir/"state")
         db=state/"research.sqlite3"
-        snapshot(source,db)
+        try:
+            snapshot(source,db,deadline=datetime.combine(now.date(),time(9,15),tzinfo=IST))
+        except Exception as exc:
+            attempt_status(run_dir,commit,"PREPARATION_FAILED",
+                           "SNAPSHOT_DEADLINE_EXCEEDED" if isinstance(exc,TimeoutError) else "SNAPSHOT_FAILED")
+            raise
         if shutil.disk_usage(base).free<reserve:
             raise ValueError("storage reserve exhausted during snapshot")
         if datetime.now(IST).time()>=time(9,15):
@@ -234,7 +277,9 @@ def run(config):
         reference=None
         reference_failed=False
         overlap_failed=False
-        if config.get("php_reference_authorized") is True:
+        external_reference=config.get("php_reference_external_root")
+        reference_dir=(Path(external_reference)/day if external_reference else run_dir/"php-reference")
+        if config.get("php_reference_authorized") is True and not external_reference:
             try:
                 reference=subprocess.Popen([sys.executable,"-m","scripts.capture_stepup_unified_php",
                     "--output",str(run_dir/"php-reference"),"--end",
@@ -244,8 +289,10 @@ def run(config):
                 reference_failed=True
                 print("UNIFIED_PHP_REFERENCE_START_FAILED",type(exc).__name__,flush=True)
         try:
+            attempt_status(run_dir,commit,"CAPTURING")
             subprocess.run(command,env=env,check=True)
         except BaseException:
+            attempt_status(run_dir,commit,"CAPTURE_FAILED","CAPTURE_PROCESS_INTERRUPTED_OR_FAILED")
             if reference is not None and reference.poll() is None:
                 reference.terminate()
                 try:
@@ -266,6 +313,20 @@ def run(config):
                     ref_rc=reference.wait()
             reference_failed=ref_rc!=0
             print("UNIFIED_PHP_REFERENCE_EXIT_CODE="+str(ref_rc),flush=True)
+        elif external_reference:
+            # The independent source-only service survives a failed broker
+            # capture. Allow its bounded final write to finish before joining.
+            import time as wait_clock
+            until=wait_clock.monotonic()+40
+            while not (reference_dir/"summary.json").is_file() and wait_clock.monotonic()<until:
+                wait_clock.sleep(1)
+            reference_failed=not (reference_dir/"summary.json").is_file()
+            if not reference_failed:
+                ref_summary=read(reference_dir/"summary.json")
+                reference_failed=(ref_summary.get("reason")!="SCHEDULED_END"
+                    or not ref_summary.get("snapshots")
+                    or ref_summary.get("complete_snapshots")!=ref_summary.get("snapshots"))
+        attempt_status(run_dir,commit,"POST_PROCESSING")
         if read(capture/"manifest.json")["account_scope"]!=scope:
             raise ValueError("capture scope changed")
         summary=run_dir/"summary.json"
@@ -333,7 +394,6 @@ def run(config):
         # PHP is only an independent reference stream. A causal observation
         # join can quantify comparable coverage, not model absent option fills.
         if config.get("php_reference_authorized") is True:
-            reference_dir=run_dir/"php-reference"
             if ((reference_dir/"summary.json").is_file()
                     and (run_dir/"reconstructed-history.json").is_file()):
                 result=subprocess.run([sys.executable,"-m","scripts.compare_stepup_unified_php_observations",
@@ -361,7 +421,9 @@ def run(config):
         # Failed reference collection is independent of original evidence;
         # failed post-processing is visible in systemd without deleting data.
         if summary_failed or publication_failed or reconstruction_failed or rank_failed or reference_failed or overlap_failed or paper_comparison_failed:
+            attempt_status(run_dir,commit,"POST_PROCESSING_INCOMPLETE","CAPTURE_PRESERVED_REVIEW_STEP_FAILURES")
             raise ValueError("completed capture has incomplete post-processing")
+        attempt_status(run_dir,commit,"COMPLETE")
         print("UNIFIED_DAILY=COMPLETE",day,"SUMMARY="+str(summary),"LIVE_EXECUTION=FALSE",flush=True)
 
 

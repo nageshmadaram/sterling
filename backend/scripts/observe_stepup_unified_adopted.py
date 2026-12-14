@@ -272,7 +272,15 @@ def main():
         # Keep any prior observations; never leave a stale successful status.
         (out/".status.tmp").unlink(missing_ok=True)
         previous=read(out/"status.json") if (out/"status.json").exists() else {}
-        atomic_status(out,dict(previous,schema=SCHEMA,state="FAILED",reason=type(exc).__name__,
+        reason_code={
+            "no observed baseline capture before observer deadline":"BASELINE_CAPTURE_ABSENT",
+            "no complete observation":"NO_COMPLETE_OBSERVATION",
+            "exact research source mismatch":"SOURCE_PIN_MISMATCH",
+            "capture scope or master digest mismatch":"CAPTURE_IDENTITY_MISMATCH",
+            "capture replaced or truncated":"CAPTURE_REPLACED_OR_TRUNCATED",
+            "observer SD reserve reached":"STORAGE_RESERVE_REACHED",
+        }.get(str(exc),"OBSERVER_FAILURE_REVIEW_LOCAL_LOG")
+        atomic_status(out,dict(previous,schema=SCHEMA,state="FAILED",reason=type(exc).__name__,reason_code=reason_code,
                               status_checked_at=datetime.now(IST).isoformat(),
                               paper_only=True,actionable=False,live_execution=False))
         raise

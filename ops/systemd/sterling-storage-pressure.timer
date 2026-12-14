@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Sterling storage reserve without deleting evidence
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=sterling-storage-pressure.service
+
+[Install]
+WantedBy=timers.target

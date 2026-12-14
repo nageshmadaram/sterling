@@ -1,0 +1,9 @@
+[Unit]
+Description=Sterling root and capture storage pressure status
+After=sterling-storage-card.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/Sterling/scripts/check_storage_pressure.py --card /run/media/%u/STERLING-CARD --output /run/media/%u/STERLING-CARD/SterlingWork/state/storage-pressure/status.json
+UMask=0077
+NoNewPrivileges=true

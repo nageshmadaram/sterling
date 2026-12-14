@@ -104,6 +104,26 @@ def source(path):
     return out("git","-C",str(path),"rev-parse","HEAD")
 
 
+def duplicate_capture_timers():
+    names=set()
+    for args in (("list-unit-files","--type=timer"),("list-timers","--all")):
+        for token in out("systemctl","--user",*args,"--no-legend","--no-pager").split():
+            if token.endswith(".timer"):
+                names.add(token)
+    duplicates=[]
+    for timer in sorted(names-{TIMER}):
+        if "unified" not in timer:
+            continue
+        service=timer.removesuffix(".timer")+".service"
+        command=out("systemctl","--user","show",service,"-p","ExecStart","--value")
+        if "run-stepup-unified-on-card.sh" not in command and "scripts.run_stepup_unified_daily" not in command:
+            continue
+        if active(service) not in ("inactive","failed"):
+            raise ValueError("duplicate research service is not inactive")
+        duplicates.append(timer)
+    return duplicates
+
+
 def rearm_adopted(day,c,pin,interpreter,work,card):
     d=date.fromisoformat(day)
     now=datetime.now(IST)
@@ -130,7 +150,7 @@ def rearm_adopted(day,c,pin,interpreter,work,card):
     without=lambda s:{**s,"friction":{k:v for k,v in s["friction"].items() if k not in OVERLAYS}}
     if any(baseline["friction"].get(k) is not None for k in OVERLAYS) or canonical(without(baseline))!=canonical(without(settings)):
         raise ValueError("baseline/adopted non-overlay settings differ")
-    tag=d.strftime("%Y%m%d")+"-"+c["source_commit"][:12]
+    tag=d.strftime("%Y%m%d")+"-"+c["source_commit"][:12]+"-"+sha256(canonical(settings).encode()).hexdigest()[:8]
     unit="sterling-unified-adopted-"+tag
     if active(unit+".timer")=="active":
         print("ADOPTED_OBSERVER=ALREADY_ARMED")
@@ -140,11 +160,9 @@ def rearm_adopted(day,c,pin,interpreter,work,card):
     for line in listing.splitlines():
         for token in line.split():
             if token.startswith("sterling-unified-adopted-"+d.strftime("%Y%m%d")+"-") and token.endswith(".timer") and token!=unit+".timer" and active(token)=="active":
-                if active(token.removesuffix(".timer")+".service")!="inactive":
+                if active(token.removesuffix(".timer")+".service") not in ("inactive","failed"):
                     raise ValueError("existing adopted observer not inactive")
                 old.append(token)
-    if len(old)>1:
-        raise ValueError("ambiguous adopted timer")
     plans=private_dir(work/"adopted-plans")
     plan_dir=Path(tempfile.mkdtemp(prefix=tag+"-",dir=plans))
     overlays_path=plan_dir/"overlays.json"
@@ -177,6 +195,40 @@ def rearm_adopted(day,c,pin,interpreter,work,card):
     print("ADOPTED_OBSERVER=ARMED",unit,"LIVE_EXECUTION=FALSE")
 
 
+def arm_php(day,c,pin,interpreter,card):
+    """Source-only service, independent of broker preparation or capture exit."""
+    d=date.fromisoformat(day)
+    now=datetime.now(IST)
+    if (d-now.date()).days not in (0,1) or now>=datetime.combine(d,time(8,59),tzinfo=IST) or d.weekday()>=5:
+        raise ValueError("reference requires next pre-open weekday")
+    root=card_path(c["php_reference_external_root"],card)
+    output=card_path(root/day,card,False)
+    if output.exists():
+        raise ValueError("reference observations already exist; preserve instead of replacing")
+    unit="sterling-unified-php-"+d.strftime("%Y%m%d")+"-"+c["source_commit"][:12]
+    old=[]
+    for line in out("systemctl","--user","list-timers","--all","--no-legend","--no-pager").splitlines():
+        for token in line.split():
+            if token.startswith("sterling-unified-php-"+d.strftime("%Y%m%d")+"-") and token.endswith(".timer") and token!=unit+".timer" and active(token)=="active":
+                if active(token.removesuffix(".timer")+".service") not in ("inactive","failed"):
+                    raise ValueError("existing PHP reference service is not inactive")
+                old.append(token)
+    if active(unit+".timer")!="active":
+        run("systemd-run","--user","--unit="+unit,"--on-calendar="+day+" 08:59:00 Asia/Kolkata",
+            "--timer-property=AccuracySec=1s","--timer-property=Persistent=false",
+            "--property=Type=oneshot","--property=TimeoutStartSec=8h","--property=UMask=0077",
+            "--property=Requires=sterling-storage-card.service","--property=After=sterling-storage-card.service",
+            "--setenv=STERLING_UNIFIED_PYTHON="+interpreter,"--setenv=STERLING_LIVE_EXECUTION=0",
+            "/usr/bin/bash",str(pin/"scripts/run-stepup-unified-php-on-card.sh"),
+            "--output",str(output),"--end",datetime.combine(d,time(15,30),tzinfo=IST).isoformat(),
+            "--minimum-free-bytes",str(c["minimum_free_bytes"]),"--authorized")
+    if active(unit+".timer")!="active":
+        raise ValueError("reference timer not armed")
+    for timer in old:
+        run("systemctl","--user","stop",timer)
+    print("PHP_REFERENCE=ARMED_INDEPENDENT",unit,"LIVE_EXECUTION=FALSE")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--php-reference-authorized",action="store_true",
@@ -205,6 +257,7 @@ def main():
         raise ValueError("authorized original research required")
     if active(SERVICE)!="inactive":
         raise ValueError("research service is not inactive")
+    duplicates=duplicate_capture_timers()
     pins=private_dir(work/"source-pins")
     pin=card_path(pins/target,card,False)
     if not pin.exists():
@@ -222,6 +275,8 @@ def main():
     c["source_commit"]=target
     if a.php_reference_authorized:
         c["php_reference_authorized"]=True
+    if c.get("php_reference_authorized"):
+        c["php_reference_external_root"]=str(private_dir(work/"php-reference"))
     new_env=re.sub(r"(?m)^[ \t]*STERLING_UNIFIED_SOURCE_ROOT=.*$",
                    lambda _: 'STERLING_UNIFIED_SOURCE_ROOT="'+str(pin)+'"',old_env.decode())
     was_active=active(TIMER)=="active"
@@ -248,10 +303,34 @@ def main():
     finally:
         if was_active:
             run("systemctl","--user","start",TIMER)
-    print("RESEARCH_SYNC=COMPLETE",target,"PHP_REFERENCE_AUTHORIZED="+str(c.get("php_reference_authorized",False)),
-          "PUBLICATION_ENABLED="+str(bool(c.get("publish_state_root"))),"LIVE_EXECUTION=FALSE")
+    # Replace stale launcher overrides as well as the environment pin. Keep
+    # their prior content for rollback/inspection; no running capture is stopped.
+    units=Path.home()/".config/systemd/user"
+    for unit,name,data in (
+        (SERVICE,"90-pinned-research-launcher.conf",'[Service]\nExecStart=\nExecStart=/usr/bin/bash "'+str(pin/'scripts/run-stepup-unified-on-card.sh')+'"\n'),
+        (TIMER,"90-preopen-preparation.conf",'[Timer]\nOnCalendar=\nOnCalendar=Mon..Fri *-*-* 09:00:00 Asia/Kolkata\n')):
+        directory=units/(unit+".d")
+        directory.mkdir(mode=0o700,exist_ok=True)
+        if directory.is_symlink() or directory.stat().st_uid!=os.getuid():
+            raise ValueError("unsafe research unit directory")
+        path=directory/name
+        if path.exists():
+            atomic(backup/(unit+"-"+name),path.read_bytes())
+        atomic(path,data.encode())
+    run("systemctl","--user","daemon-reload")
+    if was_active:
+        run("systemctl","--user","restart",TIMER)
+    for timer in duplicates:
+        run("systemctl","--user","stop",timer)
+        if out("systemctl","--user","show",timer,"-p","UnitFileState","--value") not in ("transient","generated",""):
+            run("systemctl","--user","disable",timer)
+    print("CAPTURE_TIMER=CANONICAL",TIMER,"DUPLICATES_DISABLED="+str(len(duplicates)))
     if a.adopted_day:
         rearm_adopted(a.adopted_day,c,pin,interpreter,work,card)
+        if c.get("php_reference_authorized"):
+            arm_php(a.adopted_day,c,pin,interpreter,card)
+    print("RESEARCH_SYNC=COMPLETE",target,"PHP_REFERENCE_AUTHORIZED="+str(c.get("php_reference_authorized",False)),
+          "PUBLICATION_ENABLED="+str(bool(c.get("publish_state_root"))),"LIVE_EXECUTION=FALSE")
 
 
 if __name__=="__main__":
