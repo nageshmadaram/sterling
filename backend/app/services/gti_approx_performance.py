@@ -2,6 +2,9 @@
 from math import isfinite
 from datetime import timedelta
 from app.services import gti_approx_archive as archive, gti_approx_research as research
+from app.services.gti_approx_roll import BASIS
+
+VOLUME_BASES={BASIS,"single_listed_future_proxy_not_continuous"}
 
 def metrics(trades):
     values=[t["net_pnl"] for t in trades]
@@ -14,11 +17,15 @@ def metrics(trades):
         equity+=v
         peak=max(peak,equity)
         drawdown=max(drawdown,peak-equity)
-    return dict(trades=len(values),net_pnl=sum(values),wins=sum(v>0 for v in values),
+    total=sum(values)
+    pf=gains/losses if losses else None
+    if not all(isfinite(v) for v in (gains,losses,total,drawdown)) or (pf is not None and not isfinite(pf)):
+        raise ValueError("nonfinite performance aggregate")
+    return dict(trades=len(values),net_pnl=total,wins=sum(v>0 for v in values),
                 losses=sum(v<0 for v in values),breakeven=sum(v==0 for v in values),
                 win_rate=sum(v>0 for v in values)/len(values) if values else None,
-                profit_factor=gains/losses if losses else None,
-                net_expectancy=sum(values)/len(values) if values else None,
+                profit_factor=pf,
+                net_expectancy=total/len(values) if values else None,
                 closed_trade_drawdown=drawdown,
                 premium_stop_count=sum(t["exit_reason"]=="PREMIUM_SL" for t in trades))
 
@@ -39,12 +46,21 @@ def report(key,start,end,interval,fees,slippage,regular):
                     raise ValueError("session archive missing")
                 snap=research.load(key,day)
                 basis=doc["base"]["volume_basis"]
+                if basis not in VOLUME_BASES:
+                    raise ValueError("unknown volume basis")
                 result=archive.evaluate(doc,snap,fees,slippage)
                 if result["complete_net_pnl"] is None:
                     raise ValueError("unresolved modeled premium")
                 trades=[r["result"] for r in result["rows"]]
                 trades.sort(key=lambda t:t["entry_at"])
-                row.update(status="COMPLETE",volume_basis=basis,trade_count=len(trades),net_pnl=result["complete_net_pnl"])
+                if len(trades)!=len(doc["base"]["session"]["signals"]):
+                    raise ValueError("signal and premium outcome count mismatch")
+                if any(a["exit_at"]>b["entry_at"] for a,b in zip(trades,trades[1:])):
+                    raise ValueError("overlapping modeled positions")
+                m=metrics(trades)
+                if m["net_pnl"]!=result["complete_net_pnl"]:
+                    raise ValueError("inconsistent modeled P&L")
+                row.update(status="COMPLETE",volume_basis=basis,trade_count=len(trades),net_pnl=m["net_pnl"])
                 grouped.setdefault(basis,[]).extend(trades)
             except (ValueError,TypeError,KeyError,OverflowError) as exc:
                 row["reason"]=str(exc)
