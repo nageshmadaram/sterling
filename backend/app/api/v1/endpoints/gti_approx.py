@@ -6,7 +6,7 @@ from app.core.auth import UserContext, get_current_user
 from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_for, special_session
 from app.engines.gti_approx import Bar, IST, replay
 from app.services.exchanges.kite import accounts
-from app.services import gti_approx_research as research, gti_approx_archive as archive
+from app.services import gti_approx_research as research, gti_approx_archive as archive, gti_approx_roll as roll
 
 router = APIRouter(prefix="/gti-approx", tags=["gti-approx"])
 
@@ -81,6 +81,20 @@ async def signals(response: Response, session_date: date,
         if not any(t.date()==session_date for t in slots):
             raise ValueError("No confirmed selected-session candles yet")
         client=await accounts.acquire_client(acct)
+        key=research.scope(user.user_id,account_id)
+        today_binding=await asyncio.to_thread(roll.get,key,session_date,"binding")
+        if today_binding is not None:
+            raw=await client.get_pcr_instrument_master("NFO") if session_date==now.date() else []
+            observed=await roll.assemble(key,client,slots,interval,raw,now)
+            if observed is not None:
+                data,lineage=observed
+                bars=[Bar(datetime.fromisoformat(r[0]),*r[1:]) for r in data]
+                result=replay(bars,interval=interval,as_of=cutoff)
+                _active(user,account_id)
+                return dict(strategy="gti_approx",research_only=True,live_execution=False,
+                            option_economics_verified=False,volume_source=lineage[-1]["symbol"],
+                            volume_basis=roll.BASIS,volume_lineage=lineage,
+                            session=result["sessions"][-1],as_of=cutoff.isoformat())
         spot=await client.resolve_token("NIFTY 50","NSE")
         master=await client.get_research_futures_universe("NFO")
         if master.get("source")!="authenticated_broker_instrument_master":
