@@ -37,3 +37,37 @@ def test_missing_archive_not_counted_as_no_trade(monkeypatch):
     m=perf.report("scope",DAY,DAY,5,40,1,lambda _:True)
     assert m["missing_sessions"]==1 and m["complete_sessions"]==0
     assert not m["complete_range"] and m["by_volume_basis"]=={}
+
+
+def test_performance_rejects_unknown_basis(monkeypatch):
+    monkeypatch.setattr(perf.archive,"load",lambda *args:{"base":{"volume_basis":"unverified","session":{"signals":[]}}})
+    monkeypatch.setattr(perf.research,"load",lambda *args:None)
+    m=perf.report("scope",DAY,DAY,5,40,1,lambda _:True)
+    assert m["missing_sessions"]==1
+    assert m["by_volume_basis"]=={}
+
+def test_performance_keeps_proxy_and_observed_separate(monkeypatch):
+    proxy="single_listed_future_proxy_not_continuous"
+    later=DAY+timedelta(days=1)
+    def load(key,day,interval):
+        return {"base":{"volume_basis":roll.BASIS if day==DAY else proxy,"session":{"signals":[{}]}}}
+    monkeypatch.setattr(perf.archive,"load",load)
+    monkeypatch.setattr(perf.research,"load",lambda *args:None)
+    monkeypatch.setattr(perf.archive,"evaluate",lambda *args:{"complete_net_pnl":50,"rows":[{"result":{"net_pnl":50,"exit_reason":"INDEX_EXIT","entry_at":"10:00","exit_at":"10:05"}}]})
+    m=perf.report("scope",DAY,later,5,40,1,lambda _:True)
+    assert m["complete_sessions"]==2 and not m["complete_range"]
+    assert m["by_volume_basis"][roll.BASIS]["net_pnl"]==50
+    assert m["by_volume_basis"][proxy]["net_pnl"]==50
+
+def test_performance_rejects_overlapping_trades(monkeypatch):
+    monkeypatch.setattr(perf.archive,"load",lambda *args:{"base":{"volume_basis":roll.BASIS,"session":{"signals":[{},{}]}}})
+    monkeypatch.setattr(perf.research,"load",lambda *args:None)
+    trades=[{"net_pnl":10,"exit_reason":"INDEX_EXIT","entry_at":"10:00","exit_at":"10:05"},
+            {"net_pnl":10,"exit_reason":"INDEX_EXIT","entry_at":"10:04","exit_at":"10:10"}]
+    monkeypatch.setattr(perf.archive,"evaluate",lambda *args:{"complete_net_pnl":20,"rows":[{"result":t} for t in trades]})
+    m=perf.report("scope",DAY,DAY,5,40,1,lambda _:True)
+    assert m["missing_sessions"]==1 and m["by_volume_basis"]=={}
+
+def test_metrics_reject_overflow():
+    with pytest.raises(ValueError,match="nonfinite"):
+        perf.metrics([{"net_pnl":1e308,"exit_reason":"INDEX_EXIT"}]*2)
