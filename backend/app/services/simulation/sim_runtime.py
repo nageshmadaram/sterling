@@ -136,7 +136,7 @@ async def run_pass(*, owners: Optional[List[str]] = None, now: Optional[datetime
                 except Exception as exc:  # noqa: BLE001
                     log.debug("sim runtime: watch refresh failed for %s: %s", owner, exc)
             if live:
-                report["snapshots"] = _snapshot_all(led, moment, owners)
+                report["snapshots"] = await asyncio.to_thread(_snapshot_all, led, moment, owners)
         _state.update(passes=_state["passes"] + 1, last_pass_ms=int(time.time() * 1000),
                       last_error="; ".join(report["errors"].values()), last_report=report)
     except asyncio.CancelledError:

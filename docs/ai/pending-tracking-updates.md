@@ -1567,3 +1567,47 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   ]
 }
 ```
+
+
+## Prevent simulation snapshot writes from stalling the event loop — 14 December 2026
+
+- Status: pending tracking; isolated source change prepared through connected GitHub access.
+- Branch: `fix/sqlite-contention-runtime-snapshots-20261214`.
+- Scope: simulation equity snapshot persistence and lifecycle alert schema initialization only. No broker calls, trade decisions, order permissions, SAFE_MODE, HALT or deployment changes.
+
+```sterling-work-record
+{
+  "id": "pending:sqlite-contention-runtime-snapshots-20261214",
+  "status": "pending",
+  "title": "Keep SQLite snapshot and lifecycle alert contention off the async runtime path",
+  "branch": "fix/sqlite-contention-runtime-snapshots-20261214",
+  "goal": "Prevent simulation equity snapshot SQLite waits from blocking the asyncio event loop, and preserve lifecycle alerts when SQLite is busy during outbox schema initialization.",
+  "scope": "backend/app/services/simulation/sim_runtime.py and backend/app/services/notifications/telegram_lifecycle.py only. Snapshot computation and persistence run in a worker thread; SQLITE OperationalError during lifecycle outbox initialization follows existing mirror-and-spool handling. No trading logic, broker operations, control-plane state or live authorization changes.",
+  "blocker": "The configured InstaBox execution environment and local Sterling runtime/To-do database are not attached to this session, and no InstaBox connector or CLI is available. Source review and GitHub operations are available; host runtime verification and authenticated KITE To-do read-back cannot be performed here.",
+  "plan": [
+    "Move the synchronous per-owner simulation equity snapshot pass to asyncio.to_thread so SQLite waits cannot hold the event loop.",
+    "Move lifecycle schema initialization into the existing SQLite OperationalError handler so busy initialization retains the alert in the bounded spool and mirrors it to the router.",
+    "Review the patch and record actual validation without running unrequested tests.",
+    "After operator publication, confirm snapshots continue to be recorded and lifecycle alerts drain after contention clears; reconcile with the real KITE To-do item when the runtime is available."
+  ],
+  "verification": [
+    "1. After the change is deployed, observe a simulation pass during SQLite write contention; the event-loop watchdog must not attribute time waiting for an equity snapshot to the event-loop thread.",
+    "2. Trigger lifecycle alert outbox initialization while another writer holds the SQLite lock; expect the event to be mirrored and retained in the bounded spool, then flushed after the lock clears.",
+    "3. Confirm a subsequent same-minute retry records one equity snapshot and duplicate timestamps remain idempotent via the existing INSERT OR REPLACE behavior."
+  ],
+  "validation": [
+    "Reviewed the current main source and confirmed synchronous snapshot writes occur in run_pass and lifecycle _init() was outside the OperationalError spool handler.",
+    "Changed only the two scoped code paths. No tests, build, host execution, deployment, database mutation or broker action was run."
+  ],
+  "reconciliation": "When the configured Sterling host/runtime is available, find or create the real KITE To-do item, save the branch and verification results, read back its actual 12-character ID, and mark this record reconciled with todo_id while preserving this history."
+}
+```
+
+User summary: Keep simulation snapshot SQLite waits off the event loop and retain lifecycle alerts when outbox initialization is locked.
+User detail: Run the complete simulation snapshot query/write pass in a worker thread.
+User detail: Route SQLite lock errors during lifecycle outbox initialization through the existing mirror-and-spool fallback.
+Why it matters: A contended database should not freeze async work or silently drop a lifecycle alert during schema setup.
+
+Delivery status: Isolated branch only; not merged, deployed or verified on the operator host.
+Verification: 1. Observe event-loop health during snapshot contention. 2. Force an initialization lock and confirm spool/mirror then flush. 3. Confirm the next pass records the snapshot.
+Validation: Source review only; no tests or builds run, and no runtime or deployment verification is claimed.
