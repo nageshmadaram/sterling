@@ -12,12 +12,12 @@ import { VIEW_HEADER, getView } from '../store/useViewStore';
 let pendingApiWrites=0;
 export const hasPendingApiWrites=()=>pendingApiWrites>0;
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestInit, responseType: 'json'|'text' = 'json'): Promise<T> {
   const method = (options?.method || 'GET').toUpperCase();
   const writing=!['GET','HEAD','OPTIONS'].includes(method);
   if(writing)pendingApiWrites++;
   try {
-    return await perform<T>(path, options);
+    return await perform<T>(path, options, responseType);
   } finally {
     if(writing)pendingApiWrites--;
     if (method !== 'GET') notifyWriteSettled(method, path);
@@ -58,7 +58,7 @@ function isKitePath(path: string): boolean {
   return path === '/api/v1/kite' || path.startsWith('/api/v1/kite/');
 }
 
-async function perform<T>(path: string, options?: RequestInit): Promise<T> {
+async function perform<T>(path: string, options?: RequestInit, responseType: 'json'|'text' = 'json'): Promise<T> {
   // The view is fixed when the request begins, so a retry after a token refresh asks the same
   // tenant the first try did even if the operator flips the switch in between.
   const view = getView();
@@ -168,6 +168,9 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     throw failure;
   }
   if (resp.status === 204) return undefined as T;
+  // The owned archive download is evidence, not a live quote payload. Keep
+  // the server's exact JSON text, including numeric spellings, for checksums.
+  if(responseType==='text')return await resp.text() as unknown as T;
   const payload = await resp.json() as T;
   return filterKitePayload(path, payload);
 }
@@ -179,6 +182,8 @@ const json = (body: unknown) => ({
 
 export const api = {
   get: <T>(path: string, options?: {signal?:AbortSignal}) => request<T>(path,options),
+  getPcrArchiveExport: (query:URLSearchParams, options?:{signal?:AbortSignal}) =>
+    request<string>('/api/v1/kite/research-workspace/pcr/archive-export?'+query.toString(),options,'text'),
   // `keepalive: true` lets a POST outlive a page unload (tab close / refresh /
   // navigation) — a normal fetch is cancelled by the unload and the body never
   // leaves. Used by the chart-state unload flush. Routing it through the same

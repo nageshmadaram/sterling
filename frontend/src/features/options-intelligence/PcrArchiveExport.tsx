@@ -21,12 +21,14 @@ export function PcrArchiveExport({account}:{account:string}){
      !kinds.every(k=>Number.isSafeInteger(x.counts?.[k])&&x.counts[k]>=0))throw Error('Archive scope or counts not verified');
     if(active.current&&scope.current===requested)setInventory(x);
    }else{
-    const x=await api.get<Page>(base+'/archive-export?'+new URLSearchParams({account_id:account,kind,cursor:cursor??'',limit:'8'}));
+    const raw=await api.getPcrArchiveExport(new URLSearchParams({account_id:account,kind,cursor:cursor??'',limit:'8'}));
+    if(typeof raw!=='string'||new Blob([raw]).size>4*1024*1024)throw Error('Archive response exceeds its transfer budget');
+    const x=JSON.parse(raw) as Page;
     if(x.version!=='pcr-archive-export-v1'||x.account_id!==account||x.kind!==kind||x.backup_verified!==false||x.page_snapshot_only!==true||!hash(x.page_sha256)||
      !Array.isArray(x.records)||x.records.length>16||!x.records.every(r=>r&&r.record&&typeof r.record==='object'&&hash(r.sha256))||
      !(x.next_cursor===null||typeof x.next_cursor==='string'&&x.next_cursor.length<=1024))throw Error('Archive export scope or page not verified');
     if(!active.current||scope.current!==requested)return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='pcr-'+kind+'-'+x.page_sha256.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     setCursor(x.next_cursor);setMessage(x.records.length+' records downloaded. '+(x.next_cursor?'More pages remain.':'End of this archive type.'));
    }
