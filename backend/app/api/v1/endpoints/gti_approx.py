@@ -211,3 +211,29 @@ async def option_research(response: Response, session_date: date,
         raise HTTPException(422,str(exc)) from None
     except Exception:
         raise HTTPException(503,"GTI option research unavailable") from None
+
+
+@router.get("/performance")
+async def performance(response: Response, start: date, end: date,
+                      fees: float=Query(...,ge=0,le=10000),
+                      slippage: float=Query(...,ge=0,le=100),
+                      interval: int=Query(5,ge=3,le=5),
+                      account_id: str=Query(...,min_length=1,max_length=128),
+                      user: UserContext=Depends(get_current_user)):
+    from app.services import gti_approx_performance
+    response.headers["Cache-Control"]="no-store, private"
+    _active(user,account_id)
+    today=datetime.now(IST).date()
+    if end>=today or (today-start).days>90 or start>end:
+        raise HTTPException(400,"Completed sessions within 90 days required")
+    try:
+        result=await asyncio.to_thread(gti_approx_performance.report,research.scope(user.user_id,account_id),
+                                       start,end,interval,fees,slippage,regular)
+        _active(user,account_id)
+        return result
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503,"GTI performance evidence unavailable") from None
