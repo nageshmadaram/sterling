@@ -71,3 +71,19 @@ def test_performance_rejects_overlapping_trades(monkeypatch):
 def test_metrics_reject_overflow():
     with pytest.raises(ValueError,match="nonfinite"):
         perf.metrics([{"net_pnl":1e308,"exit_reason":"INDEX_EXIT"}]*2)
+
+
+def test_cost_sensitivity_keeps_identical_cohort(monkeypatch):
+    def report(key,start,end,interval,fees,slippage,regular):
+        changed=slippage>1.5
+        return {"sessions":[{"date":str(DAY),"status":"UNAVAILABLE" if changed else "COMPLETE",
+                             "volume_basis":roll.BASIS,"trade_count":1}],
+                "expected_sessions":1,"complete_sessions":int(not changed),"missing_sessions":int(changed),
+                "complete_range":not changed,"by_volume_basis":{roll.BASIS:{"net_pnl":50}}}
+    monkeypatch.setattr(perf,"report",report)
+    r=perf.sensitivity("scope",DAY,DAY,5,40,1,lambda _:True)
+    assert len(r["scenarios"])==5
+    assert r["scenarios"][0]["matched_base_cohort"]
+    assert not r["scenarios"][2]["matched_base_cohort"]
+    assert r["scenarios"][2]["by_volume_basis"]=={}
+    assert not r["all_scenarios_comparable"]
