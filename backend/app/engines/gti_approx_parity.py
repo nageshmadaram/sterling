@@ -84,6 +84,7 @@ def compare(document):
             matched+=before==len(differences)
     return dict(schema=SCHEMA,reference_source=document["reference_source"],
         interval=interval,compared_sessions=len(days),reference_signals=count,matched_signals=matched,
-        differences=differences,parity_pass=not differences,
+        differences=differences,context_and_event_match=not differences,
+        signal_evidence_present=count>0,parity_pass=not differences and count>0,
         scope="supplied_default_reference_only",reference_authenticity_independently_verified=False,
         research_only=True,live_execution=False,promotion_eligible=False)
