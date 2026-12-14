@@ -17,7 +17,8 @@ type OptionRow = {signal_at:string;zone:string;status:string;reason?:string;
   result?:{entry_premium:number;premium_stop:number;exit_premium:number;exit_reason:string;gross_pnl:number;net_pnl:number;quantity:number}|null};
 type OptionSnapshot = Snapshot & {option_research:{rows:OptionRow[];modeled_count:number;unavailable_count:number;
   complete_net_pnl:number|null;modeled_subset_net_pnl:number|null}};
-type Performance = {expected_sessions:number;complete_sessions:number;missing_sessions:number;complete_range:boolean;
+type StressScenario={scenario:string;fees_per_round_trip:number;slippage_points_each_side:number;matched_base_cohort:boolean;complete_sessions:number;by_volume_basis:Record<string,{trades:number;net_pnl:number;net_expectancy:number|null}>};
+type Performance = {cost_sensitivity?:{all_scenarios_comparable:boolean;scenarios:StressScenario[]};expected_sessions:number;complete_sessions:number;missing_sessions:number;complete_range:boolean;
   by_volume_basis:Record<string,{trades:number;net_pnl:number;win_rate:number|null;profit_factor:number|null;net_expectancy:number|null;closed_trade_drawdown:number;premium_stop_count:number}>;
   sessions:{date:string;status:string;reason?:string}[]};
 const basisName=(basis:string)=>basis==='observed_nearest_expiry_per_session'?'Observed per-session near-expiry futures':'Single listed futures proxy (not continuous)';
@@ -28,6 +29,7 @@ export function GtiApproxBoard(){
   const [interval,setInterval]=useState(5);
   const [rangeStart,setRangeStart]=useState('');
   const [rangeEnd,setRangeEnd]=useState('');
+  const [stress,setStress]=useState(false);
   const [fees,setFees]=useState('');
   const [slippage,setSlippage]=useState('');
   const broker=useKiteStatus();
@@ -57,11 +59,11 @@ export function GtiApproxBoard(){
   });
   const rangeValid=!!rangeStart&&!!rangeEnd&&rangeStart<=rangeEnd&&rangeEnd<today();
   const perf=useQuery<Performance>({
-    queryKey:['gti-approx-performance',account,rangeStart,rangeEnd,interval,fees,slippage],
+    queryKey:['gti-approx-performance',account,rangeStart,rangeEnd,interval,fees,slippage,stress],
     enabled:false,retry:false,gcTime:0,
     queryFn:({signal})=>{
       if(!enabled||!account||!costsValid||!rangeValid)throw new Error('Completed dates and explicit costs required');
-      const qs=new URLSearchParams({account_id:account,start:rangeStart,end:rangeEnd,interval:String(interval),fees,slippage});
+      const qs=new URLSearchParams({account_id:account,start:rangeStart,end:rangeEnd,interval:String(interval),fees,slippage,stress:String(stress)});
       return api.get<Performance>('/api/v1/gti-approx/performance?'+qs,{signal});
     }
   });
@@ -107,6 +109,7 @@ export function GtiApproxBoard(){
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginTop:8}}>
         <label>From <input type="date" value={rangeStart} max={today()} onChange={e=>setRangeStart(e.target.value)}/></label>
         <label>To <input type="date" value={rangeEnd} max={today()} onChange={e=>setRangeEnd(e.target.value)}/></label>
+        <label><input type="checkbox" checked={stress} onChange={e=>setStress(e.target.checked)}/> Cost stress</label>
         <button type="button" disabled={!enabled||!costsValid||!rangeValid||perf.isFetching} onClick={()=>void perf.refetch()}>Evaluate archive</button>
       </div>
       {enabled&&perf.isFetching&&<p role="status">Reading archived sessions…</p>}
@@ -119,6 +122,15 @@ export function GtiApproxBoard(){
           <div>Profit factor {fmt(m.profit_factor)} · Expectancy ₹{fmt(m.net_expectancy)} · Closed-trade drawdown ₹{fmt(m.closed_trade_drawdown)} · Premium stops {m.premium_stop_count}</div>
         </section>)}
         {report.sessions.filter(r=>r.status!=='COMPLETE').map(r=><div key={r.date}><small>{r.date}: {r.reason??'Unavailable'}</small></div>)}
+        {report.cost_sensitivity&&<section aria-label="Cost sensitivity">
+          <strong>Cost sensitivity</strong>
+          <small> · matched evidence cohort only</small>
+          {!report.cost_sensitivity.all_scenarios_comparable&&<p>Some scenarios lack comparable coverage.</p>}
+          {report.cost_sensitivity.scenarios.map(v=><div key={v.scenario} style={{marginTop:8}}>
+            <div>{v.scenario.replaceAll('_',' ')} · Fees ₹{fmt(v.fees_per_round_trip)} · Slippage {fmt(v.slippage_points_each_side)} pts/side</div>
+            {!v.matched_base_cohort?<small>Not comparable</small>:Object.entries(v.by_volume_basis).map(([b,m])=><div key={b}><small>{basisName(b)} · {m.trades} trades · Net ₹{fmt(m.net_pnl)} · Expectancy ₹{fmt(m.net_expectancy)}</small></div>)}
+          </div>)}
+        </section>}
         <small>Modeled fills, closed-trade drawdown only, no profitability or execution approval.</small>
       </>}
     </details>
