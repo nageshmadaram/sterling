@@ -1,7 +1,6 @@
 """Explicit SD-first research storage selection; never migrates existing data."""
 import os
 import shutil
-import stat
 import subprocess
 from pathlib import Path
 
@@ -53,6 +52,9 @@ def validate(path, *, exists=False):
                 or ancestor.stat().st_dev != card.stat().st_dev):
             raise ValueError("SD mount unavailable or mismatched")
         return p, SD_RESERVE
+    root = Path.home() / ".local/share/sterling-research"
+    if not p.is_relative_to(root):
+        raise ValueError("path outside authorized research storage")
     root = root_workspace()
     if (not p.is_relative_to(root) or _mount(ancestor) != "/"
             or ancestor.stat().st_dev != root.stat().st_dev):
@@ -84,7 +86,10 @@ def select_new(relative, *, expected_bytes=0, reserve=SD_RESERVE):
         if work.is_relative_to(Path(os.environ["STERLING_CARD"])):
             candidates.append(work)
     errors = []
-    for base in candidates + [Path.home()/".local/share/sterling-research"]:
+    candidates.append(Path.home()/".local/share/sterling-research")
+    if any((base / relative).exists() or (base / relative).is_symlink() for base in candidates):
+        raise FileExistsError("research destination already exists on a candidate filesystem")
+    for base in candidates:
         p = base / relative
         try:
             guard_write(p, reserve, expected_bytes)
