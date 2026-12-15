@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from app.services.stepup_unified_reconstructed_history import validate
 from scripts.capture_stepup_unified_php import guard, RESERVE, MAX_BYTES
+from scripts.stepup_research_storage import validate as validate_storage
 from scripts.capture_stepup_reference import SYMBOLS
 from scripts.evaluate_stepup_standalone import ReferenceBook
 
@@ -112,8 +113,9 @@ def main():
     a=p.parse_args()
     if a.minimum_free_bytes<RESERVE:
         raise ValueError("card reserve required")
-    for path in (a.history,a.reference,a.output):
-        guard(path,a.minimum_free_bytes)
+    for path in (a.history,a.reference):
+        validate_storage(path, exists=True)
+    guard(a.output,a.minimum_free_bytes)
     raw=read_bounded(a.history,4*1024**2)
     refs=read_bounded(a.reference/"snapshots.jsonl",MAX_BYTES)
     summary_raw=read_bounded(a.reference/"summary.json",65536)
