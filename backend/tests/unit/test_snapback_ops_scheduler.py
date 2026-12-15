@@ -517,3 +517,15 @@ def test_backup_backoff_survives_restart(tmp_path):
     ).status == "RETRY_BACKOFF"
 
     assert calls.count("backup") == 1
+
+def test_full_package_admission_precedes_small_evidence_attempt(tmp_path,monkeypatch):
+    from app.core import backup_manifest,storage_capacity
+    large=tmp_path/'large.db'
+    with large.open('wb') as f:f.truncate(1536*1024**2)
+    monkeypatch.setattr(backup_manifest,'declared_databases',lambda:(large,))
+    monkeypatch.setattr(storage_capacity.shutil,'disk_usage',lambda _:SimpleNamespace(free=3*1024**3))
+    calls=[];scheduler=_scheduler(tmp_path,calls)
+    result=scheduler.run_due(now_ist=_dt(16))
+    assert result.backup_ok is False
+    assert 'backup' not in calls
+    assert not list((tmp_path/'backups').iterdir())

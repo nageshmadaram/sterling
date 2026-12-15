@@ -18,6 +18,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import time
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -111,7 +112,12 @@ def create_backup(
         try:
             dst = sqlite3.connect(str(tmp_path))
             try:
+                src.execute("BEGIN")
+                src.execute("PRAGMA schema_version").fetchone()
+                deadline = time.monotonic() + 600
                 def check_capacity(status, remaining, total):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Snapback snapshot deadline reached")
                     require_capacity(((directory, 1024**2),))
                 src.backup(dst, pages=256, progress=check_capacity)
                 integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]

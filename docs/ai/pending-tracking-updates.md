@@ -1620,3 +1620,7 @@ Why it matters: Database contention should not freeze the API or tick loop, and 
 Delivery status: PR 1050 open on an isolated branch; not merged, deployed or verified on the operator host. The current Snapback report traceback was absent from the supplied log extract.
 Verification: 1. Observe event-loop health during snapshot contention. 2. Force an initialization lock and confirm spool/mirror then flush. 3. Confirm the next pass records the snapshot.
 Validation: Source review only; no tests or builds run, and no runtime or deployment verification is claimed.
+
+### Storage-growth update pending — saved To-do1dced5301139
+
+Update of the existing live To-do failed on2026-12-16 with `sqlite3.OperationalError: database is locked`. The item exists and remains in progress. Pending update: diagnosed hourly Snapback full-backup partials; implemented pinned SQLite snapshot, bounded copy deadline, whole-package admission before attempts, and dated capture-budget reservation. Existing partials and raw evidence preserved. Local64backup/restore/growth checks passed before whole-package preflight addition; final tests/publication/deployment remain pending. Reconcile this update and read back after the runtime is available.

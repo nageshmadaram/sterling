@@ -23,6 +23,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -383,13 +384,15 @@ def declared_databases(root: Path | str | None = None) -> tuple[Path, ...]:
     return tuple(seen.values())
 
 
-def snapshot_database(source: Path | str, destination: Path | str) -> str:
+def snapshot_database(source: Path | str, destination: Path | str, *, max_seconds: float = 600) -> str:
     """Atomically snapshot an existing SQLite DB, without creating its source.
 
     A unique temporary file prevents concurrent attempts from deleting or
     interleaving each other's partial backups. Failures remove the temporary
     snapshot and leave any previously committed destination unchanged.
     """
+    if isinstance(max_seconds, bool) or not isinstance(max_seconds, (int, float)) or not 0 < max_seconds <= 3600:
+        raise ValueError("bounded snapshot deadline required")
     source, destination = Path(source), Path(destination)
     if not source.is_file():
         raise FileNotFoundError(f"snapshot source database does not exist: {source}")
@@ -419,8 +422,16 @@ def snapshot_database(source: Path | str, destination: Path | str) -> str:
         try:
             dst = sqlite3.connect(str(partial))
             try:
-                src.backup(dst, pages=256,
-                           progress=lambda *args: require_capacity(((destination.parent, 1024**2),)))
+                # Without a read transaction, every concurrent WAL commit can
+                # restart the online backup and retain a growing partial indefinitely.
+                src.execute("BEGIN")
+                src.execute("PRAGMA schema_version").fetchone()
+                deadline = time.monotonic() + max_seconds
+                def progress(*args):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("SQLite snapshot deadline reached")
+                    require_capacity(((destination.parent, 1024**2),))
+                src.backup(dst, pages=256, progress=progress)
                 integrity = dst.execute("PRAGMA integrity_check").fetchone()[0]
             finally:
                 dst.close()
