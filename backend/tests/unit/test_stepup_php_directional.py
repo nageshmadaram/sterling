@@ -79,3 +79,47 @@ def test_refinement_all_profiles_are_ordered_and_isolated():
         assert eng._level(D("64640.45"),-4,"index")==D("64035")
     assert p.create_php_engine("geometry_dec14").inclusive_stop
     assert compute_level(D("4090"),1,"stock")==D("4128")
+
+
+def test_php_stop_band_uses_observed_reversal_price():
+    # Retained EOD reference: reversal2007.6, low1=2000, target2022, BUY stop1992.
+    # An entry-based seven-point stop incorrectly reverses at1992.5,
+    # changing the final direction and subsequent target/rung transitions.
+    model=p.create_php_engine()
+    model.seed_from_open_bar(symbol="BHARTIARTL",session_date="2026-12-14",
+                            session_open=2022,bar0_close=2021,ts="09:16:00")
+    def tick(px,clock):
+        return model.on_tick(symbol="BHARTIARTL",session_date="2026-12-14",
+                             session_open=2022,ltp=px,ts=clock)
+    st,_,_=tick(1999,"09:17:00")
+    assert st.entry_index==-1 and st.direction=="SELL" and st.initial_stop==D("2007")
+    st,_,_=tick(2007.6,"09:18:00")
+    assert st.entry_index==-1 and st.direction=="BUY" and st.initial_stop==D("1992")
+    st,ev,_=tick(1992.5,"15:29:58")
+    assert not ev and st.direction=="BUY" and st.entry_price==D("2000") and st.target_price==D("2022")
+    st,ev,_=tick(1991.5,"15:29:59")
+    assert ev[0].kind=="stop_reversal" and st.direction=="SELL" and st.initial_stop==D("2007")
+    # The legacy/shared engine keeps its entry-band behavior.
+    legacy=StepUpLadderEngine()
+    assert not legacy.stop_band_from_trigger
+
+@pytest.mark.parametrize("trigger,expected", [(799.9,4),(800.1,5),(899.9,5),(900.1,6),(1999.9,7),(2000.1,8)])
+def test_php_stop_band_is_symmetric_at_observed_trigger(trigger,expected):
+    m=p.create_php_engine()
+    for side in ("BUY","SELL"):
+        st=m._build_state("BHARTIARTL","stock","2026-12-14",D("2022"),side,-1,
+                          "15:30:00",None,"15:30:00",None,None,trigger_price=D(str(trigger)))
+        assert abs(st.entry_price-st.initial_stop)==D(expected)
+
+
+def test_retained_eod_reference_entry_target_and_stop_geometry():
+    import json
+    from pathlib import Path
+    from app.engines.stepup import parse_level_index,resolve_instrument_type
+    fixture=json.loads((Path(__file__).parents[1]/"fixtures/stepup_php_eod_geometry_20261214.json").read_text())
+    m=p.create_php_engine()
+    for row in fixture["rows"]:
+        st=m._build_state(row["symbol"],resolve_instrument_type(row["symbol"]),"2026-12-14",
+                          D(row["opening"]),row["direction"],parse_level_index(row["entry_level"]),
+                          "15:30:00",None,"15:30:00",None,None,trigger_price=D(row["transition_price"]))
+        assert (st.entry_price,st.target_price,st.initial_stop)==tuple(D(row[k]) for k in ("entry","target","stop")), row["symbol"]
