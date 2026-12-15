@@ -1624,3 +1624,5 @@ Validation: Source review only; no tests or builds run, and no runtime or deploy
 ### Storage-growth update pending — saved To-do1dced5301139
 
 Update of the existing live To-do failed on2026-12-16 with `sqlite3.OperationalError: database is locked`. The item exists and remains in progress. Pending update: diagnosed hourly Snapback full-backup partials; implemented pinned SQLite snapshot, bounded copy deadline, whole-package admission before attempts, and dated capture-budget reservation. Existing partials and raw evidence preserved. Local64backup/restore/growth checks passed before whole-package preflight addition; final tests/publication/deployment remain pending. Reconcile this update and read back after the runtime is available.
+
+Reconciled on2026-12-16: saved To-do `1dced5301139` was successfully updated and read back after deployment `91ed8d5f577745890b38ae8f9fd828d39e45e8c2` (PR1064). Status: `reconciled`. All95final checks passed locally and on InstaBox. Existing partial backups remain present; current live allocation admission protects the1GiBcapture budget. The earlier failed update above remains as history.
