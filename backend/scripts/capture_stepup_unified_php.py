@@ -34,15 +34,17 @@ def guard(path, reserve):
         raise ValueError("card reserve reached")
 
 
-def run(output, end, reserve):
+def run(output, end, reserve, max_incomplete_streak=1):
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0" or reserve < RESERVE:
         raise ValueError("read-only research and card reserve required")
+    if not 1 <= max_incomplete_streak <= 20:
+        raise ValueError("bounded incomplete-page retry required")
     now = datetime.now(IST)
     if end.utcoffset() is None or end.astimezone(IST).date() != now.date() or not 0 < (end-now).total_seconds() <= 8*3600:
         raise ValueError("same-session bounded capture required")
     guard(output, reserve)
     output.mkdir(mode=0o700, exist_ok=False)
-    count = complete = 0
+    count = complete = streak = 0
     reason = "SCHEDULED_END"
     started = clock()
     try:
@@ -68,8 +70,12 @@ def run(output, end, reserve):
                 complete += row.get("complete") is True
                 # A layout change is evidence, not a source of invented signals.
                 if row.get("complete") is False:
-                    reason = "REFERENCE_LAYOUT_INCOMPLETE"
-                    break
+                    streak += 1
+                    if streak >= max_incomplete_streak:
+                        reason = "REFERENCE_LAYOUT_INCOMPLETE"
+                        break
+                else:
+                    streak = 0
                 delay = min(15 - (time.monotonic()-tick), (end-datetime.now(IST)).total_seconds())
                 if delay > 0:
                     time.sleep(delay)
@@ -77,7 +83,9 @@ def run(output, end, reserve):
         reason = type(exc).__name__
         raise
     finally:
-        guard(output, reserve)
+        # Failure metadata is tiny and may use the protected reserve; never
+        # demand market-data headroom merely to record why capture stopped.
+        guard(output, 0)
         with (output/"summary.json").open("x", encoding="utf-8") as f:
             json.dump({"started":started, "ended":clock(), "scheduled_end":end.isoformat(),
                        "snapshots":count, "complete_snapshots":complete, "reason":reason,
@@ -95,8 +103,9 @@ if __name__ == "__main__":
     p.add_argument("--end", required=True)
     p.add_argument("--minimum-free-bytes", type=int, required=True)
     p.add_argument("--authorized", action="store_true")
+    p.add_argument("--max-incomplete-streak", type=int, choices=range(1, 21), default=1)
     a = p.parse_args()
     if not a.authorized:
         p.error("authorized reference access required")
-    if not run(a.output, datetime.fromisoformat(a.end), a.minimum_free_bytes):
+    if not run(a.output, datetime.fromisoformat(a.end), a.minimum_free_bytes, a.max_incomplete_streak):
         raise SystemExit(2)

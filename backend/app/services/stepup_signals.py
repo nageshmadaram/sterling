@@ -952,6 +952,14 @@ async def supervise() -> None:
                         else:
                             await _ensure_ticker_subscription(runner)
                             _drain_live_ticks(runner)
+                        # Record the existing tenant runner only when a private one-day plan authorizes it.
+                        from app.services.stepup_php_capture import record_runner
+                        try:
+                            current_runner = _runners.get(key)
+                            if current_runner is not None:
+                                await record_runner(current_runner)
+                        except Exception as exc:
+                            _log.warning("PHP capture unavailable: %s", type(exc).__name__)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - background supervisor must stay resilient
