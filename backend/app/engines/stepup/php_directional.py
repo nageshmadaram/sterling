@@ -59,4 +59,5 @@ def create_php_engine(profile=None):
     inclusive,target_inclusive,tie_sell=REFINEMENT_POLICIES.get(name,(True,True,False))
     return StepUpLadderEngine(inclusive_stop=inclusive,php_quirks=True,
                               level_factors=PROFILES[name],regular_session_only=True,
-                              inclusive_target=target_inclusive,opening_tie_sell=tie_sell)
+                              inclusive_target=target_inclusive,opening_tie_sell=tie_sell,
+                              stop_band_from_trigger=True)

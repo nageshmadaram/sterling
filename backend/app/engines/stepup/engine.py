@@ -305,6 +305,7 @@ class StepUpLadderEngine:
         regular_session_only: bool = False,
         inclusive_target: bool = True,
         opening_tie_sell: bool = False,
+        stop_band_from_trigger: bool = False,
     ) -> None:
         self.inclusive_stop = inclusive_stop
         self.max_target_steps = max_target_steps
@@ -313,6 +314,7 @@ class StepUpLadderEngine:
         self._regular_session_only = regular_session_only
         self.inclusive_target = inclusive_target
         self.opening_tie_sell = opening_tie_sell
+        self.stop_band_from_trigger = stop_band_from_trigger
         self._states: dict[str, StepUpState] = {}
 
     def get_state(self, symbol: str) -> Optional[StepUpState]:
@@ -339,12 +341,16 @@ class StepUpLadderEngine:
         last_ts: Optional[str],
         last_high: Optional[Decimal],
         last_low: Optional[Decimal],
+        trigger_price: Optional[Decimal] = None,
     ) -> StepUpState:
         step = 1 if direction == "BUY" else -1
         entry_px = self._level(session_open, entry_index, itype)
         target_idx = entry_index + step
         target_px = self._level(session_open, target_idx, itype)
-        dist = compute_stop_distance(symbol, entry_px, explicit_type=itype)
+        # PHP fixes the band at the observed transition price, which can lie
+        # across a band boundary from the rounded entry rung.
+        band_price = trigger_price if self.stop_band_from_trigger and trigger_price is not None else entry_px
+        dist = compute_stop_distance(symbol, band_price, explicit_type=itype)
         stop_px = entry_px - step * dist
         return StepUpState(
             symbol=symbol,
@@ -398,6 +404,7 @@ class StepUpLadderEngine:
         low_d = _to_decimal(day_low, "day_low") if day_low is not None else None
         self._states[sym] = self._build_state(
             sym, itype, session_date, open_px, direction, 0, ts, status, ts, high_d, low_d,
+            trigger_price=close_px,
         )
         st, _, _ = self.on_tick(
             symbol=sym,
@@ -474,6 +481,7 @@ class StepUpLadderEngine:
                 st = self._build_state(
                     sym, st.instrument_type, session_date, open_d,
                     direction, k, ts, status, ts, high_d, low_d,
+                    trigger_price=ltp_d,
                 )
             except KeyError:
                 st.active = False
@@ -509,6 +517,7 @@ class StepUpLadderEngine:
                 st = self._build_state(
                     sym, st.instrument_type, session_date, open_d,
                     direction, k, ts, status, ts, high_d, low_d,
+                    trigger_price=ltp_d,
                 )
             except KeyError:
                 st.active = False
