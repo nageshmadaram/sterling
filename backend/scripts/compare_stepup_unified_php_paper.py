@@ -21,6 +21,7 @@ from app.services.strategy_universe import positive
 from app.services.stepup_unified_coverage import issues_for_coverage
 from scripts.capture_stepup_reference import SYMBOLS
 from scripts.capture_stepup_unified_php import guard, RESERVE, MAX_BYTES
+from scripts.stepup_research_storage import validate as validate_storage
 from scripts.compare_stepup_unified_php_observations import ALIASES, stamp, read_bounded
 from scripts.evaluate_stepup_standalone import ReferenceBook
 from scripts.run_stepup_unified_research import ORIGINAL_VERSION, read, digest, reproduce, source_commit
@@ -269,8 +270,9 @@ def main():
     a=p.parse_args()
     if a.minimum_free_bytes<RESERVE:
         raise ValueError("card reserve required")
-    for path in (a.capture,a.reference,a.output):
-        guard(path,a.minimum_free_bytes)
+    for path in (a.capture,a.reference):
+        validate_storage(path, exists=True)
+    guard(a.output,a.minimum_free_bytes)
     manifest=read(a.capture/"manifest.json")
     original=read(a.capture/"report.json")
     if manifest["schema"]!=ORIGINAL_VERSION or manifest["source_commit"]!=source_commit() or original.get("capture_completed") is not True:
