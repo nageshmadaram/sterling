@@ -16,6 +16,8 @@ import shutil
 import tempfile
 from zoneinfo import ZoneInfo
 
+from scripts.stepup_research_storage import validate as validate_storage, guard_write, select_new
+
 IST=ZoneInfo("Asia/Kolkata")
 OVERLAYS=("premium_entry_filter","premium_trailing","target_extension")
 FILES=("master.json","manifest.json","frames.jsonl","report.json")
@@ -143,7 +145,7 @@ def unified_metrics(report):
 def run_batch(root,python,capture,plan_path,out):
     plan_hash=digest(plan_path)
     plan=read(plan_path)
-    before={name:digest(card_path(capture/name)) for name in FILES}
+    before={name:digest(validate_storage(capture/name, exists=True)[0]) for name in FILES}
     manifest=read(capture/"manifest.json")
     variants=match_plan(plan,manifest)
     if source_revision(root)!=plan["source_commit"]:
@@ -155,10 +157,9 @@ def run_batch(root,python,capture,plan_path,out):
         raise ValueError("capture or plan changed while opening")
     # Conservative preflight for four full reports; exact disk use depends on
     # observed events. Do not consume the managed card's 2 GiB reserve.
-    reserve=2*1024**3
+    reserve=validate_storage(out)[1]
     estimated=8*(capture/"report.json").stat().st_size+64*1024**2
-    if shutil.disk_usage(out.parent).free<reserve+estimated:
-        raise ValueError("insufficient SD-card space for offline comparison")
+    guard_write(out, reserve, estimated)
     out.mkdir(mode=0o700,exist_ok=False)
     write(out/"frozen-plan.json",plan)
     invoke(root,python,["-m","scripts.run_stepup_unified_research","replay","--capture",str(capture),"--output",str(out/"baseline.json")])
@@ -167,8 +168,7 @@ def run_batch(root,python,capture,plan_path,out):
         raise ValueError("baseline did not reproduce")
     reports={}
     for name,settings in variants.items():
-        if shutil.disk_usage(out).free<reserve+max(estimated//4,64*1024**2):
-            raise ValueError("SD-card reserve reached; partial comparison retained")
+        guard_write(out, reserve, max(estimated//4,64*1024**2))
         settings_path=out/(name+".settings.json")
         result_path=out/(name+".json")
         write(settings_path,settings)
@@ -191,8 +191,7 @@ def run_batch(root,python,capture,plan_path,out):
     if (before!={name:digest(capture/name) for name in FILES} or digest(plan_path)!=plan_hash
             or source_revision(root)!=plan["source_commit"]):
         raise ValueError("source, capture or plan changed during batch")
-    if shutil.disk_usage(out).free<reserve+64*1024**2:
-        raise ValueError("SD-card reserve reached; no completion index")
+    guard_write(out, reserve, 64*1024**2)
     summary=dict(schema="stepup-unified-ablation-summary-v1",day=manifest["day"],
                  source_commit=plan["source_commit"],frozen_plan_sha256=plan_hash,capture_sha256=before,
                  baseline=unified_metrics(baseline),challengers=reports,research_only=True,live_execution=False,
@@ -215,13 +214,20 @@ def main():
     run=sub.add_parser("run")
     run.add_argument("--capture",type=Path,required=True)
     run.add_argument("--plan",type=Path,required=True)
-    run.add_argument("--output",type=Path,required=True)
+    destination=run.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output",type=Path)
+    destination.add_argument("--auto-output",type=Path)
     a=p.parse_args()
     root=card_path(a.source_root)
     card_path(a.python.parent)
     if not a.python.is_file() or not os.access(a.python,os.X_OK):
         raise ValueError("installed SD-backed interpreter required")
-    out=card_path(a.output,exists=False)
+    if a.command=="run" and a.auto_output is not None:
+        capture_input=validate_storage(a.capture, exists=True)[0]
+        estimate=8*(capture_input/"report.json").stat().st_size+64*1024**2
+        a.output=select_new(a.auto_output, expected_bytes=estimate)
+        print("UNIFIED_BATCH_STORAGE="+str(a.output),flush=True)
+    out=guard_write(a.output)
     if out.exists() or not out.parent.is_dir():
         raise ValueError("new output in existing private directory required")
     if out.parent.stat().st_uid!=os.getuid() or out.parent.stat().st_mode&0o077:
@@ -237,8 +243,8 @@ def main():
         write(out,plan)
         print("UNIFIED_ABLATION_PLAN=FROZEN LIVE_EXECUTION=FALSE")
     else:
-        capture=card_path(a.capture)
-        plan=card_path(a.plan)
+        capture=validate_storage(a.capture, exists=True)[0]
+        plan=validate_storage(a.plan, exists=True)[0]
         if out.is_relative_to(capture):
             raise ValueError("output must be outside immutable capture")
         run_batch(root,a.python,capture,plan,out)
