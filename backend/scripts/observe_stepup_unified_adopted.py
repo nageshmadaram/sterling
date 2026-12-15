@@ -19,6 +19,7 @@ import time as monotonic
 from scripts.run_stepup_unified_research import make_session,source_commit,clock,digest
 from app.services.stepup_unified_attribution import OVERLAYS
 from zoneinfo import ZoneInfo
+from scripts.stepup_research_storage import validate as validate_storage, guard_write
 IST=ZoneInfo("Asia/Kolkata")
 SCHEMA="stepup-unified-adopted-observer-v1"
 MAX_FRAME=32*1024*1024
@@ -47,18 +48,8 @@ def adopted_settings(plan,manifest):
     return {**plan["baseline"],"friction":{**plan["baseline"]["friction"],**plan["overlays"]}}
 
 def card_path(p,exists=True):
-    p=Path(p)
-    card=Path(os.environ["STERLING_CARD"])
-    if not p.is_absolute() or p.resolve()!=p or not p.is_relative_to(card):
-        raise ValueError("canonical SD path required")
-    if exists and not p.exists():
-        raise ValueError("required SD path missing")
-    a=p
-    while not a.exists():
-        a=a.parent
-    if a.stat().st_dev!=card.stat().st_dev or not card.is_mount():
-        raise ValueError("SD mount unavailable")
-    return p
+    return validate_storage(p, exists=exists)[0]
+
 
 def capture_candidate(root,day,scope):
     if not re.fullmatch(r"[a-f0-9]{24}",scope):
@@ -116,8 +107,7 @@ def heartbeat(doc,now):
     return result
 
 def atomic_status(out,doc):
-    if shutil.disk_usage(out).free<RESERVE+1024**2:
-        raise ValueError("observer SD reserve reached")
+    guard_write(out, RESERVE, 1024**2)
     tmp=out/".status.tmp"
     with tmp.open("x",encoding="utf-8") as f:
         f.write(canonical(doc).decode()+"\n")
@@ -221,8 +211,7 @@ def observe(config,plan,plan_hash,out):
     if (digest(manifest_path)!=manifest_hash or digest(master_path)!=manifest["master_sha256"]
             or source_commit()!=plan["source_commit"]):
         raise ValueError("capture identity changed")
-    if shutil.disk_usage(out).free<RESERVE+1024**2:
-        raise ValueError("observer SD reserve reached before finalization")
+    guard_write(out, RESERVE, 1024**2)
     result=session.finish()
     result.update(observer_schema=SCHEMA,plan_sha256=plan_hash,baseline_manifest_sha256=manifest_hash,
                   observed_frames_sha256=hash_frames.hexdigest(),
@@ -230,8 +219,7 @@ def observe(config,plan,plan_hash,out):
                   unobserved_alternative_contract_requests=missing,
                   qualification="Combined adopted Unified paper hypothesis; no additional quote requests, actual fills, or promotion claim.")
     encoded=canonical(result)+b"\n"
-    if shutil.disk_usage(out).free<RESERVE+len(encoded)+1024**2:
-        raise ValueError("observer SD reserve insufficient for final report")
+    guard_write(out, RESERVE, len(encoded)+1024**2)
     with (out/"report.json").open("xb") as f:
         f.write(encoded)
         f.flush()
@@ -260,7 +248,7 @@ def main():
     plan=read(plan_path)
     if digest(plan_path)!=a.plan_sha256:
         raise ValueError("frozen plan changed")
-    out=card_path(a.output,False)
+    out=guard_write(a.output, RESERVE, 1024**2)
     if out.parent.stat().st_uid!=os.getuid() or out.parent.stat().st_mode&0o077:
         raise ValueError("private output parent required")
     if out.is_relative_to(Path(config["research_root"])):
