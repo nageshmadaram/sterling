@@ -71,20 +71,12 @@ def capture_storage_guard(path,reserve,extra=0):
     marker=Path.home()/".config/sterling/storage-card.json"
     raw=os.environ.get("STERLING_CARD")
     if raw or marker.exists() or marker.is_symlink():
-        if not raw or reserve<2*1024**3:
-            raise ValueError("managed card workspace and reserve required")
-        card=Path(raw)
-        if not card.is_mount() or path.resolve()!=path or not path.is_relative_to(card):
-            raise ValueError("capture path outside verified card")
-    else:
-        card=None
+        from scripts.stepup_research_storage import guard_write
+        guard_write(path, reserve, extra)
+        return
     ancestor=path
     while not ancestor.exists():
         ancestor=ancestor.parent
-    if card is not None and (ancestor.stat().st_dev!=card.stat().st_dev
-            or subprocess.check_output(["findmnt","-rn","-o","TARGET","-T",str(ancestor)],
-                                       text=True).strip()!=str(card)):
-        raise ValueError("capture mount mismatch")
     if shutil.disk_usage(ancestor).free<reserve+extra:
         raise ValueError("capture storage reserve insufficient")
 
