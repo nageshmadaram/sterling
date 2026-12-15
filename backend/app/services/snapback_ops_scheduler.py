@@ -480,6 +480,16 @@ class SnapbackOpsScheduler:
                 self.backup_root.mkdir(
                     parents=True, exist_ok=True
                 )
+                # Admit the complete package before creating another evidence
+                # attempt; a tiny source DB does not represent the main DB copy.
+                from app.core.backup_manifest import declared_databases
+                from app.core.storage_capacity import require_capacity
+                sources = {p.resolve(): p for p in (*declared_databases(), self.source_db) if p.is_file()}
+                package_bytes = 0
+                for source in sources.values():
+                    wal = Path(str(source) + "-wal")
+                    package_bytes += 2 * (source.stat().st_size + (wal.stat().st_size if wal.is_file() else 0))
+                require_capacity(((self.backup_root, package_bytes + 1024**2),))
                 free = shutil.disk_usage(self.backup_root).free
                 source_bytes = (
                     self.source_db.stat().st_size
