@@ -14,12 +14,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from app.engines.stepup.php_directional import create_php_engine, DEFAULT_PROFILE
 from app.engines.stepup.engine import KITE_SYMBOL_MAP
-from app.engines.stepup.hybrid_exit import HybridExitBook
+from app.engines.stepup.hybrid_exit import HybridExitBook, LEGACY_EXIT_GEOMETRY
 
 
 def replay(path, day):
     engine=create_php_engine()
-    books={'php_exit_control':HybridExitBook(day,geometry='php'), 'maddy_style_candidate':HybridExitBook(day)}
+    books={'php_exit_control':HybridExitBook(day,geometry='php'), 'maddy_style_v1_control':HybridExitBook(day,geometry=LEGACY_EXIT_GEOMETRY), 'maddy_style_candidate':HybridExitBook(day)}
     stats=Counter();seen=set();receipt={};first={};last={};entry_hash=hashlib.sha256();source_hash=hashlib.sha256()
     gap_counts=Counter();first_transitions={}
     limit=path.stat().st_size
