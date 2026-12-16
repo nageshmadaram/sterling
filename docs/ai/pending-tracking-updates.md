@@ -1735,7 +1735,7 @@ Validation: 59 earlier New-interface tests passed across 6 files; follow-up Prof
 
 ## Sterling UI, performance and data transport upgrade — 16 December 2026
 
-- Status: PR #1073 open for review; not merged or deployed.
+- Status: PR #1073 merged and deployed as `b8b00576c465de19cbd4332ed102a2f2df27ea45`; authenticated browser verification remains pending.
 - Branch: `feature/sterling-ui-data-transport-upgrade`.
 - PR: https://github.com/nageshmadaram/sterling/pull/1073
 - Commits: `6378c29ac`, `16d377253`, `b5a60259f`, and `27b2040ca`.
@@ -1775,12 +1775,13 @@ Validation: 59 earlier New-interface tests passed across 6 files; follow-up Prof
     "2. Run an authenticated simulation replay with streaming enabled; expect progress and ledger updates, with polling fallback after a stream failure.",
     "3. Hide then restore the tab; expect stream cancellation while hidden and one foreground resync without duplicate rows.",
     "4. Navigate away from selected admin/settings/alerts reads; expect obsolete query requests to abort.",
-    "5. Confirm the PR remains unmerged and undeployed until separately reviewed, merged and published."
+    "5. Confirm PR #1073 is merged and the deployed release reports the expected revision; verify authenticated behavior separately."
   ],
   "validation": [
     "Seven focused frontend test files passed: 23 tests, including SSE parsing, API abort propagation, replay stream frame handling and cleanup.",
     "Frontend TypeScript and production build passed; Vite reported its existing config-loader advisory.",
-    "git diff --check passed. No final authenticated browser inspection, PR CI result, merge or deployment is claimed."
+    "git diff --check passed. Authenticated browser inspection and PR CI results remain unverified.",
+    "PR #1073 merged as b8b00576c465de19cbd4332ed102a2f2df27ea45. The saved host status reports matching backend, local frontend and Cloudflare revisions with no release error. Live authenticated browser behavior remains unverified."
   ],
   "reconciliation": "When the operator runtime is accessible, search KITE > To-do for this goal, create or update the real item with branch, PR URL, commits, verification and release details, read back its genuine saved ID, then preserve this record and mark it reconciled."
 }
@@ -1791,6 +1792,6 @@ User detail: Authenticated replay events use a shared fetch stream with safe par
 User detail: Selected settings, admin, alert and trading-control reads now cancel when no longer needed.
 Why it matters: Operators get fresher replay state with fewer unnecessary requests while existing trading safeguards remain unchanged.
 
-Delivery status: PR preparation on `feature/sterling-ui-data-transport-upgrade`; not merged or deployed.
+Delivery status: PR #1073 merged as `b8b00576c465de19cbd4332ed102a2f2df27ea45`. The saved host status reports matching backend, local frontend and Cloudflare revisions. Live authenticated browser verification remains pending.
 Verification: 1. Switch New/Classic in Profile > Appearance and confirm theme independence. 2. Start an authenticated simulation replay and confirm streamed progress, then hide/restore the tab and confirm clean resync. 3. Navigate away from selected reads and confirm obsolete requests cancel.
-Validation: 23 focused tests passed across 7 files; frontend TypeScript, production build and `git diff --check` passed. The production build reported an existing Vite config-loader advisory. Authenticated browser verification and deployment remain pending.
+Validation: 23 focused tests passed across 7 files; frontend TypeScript, production build and `git diff --check` passed. The production build reported an existing Vite config-loader advisory. Authenticated browser verification and live KITE > To-do reconciliation remain pending.
