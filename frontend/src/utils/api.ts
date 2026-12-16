@@ -12,6 +12,9 @@ import { VIEW_HEADER, getView } from '../store/useViewStore';
 let pendingApiWrites=0;
 export const hasPendingApiWrites=()=>pendingApiWrites>0;
 
+export type ApiRequestOptions = { signal?: AbortSignal };
+export type ApiWriteOptions = ApiRequestOptions & { keepalive?: boolean };
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const method = (options?.method || 'GET').toUpperCase();
   const writing=!['GET','HEAD','OPTIONS'].includes(method);
@@ -20,7 +23,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     return await perform<T>(path, options);
   } finally {
     if(writing)pendingApiWrites--;
-    if (method !== 'GET') notifyWriteSettled(method, path);
+    if (writing) notifyWriteSettled(method, path);
   }
 }
 
@@ -58,7 +61,11 @@ function isKitePath(path: string): boolean {
   return path === '/api/v1/kite' || path.startsWith('/api/v1/kite/');
 }
 
-async function perform<T>(path: string, options?: RequestInit): Promise<T> {
+async function performResponse(
+  path: string,
+  options?: RequestInit,
+  retainAbortSignal = false,
+): Promise<Response> {
   // The view is fixed when the request begins, so a retry after a token refresh asks the same
   // tenant the first try did even if the operator flips the switch in between.
   const view = getView();
@@ -88,8 +95,15 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
       : path.startsWith('/api/v1/stepup/signals?') && new URLSearchParams(path.split('?')[1]).has('history_date') ? 90_000
       : path === '/api/v1/auth/preferences' ? 6_000 : 20_000;
     const timer = controller ? setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs) : null;
+    let response: Response | undefined;
     try {
-      return await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(controller ? { signal: controller.signal } : {}) });
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        cache: 'no-store',
+        ...options,
+        headers,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      return response;
     } catch (error) {
       if(timedOut){
         const failure=Object.assign(new Error('Sterling took too long to respond. Please retry the connection.'),{name:'RequestTimeoutError',status:408,code:'READ_TIMEOUT'});
@@ -98,7 +112,7 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
       throw error;
     } finally {
       if(timer!=null)clearTimeout(timer);
-      options?.signal?.removeEventListener('abort',cancel);
+      if (!retainAbortSignal || !response?.ok) options?.signal?.removeEventListener('abort',cancel);
     }
   };
 
@@ -167,8 +181,13 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     if (objectDetail) failure.detail = objectDetail;
     throw failure;
   }
-  if (resp.status === 204) return undefined as T;
-  const payload = await resp.json() as T;
+  return resp;
+}
+
+async function perform<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await performResponse(path, options);
+  if (response.status === 204) return undefined as T;
+  const payload = await response.json() as T;
   return filterKitePayload(path, payload);
 }
 
@@ -178,17 +197,19 @@ const json = (body: unknown) => ({
 });
 
 export const api = {
-  get: <T>(path: string, options?: {signal?:AbortSignal}) => request<T>(path,options),
+  get: <T>(path: string, options?: ApiRequestOptions) => request<T>(path,options),
+  getResponse: (path: string, options?: ApiRequestOptions & { headers?: HeadersInit }) =>
+    performResponse(path, { ...options, method: 'GET' }, true),
   // `keepalive: true` lets a POST outlive a page unload (tab close / refresh /
   // navigation) — a normal fetch is cancelled by the unload and the body never
   // leaves. Used by the chart-state unload flush. Routing it through the same
   // request() keeps the URL and headers identical to a regular save.
-  post: <T>(path: string, body?: unknown, opts?: { keepalive?: boolean; signal?: AbortSignal }) =>
+  post: <T>(path: string, body?: unknown, opts?: ApiWriteOptions) =>
     request<T>(path, { method: 'POST', ...json(body), ...(opts?.signal ? {signal:opts.signal} : {}), ...(opts?.keepalive ? { keepalive: true } : {}) }),
-  put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PUT', ...json(body) }),
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PATCH', ...json(body) }),
-  delete: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'DELETE', ...(body !== undefined ? json(body) : {}) }),
+  put: <T>(path: string, body?: unknown, opts?: ApiRequestOptions) =>
+    request<T>(path, { method: 'PUT', ...json(body), ...(opts?.signal ? {signal:opts.signal} : {}) }),
+  patch: <T>(path: string, body?: unknown, opts?: ApiRequestOptions) =>
+    request<T>(path, { method: 'PATCH', ...json(body), ...(opts?.signal ? {signal:opts.signal} : {}) }),
+  delete: <T>(path: string, body?: unknown, opts?: ApiRequestOptions) =>
+    request<T>(path, { method: 'DELETE', ...(body !== undefined ? json(body) : {}), ...(opts?.signal ? {signal:opts.signal} : {}) }),
 };

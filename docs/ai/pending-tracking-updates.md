@@ -1719,6 +1719,66 @@ Reconciled on2026-12-16: saved To-do `1dced5301139` was successfully updated and
     "The local Sterling preview could not authenticate because /api/v1/auth/me returned HTTP 502; live New/Classic UI inspection remains blocked.",
     "No broker, order, risk or production state was accessed or changed.",
     "Production visual verification remains blocked by the auth API failure; source-level changes and focused tests are verified."
+
+    ## Sterling UI, performance and data transport upgrade — 16 December 2026
+
+    - Status: pending; local implementation and validation complete, PR preparation in progress.
+    - Branch: `feature/sterling-ui-data-transport-upgrade`.
+    - Goal: combine the selectable Sterling UI redesign and request-churn improvements with authenticated replay streaming and cancellable data reads.
+    - Scope: existing UI/performance commit `6378c29ac` plus replay SSE parsing/reconnect/fallback, shared raw-response transport, request cancellation, and selected Query cancellation call sites. No trading logic, authorization policy, broker/order behavior, or live execution changes.
+    - Blocker: no configured Sterling tracker runtime exists at `/root/.local/share/sterling/runtimes`, so KITE > To-do create/update and read-back cannot be verified.
+    - Plan:
+      1. Preserve the committed New/Classic interface selection, shared design system, and prior polling/session retry improvements.
+      2. Route authenticated simulation events through the shared API client without placing credentials in URLs; add chunk-safe SSE parsing, bounded reconnects, and polling fallback.
+      3. Abort replay streams on tab suspension, replay state changes, and unmount; pass query cancellation signals through selected admin, settings, alerts, and trading-control reads.
+      4. Run focused frontend tests, the production build, and diff checks; open a PR without merging or deploying.
+    - Verification:
+      1. In an authenticated Sterling build, open Profile > Appearance and switch between New and Classic; expect each layout and selected theme to remain independently selectable.
+      2. Start a simulation replay with stream support enabled; expect progress and ledger updates over the authenticated event stream, with polling fallback if the stream disconnects.
+      3. Hide and restore the browser tab during replay; expect the stream to stop while hidden and the foreground state to resync without duplicate ledger rows.
+      4. Navigate away from admin/settings/alerts reads; expect obsolete requests to receive cancellation rather than finish in the background.
+      5. Treat this PR as review-only until separately merged and deployed; no live trading or broker action is part of verification.
+    - Validation: 23 focused tests passed across 7 files; frontend TypeScript and production build passed; `git diff --check` passed. Vite emitted its existing config-loader advisory. No final authenticated browser check, PR CI result, merge, or deployment is claimed.
+
+    ```sterling-work-record
+    {
+      "id": "pending:sterling-ui-data-transport-20261216",
+      "status": "pending",
+      "title": "Upgrade Sterling UI, performance and data transport",
+      "branch": "feature/sterling-ui-data-transport-upgrade",
+      "goal": "Deliver the reversible New/Classic Sterling redesign, reduce avoidable request churn, and improve authenticated replay updates and cancellation without changing trading authorization or order behavior.",
+      "scope": "Existing commit 6378c29ac for UI, shared styles, interface selection and polling/session retry improvements; current frontend API transport, SSE parser and replay lifecycle; selected React Query cancellation call sites and focused tests. No backend, broker, order, risk or live-entry changes.",
+      "blocker": "No configured Sterling tracker runtime exists at /root/.local/share/sterling/runtimes, so KITE > To-do create/update and read-back cannot be verified.",
+      "plan": [
+        "Include the existing UI/performance commit and finish the authenticated fetch-based replay SSE migration.",
+        "Keep stream parsing bounded, reconnect with backoff, use delta polling as fallback, and abort on hide, state change and unmount.",
+        "Pass query abort signals into selected frequently refreshed or prefetched reads without mechanically rewriting unrelated call sites.",
+        "Run the focused frontend tests and production build, then open a review-only PR and reconcile the live tracker when its runtime is available."
+      ],
+      "verification": [
+        "1. In an authenticated Sterling build, switch New and Classic in Profile > Appearance and confirm each preserves the selected theme.",
+        "2. Run an authenticated simulation replay with streaming enabled; expect progress and ledger updates, with polling fallback after a stream failure.",
+        "3. Hide then restore the tab; expect stream cancellation while hidden and one foreground resync without duplicate rows.",
+        "4. Navigate away from selected admin/settings/alerts reads; expect obsolete query requests to abort.",
+        "5. Confirm the PR remains unmerged and undeployed until separately reviewed, merged and published."
+      ],
+      "validation": [
+        "Seven focused frontend test files passed: 23 tests, including SSE parsing, API abort propagation, replay stream frame handling and cleanup.",
+        "Frontend TypeScript and production build passed; Vite reported its existing config-loader advisory.",
+        "git diff --check passed. No final authenticated browser inspection, PR CI result, merge or deployment is claimed."
+      ],
+      "reconciliation": "When the operator runtime is accessible, search KITE > To-do for this goal, create or update the real item with branch, PR URL, commits, verification and release details, read back its genuine saved ID, then preserve this record and mark it reconciled."
+    }
+    ```
+
+    User summary: Sterling now pairs a reversible New/Classic interface with more reliable, lower-churn data updates.
+    User detail: Authenticated replay events use a shared fetch stream with safe parsing, reconnect backoff, polling fallback and lifecycle cancellation.
+    User detail: Selected settings, admin, alert and trading-control reads now cancel when no longer needed.
+    Why it matters: Operators get fresher replay state with fewer unnecessary requests while existing trading safeguards remain unchanged.
+
+    Delivery status: PR preparation on `feature/sterling-ui-data-transport-upgrade`; not merged or deployed.
+    Verification: 1. Switch New/Classic in Profile > Appearance and confirm theme independence. 2. Start an authenticated simulation replay and confirm streamed progress, then hide/restore the tab and confirm clean resync. 3. Navigate away from selected reads and confirm obsolete requests cancel.
+    Validation: 23 focused tests passed across 7 files; frontend TypeScript, production build and `git diff --check` passed. The production build reported an existing Vite config-loader advisory. Authenticated browser verification and deployment remain pending."
   ],
   "reconciliation": "When the Sterling tracker runtime is available, find or create the actual KITE > To-do item, save the implementation and verification details, read back its real ID, and update this record to reconciled without deleting its history."
 }

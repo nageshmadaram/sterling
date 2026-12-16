@@ -29,8 +29,8 @@ export function prepareVerifiedStartup(qc:QueryClient,session:SessionPolicy){
  }
  if(session.administrator && feature === 'administration'){
   void import('../pages/Administration').catch(()=>{});
-  void qc.prefetchQuery({queryKey:['sterling-configuration-capabilities'],queryFn:()=>api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities'),staleTime:5000});
-  void qc.prefetchQuery({queryKey:['admin-directory'],queryFn:()=>api.get('/api/v1/admin/directory'),staleTime:5000});
-  void qc.prefetchQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get('/api/v1/admin/access-requests'),staleTime:5000});
+  void qc.prefetchQuery({queryKey:['sterling-configuration-capabilities'],queryFn:({signal})=>api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities',{signal}),staleTime:5000});
+  void qc.prefetchQuery({queryKey:['admin-directory'],queryFn:({signal})=>api.get('/api/v1/admin/directory',{signal}),staleTime:5000});
+  void qc.prefetchQuery({queryKey:['admin-access-requests'],queryFn:({signal})=>api.get('/api/v1/admin/access-requests',{signal}),staleTime:5000});
  }
 }

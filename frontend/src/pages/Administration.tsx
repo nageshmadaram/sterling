@@ -49,8 +49,8 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
   const qc=useQueryClient(),confirm=useConfirm();
   const capabilities=useConfigurationCapabilities();
   const allowed=!!capabilities.data?.administrator&&!!capabilities.data?.active&&!capabilities.isError;
-  const directory=useQuery({queryKey:['admin-directory'],queryFn:()=>api.get<Directory>('/api/v1/admin/directory'),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
-  const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests'),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
+  const directory=useQuery({queryKey:['admin-directory'],queryFn:({signal})=>api.get<Directory>('/api/v1/admin/directory',{signal}),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
+  const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:({signal})=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests',{signal}),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
   useStartupPending(capabilities.isLoading||(allowed&&directory.isLoading));
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
   const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all'),[modelExpanded,setModelExpanded]=useState(false);

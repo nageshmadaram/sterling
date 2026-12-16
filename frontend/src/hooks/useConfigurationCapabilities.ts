@@ -21,7 +21,7 @@ export function configurationAllowed(data: ConfigurationCapabilities | undefined
 
 export function useConfigurationCapabilities() {
   return useQuery({ queryKey: CONFIGURATION_CAPABILITIES_KEY,
-    queryFn: () => api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities'),
+    queryFn: ({ signal }) => api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities', { signal }),
     staleTime: 30_000, refetchInterval: 30_000, refetchIntervalInBackground: false,
     refetchOnWindowFocus: false, retry: false });
 }
