@@ -24,6 +24,14 @@ URL = "https://marketmaddy.com/rgs1/ymad5new.php"
 IST = ZoneInfo("Asia/Kolkata")
 MAX_BODY = 2_000_000
 MAX_DURATION = 8 * 3600
+# Deliberately exclude cookies, authentication, arbitrary X-* headers and URLs
+# containing query strings. Missing headers stay missing, not inferred misses.
+CACHE_HEADER_NAMES = (
+    "date", "age", "cache-control", "etag", "expires", "last-modified",
+    "vary", "via", "x-cache", "x-cache-hits", "cf-cache-status", "cf-ray",
+    "server", "content-type", "content-length", "content-encoding",
+)
+MAX_METADATA_VALUE = 512
 SYMBOLS = set("""NIFTY BANKNIFTY SENSEX ABB ADANIENSOL ADANIENT ADANIGREEN
 ADANIPORTS ASIANPAINT AXISBANK BAJAJFINSV BAJFINANCE BHARTIARTL BSE COFORGE
 DLF EICHERMOT HAL HCLTECH HDFCBANK HINDALCO HINDZINC ICICIBANK INDUSINDBK
@@ -131,6 +139,66 @@ def clock():
     return datetime.now(IST).isoformat(timespec="milliseconds")
 
 
+def response_metadata(response):
+    """Bounded cache diagnostics only; do not persist the whole header map."""
+    headers, truncated = {}, []
+    for name in CACHE_HEADER_NAMES:
+        values = response.headers.get_all(name, [])
+        if not values:
+            continue
+        value = ", ".join(values)
+        if len(value) > MAX_METADATA_VALUE:
+            truncated.append(name)
+        headers[name] = value[:MAX_METADATA_VALUE]
+    final = urlparse(response.geturl())
+    # Do not save query/fragment/userinfo even for same-host redirects.
+    final_page = final._replace(netloc=final.hostname or "", query="", fragment="").geturl()
+    return dict(metadata_schema=1, response_status=response.status,
+                response_headers=headers, response_headers_truncated=truncated,
+                response_page=final_page[:MAX_METADATA_VALUE])
+
+
+class PageMetadata(HTMLParser):
+    """Fingerprint markup structure, excluding changing prices and text."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.structure = hashlib.sha256()
+        self.scripts = self.forms = self.inputs = self.selects = 0
+        self.in_title = False
+        self.title = ""
+
+    def handle_starttag(self, tag, attrs):
+        self.structure.update(json.dumps([tag, sorted(name for name, _ in attrs)],
+                                         separators=(",", ":")).encode())
+        self.scripts += tag == "script"
+        self.forms += tag == "form"
+        self.inputs += tag == "input"
+        self.selects += tag == "select"
+        if tag == "title":
+            self.in_title = True
+
+    def handle_endtag(self, tag):
+        self.structure.update(("/" + tag).encode())
+        if tag == "title":
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title = (self.title + data)[:MAX_METADATA_VALUE]
+
+
+def page_metadata(html, *, body_bytes, charset, parsed):
+    page = PageMetadata()
+    page.feed(html)
+    page.close()
+    return dict(body_bytes=body_bytes, charset=charset,
+                title=" ".join(page.title.split()),
+                structure_sha256=page.structure.hexdigest(), script_count=page.scripts,
+                form_count=page.forms, input_count=page.inputs, select_count=page.selects,
+                page_update_times=parsed["page_update_times"][:8],
+                meta_refresh=[v[:MAX_METADATA_VALUE] for v in parsed["meta_refresh"][:8]])
+
+
 def capture(output):
     started = clock()
     request = Request(URL, headers={"User-Agent": "Sterling-Reference-Research/1.0",
@@ -144,15 +212,19 @@ def capture(output):
         received = clock()
         charset = response.headers.get_content_charset() or "utf-8"
         date_header = response.headers.get("Date")
+        metadata = response_metadata(response)
     digest = hashlib.sha256(content).hexdigest()
     raw = output / "raw" / (digest + ".html.gz")
     raw.parent.mkdir(mode=0o700, exist_ok=True)
     if not raw.exists():
         with gzip.open(raw, "wb") as f:
             f.write(content)
-    parsed = parse(content.decode(charset, errors="replace"))
+    html = content.decode(charset, errors="replace")
+    parsed = parse(html)
     return dict(request_started=started, response_received=received,
-                response_date=date_header, content_sha256=digest, **parsed)
+                response_date=date_header, content_sha256=digest, **parsed, **metadata,
+                page_metadata=page_metadata(html, body_bytes=len(content),
+                                            charset=charset, parsed=parsed))
 
 
 def main():

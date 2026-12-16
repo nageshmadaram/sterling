@@ -11,3 +11,37 @@ Use `python -m scripts.compare_stepup_php_eod --sterling .../sterling.jsonl.gz -
 For16December2026, the plan captures local PHP through15:45 and the independent source from08:59 through16:30. Audit regular-close and final publisher snapshots separately before changing transitions. Native preflight at08:40 checks at least3GiB free; paired outputs reserve at most192MiB plus an estimated512MiB genuine ticker allowance. Unused full-Unified research capture is skipped only on that date to avoid allocating its isolated database and option frame tape against the paired session. Its frozen configuration is preserved. No collected evidence is automatically deleted.
 
 A valid broker login before09:10, available market-data permissions, a running local backend/card and permitted publisher access are prerequisites. The morning audit must surface missing login/access and actual seeded counts; subscription requests alone do not establish opening coverage. No complete-session success is claimed in advance.
+
+## Cache and page diagnostics
+
+Reference capture metadata schema 1 adds a bounded response-header allowlist:
+Date, Age, Cache-Control, ETag, Expires, Last-Modified, Vary, Via, X-Cache,
+X-Cache-Hits, CF-Cache-Status/CF-Ray, Server, Content-Type/Length/Encoding.
+Repeated values are joined, each value is capped at 512 characters, and
+truncated names are recorded. Absent headers stay absent; they are not inferred
+cache misses. Cookies, authentication and arbitrary headers are excluded.
+`response_page` excludes query strings, fragments and user information.
+
+`page_metadata` records byte count, charset, bounded title, markup-structure
+SHA-256, script/form/input/select counts, and bounded copies of the observed
+page update clocks and refresh directives. The structure hash excludes text
+and attribute values, so prices changing alone do not change it. It is not a
+publisher configuration or source-code version. Original raw content hashes,
+gzip HTML, parsed rows, missing-symbol flags and top-level page clocks remain
+unchanged. Metadata is additive; older snapshots remain valid.
+
+Requests remain ordinary GETs: no new cache-bypass, conditional requests,
+authentication, browser execution or retry behavior. Existing collection
+budgets and access/size restrictions remain in force. The bounded metadata
+also consumes the existing 128 MiB reference budget; it does not enlarge it.
+Headers can corroborate HTTP-cache behavior but cannot establish the origin
+of publisher ladder parameters or prove a private configuration change.
+
+For the next confirmed trading session, the recurring Ubuntu monitor must
+verify that the native collector resolves this updated source, check genuine
+frames contain schema 1 metadata, then run the frozen December 16 diagnostic
+after capture ends. Preserve metadata absence and collection gaps explicitly;
+do not treat an old frame as upgraded or retune the model after seeing results.
+PHP entries and exits remain unchanged. The retained December 14 EOD snapshot
+already falsifies universal use of that two-grid model; another full-session
+test remains a diagnostic, not runtime authorization.
