@@ -116,7 +116,12 @@ def parse(html):
         except ValueError:
             rejected.append(sym)
     updated = re.findall(r"Updated\s*Time\s*:\s*([0-9:]+)", " ".join(parser.text), re.I)
-    return dict(rows=rows, count=len(rows), missing=sorted(SYMBOLS - rows.keys()),
+    headers = sum([re.sub(r"\s+", " ", c).strip().lower() for c in cells]
+                  == ["indices", "ltp", "signal", "entry", "exit", "stoploss", "ohl", "last signal"]
+                  for cells in parser.rows)
+    # Readable partial pages remain partial; absence is never an exit signal.
+    readable = headers == 2 and bool(updated) and bool(rows) and not duplicate and not rejected
+    return dict(layout_readable=bool(readable), rows=rows, count=len(rows), missing=sorted(SYMBOLS - rows.keys()),
                 duplicates=sorted(set(duplicate)), rejected=sorted(set(rejected)),
                 page_update_times=updated, meta_refresh=parser.refresh,
                 complete=set(rows) == SYMBOLS and not duplicate and not rejected)
