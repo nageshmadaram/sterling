@@ -34,7 +34,7 @@ def guard(path, reserve):
         raise ValueError("card reserve reached")
 
 
-def run(output, end, reserve, max_incomplete_streak=1):
+def run(output, end, reserve, max_incomplete_streak=1, allow_partial_symbols=False):
     if os.environ.get("STERLING_LIVE_EXECUTION") != "0" or reserve < RESERVE:
         raise ValueError("read-only research and card reserve required")
     if not 1 <= max_incomplete_streak <= 20:
@@ -69,7 +69,7 @@ def run(output, end, reserve, max_incomplete_streak=1):
                 count += 1
                 complete += row.get("complete") is True
                 # A layout change is evidence, not a source of invented signals.
-                if row.get("complete") is False:
+                if row.get("complete") is False and not (allow_partial_symbols and row.get("layout_readable") is True):
                     streak += 1
                     if streak >= max_incomplete_streak:
                         reason = "REFERENCE_LAYOUT_INCOMPLETE"
@@ -88,7 +88,7 @@ def run(output, end, reserve, max_incomplete_streak=1):
         guard(output, 0)
         with (output/"summary.json").open("x", encoding="utf-8") as f:
             json.dump({"started":started, "ended":clock(), "scheduled_end":end.isoformat(),
-                       "snapshots":count, "complete_snapshots":complete, "reason":reason,
+                       "snapshots":count, "complete_snapshots":complete, "allow_partial_symbols":allow_partial_symbols, "reason":reason,
                        "live_execution":False, "research_only":True,
                        "qualification":"Source observations only; not proof of comparable option fills."}, f)
             f.write("\n")
@@ -102,10 +102,11 @@ if __name__ == "__main__":
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--end", required=True)
     p.add_argument("--minimum-free-bytes", type=int, required=True)
+    p.add_argument("--allow-partial-symbols", action="store_true", help="Retain readable dynamic pages without claiming full symbol coverage")
     p.add_argument("--authorized", action="store_true")
     p.add_argument("--max-incomplete-streak", type=int, choices=range(1, 21), default=1)
     a = p.parse_args()
     if not a.authorized:
         p.error("authorized reference access required")
-    if not run(a.output, datetime.fromisoformat(a.end), a.minimum_free_bytes, a.max_incomplete_streak):
+    if not run(a.output, datetime.fromisoformat(a.end), a.minimum_free_bytes, a.max_incomplete_streak, a.allow_partial_symbols):
         raise SystemExit(2)
