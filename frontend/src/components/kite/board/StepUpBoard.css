@@ -342,3 +342,9 @@
 .stepup-next .stepup-panel { flex-shrink: 0; }
 .stepup-next .stepup-table td { vertical-align: middle; }
 .stepup-next .stepup-table th, .stepup-next .stepup-table td { padding: 7px 8px; }
+
+.stepup-hybrid-pane { padding: 0.75rem; }
+.stepup-hybrid-table-scroll { overflow-x: auto; }
+.stepup-hybrid-pane p { max-width: 80ch; margin-block: 0.65rem; }
+.stepup-hybrid-pane caption { text-align: left; padding-block: 0.5rem; }
+.stepup-hybrid-pane th, .stepup-hybrid-pane td { text-align: left; padding: 0.6rem; vertical-align: top; }

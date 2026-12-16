@@ -34,6 +34,8 @@ from app.services.exchanges.kite import accounts, ticker_manager
 from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KitePermissionError, KiteTokenError
 from app.services.kite_engine.market_hours import is_trading_day, session_phase
 
+from app.engines.stepup.hybrid_exit import HybridExitBook
+
 IST = ZoneInfo("Asia/Kolkata")
 _log = logging.getLogger(__name__)
 _HISTORICAL_INTERVAL_DELAY_S = 0.36
@@ -80,6 +82,7 @@ class SessionRunner:
     live_ticks_applied: int = 0
     live_observed_symbols: set[str] = field(default_factory=set)
     tick_queue_overflow: bool = False
+    hybrid_exit_book: HybridExitBook = field(init=False)
     next_book: StepUpNextBook = field(init=False)
     next_history_loaded: bool = False
     next_minute_retry_after: float = 0.0
@@ -89,6 +92,7 @@ class SessionRunner:
 
     def __post_init__(self) -> None:
         self.next_book = StepUpNextBook(self.session_date)
+        self.hybrid_exit_book = HybridExitBook(self.session_date)
 
 
 _runners: dict[tuple[str, str], SessionRunner] = {}
@@ -485,6 +489,7 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
     except ValueError:
         return
 
+    _observe_hybrid(runner, sym, ltp, engine_hms, events, evidence="quote")
     if events:
         _update_close_settled_label(runner, sym, engine_hms, post_close_idx, note or
             "Broker quote observation clock; reference publisher trigger time unknown")
@@ -503,6 +508,16 @@ def _apply_quote_sample(runner: SessionRunner, sym: str, q: Mapping[str, Any], d
                 "observation_id": uuid4().hex}
                if runner.quote_received_ms is not None else {}),
         )
+
+
+def _observe_hybrid(runner, sym, price, ts, events=(), *, evidence="ticker", seed=False):
+    try:
+        state = runner.engine.get_state(sym)
+        runner.hybrid_exit_book.observe(state, events, price, ts, evidence=evidence,
+            seed=seed, exchange=KITE_SYMBOL_MAP[sym][0])
+    except Exception:
+        runner.hybrid_exit_book.invalidate(sym, "HYBRID_OBSERVER_FAILED")
+        _log.exception("PHP hybrid observer unavailable; PHP state unaffected")
 
 
 def _drain_next_ticks(runner: SessionRunner) -> None:
@@ -527,6 +542,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
     _drain_next_ticks(runner)
     if runner.tick_queue_overflow:
         for sym in runner.hydrated:
+            runner.hybrid_exit_book.invalidate(sym, "TICK_QUEUE_OVERFLOW")
             st = runner.engine.get_state(sym)
             if st is not None:
                 st.active = False
@@ -574,6 +590,7 @@ def _drain_live_ticks(runner: SessionRunner) -> None:
                 session_date=runner.session_date,
                 ts=hms,
             )
+            _observe_hybrid(runner, sym, ltp, hms, events)
             runner.live_ticks_applied += 1
             runner.live_observed_symbols.add(sym)
             if runner.data_sources.get(sym) == "backfill_1m":
@@ -671,6 +688,7 @@ def _replay_symbol_hybrid(
             _record_settlement(runner, sym, datetime.fromtimestamp(ts_s + 60, IST).strftime("%H:%M:%S"), c, "closing_candle")
     _, _, session_open, bar0_h, bar0_l, bar0_c = parsed[0]
     local_engine = create_php_engine()
+    local_hybrid = HybridExitBook(runner.session_date)
     close_ts = start + 60
     sym_tape = loaded_tape.by_symbol.get(sym)
     try:
@@ -707,6 +725,9 @@ def _replay_symbol_hybrid(
             day_high=bar0_h, day_low=bar0_l)
         runner.close_settled_labels[sym] = (
             "09:16:00", "Opening-minute close proxy; actual initial trigger time unknown")
+    local_hybrid.observe(local_engine.get_state(sym), [], seed.ltp if seed is not None else bar0_c,
+        seed.hms if seed is not None else "09:16:00", seed=True,
+        evidence="ticker" if seed is not None else "candle_proxy", exchange=KITE_SYMBOL_MAP[sym][0])
     # Merge actual timestamped observations *inside* completed candles before
     # their closing observation. Retain bar close as an explicit proxy for
     # missing tick coverage; never synthesize high/low chronology.
@@ -741,6 +762,8 @@ def _replay_symbol_hybrid(
             symbol=sym, ltp=px, session_open=session_open,
             session_date=runner.session_date, ts=hms,
             day_high=run_high, day_low=run_low)
+        local_hybrid.observe(local_engine.get_state(sym), evs, px, hms,
+            evidence=(tick.source if tick is not None else "candle_proxy"), exchange=KITE_SYMBOL_MAP[sym][0])
         if tick is not None:
             ticks_replayed += 1
             if evs:
@@ -757,6 +780,7 @@ def _replay_symbol_hybrid(
     replayed = local_engine.get_state(sym)
     if replayed is not None:
         runner.engine._states[sym] = replayed
+        runner.hybrid_exit_book.import_symbol(sym, local_hybrid)
     runner.last_bar_ts_s[sym] = last_ts_s
     runner.hydrated.add(sym)
     runner.backfill_1m_bars_used += len(parsed)
@@ -1327,6 +1351,14 @@ async def get_signals(
     except Exception:
         _log.exception("StepUp Next snapshot failed; original signals unaffected")
         next_strategy = None
+    try:
+        hybrid_exit = runner.hybrid_exit_book.snapshot(
+            feed_blocked=(not runner.ticker_subscribed or runner.tick_queue_overflow
+                          or bool(runner.tick_tape and runner.tick_tape.dropped_frames)),
+            session_ended=now_ist.time() >= time(15, 30), as_of=now_ist.strftime("%H:%M:%S"))
+    except Exception:
+        _log.exception("PHP hybrid snapshot unavailable; PHP signals unaffected")
+        hybrid_exit = None
     return {
         **base,
         "updated_time": runner.last_updated_hms or base["updated_time"],
@@ -1344,6 +1376,7 @@ async def get_signals(
             "backfill_1m_bars": runner.backfill_1m_bars_used,
         },
         "next_strategy": next_strategy,
+        "php_maddy_hybrid": hybrid_exit,
         "buy_count": len(buy_rows),
         "sell_count": len(sell_rows),
         "abstained_count": abstained,

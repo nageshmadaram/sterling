@@ -6,6 +6,7 @@ import { resyncStepUpSignals, useStepUpSignals, type StepUpRow } from '../../../
 import { useIsSimulation } from '../../../store/useViewStore';
 import { openSettingsSection } from '../config/registry';
 import { StepUpNextPane } from './StepUpNextPane';
+import { StepUpHybridPane } from './StepUpHybridPane';
 import './StepUpBoard.css';
 
 interface Props {
@@ -160,8 +161,8 @@ export function StepUpBoard({ onOpenChart }: Props) {
   const qc = useQueryClient();
   const isSim = useIsSimulation();
   const broker = useKiteStatus();
-  const [version, setVersion] = useState<'classic' | 'next'>('classic');
-  const query = useStepUpSignals(version === 'classic');
+  const [version, setVersion] = useState<'classic' | 'next' | 'hybrid'>('classic');
+  const query = useStepUpSignals(version !== 'next');
   const [search, setSearch] = useState('');
   const [sideFilter, setSideFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL');
   const [phpTheme, setPhpTheme] = useState<boolean>(() => {
@@ -228,8 +229,14 @@ export function StepUpBoard({ onOpenChart }: Props) {
           aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp PHP</button>
         <button type="button" role="tab" id="stepup-next-tab" aria-selected={version === 'next'}
           aria-controls="stepup-next-panel" onClick={() => setVersion('next')}>StepUp Next <span className="stepup-new-tag">New</span></button>
+        <button type="button" role="tab" id="stepup-hybrid-tab" aria-selected={version === 'hybrid'}
+          aria-controls="stepup-hybrid-panel" onClick={() => setVersion('hybrid')}>PHP + Maddy-style exits</button>
       </div>
-      {version === 'next' ? (
+      {version === 'hybrid' ? (
+        <div className="stepup-version-panel" id="stepup-hybrid-panel" role="tabpanel" aria-labelledby="stepup-hybrid-tab">
+          <StepUpHybridPane data={data?.php_maddy_hybrid} blocker={blockerMessage} />
+        </div>
+      ) : version === 'next' ? (
         <div className="stepup-version-panel" id="stepup-next-panel" role="tabpanel" aria-labelledby="stepup-next-tab">
           <StepUpNextPane />
         </div>
