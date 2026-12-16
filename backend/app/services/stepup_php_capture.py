@@ -38,7 +38,7 @@ def plan_for(runner, now):
 
 def snapshot(runner,now):
     from app.services.stepup_signals import _quote_key
-    rows=[project_row(sym,runner.engine.get_state(sym),runner.quotes.get(_quote_key(sym),{})) for sym in runner.tokens]
+    rows=[project_row(sym,runner.engine.get_state(sym),runner.quotes.get(_quote_key(sym),{}),data_source=runner.data_sources.get(sym)) for sym in runner.tokens]
     for row in rows:
         st=runner.engine.get_state(row['symbol']);row['last_observation_time']=st.last_ts if st else None
     return {'received_at':now.isoformat(),'session_date':runner.session_date,'backend_sha':os.environ.get('STERLING_RUNTIME_SHA'),

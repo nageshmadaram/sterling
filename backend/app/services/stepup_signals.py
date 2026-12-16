@@ -923,7 +923,7 @@ async def supervise() -> None:
     while True:
         sleep_s = 15.0
         try:
-            if db.is_initialized():
+            if db.is_available():
                 now_ist = datetime.now(IST)
                 in_window = (
                     is_trading_day(now_ist.date(), "NSE")
@@ -963,7 +963,7 @@ async def supervise() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - background supervisor must stay resilient
-            _log.debug("StepUp supervise cycle error: %s", exc)
+            _log.warning("StepUp supervise cycle error: %s", exc)
             sleep_s = 15.0
         await asyncio.sleep(sleep_s)
 
