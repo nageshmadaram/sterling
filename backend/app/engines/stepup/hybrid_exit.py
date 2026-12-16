@@ -1,6 +1,6 @@
 """Read-only PHP-entry / Maddy-style exit observation book.
 
-The exit geometry is the explicit legacy V4 candidate, not Maddy's undisclosed
+The exit geometry is an explicit observed-rung candidate, not Maddy's undisclosed
 formula. Dec16 observations support adjacent-rung targets and entry-anchored
 static stops but also show changing rung values; parity is unverified. Neither
 publisher rows nor inferred OHLC paths are accepted as strategy inputs.
@@ -10,9 +10,17 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from .engine import StepUpState, V4_FACTORS, level_label, _to_decimal, _validate_clock
 
-POLICY = 'php_entry_maddy_style_v1'
-EXIT_GEOMETRY = 'legacy_v4_candidate'
-QUALIFICATION = 'Maddy-style reconstruction; publisher parity and profitability unverified. Price observations are not trade fills.'
+POLICY = 'php_entry_maddy_style_v2'
+LEGACY_EXIT_GEOMETRY = 'legacy_v4_candidate'
+EXIT_GEOMETRY = 'observed_rung_grid_v2'
+# Explicit globally shared candidate, constrained by post-refresh Dec16
+# displayed targets. Not a time switch, per-symbol fit or publisher input.
+EXIT_GEOMETRIES = {LEGACY_EXIT_GEOMETRY: {kind: dict(values) for kind, values in V4_FACTORS.items()}}
+_observed = {kind: dict(values) for kind, values in V4_FACTORS.items()}
+_observed['stock'].update({2: Decimal('0.0187'), -2: Decimal('-0.0186')})
+_observed['index'][-4] = Decimal('-0.01195')
+EXIT_GEOMETRIES[EXIT_GEOMETRY] = _observed
+QUALIFICATION = 'Observed-grid candidate constrained by December 16 displays; initialization-grid, future-session parity and profitability unverified. Price observations are not trade fills.'
 
 
 def exit_plan(state: StepUpState, geometry=EXIT_GEOMETRY) -> dict:
@@ -21,15 +29,18 @@ def exit_plan(state: StepUpState, geometry=EXIT_GEOMETRY) -> dict:
     No outer-rung extrapolation and no target on the wrong side of the PHP
     entry. Unsupported levels remain unavailable instead of inventing a price.
     """
+    if geometry != 'php' and geometry not in EXIT_GEOMETRIES:
+        raise ValueError('Unknown exit geometry')
     sign = 1 if state.direction == 'BUY' else -1
     index = state.entry_index + sign
-    factor = V4_FACTORS[state.instrument_type].get(index)
+    factors = EXIT_GEOMETRIES[geometry] if geometry != 'php' else V4_FACTORS
+    factor = factors[state.instrument_type].get(index)
     target = state.session_open if index == 0 else (
         (state.session_open * (1 + factor)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         if factor is not None else None)
     if geometry == 'php':
         target = state.target_price
-    elif geometry != EXIT_GEOMETRY:
+    elif geometry not in EXIT_GEOMETRIES:
         raise ValueError('Unknown exit geometry')
     valid = (state.active and target is not None and target > 0
              and sign * (target - state.entry_price) > 0
@@ -64,7 +75,7 @@ class Observation:
 class HybridExitBook:
     """One independent observation per PHP signal; exits never create entries."""
     def __init__(self, day, *, geometry=EXIT_GEOMETRY):
-        if geometry not in (EXIT_GEOMETRY, 'php'):
+        if geometry != 'php' and geometry not in EXIT_GEOMETRIES:
             raise ValueError('Unknown exit geometry')
         self.geometry = geometry
         self.day = day

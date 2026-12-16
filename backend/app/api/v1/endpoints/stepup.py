@@ -13,7 +13,7 @@ from app.engines.stepup import (
     STEPUP_UNIVERSE_42,
 )
 from app.engines.stepup.php_directional import DEFAULT_PROFILE, PROFILES, create_php_engine
-from app.engines.stepup.hybrid_exit import POLICY, EXIT_GEOMETRY, QUALIFICATION
+from app.engines.stepup.hybrid_exit import POLICY, EXIT_GEOMETRY, EXIT_GEOMETRIES, QUALIFICATION
 from app.services import stepup_signals, stepup_paper_history, strategy_universe_config, stepup_dynamic_scan, stepup_unified_history, stepup_next_observed_history
 
 router = APIRouter(prefix="/stepup", tags=["stepup"])
@@ -53,7 +53,9 @@ async def get_stepup_contract(
         "inclusive_stop": create_php_engine().inclusive_stop,
         "inclusive_target": create_php_engine().inclusive_target,
         "hybrid_exit": {"policy": POLICY, "geometry": EXIT_GEOMETRY,
-                        "qualification": QUALIFICATION, "entry_policy": "unchanged_php"},
+                        "qualification": QUALIFICATION, "entry_policy": "unchanged_php",
+                        "factors": {kind: {str(k): str(v) for k,v in table.items()}
+                                    for kind,table in EXIT_GEOMETRIES[EXIT_GEOMETRY].items()}},
         "live_execution": False,
         "universe": list(STEPUP_UNIVERSE_42),
         "factors": {
