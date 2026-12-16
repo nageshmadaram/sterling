@@ -32,7 +32,6 @@ import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperience
 import {useKiteSettings} from '../store/useKiteSettings';
 import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import {StellarHub} from '../components/stellar/StellarHub';
-import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
@@ -85,9 +84,10 @@ export function WorkspaceRouter() {
   const policy = useQuery({
     queryKey: ['sterling-session-policy'],
     queryFn: ({signal}) => api.get<SessionPolicy>('/api/v1/auth/me',{signal}),
-    staleTime: 5000,
-    refetchInterval: 10_000,
-    refetchOnWindowFocus: true,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
     retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2,
     retryDelay: count=>Math.min(500*2**count,2000),
   });
@@ -248,10 +248,8 @@ export function WorkspaceRouter() {
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
-  const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
-  // LightV2 shares Light's page content but uses the accessible drawer shell.
-  const lightV2 = appearance.preset === 'lightv2' && theme === 'light';
-  const navigationShell = stellarLayout || lightV2;
+  const stellarLayout = appearance.interfaceMode === 'new';
+  const navigationShell = stellarLayout;
   const goConfiguredHome=useCallback(()=>{
     const kiteGranted=!!session?.features.kite&&session.visibility?.kite!==false;
     if(!kiteGranted){navigate('hub');return;}

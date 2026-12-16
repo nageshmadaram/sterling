@@ -14,14 +14,14 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
 export const appQueryDefaults: DefaultOptions = {
   queries: {
     retry: shouldRetryQuery,
-    staleTime: 10_000,
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
     // Window focus is handled by `useLiveResync`, which refetches only trading
     // state and only after the tab was actually away. Refetching *every* query on
     // focus would re-run heavy ones (candles, instrument search) on each alt-tab.
     refetchOnWindowFocus: false,
-    // Regaining network must refetch even data that is still inside its staleTime:
-    // a "fresh" result fetched before the outage is exactly what must not be trusted.
-    refetchOnReconnect: 'always',
+    // Trading state is explicitly invalidated by `useLiveResync` on reconnect.
+    // Other queries only need a reconnect fetch when their cached result is stale.
+    refetchOnReconnect: true,
   },
 };

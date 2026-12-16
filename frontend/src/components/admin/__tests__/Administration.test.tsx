@@ -4,12 +4,13 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import Administration from '../../../pages/Administration';
 import {ConfirmProvider} from '../../kite/ConfirmDialog';
 import {resetDraftGuard} from '../../kite/config/unsavedDraftGuard';
+import {DEFAULT_APPEARANCE,useAppearance} from '../../../appearance/store';
 const api=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),patch:vi.fn(),post:vi.fn(),delete:vi.fn()}));
 vi.mock('../../../utils/api',()=>({api}));
 const sections={brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]},releases:{visible:false,grants:[]}};
 const capabilities={administrator:true,active:true,revision:0,sections};
 const member={id:'member',username:'Member',active:true,role:'user',features:{kite:false,radio:false,tv:false},revision:3,activity:[],brokers:[],telegram:[],online:false,last_login_ms:null};
-beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=>{
+beforeEach(()=>{vi.resetAllMocks();useAppearance.setState({settings:{...DEFAULT_APPEARANCE,interfaceMode:'classic'}});api.get.mockImplementation(async(url:string)=>{
  if(url==='/api/v1/settings/capabilities')return capabilities;
  if(url==='/api/v1/admin/directory')return {users:[member],brokers:[]};
  if(url==='/api/v1/auth/users')return {current_user_id:'admin',users:[member]};
@@ -138,6 +139,17 @@ it('labels only server-certified tiers and filters by them',async()=>{
  fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'SterlingHQ Pro+'}});
  expect(screen.getByText('No users match your search.')).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();
+});
+it('keeps New account tier shortcuts available on demand while leaving the filter visible',async()=>{
+ useAppearance.setState({settings:{...DEFAULT_APPEARANCE,interfaceMode:'new'}});
+ show();
+ const disclosure=await screen.findByText('Account tier counts');
+ expect(disclosure.closest('details')).not.toHaveAttribute('open');
+ const tierRegion=screen.getByRole('region',{name:'Observed SterlingHQ account tiers',hidden:true});
+ expect(tierRegion).not.toBeVisible();
+ expect(screen.getByRole('combobox',{name:'Account tier'})).toBeVisible();
+ fireEvent.click(disclosure);
+ expect(tierRegion).toBeVisible();
 });
 it('offers initial account templates but does not send them until Save user',async()=>{
  show();

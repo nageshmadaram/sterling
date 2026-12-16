@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { authenticatedFetch, getAccessToken } from '../utils/auth';
+import { api } from '../utils/api';
+import { ServerSentEventParser, type ServerSentEvent } from '../utils/sse';
 import {
   ReplaySignal,
   ReplayStatus,
@@ -49,21 +50,21 @@ function noteUnreachable() {
   });
 }
 
-async function fetchStatus(sinceEvents?: number, sinceTrades?: number): Promise<ReplayStatus | null> {
+async function fetchStatus(
+  sinceEvents?: number,
+  sinceTrades?: number,
+  signal?: AbortSignal,
+): Promise<ReplayStatus | null> {
   const qs =
     sinceEvents != null && sinceTrades != null
       ? `?since_events=${sinceEvents}&since_trades=${sinceTrades}`
       : '';
   try {
-    const res = await authenticatedFetch(`${API}/status${qs}`);
-    if (!res.ok) {
-      noteUnreachable();
-      return null;
-    }
+    const status = await api.get<ReplayStatus>(`${API}/status${qs}`, { signal });
     noteReachable();
-    return (await res.json()) as ReplayStatus;
+    return status;
   } catch {
-    noteUnreachable();
+    if (!signal?.aborted) noteUnreachable();
     return null;
   }
 }
@@ -147,14 +148,17 @@ function applyStatus(next: ReplayStatus, wasDelta: boolean) {
  * fetching the whole ledger three times a second.
  */
 export function useReplayStream(enabled: boolean): void {
-  const esRef = useRef<EventSource | null>(null);
+  const streamRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
   const backoffRef = useRef(INITIAL_BACKOFF_MS);
 
   useEffect(() => {
     stoppedRef.current = false;
+    let pollController: AbortController | null = null;
+    let polling = false;
 
     const clearTimer = () => {
       if (timerRef.current) {
@@ -163,9 +167,17 @@ export function useReplayStream(enabled: boolean): void {
       }
     };
 
+    const clearRetryTimer = () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+
     const closeStream = () => {
-      esRef.current?.close();
-      esRef.current = null;
+      const active = streamRef.current;
+      streamRef.current = null;
+      active?.abort();
       if (watchdogRef.current) {
         clearTimeout(watchdogRef.current);
         watchdogRef.current = null;
@@ -183,39 +195,21 @@ export function useReplayStream(enabled: boolean): void {
     const armWatchdog = () => {
       if (watchdogRef.current) clearTimeout(watchdogRef.current);
       const state = useReplayStore.getState().status.state;
-      if (state === 'paused' || state === 'idle') return;
+      if (!streamRef.current || state === 'paused' || state === 'idle') return;
 
       watchdogRef.current = setTimeout(() => {
         if (stoppedRef.current) return;
         const currState = useReplayStore.getState().status.state;
-        if (currState === 'paused' || currState === 'idle') return;
+        if (!streamRef.current || currState === 'paused' || currState === 'idle') return;
         closeStream();
         void poll();
+        scheduleStreamRetry();
       }, SSE_SILENCE_MS);
-    };
-
-    /* ── polling ─────────────────────────────────────────────────────── */
-
-    const poll = async () => {
-      if (stoppedRef.current) return;
-      const store = useReplayStore.getState();
-      const caps = store.status.capabilities;
-      // Signals are append-only, so an offset into them is meaningful. Trades
-      // mutate — their P&L, exit price and WIN/LOSS all change after the row is
-      // first sent — so the engine always returns those in full and says so.
-      const canDelta = caps?.delta_events ?? caps?.delta_status === true;
-
-      const next = canDelta
-        ? await fetchStatus(store.status.stats.events.length, store.status.stats.trades.length)
-        : await fetchStatus();
-
-      if (next) applyStatus(next, canDelta);
-      schedule();
     };
 
     const schedule = () => {
       clearTimer();
-      if (stoppedRef.current || esRef.current) return;
+      if (stoppedRef.current || streamRef.current) return;
 
       const store = useReplayStore.getState();
       const state = store.status.state;
@@ -234,108 +228,172 @@ export function useReplayStream(enabled: boolean): void {
       timerRef.current = setTimeout(() => { void poll(); }, delay);
     };
 
-    /* ── SSE ─────────────────────────────────────────────────────────── */
+    const scheduleStreamRetry = () => {
+      if (
+        retryTimerRef.current
+        || stoppedRef.current
+        || document.hidden
+        || useReplayStore.getState().status.state !== 'running'
+      ) return;
+      const delay = Math.min(8_000, backoffRef.current);
+      backoffRef.current = Math.min(16_000, delay * 2);
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        if (!openStream()) scheduleStreamRetry();
+      }, delay);
+    };
 
-    const openStream = () => {
-      if (typeof EventSource === 'undefined' || stoppedRef.current) return false;
-      // Native EventSource cannot set Authorization headers. In an authenticated
-      // Sterling session use the existing delta poller, which sends the Bearer
-      // token via authenticatedFetch. Never move a JWT into the SSE URL.
-      if (getAccessToken()) return false;
+    const handleEvent = (event: ServerSentEvent) => {
+      let data: any;
       try {
-        const es = new EventSource(`${API}/stream`);
-        esRef.current = es;
-        armWatchdog();
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
 
-        // Restore the reconnect budget on every successful open. It used to
-        // only ever double, so a handful of unrelated blips over a long-lived
-        // session permanently exhausted it: the stream stopped being retried
-        // at all and the dock was left on whatever it last heard.
-        es.onopen = () => {
-          backoffRef.current = INITIAL_BACKOFF_MS;
-          noteReachable();
-          armWatchdog();
-        };
-
-        es.addEventListener('state', (e) => {
-          armWatchdog();
-          const d = JSON.parse((e as MessageEvent).data);
-          useReplayStore.getState().applyFrame(d);
-          if (d.state === 'idle') {
-            void fetchStatus().then((full) => full && useReplayStore.getState().setStatus(full));
+      const store = useReplayStore.getState();
+      switch (event.type) {
+        case 'state':
+          store.applyFrame(data);
+          if (data.state === 'idle') {
+            void fetchStatus().then((full) => full && !stoppedRef.current && useReplayStore.getState().setStatus(full));
           }
-        });
-        es.addEventListener('frame', (e) => {
-          armWatchdog();
-          const d = JSON.parse((e as MessageEvent).data);
-          const store = useReplayStore.getState();
-          const curDate = d.cur_date ?? (d.t && typeof d.t === 'string' && d.t.includes('T') ? d.t.split('T')[0] : store.status.current_date);
+          break;
+        case 'frame': {
+          const current = store.status;
+          const currentDate = data.cur_date
+            ?? (typeof data.t === 'string' && data.t.includes('T') ? data.t.split('T')[0] : current.current_date);
           store.applyFrame({
-            current_time_iso: d.t ?? store.status.current_time_iso,
-            current_date: curDate,
-            progress_pct: d.pct ?? store.status.progress_pct,
-            bars_played: d.bars_played ?? store.status.bars_played,
-            bars_total: d.bars_total ?? store.status.bars_total,
-            elapsed_real_s: d.elapsed_real_s ?? store.status.elapsed_real_s,
-            open_positions: d.open_positions ?? store.status.open_positions,
-            unrealised_pnl: d.unrealised_pnl ?? store.status.unrealised_pnl,
+            current_time_iso: data.t ?? current.current_time_iso,
+            current_date: currentDate,
+            progress_pct: data.pct ?? current.progress_pct,
+            bars_played: data.bars_played ?? current.bars_played,
+            bars_total: data.bars_total ?? current.bars_total,
+            elapsed_real_s: data.elapsed_real_s ?? current.elapsed_real_s,
+            open_positions: data.open_positions ?? current.open_positions,
+            unrealised_pnl: data.unrealised_pnl ?? current.unrealised_pnl,
             stats: {
-              pnl: d.pnl ?? store.status.stats.pnl,
-              wins: d.wins ?? store.status.stats.wins,
-              losses: d.losses ?? store.status.stats.losses,
-              signals_fired: d.signals_fired ?? store.status.stats.signals_fired,
-              trades_entered: d.trades_entered ?? store.status.stats.trades_entered,
-              slippage_total: d.slippage_total ?? store.status.stats.slippage_total,
+              pnl: data.pnl ?? current.stats.pnl,
+              wins: data.wins ?? current.stats.wins,
+              losses: data.losses ?? current.stats.losses,
+              signals_fired: data.signals_fired ?? current.stats.signals_fired,
+              trades_entered: data.trades_entered ?? current.stats.trades_entered,
+              slippage_total: data.slippage_total ?? current.stats.slippage_total,
             },
           });
-        });
-        // A seek on a RUNNING replay is applied inside the engine loop, long
-        // after `/seek` answered with the pre-seek status. This is the only
-        // notice the client gets that its ledger was cut.
-        es.addEventListener('truncate', (e) => {
-          armWatchdog();
-          const d = JSON.parse((e as MessageEvent).data);
-          useReplayStore.getState().truncateLedger(
-            Number(d.events_total ?? 0),
-            Number(d.trades_total ?? 0),
-            d.snapshot ?? null,
-          );
-        });
-        es.addEventListener('resync', () => {
-          armWatchdog();
-          void fetchStatus().then((full) => full && useReplayStore.getState().setStatus(full));
-        });
-        es.addEventListener('signal', (e) => {
-          armWatchdog();
-          const d = JSON.parse((e as MessageEvent).data) as ReplaySignal;
-          const runId = useReplayStore.getState().status.run_id;
-          if (runId && d.run_id && d.run_id !== runId) return;
-          useReplayStore.getState().appendSignals([d]);
-        });
-        es.addEventListener('trade', (e) => {
-          armWatchdog();
-          const d = JSON.parse((e as MessageEvent).data) as ReplayTrade;
-          const runId = useReplayStore.getState().status.run_id;
-          if (runId && d.run_id && d.run_id !== runId) return;
-          useReplayStore.getState().upsertTrades([d]);
-        });
+          break;
+        }
+        case 'truncate':
+          store.truncateLedger(Number(data.events_total ?? 0), Number(data.trades_total ?? 0), data.snapshot ?? null);
+          break;
+        case 'resync':
+          void fetchStatus().then((full) => full && !stoppedRef.current && useReplayStore.getState().setStatus(full));
+          break;
+        case 'signal': {
+          const signal = data as ReplaySignal;
+          const runId = store.status.run_id;
+          if (!runId || !signal.run_id || signal.run_id === runId) store.appendSignals([signal]);
+          break;
+        }
+        case 'trade': {
+          const trade = data as ReplayTrade;
+          const runId = store.status.run_id;
+          if (!runId || !trade.run_id || trade.run_id === runId) store.upsertTrades([trade]);
+          break;
+        }
+      }
+    };
 
-        es.onerror = () => {
-          closeStream();
-          if (stoppedRef.current) return;
-          // Back off, then fall back to polling once the stream has clearly
-          // failed rather than reconnecting forever behind a buffering proxy.
-          const wait = Math.min(8000, backoffRef.current);
-          backoffRef.current = wait * 2;
-          timerRef.current = setTimeout(() => {
-            if (stoppedRef.current) return;
-            if (backoffRef.current > 8000 || !openStream()) schedule();
-          }, wait);
-        };
-        return true;
-      } catch {
-        esRef.current = null;
-        return false;
+    const openStream = () => {
+      if (
+        typeof ReadableStream === 'undefined'
+        || stoppedRef.current
+        || streamRef.current
+        || useReplayStore.getState().status.state !== 'running'
+      ) return false;
+      clearRetryTimer();
+      const controller = new AbortController();
+      streamRef.current = controller;
+      void (async () => {
+        let failed = false;
+        try {
+          const response = await api.getResponse(`${API}/stream`, {
+            signal: controller.signal,
+            headers: { Accept: 'text/event-stream' },
+          });
+          const contentType = response.headers.get('content-type') || '';
+          if (!response.body || !contentType.toLowerCase().includes('text/event-stream')) {
+            throw new Error('Replay event stream is unavailable');
+          }
+          if (stoppedRef.current || controller.signal.aborted) return;
+
+          backoffRef.current = INITIAL_BACKOFF_MS;
+          noteReachable();
+          clearTimer();
+          pollController?.abort();
+          armWatchdog();
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          const parser = new ServerSentEventParser();
+          try {
+            while (!stoppedRef.current && !controller.signal.aborted) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value) continue;
+              for (const event of parser.push(decoder.decode(value, { stream: true }))) {
+                if (stoppedRef.current || controller.signal.aborted) break;
+                armWatchdog();
+                handleEvent(event);
+              }
+            }
+          } finally {
+            if (controller.signal.aborted) void reader.cancel().catch(() => {});
+            reader.releaseLock();
+          }
+        } catch {
+          if (!controller.signal.aborted && !stoppedRef.current) {
+            failed = true;
+            noteUnreachable();
+          }
+        } finally {
+          if (streamRef.current === controller) streamRef.current = null;
+          if (watchdogRef.current) {
+            clearTimeout(watchdogRef.current);
+            watchdogRef.current = null;
+          }
+          if (!stoppedRef.current && !controller.signal.aborted) {
+            if (!failed) noteUnreachable();
+            void poll();
+            scheduleStreamRetry();
+          }
+        }
+      })();
+      return true;
+    };
+
+    /* ── polling ─────────────────────────────────────────────────────── */
+
+    const poll = async () => {
+      if (stoppedRef.current || polling) return;
+      polling = true;
+      const controller = new AbortController();
+      pollController = controller;
+      const store = useReplayStore.getState();
+      const caps = store.status.capabilities;
+      // Signals are append-only, so an offset into them is meaningful. Trades
+      // mutate — their P&L, exit price and WIN/LOSS all change after the row is
+      // first sent — so the engine always returns those in full and says so.
+      const canDelta = caps?.delta_events ?? caps?.delta_status === true;
+      try {
+        const next = canDelta
+          ? await fetchStatus(store.status.stats.events.length, store.status.stats.trades.length, controller.signal)
+          : await fetchStatus(undefined, undefined, controller.signal);
+        if (next && !stoppedRef.current && !controller.signal.aborted) applyStatus(next, canDelta);
+      } finally {
+        if (pollController === controller) pollController = null;
+        polling = false;
+        schedule();
       }
     };
 
@@ -348,38 +406,26 @@ export function useReplayStream(enabled: boolean): void {
         return;
       }
       useReplayStore.getState().setStatus(first);
-      if (first.capabilities?.stream && openStream()) return;
+      if (first.capabilities?.stream && first.state === 'running' && openStream()) return;
       schedule();
     };
 
     const onVisibility = () => {
       if (document.hidden) {
         clearTimer();
-        return;
-      }
-      // Returning to the foreground always resyncs.
-      //
-      // A hidden tab arms no poll timer (see `schedule`), so the stream is the
-      // only live channel — and a backgrounded EventSource that dies (server
-      // restart, sleep, dropped link) can be left CLOSED without `onerror`
-      // ever reaching us. This used to poll only when `esRef.current` was
-      // empty, so that dead-but-present stream blocked the one resync that
-      // would have noticed: the dock stayed frozen on its last known state,
-      // showing "Pause replay" for a replay that had already finished. The
-      // button then called /pause, the engine answered "not running", and
-      // pressing it looked like it did nothing at all.
-      if (esRef.current && esRef.current.readyState === EventSource.CLOSED) {
+        clearRetryTimer();
+        pollController?.abort();
         closeStream();
-        backoffRef.current = INITIAL_BACKOFF_MS;
-      }
-      // A FULL resync while the stream is alive. A delta poll here races the
-      // stream: a signal arriving between the request and its response leaves
-      // `since_events` stale, and the same rows are appended twice.
-      if (esRef.current) {
-        void fetchStatus().then((full) => full && useReplayStore.getState().setStatus(full));
         return;
       }
-      void poll();
+      const current = useReplayStore.getState();
+      if (current.status.capabilities?.stream && current.status.state === 'running' && openStream()) {
+        // The stream's replay events plus a full status snapshot restore state
+        // after tab suspension without appending the same delta twice.
+        void fetchStatus().then((full) => full && !stoppedRef.current && useReplayStore.getState().setStatus(full));
+      } else {
+        void poll();
+      }
     };
 
     let unsub: (() => void) | null = null;
@@ -391,16 +437,15 @@ export function useReplayStream(enabled: boolean): void {
         const prevState = prev.status.state;
         if (curState !== prevState) {
           if (curState === 'running') {
-            if (!esRef.current && curr.status.capabilities?.stream) {
+            if (!streamRef.current && curr.status.capabilities?.stream) {
               openStream();
             } else {
               armWatchdog();
             }
           } else if (curState === 'paused' || curState === 'idle') {
-            if (watchdogRef.current) {
-              clearTimeout(watchdogRef.current);
-              watchdogRef.current = null;
-            }
+            clearRetryTimer();
+            closeStream();
+            schedule();
           }
         }
       });
@@ -410,6 +455,8 @@ export function useReplayStream(enabled: boolean): void {
       stoppedRef.current = true;
       if (unsub) unsub();
       clearTimer();
+      clearRetryTimer();
+      pollController?.abort();
       closeStream();
       document.removeEventListener('visibilitychange', onVisibility);
     };

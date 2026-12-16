@@ -13,6 +13,7 @@ import { useTickerPins } from '../../store/useTickerPins';
 import { computeGreeksFromSymbol } from '../../utils/computeGreeks';
 import { useDebounced } from '../../hooks/useDebounced';
 import { notifyOrder } from '../../store/useKiteNotifications';
+import { useStellarTheme } from '../stellar/useStellarTheme';
 import './watchlistResponsive.css';
 
 const S = {
@@ -469,6 +470,7 @@ function positionToWatchItem(position: any): WatchItem | null {
 }
 
 export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (symbol: string, defaultTab: 'chart' | 'option-chain') => void }) {
+  const stellar = useStellarTheme();
   const [query, setQuery] = useState('');
   const [searchSegment, setSearchSegment] = useState<'all' | 'fo' | 'indices' | 'cash' | 'etf'>('all');
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false);
@@ -590,6 +592,20 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
   const addToBasket = useKiteBasketStore((s) => s.add);
   const tickerPinned = useTickerPins((p) => p.pins);
   const toggleTickerPin = useTickerPins((p) => p.toggle);
+  const addWatchItemToBasket = (symbol: string, lotSize?: number) => {
+    const [exchange, tradingsymbol] = symbol.split(':');
+    const resolvedExchange = exchange || 'NSE';
+    addToBasket({
+      symbol: tradingsymbol || symbol,
+      exchange: resolvedExchange,
+      side: 'BUY',
+      qty: lotSize && lotSize > 0 ? lotSize : 1,
+      product: defaultProduct(resolvedExchange),
+      orderType: 'MARKET',
+      price: 0,
+      trigger: 0,
+    });
+  };
 
   React.useEffect(() => {
     const closeMenu = () => setMenuOpen(null);
@@ -884,7 +900,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                           onChart={(e) => { e.stopPropagation(); onOpenInstrument?.(sym, 'chart'); }}
                           onDepth={(e) => { e.stopPropagation(); addAndExpand(i); }}
                           onAdd={added ? undefined : (e) => { e.stopPropagation(); addInstr(i); }}
-                          onBasket={(e) => { e.stopPropagation(); const [exch, tsym] = sym.split(':'); addToBasket({ symbol: tsym || sym, exchange: exch || 'NSE', side: 'BUY', qty: i.lot_size && i.lot_size > 0 ? i.lot_size : 1, product: defaultProduct(exch || 'NSE'), orderType: 'MARKET', price: 0, trigger: 0 }); }}
+                          onBasket={(e) => { e.stopPropagation(); addWatchItemToBasket(sym, i.lot_size); }}
                         />
                       </div>
                     );
@@ -894,7 +910,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
             )}
           </div>
         ) : (
-          <div className="mw-list">
+          <div className="mw-list" data-compact-change={s.showPriceChangePct ? 'percentage' : s.showPriceChange ? 'absolute' : 'none'}>
             {watch.length === 0 && (
               hasPendingAutoSeed ? (
                 <div style={{ padding: 32, textAlign: 'center', color: t.dim, fontSize: 13 }}>
@@ -922,8 +938,13 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
             <style>{`
               /* A docked watchlist can be ~190px wide. The change columns then ate the
                  whole row and only the hover B/S buttons were visible, so below 260px
-                 the row keeps just symbol + LTP. */
+                 the row keeps just symbol + LTP. Between 260px and 320px, prefer one
+                 change value and omit the directional glyph. */
               .mw-list { container-type: inline-size; container-name: mwlist; }
+              @container mwlist (max-width: 320px) {
+                .mw-list .mw-dir { display: none !important; }
+                .mw-list[data-compact-change="percentage"] .mw-chg-absolute { display: none !important; }
+              }
               @container mwlist (max-width: 260px) {
                 .mw-item { padding: 0 8px !important; }
                 .mw-list .mw-chg, .mw-list .mw-dir { display: none !important; }
@@ -1064,11 +1085,11 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                       onChart={(e) => { e.stopPropagation(); onOpenInstrument?.(w.symbol, 'chart'); }}
                       onDelete={(e) => { e.stopPropagation(); remove(w.symbol); }}
                       onMore={(e) => { e.stopPropagation(); handleMenuClick(e, w.symbol); }}
-                      onBasket={(e) => { e.stopPropagation(); const [exch, tsym] = w.symbol.split(':'); addToBasket({ symbol: tsym || w.symbol, exchange: exch || 'NSE', side: 'BUY', qty: w.lot_size && w.lot_size > 0 ? w.lot_size : 1, product: defaultProduct(exch || 'NSE'), orderType: 'MARKET', price: 0, trigger: 0 }); }}
+                      onBasket={(e) => { e.stopPropagation(); addWatchItemToBasket(w.symbol, w.lot_size); }}
                     />
                     
                     <div className="mw-prices" style={{ opacity: isExp ? 0 : 1, transition: 'opacity 0.2s', pointerEvents: isExp ? 'none' : 'auto' }}>
-                      {s.showPriceChange && <span className="mw-chg"><PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} /></span>}
+                      {s.showPriceChange && <span className="mw-chg mw-chg-absolute"><PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} /></span>}
                       {s.showPriceChangePct && <span className="mw-chg"><PriceCell text={chgVal != null ? `${chgVal.toFixed(2)}%` : '—'} value={chgVal ?? null} color={t.text} style={{ fontSize: 11, marginLeft: 4, minWidth: 48, textAlign: 'right' }} /></span>}
                       {s.showPriceDirection && (
                         <span className="mw-dir" style={{ color: chgColor, display: 'flex', alignItems: 'center', marginTop: 1, margin: '0 2px' }}>
@@ -1112,22 +1133,26 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div style={{ padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center' }} onClick={() => { onOpenInstrument?.(menuOpen.symbol, 'chart'); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Chart /></span> Chart</div>
-          <div style={{ padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center' }} onClick={() => { onOpenInstrument?.(menuOpen.symbol, 'option-chain'); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.OptionChain /></span> Option chain</div>
-          <div style={{ padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center' }} onClick={() => { toggleExpand(menuOpen.symbol); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Depth /></span> Market depth</div>
+          <button type="button" role="menuitem" style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }} onClick={() => { onOpenInstrument?.(menuOpen.symbol, 'chart'); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Chart /></span> Chart</button>
+          <button type="button" role="menuitem" style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }} onClick={() => { onOpenInstrument?.(menuOpen.symbol, 'option-chain'); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.OptionChain /></span> Option chain</button>
+          <button type="button" role="menuitem" style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }} onClick={() => { toggleExpand(menuOpen.symbol); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Depth /></span> Market depth</button>
           {(() => {
             const pinned = tickerPinned.includes(menuOpen.symbol);
             return (
-              <div
-                style={{ padding: '8px 16px', fontSize: 13, color: pinned ? t.blue : t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center' }}
+              <button type="button" role="menuitem"
+                style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: pinned ? t.blue : t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }}
                 onClick={() => { toggleTickerPin(menuOpen.symbol); setMenuOpen(null); }}
                 title="Add or remove this instrument as a tile in the Ticker"
               >
                 <span style={{ color: pinned ? t.blue : t.dim }}><Icons.Pin /></span>
                 {pinned ? 'Remove from Ticker' : 'Add to Ticker'}
-              </div>
+              </button>
             );
           })()}
+          {stellar && <>
+            <button type="button" role="menuitem" style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }} onClick={() => { const item = watch.find(candidate => candidate.symbol === menuOpen.symbol); addWatchItemToBasket(menuOpen.symbol, item?.lot_size); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Basket /></span> Add to basket</button>
+            <button type="button" role="menuitem" style={{ width:'100%', padding: '8px 16px', fontSize: 13, color: t.text, cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'center', border:0, background:'transparent', textAlign:'left', fontFamily:'inherit' }} onClick={() => { remove(menuOpen.symbol); setMenuOpen(null); }}><span style={{ color: t.dim }}><Icons.Trash /></span> Remove from watchlist</button>
+          </>}
         </div>, document.body
       )}
     </div>

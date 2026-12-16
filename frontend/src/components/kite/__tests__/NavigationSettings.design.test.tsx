@@ -23,6 +23,12 @@ describe('NavigationSettings accessible redesign', () => {
     expect(settings).toHaveAccessibleDescription('Always shown');
   });
 
+  it('avoids repeating the account section title when embedded in New Profile settings', () => {
+    render(<NavigationSettings embedded />);
+    expect(screen.queryByRole('heading', { name: 'Navigation & shortcuts', level: 3 })).toBeNull();
+    expect(screen.getByText(/Hidden shortcuts remain available in authorized navigation/)).toBeInTheDocument();
+  });
+
   it('shows every destination, preserving non-hideable Settings, Help and Changelog', () => {
     render(<NavigationSettings />);
     const list = screen.getByRole('list', { name: 'Navigation destinations' });

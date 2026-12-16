@@ -45,11 +45,12 @@ function Avatar({person}:{person:Person}){return person.photo?<img className="di
 
 export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()=>void;showBreadcrumb?:boolean}={}){
   const control=useAppearance(s=>isControlPreset(s.settings.preset));
+  const interfaceMode=useAppearance(s=>s.settings.interfaceMode);
   const qc=useQueryClient(),confirm=useConfirm();
   const capabilities=useConfigurationCapabilities();
   const allowed=!!capabilities.data?.administrator&&!!capabilities.data?.active&&!capabilities.isError;
-  const directory=useQuery({queryKey:['admin-directory'],queryFn:()=>api.get<Directory>('/api/v1/admin/directory'),refetchInterval:10000,enabled:allowed});
-  const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests'),refetchInterval:10000,enabled:allowed});
+  const directory=useQuery({queryKey:['admin-directory'],queryFn:({signal})=>api.get<Directory>('/api/v1/admin/directory',{signal}),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
+  const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:({signal})=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests',{signal}),refetchInterval:30_000,refetchIntervalInBackground:false,enabled:allowed});
   useStartupPending(capabilities.isLoading||(allowed&&directory.isLoading));
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
   const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all'),[modelExpanded,setModelExpanded]=useState(false);
@@ -126,6 +127,12 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
     if(!enabled&&!await confirm({title:`Revoke ${names[feature]} access?`,body:selectedUsers.map(user=>user.username).join(', '),confirmLabel:'Revoke access',danger:true}))return;
     bulk.mutate({feature,enabled});
   }
+  const tierStatistics=<section className="admin-tier-statistics" aria-label="Observed SterlingHQ account tiers">
+    {(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
+      <button type="button" key={tier} aria-pressed={tierFilter===tier} onClick={()=>void chooseTier(tier)}>
+        <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
+      </button>)}
+  </section>;
   if(capabilities.isLoading)return null;
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
@@ -162,12 +169,9 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
           onClick={()=>setModelExpanded(value=>!value)}>{modelExpanded?'Collapse layers':'Explore access layers'}</button>
       </div>
     </section>
-    <section className="admin-tier-statistics" aria-label="Observed SterlingHQ account tiers">
-     {(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
-      <button type="button" key={tier} aria-pressed={tierFilter===tier} onClick={()=>void chooseTier(tier)}>
-        <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
-      </button>)}
-    </section>
+    {interfaceMode==='new'
+      ? <details className="admin-tier-statistics-disclosure"><summary>Account tier counts</summary>{tierStatistics}</details>
+      : tierStatistics}
 
     {removalNotice&&<p role="status">{removalNotice}</p>}
     {remove.error&&<p role="alert">Could not remove user: {remove.error.message}</p>}

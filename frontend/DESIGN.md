@@ -38,6 +38,12 @@ Settings > Themes & appearance has a Meridian group. It applies only while Merid
 
 Every accent meets 4.5:1 on all Meridian surfaces, on its own tint and under inverse text. None is green, red or Kite blue or orange, so an accent never looks like buy, sell or the Kite identity. A custom accent set elsewhere in the same panel still wins over these.
 
+## Interface editions
+
+Profile > Appearance lets users switch between the New and Classic Sterling interfaces without changing their theme, workspace data or trading controls. New uses the responsive Stellar shell across supported workspaces; Classic preserves the established layout. On mobile, both editions keep a direct switch in their workspace navigation. Navigation transitions use opacity and a short vertical shift, and are disabled when reduced motion is requested or Motion is set to off.
+
+The New KITE overview is a focused operating surface: three account figures, market history and portfolio lead; secondary analytics are disclosed on demand. Broker and feed freshness and execution safeguards remain visible, while repeated status detail and decorative card borders stay out of the scan path. Trading ledgers use open summaries and quiet row dividers; secondary actions remain accessible without giving each one a bordered-button treatment. New watchlist rows keep Buy, Sell and More in the scan path, with less-used actions in the row menu; Classic retains its existing quick actions. Signal strategy names use readable title case in New and retain their established uppercase labels in Classic.
+
 ## Sign-in
 The sign-in, authenticator and backup-code screens follow the saved theme, as every other screen does. The theme is stored in the browser, so no session is needed to apply it.
 

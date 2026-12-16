@@ -115,7 +115,7 @@ export function resetBrowserNotificationsForTests() {
 export function useAlertList(enabled = true) {
   return useQuery({
     queryKey: ALERT_CENTRE_KEY,
-    queryFn: () => api.get<AlertList>(`${PATH}?limit=50`),
+    queryFn: ({ signal }) => api.get<AlertList>(`${PATH}?limit=50`, { signal }),
     refetchInterval: POLL_MS,
     enabled,
     staleTime: 5_000,

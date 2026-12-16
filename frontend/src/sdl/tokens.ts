@@ -46,6 +46,25 @@ export const SDL_COLOR = {
     'status-info': '#6E9BFF',
     scrim: 'rgba(0, 0, 0, 0.55)',
   },
+  grey: {
+    'bg-canvas': '#1B1C1D',
+    'bg-surface': '#28292B',
+    'bg-raised': '#303134',
+    'bg-subtle': '#343638',
+    'border-default': '#3C4043',
+    'border-strong': '#5F6368',
+    'text-primary': '#E8EAED',
+    'text-secondary': '#BDC1C6',
+    'text-tertiary': '#9AA0A6',
+    'text-on-accent': '#FFFFFF',
+    'market-up': '#2EBD73',
+    'market-down': '#F0605A',
+    'status-ok': '#3CC48A',
+    'status-warn': '#F2A93B',
+    'status-critical': '#F97066',
+    'status-info': '#6E9BFF',
+    scrim: 'rgba(0, 0, 0, 0.62)',
+  },
 };
 
 /** Sterling Control: utility actions are independent of workspace/market identity. */
@@ -315,6 +334,16 @@ export const SDL_SPACE = { 1: 2, 2: 4, 3: 8, 4: 12, 5: 16, 6: 20, 7: 24, 8: 32, 
 
 export const SDL_RADIUS = { sm: 4, md: 8, lg: 14, full: 9999 };
 
+export const SDL_LAYOUT = {
+  'grid-min-compact': '180px',
+  'grid-min-regular': '240px',
+  'grid-min-wide': '320px',
+  'content-max': '1440px',
+  'content-readable': '72ch',
+  'page-gutter': 'clamp(16px, 3vw, 32px)',
+  'chart-min-height': '180px',
+} as const;
+
 /** Control heights; touch devices never go below `touch`. */
 export const SDL_CONTROL = { compact: 28, regular: 32, comfortable: 40, touch: 44 };
 
@@ -424,6 +453,7 @@ export function sdlCss(): string {
     ...Object.entries(SDL_FIXED_UI_COLORS).map(([name,value]): [string,string] => [`fixed-${name}`,value]),
     ...Object.entries(SDL_SPACE).map(([k, v]): [string, string] => [`space-${k}`, px(v)]),
     ...Object.entries(SDL_RADIUS).map(([k, v]): [string, string] => [`radius-${k}`, px(v)]),
+    ...Object.entries(SDL_LAYOUT),
     ...Object.entries(SDL_CONTROL).map(([k, v]): [string, string] => [`control-${k}`, px(v)]),
     ...Object.entries(SDL_ICON).map(([k, v]): [string, string] => [`icon-${k}`, px(v)]),
     ...Object.entries(SDL_ELEVATION).map(([k, v]): [string, string] => [`elevation-${k}`, v]),
@@ -439,17 +469,19 @@ export function sdlCss(): string {
     ...Object.entries(SDL_V3_CSS_COLORS).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, value]): [string, string] => [`v3-${name}`, value]),
     ...Object.entries(SDL_RGBA_COLORS).map(([name, value]): [string, string] => [`rgba-${name}`, value]),
   ];
-  const dark = ':root[data-theme="dark"], :root[data-theme="grey"]';
+  const dark = ':root[data-theme="dark"]';
+  const grey = ':root[data-theme="grey"]';
   const blocks = [
     '/* Generated from src/sdl/tokens.ts by `npm run sdl:tokens`. Do not edit by hand. */',
     `:root {\n${decls(scale)}\n${decls(Object.entries(SDL_COLOR.light))}\n  --sdl-accent: ${SDL_ACCENT.kite.light};\n}`,
     `${dark} {\n${decls(Object.entries(SDL_COLOR.dark))}\n  --sdl-accent: ${SDL_ACCENT.kite.dark};\n}`,
+    `${grey} {\n${decls(Object.entries(SDL_COLOR.grey))}\n  --sdl-accent: ${SDL_ACCENT.kite.dark};\n}`,
     ...Object.entries(SDL_ACCENT).flatMap(([ws, c]) => [
       `:root[data-workspace="${ws}"] {\n  --sdl-accent: ${c.light};\n}`,
       `:root[data-workspace="${ws}"]:is([data-theme="dark"], [data-theme="grey"]) {\n  --sdl-accent: ${c.dark};\n}`,
     ]),
     ':root {\n  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 10%, transparent);\n}',
-    `:is(${dark}) {\n  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 16%, transparent);\n}`,
+    `:is(${dark}, ${grey}) {\n  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 16%, transparent);\n}`,
     '@media (pointer: coarse) {\n  :root {\n    --sdl-control-default: var(--sdl-control-touch);\n  }\n}',
     ...Object.entries(SDL_CONTROL_COLOR).map(([mode, colors]) => `:root[data-appearance="sterling-control${mode === 'dark' ? '-dark' : ''}"] {\n${decls(Object.entries(colors))}\n  --sdl-control-regular: 36px;\n  --sdl-type-body-size: 14px;\n  --sdl-type-body-line: 20px;\n  --sdl-type-caption-size: 12px;\n  --sdl-type-caption-line: 16px;\n  --sdl-type-title-size: 18px;\n  --sdl-type-title-line: 26px;\n  --sdl-type-headline-size: 24px;\n  --sdl-type-headline-line: 32px;\n}`),
     ...Object.keys(SDL_TYPE).map(k => `.sdl-type-${k} {\n  font-size: var(--sdl-type-${k}-size);\n  line-height: var(--sdl-type-${k}-line);\n  font-weight: var(--sdl-type-${k}-weight);\n}`),

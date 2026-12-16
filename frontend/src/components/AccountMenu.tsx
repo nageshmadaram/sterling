@@ -8,7 +8,6 @@ import { Glyph } from '../art/glyphs/Glyph';
 import {useAppInstall} from '../store/useAppInstall';
 import {signOutThisBrowser} from '../utils/signOut';
 import {disconnectPushDevice} from './kite/PushSettings';
-import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import type {AccountSection} from './stellar/StellarAccountHeading';
 import {MobileSheetPanel} from './navigation/MobileSheetPanel';
 
@@ -30,7 +29,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const lightV2=appearance.settings.preset==='lightv2' && theme==='light';
-  const stellar=isActiveWorkbenchAppearance(appearance.settings.preset,theme) || lightV2;
+  const stellar=appearance.settings.interfaceMode==='new';
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');

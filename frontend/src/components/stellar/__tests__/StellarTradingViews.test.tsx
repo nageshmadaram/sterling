@@ -47,15 +47,18 @@ function show(node: React.ReactNode) {
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   return {...render(<QueryClientProvider client={client}>{node}</QueryClientProvider>),client};
 }
-it('filters order snapshots locally, resets empty results and retains the complete summary', () => {
+it('filters order snapshots locally, resets empty results and retains the status summary', () => {
   show(<OrdersPane/>);
-  expect(screen.getByLabelText('Order summary')).toHaveTextContent('All orders3');
+  expect(screen.getByLabelText('Order summary')).toHaveTextContent('Working1');
+  expect(screen.getByLabelText('Order summary')).not.toHaveTextContent('All orders');
+  expect(screen.getByRole('banner')).toHaveTextContent('Order ledger3');
   fireEvent.click(screen.getByRole('button',{name:'Working'}));
   expect(screen.getByRole('table')).toHaveTextContent('INFY'); expect(screen.getByRole('table')).not.toHaveTextContent('TCS');
   fireEvent.change(screen.getByRole('searchbox',{name:'Search orders'}),{target:{value:'TCS'}});
   expect(screen.getByText('No matching orders')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
-  expect(screen.getByRole('table')).toHaveTextContent('TCS'); expect(screen.getByLabelText('Order summary')).toHaveTextContent('All orders3');
+  expect(screen.getByRole('table')).toHaveTextContent('TCS');
+  expect(screen.getByLabelText('Order summary')).toHaveTextContent('Working1');
 });
 it('opens history by keyboard-accessible control and preserves order cancellation confirmation', () => {
   show(<OrdersPane/>);
@@ -79,7 +82,9 @@ it('never calls a failed broker read an empty order book', () => {
   fireEvent.click(screen.getByRole('button',{name:'Retry orders'}));expect(h.retry).toHaveBeenCalledOnce();
 });
 it('keeps position search, selectable exposure and a working filtered-empty reset', () => {
-  show(<PositionsPane/>); expect(screen.getByLabelText('Position summary')).toHaveTextContent('Open positions1');
+  show(<PositionsPane/>);
+  expect(screen.getByLabelText('Position summary')).toHaveTextContent('Open positions1');
+  expect(screen.getByLabelText('Position summary')).not.toHaveTextContent('Selected');
   fireEvent.click(screen.getByLabelText('Select INFY CNC')); expect(screen.getByRole('button',{name:'Exit Selected (1)'})).toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox',{name:'Search positions'}),{target:{value:'absent'}});expect(screen.getByText('No matching positions')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Clear search'}));expect(screen.getByRole('table')).toHaveTextContent('INFY');

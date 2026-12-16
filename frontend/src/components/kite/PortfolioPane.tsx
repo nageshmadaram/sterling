@@ -145,6 +145,7 @@ function AuthoriseHoldingsButton() {
     <button
       type="button"
       disabled={authorise.isPending}
+      data-stellar-variant="primary"
       onClick={() => authorise.mutate({}, { onSuccess: (result) => { if (result.authorise_url) window.open(result.authorise_url, '_blank', 'noopener'); } })}
       title="Authorise holdings via CDSL TPIN (eDIS)"
       style={{ background: COLORS.blue, color: 'var(--k-bg)', border: `1px solid ${COLORS.blue}`, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 11px', fontSize: 'var(--sdl-type-caption-size)', fontWeight: 500, cursor: authorise.isPending ? 'wait' : 'pointer', fontFamily: 'inherit' }}
@@ -479,7 +480,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
             <h2 className="portfolio-title">Positions <span>({positionResponse == null || positionsError ? '—' : positions.length})</span></h2>
             <div className="portfolio-tools">
               {selectedPos.size > 0 && (
-                <button type="button" onClick={exitSelected} disabled={exitingSelected} style={{ background: COLORS.red, color: 'var(--k-bg)', border: 0, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 11px', fontSize: 'var(--sdl-type-caption-size)', cursor: exitingSelected ? 'wait' : 'pointer', opacity: exitingSelected ? .65 : 1 }}>
+                <button type="button" data-stellar-variant="danger" onClick={exitSelected} disabled={exitingSelected} style={{ background: COLORS.red, color: 'var(--k-bg)', border: 0, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 11px', fontSize: 'var(--sdl-type-caption-size)', cursor: exitingSelected ? 'wait' : 'pointer', opacity: exitingSelected ? .65 : 1 }}>
                   {exitingSelected ? 'Exiting…' : `Exit Selected (${selectedPos.size})`}
                 </button>
               )}

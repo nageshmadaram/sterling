@@ -29,6 +29,8 @@ describe('SterlingWatchList Empty & Sync', () => {
     expect(container).not.toContainElement(menu);
     expect(menu).toHaveStyle({zIndex:100070});
     expect(screen.getByText('Option chain',{exact:true})).toBeInTheDocument();
+    expect(screen.getByRole('menuitem',{name:'Add to basket'})).toBeInTheDocument();
+    expect(screen.getByRole('menuitem',{name:'Remove from watchlist'})).toBeInTheDocument();
   });
   it('exposes dock-safe row actions and expands details from the keyboard', () => {
     localStorage.setItem('sterling.kite.watchlist.v1', JSON.stringify([

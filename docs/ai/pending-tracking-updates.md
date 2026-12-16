@@ -1626,3 +1626,171 @@ Validation: Source review only; no tests or builds run, and no runtime or deploy
 Update of the existing live To-do failed on2026-12-16 with `sqlite3.OperationalError: database is locked`. The item exists and remains in progress. Pending update: diagnosed hourly Snapback full-backup partials; implemented pinned SQLite snapshot, bounded copy deadline, whole-package admission before attempts, and dated capture-budget reservation. Existing partials and raw evidence preserved. Local64backup/restore/growth checks passed before whole-package preflight addition; final tests/publication/deployment remain pending. Reconcile this update and read back after the runtime is available.
 
 Reconciled on2026-12-16: saved To-do `1dced5301139` was successfully updated and read back after deployment `91ed8d5f577745890b38ae8f9fd828d39e45e8c2` (PR1064). Status: `reconciled`. All95final checks passed locally and on InstaBox. Existing partial backups remain present; current live allocation admission protects the1GiBcapture budget. The earlier failed update above remains as history.
+## New and Classic Sterling interface — 16 December 2026
+
+- Status: pending; local implementation and validation complete. Live KITE > To-do reconciliation remains unavailable.
+- Branch: `main`.
+- Goal: let each user choose the New or Classic Sterling UI independently of the selected theme, with a reversible and persisted preference.
+- Scope: frontend appearance migration, shell/layout routing, Profile > Appearance selector, mobile interface switches, page transitions, tests and product/design documentation. No authentication, authorization, broker, order, risk or trading behavior changes.
+- Blocker: the authenticated Sterling operator backend/runtime is not attached, so a real KITE > To-do item cannot be created or read back.
+- Plan:
+  1. Persist `interfaceMode` with legacy-theme migration so current users keep their effective shell.
+  2. Add accessible New/Classic cards in Profile > Appearance and mobile shortcuts, guarding unsaved settings drafts.
+  3. Decouple the shell and layout from theme selection while preserving the chosen palette; add reduced-motion-aware page transitions.
+  4. Run focused frontend tests and the production build; reconcile with KITE > To-do when its runtime is available.
+- Verification:
+  1. `npm test -- --run src/appearance/appearance.test.tsx src/pages/__tests__/WorkspaceRouter.test.tsx`.
+  2. `npm run build`.
+  3. Once the operator runtime is available, create/update and read back the real KITE > To-do item.
+- Validation: 77 focused tests passed across 2 files; the frontend type-check and production build passed. Browser-only visual inspection could not pass authentication because the local backend returned 502 for `/api/v1/auth/me`. No live order or broker action was performed.
+
+```sterling-work-record
+{
+  "id": "pending:sterling-interface-editions-20261216",
+  "status": "pending",
+  "title": "Add reversible New and Classic Sterling interface editions",
+  "branch": "main",
+  "goal": "Let each user choose a complete New or Classic Sterling layout, independent from their theme, with saved selection and no loss of existing shell choice.",
+  "scope": "Appearance preference and migration, WorkspaceRouter/KITE/media/account shell selection, Profile > Appearance, mobile navigation, responsive tokens, reduced-motion-aware page transitions, focused tests and docs. Presentation only; no trading controls, authorization, broker or order logic.",
+  "blocker": "The live authenticated Sterling operator backend/runtime is not attached, so KITE > To-do create/update and read-back cannot be verified.",
+  "plan": [
+    "Persist interfaceMode and migrate older saved appearances from their effective pre-existing shell.",
+    "Add accessible Profile > Appearance edition cards and mobile shortcuts, protecting unsaved settings drafts.",
+    "Select shell/layout by interface mode rather than theme; keep palette and motion preferences independent.",
+    "Validate migration, switching, responsive route selection, frontend tests and production build; reconcile the actual tracker item when available."
+  ],
+  "verification": [
+    "Run the focused appearance and WorkspaceRouter test files.",
+    "Run the frontend type-check and production build.",
+    "When the authenticated runtime is available, find or create the KITE > To-do item, save the goal and checks, then read back the real saved identifier."
+  ],
+  "validation": [
+    "The focused appearance and WorkspaceRouter suites passed: 77 tests across 2 files. The frontend type-check and production build succeeded.",
+    "Local browser rendering reached the Sterling app, but visual inspection was blocked by the unavailable backend returning 502 for /api/v1/auth/me.",
+    "No broker, order, risk or production state was accessed or changed."
+  ],
+  "reconciliation": "When the operator runtime is accessible, search KITE > To-do for this goal, create or update the matching real item, read back its saved ID, then replace this pending status with the actual reconciliation result. Do not invent an ID."
+}
+```
+
+## Arc strategy and backtest reliability RCA — 25 November 2026
+
+## Focused Sterling New interface — 16 December 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-focused-new-interface-20261216",
+  "status": "pending",
+  "title": "Implementing the focused Sterling New interface",
+  "branch": "main",
+  "goal": "Apply the approved quieter prototype to Sterling's New interface, reducing visible controls, repeated copy and card framing while preserving account data, navigation and safety states.",
+  "scope": "StellarKiteLayout, StellarDashboard, StellarKitePulse, PositionsPane, OrdersPane, PortfolioPane, SterlingWatchList, KiteActionButtons, EngineToolbar, AdaptiveEdgeRightSidebar, Profile > Appearance and navigation settings, Help/About surfaces, Administration tier disclosure, Releases navigation styling and focused UI tests. Classic edition, trading behavior, authorization and broker operations remain unchanged.",
+  "blocker": "No configured Sterling tracker runtime exists at /root/.local/share/sterling/runtimes, so KITE > To-do cannot be updated or read back in this environment.",
+  "plan": [
+    "Simplify the New KITE shell: remove duplicate ticker copy and collapse secondary view controls behind one menu.",
+    "Reduce the overview to three key metrics, market history and portfolio, with secondary analytics available on demand.",
+    "Keep safety, connection, freshness and error states accurate and discoverable; leave Classic and trading behavior unchanged.",
+    "Run the smallest relevant UI tests and frontend build, then reconcile this record with the live tracker when its runtime is available.",
+    "Complete the prototype route audit at mobile and desktop widths, then continue auditing New-only production modules for alignment and repeated UI noise."
+  ],
+  "verification": [
+    "1. Open Profile > Appearance and select New; expect three key figures, NIFTY 50 history, portfolio and visible execution safeguards.",
+    "2. Navigate to Positions, Orders and Holdings; expect each existing module and its actions to remain available.",
+    "3. Open More account and market data; expect capital, movers and calendar details to be available.",
+    "4. At 390 px, confirm the Holdings title and rows align without horizontal overflow; switch to Classic and back to confirm the saved edition.",
+    "5. Click through Positions, Orders, Holdings, Watchlist, Signals, Profile and Help at phone and desktop widths; expect clear heading-to-content alignment and no horizontal overflow."
+  ],
+  "validation": [
+    "Focused dashboard, preference, trading-view, portfolio-exit, watchlist and signal-navigation suites passed: 59 tests across 6 files.",
+    "The frontend production build succeeded. Vite reported a large-chunk advisory for KiteRuntime.",
+    "All eight prototype routes were inspected at 390 px and 1440 px; page headings and route content align, with no horizontal overflow.",
+    "Production ledger summaries and table wrappers are flatter; the redundant selected-position metric and repeated order-count copy were removed without changing trade handlers.",
+    "New watchlist rows keep Buy, Sell and More visible, with chart, depth, ticker, basket and removal actions available in the keyboard-focusable More menu; Classic keeps its quick actions.",
+    "New signal tabs use readable title case; Classic retains uppercase labels and all strategy-selection behavior.",
+    "Profile > Appearance explains New and Classic in plain language and removes the duplicate nested heading in New while retaining it in Classic.",
+    "New Profile navigation settings no longer repeat the section title; the explanation about hidden shortcuts remains visible.",
+    "New Profile sessions keeps one heading while preserving the explicit sign-out context and actions.",
+    "Embedded Help/About pages use the New shell's existing header rather than repeating the SterlingHQ brand; Classic keeps its route breadcrumbs.",
+    "New Releases tabs use a simple underline instead of a boxed button group; route and deep-link behavior is unchanged.",
+    "New Administration keeps tier counts and their draft-safe shortcuts available in a collapsed native disclosure; the tier filter stays visible, and Classic retains the full row.",
+    "Focused Profile, appearance, navigation and Help regressions passed: 50 tests across 4 files; Releases tests passed 9/9.",
+    "Administration and Releases regressions passed: 27 tests across 2 files.",
+    "The production build succeeds; Vite reports the existing large KiteRuntime chunk advisory.",
+    "The local Sterling preview could not authenticate because /api/v1/auth/me returned HTTP 502; live New/Classic UI inspection remains blocked.",
+    "No broker, order, risk or production state was accessed or changed.",
+    "Production visual verification remains blocked by the auth API failure; source-level changes and focused tests are verified."
+  ],
+  "reconciliation": "When the Sterling tracker runtime is available, find or create the actual KITE > To-do item, save the implementation and verification details, read back its real ID, and update this record to reconciled without deleting its history."
+}
+```
+
+User summary: Simplify the New Sterling workspace to match the approved Focus prototype.
+User detail: Remove duplicated market/status copy and reduce the visible view and density controls.
+User detail: Focus the overview on key account figures, market history and portfolio, with secondary analytics available on demand.
+Why it matters: Traders can scan important information faster without losing navigation, account-state visibility or existing trading safeguards.
+Delivery status: Local implementation and verification are complete on `main`; uncommitted and not deployed.
+Verification: 1. Open Profile > Appearance and choose New; confirm three figures, NIFTY 50 history, portfolio and visible execution safeguards. 2. Open Positions, Orders and Holdings; confirm their actions remain. 3. Open More account and market data; confirm secondary details. 4. At 390 px, confirm Holdings title/rows align and no horizontal overflow; switch to Classic and back. 5. Click through Positions, Orders, Holdings, Watchlist, Signals, Profile and Help on phone and desktop; confirm headings and content align without overflow.
+Validation: 59 earlier New-interface tests passed across 6 files; follow-up Profile, navigation and Help tests passed 50/50 across 4 files; Administration and Releases passed 27/27 across 2 files. The production build succeeded with the existing KiteRuntime chunk-size advisory. All eight prototype routes were inspected at 390 px and 1440 px with aligned headings and no horizontal overflow. Production visual inspection remains blocked because authentication returned HTTP 502.
+
+
+## Sterling UI, performance and data transport upgrade — 16 December 2026
+
+- Status: PR #1073 open for review; not merged or deployed.
+- Branch: `feature/sterling-ui-data-transport-upgrade`.
+- PR: https://github.com/nageshmadaram/sterling/pull/1073
+- Commits: `6378c29ac`, `16d377253`, `b5a60259f`, and `27b2040ca`.
+- Goal: combine the selectable Sterling UI redesign and request-churn improvements with authenticated replay streaming and cancellable data reads.
+- Scope: existing UI/performance commit `6378c29ac` plus replay SSE parsing/reconnect/fallback, shared raw-response transport, request cancellation, and selected Query cancellation call sites. No trading logic, authorization policy, broker/order behavior, or live execution changes.
+- Blocker: no configured Sterling tracker runtime exists at `/root/.local/share/sterling/runtimes`, so KITE > To-do create/update and read-back cannot be verified.
+- Plan:
+  1. Preserve the committed New/Classic interface selection, shared design system, and prior polling/session retry improvements.
+  2. Route authenticated simulation events through the shared API client without placing credentials in URLs; add chunk-safe SSE parsing, bounded reconnects, and polling fallback.
+  3. Abort replay streams on tab suspension, replay state changes, and unmount; pass query cancellation signals through selected admin, settings, alerts, and trading-control reads.
+  4. Run focused frontend tests, the production build, and diff checks; open a PR without merging or deploying.
+- Verification:
+  1. In an authenticated Sterling build, open Profile > Appearance and switch between New and Classic; expect each layout and selected theme to remain independently selectable.
+  2. Start a simulation replay with stream support enabled; expect progress and ledger updates over the authenticated event stream, with polling fallback if the stream disconnects.
+  3. Hide and restore the browser tab during replay; expect the stream to stop while hidden and the foreground state to resync without duplicate ledger rows.
+  4. Navigate away from admin/settings/alerts reads; expect obsolete requests to receive cancellation rather than finish in the background.
+  5. Treat this PR as review-only until separately merged and deployed; no live trading or broker action is part of verification.
+- Validation: 23 focused tests passed across 7 files; frontend TypeScript and production build passed; `git diff --check` passed. Vite emitted its existing config-loader advisory. No final authenticated browser check, PR CI result, merge, or deployment is claimed.
+
+```sterling-work-record
+{
+  "id": "pending:sterling-ui-data-transport-20261216",
+  "status": "pending",
+  "title": "Upgrade Sterling UI, performance and data transport",
+  "branch": "feature/sterling-ui-data-transport-upgrade",
+  "goal": "Deliver the reversible New/Classic Sterling redesign, reduce avoidable request churn, and improve authenticated replay updates and cancellation without changing trading authorization or order behavior.",
+  "scope": "Existing commit 6378c29ac for UI, shared styles, interface selection and polling/session retry improvements; current frontend API transport, SSE parser and replay lifecycle; selected React Query cancellation call sites and focused tests. No backend, broker, order, risk or live-entry changes.",
+  "blocker": "No configured Sterling tracker runtime exists at /root/.local/share/sterling/runtimes, so KITE > To-do create/update and read-back cannot be verified.",
+  "plan": [
+    "Include the existing UI/performance commit and finish the authenticated fetch-based replay SSE migration.",
+    "Keep stream parsing bounded, reconnect with backoff, use delta polling as fallback, and abort on hide, state change and unmount.",
+    "Pass query abort signals into selected frequently refreshed or prefetched reads without mechanically rewriting unrelated call sites.",
+    "Run the focused frontend tests and production build, then open a review-only PR and reconcile the live tracker when its runtime is available."
+  ],
+  "verification": [
+    "1. In an authenticated Sterling build, switch New and Classic in Profile > Appearance and confirm each preserves the selected theme.",
+    "2. Run an authenticated simulation replay with streaming enabled; expect progress and ledger updates, with polling fallback after a stream failure.",
+    "3. Hide then restore the tab; expect stream cancellation while hidden and one foreground resync without duplicate rows.",
+    "4. Navigate away from selected admin/settings/alerts reads; expect obsolete query requests to abort.",
+    "5. Confirm the PR remains unmerged and undeployed until separately reviewed, merged and published."
+  ],
+  "validation": [
+    "Seven focused frontend test files passed: 23 tests, including SSE parsing, API abort propagation, replay stream frame handling and cleanup.",
+    "Frontend TypeScript and production build passed; Vite reported its existing config-loader advisory.",
+    "git diff --check passed. No final authenticated browser inspection, PR CI result, merge or deployment is claimed."
+  ],
+  "reconciliation": "When the operator runtime is accessible, search KITE > To-do for this goal, create or update the real item with branch, PR URL, commits, verification and release details, read back its genuine saved ID, then preserve this record and mark it reconciled."
+}
+```
+
+User summary: Sterling now pairs a reversible New/Classic interface with more reliable, lower-churn data updates.
+User detail: Authenticated replay events use a shared fetch stream with safe parsing, reconnect backoff, polling fallback and lifecycle cancellation.
+User detail: Selected settings, admin, alert and trading-control reads now cancel when no longer needed.
+Why it matters: Operators get fresher replay state with fewer unnecessary requests while existing trading safeguards remain unchanged.
+
+Delivery status: PR preparation on `feature/sterling-ui-data-transport-upgrade`; not merged or deployed.
+Verification: 1. Switch New/Classic in Profile > Appearance and confirm theme independence. 2. Start an authenticated simulation replay and confirm streamed progress, then hide/restore the tab and confirm clean resync. 3. Navigate away from selected reads and confirm obsolete requests cancel.
+Validation: 23 focused tests passed across 7 files; frontend TypeScript, production build and `git diff --check` passed. The production build reported an existing Vite config-loader advisory. Authenticated browser verification and deployment remain pending.

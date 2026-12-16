@@ -28,11 +28,10 @@
 .stellar-app .st-section-tabs [aria-selected=true] {background:var(--accent-soft);border-color:color-mix(in srgb,var(--st-accent) 20%,var(--border-subtle));color:var(--st-accent)}
 .stellar-app .st-section-tabs button:hover {border-color:var(--border-default);color:var(--text-primary)}
 .stellar-app .st-summary-strip {
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;margin:0 0 20px;
-  border:1px solid var(--border-subtle);border-radius:var(--st-control-radius);background:var(--bg-card);overflow:hidden;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px clamp(20px,3vw,34px);margin:0 0 20px;
+  border:0;border-radius:0;background:transparent;overflow:visible;
 }
-.stellar-app .st-summary-strip>div {min-width:0;padding:18px 20px;border-inline-end:1px solid var(--border-subtle)}
-.stellar-app .st-summary-strip>div:last-child {border-inline-end:0}
+.stellar-app .st-summary-strip>div {min-width:0;padding:10px 0;border:0}
 .stellar-app .st-summary-strip dt {font:600 var(--st-type-caption)/1.5 var(--st-font);letter-spacing:.07em;text-transform:uppercase;color:var(--text-muted)}
 .stellar-app .st-summary-strip dd {margin:8px 0 0;font:500 clamp(18px,1.6vw,24px)/1.35 var(--st-mono);font-variant-numeric:tabular-nums;letter-spacing:-.035em;overflow-wrap:anywhere}
 .stellar-app .st-summary-strip p {margin:6px 0 0;font:400 var(--st-type-caption)/1.5 var(--st-font);color:var(--text-muted)}
@@ -45,19 +44,20 @@
 .stellar-app .st-ledger-title {display:flex;align-items:center;gap:10px;min-width:0}
 .stellar-app .st-ledger-title h2 {margin:0;font-size:var(--st-type-callout);font-weight:650;letter-spacing:-.02em}
 .stellar-app .st-ledger-actions,.stellar-app .portfolio-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px!important;min-width:0}
-.stellar-app .st-ledger-actions>button,.stellar-app .portfolio-tools>button {
-  min-height:var(--st-control-height);border:1px solid var(--border-default)!important;border-radius:var(--st-control-radius)!important;
-  padding:6px 10px!important;font-size:var(--st-type-body)!important;line-height:1.4;
+.stellar-app .mw-actions :is([data-kite-action=chart],[data-kite-action=depth],[data-kite-action=delete],[data-kite-action=basket],[data-kite-action=ticker],[data-kite-action=add]) {display:none!important}
+.stellar-app .st-ledger-actions>button:not([data-stellar-variant]),.stellar-app .portfolio-tools>button:not([data-stellar-variant]) {
+  min-height:var(--st-control-height);border:0!important;border-radius:0!important;
+  padding:6px 2px!important;font-size:var(--st-type-body)!important;line-height:1.4;
 }
-.stellar-app .st-ledger-actions>button:hover,.stellar-app .portfolio-tools>button:hover {border-color:var(--border-strong)!important}
+.stellar-app .st-ledger-actions>button:not([data-stellar-variant]):hover,.stellar-app .portfolio-tools>button:not([data-stellar-variant]):hover {background:var(--bg-subtle)!important}
 .stellar-app .st-search-field,.stellar-app .st-ledger-actions>input,.stellar-app .portfolio-search input {
-  width:clamp(160px,20vw,270px)!important;max-width:100%;min-height:var(--st-control-height);height:auto!important;
+  width:clamp(150px,15vw,220px)!important;max-width:100%;min-height:var(--st-control-height);height:auto!important;
   border:1px solid var(--border-default)!important;border-radius:var(--st-control-radius)!important;
   padding:7px 10px!important;background:var(--bg-subtle);color:var(--text-primary);font:var(--st-type-body)/1.4 var(--st-font)!important;
 }
 .stellar-app .portfolio-search input {padding-left:30px!important}
 .stellar-app .st-ledger-filters {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 0 16px;color:var(--text-muted);font-size:var(--st-type-caption)}
-.stellar-app .st-ledger-scroll,.stellar-app .portfolio-table-scroll {width:100%;min-width:0;max-width:100%;overflow:auto;overscroll-behavior-inline:contain;border:1px solid var(--border-subtle);border-radius:var(--st-control-radius);scrollbar-width:thin}
+.stellar-app .st-ledger-scroll,.stellar-app .portfolio-table-scroll {width:100%;min-width:0;max-width:100%;overflow:auto;overscroll-behavior-inline:contain;border:0;border-radius:0;scrollbar-width:thin}
 .stellar-app .st-ledger-table {width:100%;border-collapse:separate!important;border-spacing:0;background:var(--bg-card);font-variant-numeric:tabular-nums;text-align:left}
 .stellar-app .st-ledger-table :is(th,td) {padding:var(--st-ledger-pad-y) var(--st-ledger-pad-x)!important;border-bottom:1px solid var(--border-subtle)!important;line-height:1.5}
 .stellar-app .st-ledger-table thead th {position:sticky;top:0;z-index:1;white-space:nowrap;background:var(--bg-subtle);font:600 var(--st-type-caption)/1.5 var(--st-font)!important;letter-spacing:.065em;text-transform:uppercase;color:var(--text-secondary)}
@@ -236,9 +236,6 @@
   .stellar-app .st-mf-page>.st-artifact-card:nth-child(3) {grid-column:auto}
   .stellar-app .st-backtest-config {width:280px!important}
   .stellar-app .st-summary-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stellar-app .st-summary-strip>div {border-bottom:1px solid var(--border-subtle)}
-  .stellar-app .st-summary-strip>div:nth-child(2n) {border-inline-end:0}
-  .stellar-app .st-summary-strip>div:nth-last-child(-n+2) {border-bottom:0}
   .stellar-app .st-funds-grid {grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:760px) {
@@ -250,7 +247,7 @@
   .stellar-app .st-ledger-toolbar {align-items:flex-start;gap:12px}
   .stellar-app .st-ledger-actions {width:100%}
   .stellar-app .st-ledger-actions>input {flex:1;width:auto!important;min-width:160px}
-  .stellar-app .st-summary-strip>div {padding:14px}
+  .stellar-app .st-summary-strip>div {padding:8px 0}
   .stellar-app .st-summary-strip dd {font-size:var(--st-type-title)}
   .stellar-app .st-ledger-context {align-items:flex-start}
   .stellar-app .st-ledger-context>span:last-child {max-width:100%}

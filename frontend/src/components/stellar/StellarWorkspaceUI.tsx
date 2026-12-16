@@ -35,7 +35,7 @@ export function StellarSummary({label, items}: {label: string; items: readonly S
 }
 
 export function StellarToolbar({title, count, children}: {title: string; count?: ReactNode; children?: ReactNode}) {
-  return <header className="st-ledger-toolbar"><div className="st-ledger-title"><span className="st-index">01</span>
+  return <header className="st-ledger-toolbar"><div className="st-ledger-title">
     <h2>{title}</h2>{count !== undefined && <StellarBadge>{count}</StellarBadge>}</div><div className="st-ledger-actions">{children}</div></header>;
 }
 

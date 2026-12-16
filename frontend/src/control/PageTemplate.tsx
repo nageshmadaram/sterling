@@ -1,7 +1,8 @@
 import {useId,type ReactNode} from 'react';
+import {PageHeader as SharedPageHeader, type PageHeaderProps} from '../sdl/components';
 export type PageKind = 'overview'|'resources'|'detail'|'analysis'|'trading'|'settings'|'setup'|'directory'|'media'|'activity'|'recovery';
-export function PageHeader({title,description,context,actions}:{title:string;description:string;context?:ReactNode;actions?:ReactNode}) {
-  return <header className="control-page-header"><div>{context&&<div className="control-page-context">{context}</div>}<h1>{title}</h1><p>{description}</p></div>{actions&&<div className="control-page-actions">{actions}</div>}</header>;
+export function PageHeader(props: PageHeaderProps) {
+  return <SharedPageHeader {...props} className={['control-page-header', props.className].filter(Boolean).join(' ')}/>;
 }
 /** Composition only: domain components retain their subscriptions, drafts and action handlers. */
 export function PageTemplate({kind,title,description,context,actions,children,aside}:{kind:PageKind;title:string;description:string;context?:ReactNode;actions?:ReactNode;children:ReactNode;aside?:ReactNode}) {

@@ -9,12 +9,11 @@ export type InformationPage = 'about'|'help';
 export function SterlingInformationPage({page,embedded=false,onBack,onHome,showBreadcrumb=false}:{page:InformationPage;embedded?:boolean;onBack?:()=>void;onHome?:()=>void;showBreadcrumb?:boolean}) {
   const about=page==='about';
   return <main id="sterling-main" className="sx-information">
-    <header className="sx-info-header">
+    {(!embedded || showBreadcrumb) && <header className="sx-info-header">
       {embedded
-        ? (showBreadcrumb?<RouteBreadcrumbs items={[{label:'Home',onSelect:onHome||onBack},{label:about?'About':'Help'}]}/>:
-          <span className="sx-public-brand"><SterlingLogo size={29}/><span>SterlingHQ</span></span>)
+        ? <RouteBreadcrumbs items={[{label:'Home',onSelect:onHome||onBack},{label:about?'About':'Help'}]}/>
         : <><a className="sx-public-brand" href="/" aria-label="SterlingHQ home"><SterlingLogo size={29}/><span>{BRAND_NAME}</span></a><a className="sx-info-signin" href="/login">Open SterlingHQ <span aria-hidden="true">↗</span></a></>}
-    </header>
+    </header>}
     <article className="sx-info-content">
       <p className="sx-eyebrow">{about?'ABOUT THE EXPERIENCE':'HELP & ACCOUNT ACCESS'}</p>
       <h1>{about?'A space that adapts to you.':'Find your way back in.'}</h1>

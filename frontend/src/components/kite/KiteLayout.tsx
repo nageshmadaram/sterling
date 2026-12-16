@@ -1,12 +1,11 @@
 import {useApplicationSidebarHost} from '../../hooks/useApplicationSidebarHost';
 import {KiteSidebarNavigation} from './KiteSidebarNavigation';
-import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
-import {useStore} from '../../store/useStore';
 import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import {MobilePullToRefresh} from './MobilePullToRefresh';
+import {InterfaceModeButton} from '../InterfaceModeButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -310,12 +309,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const deliveryPage = activeNav === 'pr-report' || activeNav === 'release-tracker';
   const enhanced=useInterfaceGuidelines();
-  const stellarPreset=useAppearance(state=>state.settings.preset);
-  const stellarBase=useStore(state=>state.theme);
-  const stellarNavigation=isActiveWorkbenchAppearance(stellarPreset,stellarBase);
-  // LightV2 supplies its own accessible drawer; the classic activity rail would
-  // duplicate its primary navigation and consume horizontal workspace width.
-  const lightV2Navigation=stellarPreset==='lightv2'&&stellarBase==='light';
+  const stellarNavigation=useAppearance(state=>state.settings.interfaceMode==='new');
   const applicationSidebar=useApplicationSidebarHost(stellarNavigation);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
@@ -418,12 +412,6 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   useMobileBackLayer(instrumentSearchOpen,()=>setInstrumentSearchOpen(false),'instrument-search');
   useEffect(() => { if(instrumentSearchOpen) requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[aria-label="Search instruments"] input')?.focus()); }, [instrumentSearchOpen]);
   const [customizeLayoutOpen, setCustomizeLayoutOpen] = useState(false);
-  useEffect(()=>{
-    if(!lightV2Navigation)return;
-    const open=()=>setCustomizeLayoutOpen(true);
-    window.addEventListener('sterling-kite-customize-layout',open);
-    return()=>window.removeEventListener('sterling-kite-customize-layout',open);
-  },[lightV2Navigation]);
   useMobileBackLayer(commandPaletteOpen,()=>setCommandPaletteOpen(false),'command-palette');
   useMobileBackLayer(customizeLayoutOpen,()=>setCustomizeLayoutOpen(false),'layout-options');
 
@@ -928,7 +916,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
         onNavigate={onNavClick} onOpenSearch={()=>setCommandPaletteOpen(true)}
         onOpenLayout={()=>setCustomizeLayoutOpen(true)}/>,applicationSidebar)}
       {/* Standalone and classic workspaces retain their compact navigation. */}
-      {!applicationSidebar && !lightV2Navigation && activityRailVisible && !mobile && (
+      {!applicationSidebar && activityRailVisible && !mobile && (
         <KiteActivityRail
           activeNav={activeNav}
           onNavClick={onNavClick}
@@ -1081,6 +1069,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
             ) : null}
             <KiteFooterStatus onOpenSession={() => toggleKiteStatusCard()} />
             {mobile && <MobileBottomBarSettingsButton />}
+            {mobile && <InterfaceModeButton className="kw-dock-chip mobile-footer-interface-switch" />}
             <span style={{ width: 1, height: 14, background: 'var(--k-border)', flexShrink: 0 }} />
             <ReplayFooterChip />
           </div>
@@ -1190,7 +1179,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
         layout={layout}
         onUpdateLayout={setLayout}
         activityRailVisible={activityRailVisible}
-        activityRailAvailable={!applicationSidebar && !lightV2Navigation}
+        activityRailAvailable={!applicationSidebar}
         onToggleActivityRail={() => {
           setActivityRailVisible((v) => {
             const next = !v;

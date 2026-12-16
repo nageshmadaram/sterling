@@ -239,11 +239,10 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
             {label:'Gross P&L',value:response == null || error ? '—' : money(totalPnl),detail:'All positions · before charges',tone:response == null || error ? 'neutral' : totalPnl > 0 ? 'positive' : totalPnl < 0 ? 'negative' : 'neutral'},
             {label:'Open positions',value:response == null || error ? '—' : openRows.length,detail:'Non-zero quantity'},
             {label:'Closed positions',value:response == null || error ? '—' : closedRows.length,detail:'Included in this snapshot'},
-            {label:'Selected',value:selected.size,detail:'Open positions only'},
           ]}/>
-          <div className="st-ledger-context"><StellarSnapshot updatedAt={dataUpdatedAt} hasData={response != null} error={error} fetching={isFetching}/><span>Quantities and P&amp;L follow the connected book</span></div>
+          <div className="st-ledger-context"><StellarSnapshot updatedAt={dataUpdatedAt} hasData={response != null} error={error} fetching={isFetching}/></div>
           <StellarToolbar title="Position ledger" count={response == null || error ? '—' : rows.length}>
-            {selected.size > 0 && <button disabled={exiting} onClick={exitSelected} style={{ border: 0, borderRadius: 'var(--sdl-radius-sm)', background: C.red, color: 'var(--k-bg)', padding: '5px 10px', fontSize: 'var(--sdl-type-caption-size)', cursor: exiting ? 'wait' : 'pointer' }}>{exiting ? 'Exiting…' : `Exit Selected (${selected.size})`}</button>}
+            {selected.size > 0 && <button data-stellar-variant="danger" disabled={exiting} onClick={exitSelected} style={{ border: 0, borderRadius: 'var(--sdl-radius-sm)', background: C.red, color: 'var(--k-bg)', padding: '5px 10px', fontSize: 'var(--sdl-type-caption-size)', cursor: exiting ? 'wait' : 'pointer' }}>{exiting ? 'Exiting…' : `Exit Selected (${selected.size})`}</button>}
             <input name="position-search" aria-label="Search positions" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 125, height: 27, border: `1px solid ${C.border}`, borderRadius: 'var(--sdl-radius-sm)', padding: '4px 8px', fontSize: 'var(--sdl-type-caption-size)' }} />
             <button disabled={response == null || !!error} onClick={() => setAnalyticsOpen(true)} style={{ border: 0, background: 'transparent', color: response == null || error ? C.muted : C.blue, fontSize: 'var(--sdl-type-caption-size)', cursor: response == null || error ? 'not-allowed' : 'pointer' }}>Analyze</button>
             <button onClick={() => setSettingsOpen(true)} style={{ border: 0, background: 'transparent', color: C.muted, fontSize: 'var(--sdl-type-caption-size)', cursor: 'pointer' }}>Settings</button>

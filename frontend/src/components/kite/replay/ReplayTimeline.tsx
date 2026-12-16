@@ -290,7 +290,7 @@ export function ReplayTimeline() {
           />
         ))}
 
-        <span className="rd-timeline-fill" style={{ width: `${shown}%` }} aria-hidden="true" />
+        <span className="rd-timeline-fill" style={{ transform: `scaleX(${shown / 100})` }} aria-hidden="true" />
 
         <span className="rd-events" aria-hidden="true">
           {dots.map((d) => (

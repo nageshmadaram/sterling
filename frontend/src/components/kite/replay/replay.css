@@ -279,9 +279,12 @@
 .rd-timeline-fill {
   position: absolute;
   left: 0; top: 0; bottom: 0;
+  width: 100%;
   background: color-mix(in srgb, var(--k-cyan) 30%, transparent);
   border-right: 1px solid color-mix(in srgb, var(--k-cyan) 55%, transparent);
-  transition: width var(--rd-dur-instant) linear;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--rd-dur-instant) linear;
   pointer-events: none;
 }
 .rd-timeline[data-scrubbing="true"] .rd-timeline-fill { transition: none; }
@@ -1655,7 +1658,7 @@ filters {
   font-size: 10px;
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--rd-dur-fast) ease;
+  transition: background-color var(--rd-dur-fast) ease, border-color var(--rd-dur-fast) ease, color var(--rd-dur-fast) ease;
 }
 
 .rd-inline-drop-btn:hover:not(:disabled) {
@@ -1806,7 +1809,7 @@ filters {
   background: transparent;
   color: var(--k-dim);
   cursor: pointer;
-  transition: all var(--rd-dur-fast, 120ms) ease;
+  transition: background-color var(--rd-dur-fast, 120ms) ease, color var(--rd-dur-fast, 120ms) ease, box-shadow var(--rd-dur-fast, 120ms) ease;
 }
 
 .rd-drop-mode-btn:hover {

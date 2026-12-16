@@ -3,6 +3,7 @@ import {useExperienceOptions, canOpenKiteNavigation, type MobileBarId} from '../
 import {useKiteSettings} from '../../store/useKiteSettings';
 import {NavigationIcon} from '../kite/NavigationIcon';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {InterfaceModeButton} from '../InterfaceModeButton';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import {useStellarPreferences} from './stellarPreferences';
 import type {StellarDestination} from './StellarAppShell';
@@ -79,6 +80,7 @@ export function MobileWorkspaceNavigation({
       aria-current={activeKite(id)?'page':undefined}>
       <NavigationIcon id={id} size={19}/><span>{SCREENS[id]||id}</span>
     </button>)}
+    {canKite && <InterfaceModeButton className="st-utility-mobile-nav-mode"/>}
     {!canKite && granted.map(workspace=><button key={workspace} type="button"
       onClick={()=>onNavigate(workspace)}
       aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>

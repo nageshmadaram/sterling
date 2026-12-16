@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
 import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
+import {requestInterfaceModeChange} from '../../appearance/interfaceMode';
 import { useStore } from '../../store/useStore';
 import { MERIDIAN_ACCENT_IDS, MERIDIAN_ACCENT_LABELS } from '../../styles/meridianTheme';
 
@@ -28,9 +29,30 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   useEffect(() => { if (preview) return () => previewTrigger.current?.focus(); }, [preview]);
   const current = THEME_PRESETS.find(p => p.id === settings.preset && p.dark === (base !== 'light'));
   const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', accent: '', background: 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
+  const chooseInterface = (mode:'classic'|'new') => {
+    if(requestInterfaceModeChange(mode)) setMessage(`${mode === 'new' ? 'New' : 'Classic'} interface selected.`);
+  };
+  const isNewEmbedded = embedded && settings.interfaceMode === 'new';
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
-    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    {!isNewEmbedded && <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE), and the default palette, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic palette ${base}`} · selected</span></header>}
+    <section className="appearance-setting-group" aria-labelledby="appearance-interface-group">
+      <header><h3 id="appearance-interface-group">Choose your interface</h3><p>Switch any time. Your theme and workspace data stay unchanged.</p></header>
+      <div className="appearance-version-grid" role="group" aria-label="Interface version">
+        {([
+          {mode:'new',title:'New interface',description:'Focused workspaces with command search and responsive navigation.'},
+          {mode:'classic',title:'Classic interface',description:'The familiar Sterling layout and navigation.'},
+        ] as const).map(option=><button key={option.mode} type="button" className="appearance-version-option"
+          aria-label={option.title} aria-pressed={settings.interfaceMode===option.mode}
+          onClick={()=>chooseInterface(option.mode)}>
+          <span className={`appearance-version-preview appearance-version-preview-${option.mode}`} aria-hidden="true">
+            <i/><i/><i/><i/><i/>
+          </span>
+          <span className="appearance-version-copy"><strong>{option.title}</strong><small>{option.description}</small></span>
+          <span className="appearance-version-state">{settings.interfaceMode===option.mode?'Current':'Choose'}</span>
+        </button>)}
+      </div>
+    </section>
     <fieldset className="appearance-start-screen">
       <legend>After sign-in</legend>
       <p>Choose your starting screen. This choice saves with your account.</p>
@@ -59,7 +81,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
     </article>)}</div>
     </section>
     <section className="appearance-setting-group" aria-labelledby="appearance-preferences-group">
-      <header><h3 id="appearance-preferences-group">Typography, motion & surfaces</h3><p>These presentation preferences follow the current theme.</p></header>
+      <header><h3 id="appearance-preferences-group">Typography, motion & surfaces</h3><p>These presentation preferences follow the selected palette and interface.</p></header>
       <InterfaceGuidelinesToggle/>
       <div className="appearance-options">
       <label>Typeface<select aria-label="Appearance font" value={settings.font} onChange={e => update({ font:e.target.value as typeof settings.font })}>{['preset',...Object.keys(FONTS)].map(f => <option key={f}>{f}</option>)}</select><small>Uses installed fonts with local fallbacks.</small></label>

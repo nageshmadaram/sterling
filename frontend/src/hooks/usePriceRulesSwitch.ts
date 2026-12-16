@@ -6,7 +6,7 @@ export function usePriceRulesSwitch(simulation: boolean) {
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: ['price-rules', 'enabled'],
-    queryFn: () => api.get<{ enabled: boolean; revision: number }>('/api/v1/price-rules/enabled'),
+    queryFn: ({ signal }) => api.get<{ enabled: boolean; revision: number }>('/api/v1/price-rules/enabled', { signal }),
     enabled: !simulation,
     refetchInterval: 3000,
   });

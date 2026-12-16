@@ -2,10 +2,8 @@ import {signOutThisBrowser} from '../../utils/signOut';
 import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
-import { useStore } from '../../store/useStore';
 import {useAppInstall} from '../../store/useAppInstall';
 import {Glyph} from '../../art/glyphs/Glyph';
-import { isActiveWorkbenchAppearance } from '../../styles/workbenchTheme';
 import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {MobileSheetPanel} from '../navigation/MobileSheetPanel';
@@ -60,10 +58,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const install=useAppInstall();
   const [installNote,setInstallNote]=useState('');
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
-  const preset = useAppearance(state => state.settings.preset);
-  const base = useStore(state => state.theme);
-  // LightV2 opts into the accessible, draft-safe account hierarchy, not Stellar colours.
-  const stellar = isActiveWorkbenchAppearance(preset,base) || (preset === 'lightv2' && base === 'light');
+  const interfaceMode = useAppearance(state => state.settings.interfaceMode);
+  const stellar = interfaceMode === 'new';
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -425,7 +421,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   role="region" aria-label="Navigation & shortcuts" id="sterling-profile-panel-navigation">
                   <StellarAccountHeading section="navigation"/>
                   <Suspense fallback={<p role="status">Loading navigation preferences…</p>}>
-                    <NavigationSettings/>
+                    <NavigationSettings embedded={stellar}/>
                   </Suspense>
                   <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}>
                     <MobileBottomBarSettings/>
@@ -566,7 +562,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {activeSection === 'sessions' && (
                   <div className="profile-section-body" role="region" aria-label="Active sessions" id="sterling-profile-panel-sessions">
                     {stellar && <StellarAccountHeading section="sessions"/>}
-                    <SectionHeader icon="lock" label="Sessions &amp; Sign Out" />
+                    {!stellar && <SectionHeader icon="lock" label="Sessions &amp; Sign Out" />}
                     <p style={{ fontSize: 'var(--sdl-type-footnote-size)', color: 'var(--k-dim)', margin: '0 0 16px', lineHeight: 1.5 }}>
                       Sign out from this browser or revoke all active sessions everywhere.
                     </p>
