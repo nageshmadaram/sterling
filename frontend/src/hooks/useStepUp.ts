@@ -94,6 +94,23 @@ export interface StepUpNextResponse {
   replay_coverage?: { recorded_ticker_symbols?: number; recorded_ticker_ticks?: number; seeded_symbols?: number; invalid_symbols?: Record<string, string> };
 }
 
+export interface PhpMaddyHybrid {
+  policy: string;
+  qualification: string;
+  live_execution: false;
+  feed_blocked: boolean;
+  counts: Record<string, number>;
+  rows: HybridObservation[];
+  recent: HybridObservation[];
+}
+export interface HybridObservation {
+  symbol: string; exchange: string; signal_id: number; direction: string;
+  entry_time: string; entry: number; target?: number; target_level?: string;
+  stop?: number; evidence: string; last_time?: string; last_price?: number;
+  status: 'OPEN' | 'CLOSED' | 'UNRESOLVED' | 'SKIPPED';
+  exit_time?: string | null; exit_price?: number | null; reason?: string | null;
+}
+
 export interface StepUpSignalsResponse {
   mode: 'SIGNALS';
   live_execution: false;
@@ -118,6 +135,7 @@ export interface StepUpSignalsResponse {
     backfill_1m_bars: number;
   };
   next_strategy?: StepUpNextResponse | null;
+  php_maddy_hybrid?: PhpMaddyHybrid | null;
   buy_count: number;
   sell_count: number;
   abstained_count: number;

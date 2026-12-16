@@ -11,8 +11,9 @@ from app.engines.stepup import (
     EQUITY_STOP_BANDS,
     INDEX_STOP_DISTANCES,
     STEPUP_UNIVERSE_42,
-    V4_FACTORS,
 )
+from app.engines.stepup.php_directional import DEFAULT_PROFILE, PROFILES, create_php_engine
+from app.engines.stepup.hybrid_exit import POLICY, EXIT_GEOMETRY, QUALIFICATION
 from app.services import stepup_signals, stepup_paper_history, strategy_universe_config, stepup_dynamic_scan, stepup_unified_history, stepup_next_observed_history
 
 router = APIRouter(prefix="/stepup", tags=["stepup"])
@@ -41,18 +42,26 @@ async def get_stepup_contract(
     response: Response,
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Return read-only StepUp V4 mathematical ladder and stop-distance specification."""
+    """Return the actual PHP reconstruction profile and candidate hybrid exit policy."""
     response.headers["Cache-Control"] = "no-store, private"
     return {
         "strategy": "stepup",
-        "version": "v4",
+        "version": "php-reconstruction",
+        "profile": DEFAULT_PROFILE,
+        "publisher_parity_verified": False,
+        "stop_band_source": "observed_transition_price",
+        "inclusive_stop": create_php_engine().inclusive_stop,
+        "inclusive_target": create_php_engine().inclusive_target,
+        "hybrid_exit": {"policy": POLICY, "geometry": EXIT_GEOMETRY,
+                        "qualification": QUALIFICATION, "entry_policy": "unchanged_php"},
         "live_execution": False,
         "universe": list(STEPUP_UNIVERSE_42),
         "factors": {
             kind: {str(k): str(v) for k, v in table.items()}
-            for kind, table in V4_FACTORS.items()
+            for kind, table in PROFILES[DEFAULT_PROFILE].items()
         },
         "index_stop_distances": {k: str(v) for k, v in INDEX_STOP_DISTANCES.items()},
+        "equity_stop_band_price": "observed_transition_price",
         "equity_stop_bands": [
             {"max_entry": "Infinity" if str(cap) == "Infinity" else str(cap), "distance": str(dist)}
             for cap, dist in EQUITY_STOP_BANDS
