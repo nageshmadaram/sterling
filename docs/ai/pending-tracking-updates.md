@@ -1735,9 +1735,10 @@ Validation: 59 earlier New-interface tests passed across 6 files; follow-up Prof
 
 ## Sterling UI, performance and data transport upgrade — 16 December 2026
 
-- Status: pending; local implementation and validation complete; PR not opened, merged or deployed.
+- Status: PR #1073 open for review; not merged or deployed.
 - Branch: `feature/sterling-ui-data-transport-upgrade`.
-- Commits: `6378c29ac`, `16d377253`, and `b5a60259f`.
+- PR: https://github.com/nageshmadaram/sterling/pull/1073
+- Commits: `6378c29ac`, `16d377253`, `b5a60259f`, and `27b2040ca`.
 - Goal: combine the selectable Sterling UI redesign and request-churn improvements with authenticated replay streaming and cancellable data reads.
 - Scope: existing UI/performance commit `6378c29ac` plus replay SSE parsing/reconnect/fallback, shared raw-response transport, request cancellation, and selected Query cancellation call sites. No trading logic, authorization policy, broker/order behavior, or live execution changes.
 - Blocker: no configured Sterling tracker runtime exists at `/root/.local/share/sterling/runtimes`, so KITE > To-do create/update and read-back cannot be verified.
