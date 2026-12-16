@@ -45,3 +45,16 @@ do not treat an old frame as upgraded or retune the model after seeing results.
 PHP entries and exits remain unchanged. The retained December 14 EOD snapshot
 already falsifies universal use of that two-grid model; another full-session
 test remains a diagnostic, not runtime authorization.
+
+Operational verification:
+
+1. Inspect the dated native reference unit's command and resolve its source
+   path. It must use the deployed collector that emits metadata schema 1.
+2. Inspect a genuine retained frame. Expect bounded `response_headers` and
+   `page_metadata`, with raw HTML hashes and parsed rows still reproducible.
+3. After collection ends, run the frozen diagnostic on the actual session's
+   reference sources. Expect a new report with matches, gaps, metadata
+   availability and cache observations; never a refitted model or backdated
+   upgraded metadata on an old frame.
+4. Compare the PHP engine, entry factory and hybrid-exit source with the
+   preceding release. These files must be unchanged by collector diagnostics.
