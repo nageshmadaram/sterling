@@ -111,15 +111,21 @@ for (const scenario of ['offline','empty','partial','failed'] as StellarScenario
   });
 }
 
-test('switching theme preserves account form identity and restores the ordinary shell',async({page})=>{
+test('switching interface preserves account identity and keeps theme selection independent',async({page})=>{
   await mockStellarApp(page);await page.goto('/kite');await ready(page);
   await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('dialog',{name:'Account and navigation'}).getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
-  const profile=page.getByRole('dialog',{name:'Sterling profile'});await expect(profile).toBeVisible();
+  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});await expect(profile).toBeVisible();
   const handle=await profile.elementHandle();
   await profile.getByRole('button',{name:'light',exact:true}).click();
+  await expect(page.getByTestId('stellar-app-shell')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-interface-mode','new');
+  await expect(page.locator('html')).toHaveAttribute('data-appearance','default');
+  await profile.getByRole('button',{name:'Classic interface',exact:true}).click();
   await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);await expect(page.locator('.term-root')).toHaveCount(1);
+  await expect(page.locator('html')).toHaveAttribute('data-interface-mode','classic');
   expect(await handle!.evaluate(node=>node.isConnected)).toBe(true);
-  await profile.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();await expect(page.getByTestId('stellar-app-shell')).toBeVisible();
+  await profile.getByRole('button',{name:'New interface',exact:true}).click();await expect(page.getByTestId('stellar-app-shell')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-interface-mode','new');
   expect(await handle!.evaluate(node=>node.isConnected)).toBe(true);
   await profile.getByRole('button',{name:'Close profile',exact:true}).click();await expect(page.locator(legacy)).toHaveCount(0);
 });

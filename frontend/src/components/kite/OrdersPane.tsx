@@ -116,13 +116,12 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
     <div className="st-order-ledger" style={{ padding: '0 16px' }}>
       {stellar && <>
         <StellarSummary label="Order summary" items={[
-          {label:'All orders',value:error ? '—' : orders.length,detail:'Connected account snapshot'},
           {label:'Working',value:error ? '—' : working,detail:'Open or trigger pending',tone:working ? 'warning' : 'neutral'},
           {label:'Completed',value:error ? '—' : completed,detail:'Reported complete',tone:completed ? 'positive' : 'neutral'},
           {label:'Cancelled / rejected',value:error ? '—' : issues,detail:'Check individual order status'},
         ]}/>
-        <div className="st-ledger-context"><StellarSnapshot hasData={orders != null} updatedAt={dataUpdatedAt} error={error} fetching={isFetching}/><span>{visibleOrders.length} of {orders.length} orders shown</span></div>
-        <StellarToolbar title="Order ledger"><input name="order-search" type="search" className="st-search-field" aria-label="Search orders" placeholder="Symbol, order ID or product" value={query} onChange={event => setQuery(event.target.value)}/></StellarToolbar>
+        <div className="st-ledger-context"><StellarSnapshot hasData={orders != null} updatedAt={dataUpdatedAt} error={error} fetching={isFetching}/></div>
+        <StellarToolbar title="Order ledger" count={error ? '—' : visibleOrders.length}><input name="order-search" type="search" className="st-search-field" aria-label="Search orders" placeholder="Symbol, order ID or product" value={query} onChange={event => setQuery(event.target.value)}/></StellarToolbar>
         <div className="st-ledger-filters"><StellarSegmented label="Order status" value={filter} onChange={setFilter} options={[{id:'all',label:'All'},{id:'working',label:'Working'},{id:'complete',label:'Complete'},{id:'issues',label:'Cancelled / rejected'}]}/></div>
       </>}
       {readStatus}

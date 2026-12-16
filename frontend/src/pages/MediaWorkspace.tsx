@@ -5,12 +5,8 @@ import { RadioWorkspace } from '../components/radio/RadioWorkspace';
 import { MediaHeaderControls } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
 import {useAppearance} from '../appearance/store';
-import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
-import {useTheme} from '../store/useStore';
 export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
-  const stellarPreset = useAppearance(s => s.settings.preset);
-  const selectedTheme = useTheme();
-  const stellarLayout = isActiveWorkbenchAppearance(stellarPreset,selectedTheme);
+  const stellarLayout = useAppearance(s => s.settings.interfaceMode === 'new');
   const [state, setState] = useState<{ query: string }>({ query: '' });
   const onState = useCallback((value: { query: string }) => setState({ query: value.query }), []);
   const [toolbar,setToolbar]=useState<HTMLElement|null>(null);

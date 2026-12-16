@@ -17,3 +17,9 @@ it('restores chosen section states after a fresh store load',async()=>{
   const second=await import('../stellarPreferences');
   expect(second.useStellarPreferences.getState()).toMatchObject({density:'compact',expandedGroups:{Trading:false,Research:true,System:true}});
 });
+
+it('starts with secondary panels closed while preserving an explicit saved choice',async()=>{
+  const {normalizeWorkbenchPreferences}=await import('../workbenchPreferences');
+  expect(normalizeWorkbenchPreferences(null).research).toBe(false);
+  expect(normalizeWorkbenchPreferences({research:true}).research).toBe(true);
+});

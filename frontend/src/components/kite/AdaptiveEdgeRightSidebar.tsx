@@ -40,6 +40,7 @@ const SignalTableSettingsPanel = lazyWithPreloadRecovery(() => import('./Sterlin
 import { SCANNABLE_ENGINE_LABEL, useScanStrategies, type ScannableEngine } from '../../hooks/useScanStrategies';
 import { useScanActivity } from '../../store/useScanActivity';
 import { useCancelScan } from '../../hooks/useSterlingKiteEngine';
+import { useStellarTheme } from '../stellar/useStellarTheme';
 
 /**
  * The engine workspace: pick an engine, see its board.
@@ -70,6 +71,7 @@ const NAV_TARGET: Record<string, EngineId> = {
 };
 
 export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBoardDetail }: Props) {
+  const stellar = useStellarTheme();
   // The operator's choice, not a hardcoded 'supertrend'. Corrected below once
   // the tab list is known: an engine that is switched off renders no tab, and
   // selecting one would land on an empty pane that reads as a fault.
@@ -274,12 +276,12 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 borderBottom: `2px solid ${engine === 'stepup' ? 'var(--k-brand)' : 'transparent'}`,
                 background: 'transparent',
                 color: engine === 'stepup' ? k.text : k.dim,
-                fontSize: 9.5, fontWeight: engine === 'stepup' ? 700 : 500, letterSpacing: '.05em',
+                fontSize: 9.5, fontWeight: engine === 'stepup' ? 700 : 500, letterSpacing: stellar ? 'normal' : '.05em',
                 fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
               }}
             >
               <StateDot running={stepupReady} live={stepupCount} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>STEPUP</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{stellar ? 'StepUp' : 'STEPUP'}</span>
               {stepupReady && stepupCount > 0 && (
                 <span style={{
                   fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),
@@ -291,21 +293,21 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             </button>
             <button type="button" role="tab" aria-selected={engine === 'gti_approx'} aria-label="Open GTI-Approx strategy"
               title="GTI-Approx unofficial index research" onClick={() => { touched.current = true; setEngine('gti_approx'); }}
-              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='gti_approx'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>GTI-APPROX</button></>
+              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='gti_approx'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>{stellar ? 'GTI-Approx' : 'GTI-APPROX'}</button></>
           }
           trailingTab={<>{priceRulesOn ? (
         <button type="button" role="tab" aria-selected={engine === 'price_rules'} title="Price Rules signals — published and armed entry plans"
           aria-label="Open Price Rules strategy" onClick={() => { touched.current = true; setEngine('price_rules'); }}
           className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'price_rules' ? '2px solid var(--k-brand)' : '2px solid transparent',
             background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
-          PRICE RULES
+          {stellar ? 'Price Rules' : 'PRICE RULES'}
         </button>) : null}
         <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex signals strategy" title="Apex quote-derived stock-option signals"
           onClick={() => { touched.current = true; setEngine('apex'); }}
-          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>APEX</button>
+          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>{stellar ? 'Apex' : 'APEX'}</button>
         <button type="button" role="tab" aria-selected={engine === 'vector'} aria-label="Open Vector signals strategy" title="Vector stock and index option signals"
           onClick={() => { touched.current = true; setEngine('vector'); }}
-          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'vector' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>VECTOR</button></>} />
+          className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'vector' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>{stellar ? 'Vector' : 'VECTOR'}</button></>} />
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">

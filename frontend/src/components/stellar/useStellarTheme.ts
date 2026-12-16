@@ -1,10 +1,6 @@
 import {useAppearance} from '../../appearance/store';
-import {useTheme} from '../../store/useStore';
-import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 
-/** Use the same base-theme compatibility rule as the application shell. */
+/** The interface edition is independent from the selected colour theme. */
 export function useStellarTheme() {
-  const preset = useAppearance(state => state.settings.preset);
-  const base = useTheme();
-  return isActiveWorkbenchAppearance(preset, base);
+  return useAppearance(state => state.settings.interfaceMode === 'new');
 }

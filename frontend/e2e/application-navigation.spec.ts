@@ -23,14 +23,14 @@ test('phone account settings restore focus to the account opener',async({page})=
   await profile.getByRole('button',{name:'Close profile',exact:true}).click();
   await expect(page.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert','');await expect(accountOpener).toBeFocused();
 });
-test('theme switching preserves the media document and restores ordinary chrome',async({page})=>{
+test('theme and interface switching preserve the media document',async({page})=>{
   await page.setViewportSize({width:1440,height:960});await mockStellarApp(page);await page.goto('/radio');
   const frame=page.getByTestId('sterling-radio-frame');await expect(frame).toBeAttached();const document=await frame.elementHandle();
   await page.getByRole('button',{name:'Switch to Stellar Dark'}).click();expect(await document!.evaluate(node=>node.isConnected)).toBe(true);
+  await expect(page.getByTestId('stellar-app-shell')).toBeVisible();
   await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('dialog',{name:'Account and navigation'}).getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
-  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});await profile.getByRole('button',{name:'light',exact:true}).click();
+  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});await profile.getByRole('button',{name:'Classic interface',exact:true}).click();
   await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);expect(await document!.evaluate(node=>node.isConnected)).toBe(true);
   await profile.getByRole('button',{name:'Close profile',exact:true}).click();await expect(page.locator('.workspace-header')).toBeVisible();
 });
-
 });

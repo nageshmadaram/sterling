@@ -89,6 +89,7 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
     <div className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, ...style }} onClick={(e) => e.stopPropagation()}>
       {onBuy && (
         <button className="kite-buy-action"
+          data-kite-action="buy"
           aria-label={buyAriaLabel}
           style={{ ...(buyDisabled ? disabledStyle('var(--k-blue)') : { ...buySellStyle, background: 'var(--k-blue-kite-fill)' }),
             ...(variant === 'short' && (buyLabel?.length ?? 0) > 3 ? { width: 'auto', minWidth: 44, padding: '0 6px' } : {}) }}
@@ -101,6 +102,7 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
       )}
       {onSell && (
         <button
+          data-kite-action="sell"
           style={sellDisabled ? disabledStyle('var(--k-orange)') : { ...buySellStyle, background: 'var(--k-orange)' }}
           title={sellDisabled ? (disabledHint || 'Not available on this row') : (sellLabel || 'Sell')}
           disabled={sellDisabled}
@@ -110,34 +112,34 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
         </button>
       )}
       {onChart && (
-        <button style={iconBtnStyle} title="Chart" onClick={onChart}>
+        <button data-kite-action="chart" style={iconBtnStyle} title="Chart" onClick={onChart}>
           <Icons.Chart />
         </button>
       )}
       {onDepth && (
-        <button style={iconBtnStyle} title="Market Depth" onClick={onDepth}>
+        <button data-kite-action="depth" style={iconBtnStyle} title="Market Depth" onClick={onDepth}>
           <Icons.Depth />
         </button>
       )}
       {onDelete && (
-        <button style={iconBtnStyle} title="Delete" onClick={onDelete}>
+        <button data-kite-action="delete" style={iconBtnStyle} title="Delete" onClick={onDelete}>
           <Icons.Trash />
         </button>
       )}
       {onMore && (
-        <button style={iconBtnStyle} title="More" onClick={onMore}>
+        <button data-kite-action="more" style={iconBtnStyle} title="More" onClick={onMore}>
           <Icons.More />
         </button>
       )}
       {onAdd && (
-        <button style={{ ...btnAction, background: k.green, color: 'var(--k-bg)', fontSize: 16, fontWeight: 600 }} title="Add to watchlist" onClick={onAdd}>
+        <button data-kite-action="add" style={{ ...btnAction, background: k.green, color: 'var(--k-bg)', fontSize: 16, fontWeight: 600 }} title="Add to watchlist" onClick={onAdd}>
           +
         </button>
       )}
-      {onTicker && <button type="button" aria-label={tickerPinned ? 'Remove from ticker' : 'Add to ticker'} title={tickerPinned ? 'Remove from ticker' : 'Add to ticker'} aria-pressed={tickerPinned}
+      {onTicker && <button type="button" data-kite-action="ticker" aria-label={tickerPinned ? 'Remove from ticker' : 'Add to ticker'} title={tickerPinned ? 'Remove from ticker' : 'Add to ticker'} aria-pressed={tickerPinned}
         style={{...iconBtnStyle,width:'auto',minWidth:52,padding:'0 7px',color:tickerPinned?k.blue:k.text,fontSize:11,whiteSpace:'nowrap'}} onClick={onTicker}>{tickerPinned?'✓ Ticker':'+ Ticker'}</button>}
       {onBasket && (
-        <button style={iconBtnStyle} title="Add to basket" onClick={onBasket}>
+        <button data-kite-action="basket" style={iconBtnStyle} title="Add to basket" onClick={onBasket}>
           <Icons.Basket />
         </button>
       )}

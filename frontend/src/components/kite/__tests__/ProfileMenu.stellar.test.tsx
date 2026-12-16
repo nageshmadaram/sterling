@@ -133,7 +133,22 @@ describe('Stellar account completion', () => {
     expect(window.location.search).toBe('?filter=open&account=appearance');
     await act(async () => {await vi.dynamicImportSettled();});
     expect(await screen.findByRole('region',{name:'Themes and appearance'})).toBeVisible();
+    expect(screen.queryByRole('heading',{name:'Themes & appearance'})).toBeNull();
     expect(screen.getByRole('button',{name:'Apply Stellar Dark'})).toBeVisible();
+  });
+
+  it('keeps the New navigation and sessions sections to one clear heading', async () => {
+    await mount();
+    fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+    fireEvent.click(screen.getByRole('button',{name:'Navigation & shortcuts'}));
+    expect(await screen.findByText(/Hidden shortcuts remain available in authorized navigation/)).toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Navigation & shortcuts',level:2})).toBeVisible();
+    expect(screen.queryByRole('heading',{name:'Navigation & shortcuts',level:3})).toBeNull();
+
+    fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+    fireEvent.click(screen.getByRole('button',{name:'Active sessions'}));
+    expect(await screen.findByRole('heading',{name:'Where you’re signed in'})).toBeVisible();
+    expect(screen.queryByRole('heading',{name:'Sessions & Sign Out'})).toBeNull();
   });
 
   it('restores the valid account section on load without writing credentials to the URL', async () => {

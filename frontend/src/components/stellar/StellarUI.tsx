@@ -1,5 +1,6 @@
-import {useId, useState, type ReactNode} from 'react';
+import {type ReactNode} from 'react';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {Skeleton, Tooltip} from '../../sdl/components';
 
 export type StellarTone = 'neutral' | 'positive' | 'negative' | 'warning';
 export function StellarBadge({children, tone = 'neutral', dot = false}: {children: ReactNode; tone?: StellarTone; dot?: boolean}) {
@@ -12,15 +13,13 @@ export function StellarCard({index, title, caption, action, className = '', chil
   </section>;
 }
 export function StellarSkeleton({lines = 3}: {lines?: number}) {
-  return <div className="st-skeleton" role="status" aria-label="Loading data"><span className="st-sr-only">Loading data</span>{Array.from({length:lines}, (_, index) => <i key={index}/>)}</div>;
+  return <Skeleton className="st-skeleton" lines={lines} label="Loading data"/>;
 }
 export function StellarEmpty({icon = 'data', title, detail, action}: {icon?: string; title: string; detail: string; action?: ReactNode}) {
   return <div className="st-empty" role="status"><span className="st-empty-icon"><Glyph name={icon} size={22}/></span><h3>{title}</h3><p>{detail}</p>{action}</div>;
 }
 export function StellarInfo({label, children}: {label: string; children: ReactNode}) {
-  const id = useId();
-  const [dismissed,setDismissed] = useState(false);
-  return <span className="st-info" onMouseEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)} onKeyDown={event => {if(event.key === 'Escape') {event.stopPropagation();setDismissed(true);}}}><button type="button" aria-label={label} aria-describedby={id}><Glyph name="info" size={14}/></button><span role="tooltip" id={id} hidden={dismissed}>{children}</span></span>;
+  return <Tooltip className="st-info" content={children}><button type="button" aria-label={label}><Glyph name="info" size={14}/></button></Tooltip>;
 }
 export function StellarSegmented<T extends string>({label, value, options, onChange}: {label: string; value: T; options: readonly {id: T; label: string; icon?: string; disabled?: boolean}[]; onChange: (value: T) => void}) {
   return <div className="st-segmented" role="group" aria-label={label} onKeyDown={event => {
@@ -38,5 +37,5 @@ export const stellarNumber = (value: number | null, currency = false) => value =
 export function StellarMeter({label, value, max, tone = 'neutral'}: {label: string; value: number | null; max: number | null; tone?: StellarTone}) {
   const known = value !== null && max !== null && Number.isFinite(value) && Number.isFinite(max) && max > 0;
   const percentage = known ? Math.max(0, Math.min(100, value / max * 100)) : 0;
-  return <div className="st-meter" data-tone={tone}><div><span>{label}</span><output>{known ? `${percentage.toFixed(1)}%` : 'Unavailable'}</output></div><div className="st-meter-track" role={known ? 'meter' : undefined} aria-label={label} aria-valuenow={known ? percentage : undefined} aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? 100 : undefined}><i style={{width:`${percentage}%`}}/></div></div>;
+  return <div className="st-meter" data-tone={tone}><div><span>{label}</span><output>{known ? `${percentage.toFixed(1)}%` : 'Unavailable'}</output></div><div className="st-meter-track" role={known ? 'meter' : undefined} aria-label={label} aria-valuenow={known ? percentage : undefined} aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? 100 : undefined}><i style={{transform:`scaleX(${percentage / 100})`}}/></div></div>;
 }

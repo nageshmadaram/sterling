@@ -7,13 +7,15 @@ import { isMagicPreset } from '../styles/magicTheme';
 import { isStellarPreset } from '../styles/stellarTheme';
 import { isMeridianPreset, MERIDIAN_ACCENT_IDS, type MeridianAccent } from '../styles/meridianTheme';
 import {isControlPreset} from '../styles/controlTheme';
+import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
+export type InterfaceMode = 'classic' | 'new';
 export type MeridianDensity = 'standard' | 'compact' | 'roomy';
 export type MeridianHome = 'list' | 'cards';
 export type MeridianTables = 'priority' | 'scroll';
 export type MeridianTrading = 'classic' | 'contrast';
-export type Appearance = { workbench?:WorkbenchPreferences; startScreen: 'chooser' | 'overview'; interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[]; meridianDensity: MeridianDensity; meridianHome: MeridianHome; meridianAccent: MeridianAccent; meridianTables: MeridianTables; meridianTrading: MeridianTrading };
-export const DEFAULT_APPEARANCE: Appearance = { startScreen: 'chooser', interfaceGuidelines: false, base: 'light', preset: 'sterling-control', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [], meridianDensity: 'standard', meridianHome: 'list', meridianAccent: 'teal', meridianTables: 'priority', meridianTrading: 'classic' };
+export type Appearance = { workbench?:WorkbenchPreferences; interfaceMode: InterfaceMode; startScreen: 'chooser' | 'overview'; interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[]; meridianDensity: MeridianDensity; meridianHome: MeridianHome; meridianAccent: MeridianAccent; meridianTables: MeridianTables; meridianTrading: MeridianTrading };
+export const DEFAULT_APPEARANCE: Appearance = { interfaceMode:'new', startScreen: 'chooser', interfaceGuidelines: false, base: 'light', preset: 'sterling-control', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [], meridianDensity: 'standard', meridianHome: 'list', meridianAccent: 'teal', meridianTables: 'priority', meridianTrading: 'classic' };
 export function validateAppearance(raw: unknown): Appearance {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected an appearance settings object.');
   const r = raw as Record<string, unknown>;
@@ -30,9 +32,11 @@ export function validateAppearance(raw: unknown): Appearance {
   const known = ['', ...THEME_PRESETS.map(p => p.id)];
   const retired = typeof r.preset === 'string' && !known.includes(r.preset) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(r.preset) && r.preset.length <= 48;
   const preset = retired ? '' : one('preset', known, '');
+  const base = one('base', ['light', 'dark', 'grey'], 'light');
+  const legacyInterfaceMode = isActiveWorkbenchAppearance(preset, base) || (preset === 'lightv2' && base === 'light') ? 'new' : 'classic';
   const accent = typeof r.accent === 'string' ? r.accent : '';
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Accent must be a six-digit hex colour.');
-  return { ...(r.workbench!==undefined?{workbench:normalizeWorkbenchPreferences(r.workbench)}:{}),startScreen: one('startScreen', ['chooser', 'overview'], 'chooser'), interfaceGuidelines: r.interfaceGuidelines === true, base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
+  return { ...(r.workbench!==undefined?{workbench:normalizeWorkbenchPreferences(r.workbench)}:{}),interfaceMode:one('interfaceMode',['classic','new'],legacyInterfaceMode),startScreen: one('startScreen', ['chooser', 'overview'], 'chooser'), interfaceGuidelines: r.interfaceGuidelines === true, base, preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
     motion: one('motion', ['system', 'off', 'calm', 'expressive'], 'system'),
     background: one('background', ['plain', 'glow', 'grid', 'dots'], 'plain'),
     corners: one('corners', ['preset', 'square', 'soft'], 'preset'),
@@ -125,6 +129,7 @@ function actionPalette(accent: string, base: string): Record<string,string> {
 export function applyAppearance(settings: Appearance, base: string, workspace = 'kite'): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  root.dataset.interfaceMode = settings.interfaceMode;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
   for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay','st-custom-accent']) root.style.removeProperty(`--${name}`);

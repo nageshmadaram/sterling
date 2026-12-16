@@ -1,8 +1,6 @@
 import { SimpleTerminal } from './SimpleTerminal';
 import { Terminal } from './Terminal';
 import {useAppearance} from '../appearance/store';
-import {useTheme} from '../store/useStore';
-import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import { useAppMode } from '../store/useStore';
 
 /**
@@ -12,8 +10,7 @@ import { useAppMode } from '../store/useStore';
  */
 export function Dashboard() {
   const appMode = useAppMode();
-  const preset = useAppearance(state => state.settings.preset);
-  const theme = useTheme();
-  if (isActiveWorkbenchAppearance(preset, theme)) return <SimpleTerminal kiteOnly/>;
+  const interfaceMode = useAppearance(state => state.settings.interfaceMode);
+  if (interfaceMode === 'new') return <SimpleTerminal kiteOnly/>;
   return appMode === 'pro' ? <Terminal /> : <SimpleTerminal kiteOnly />;
 }

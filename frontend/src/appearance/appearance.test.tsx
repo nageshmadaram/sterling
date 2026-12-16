@@ -1,16 +1,64 @@
 import React from 'react';
-import { describe,it,expect,beforeEach } from 'vitest';
+import { describe,it,expect,beforeEach,vi } from 'vitest';
 import { render,screen,fireEvent,cleanup,within } from '@testing-library/react';
 import { THEME_PRESETS } from './catalog';
 import { applyAppearance,validateAppearance,DEFAULT_APPEARANCE,useAppearance,APPEARANCE_KEY } from './store';
 import { AppearanceSettings } from '../components/kite/AppearanceSettings';
 import { useStore } from '../store/useStore';
-beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+import {requestInterfaceModeChange} from './interfaceMode';
+import {resetDraftGuard,setDraftDirty} from '../components/kite/config/unsavedDraftGuard';
+beforeEach(()=>{cleanup();localStorage.clear();resetDraftGuard();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+describe('interface editions',()=>{
+ it('migrates legacy saved themes to their existing shell and validates explicit choices',()=>{
+  expect(validateAppearance({preset:'stellar',base:'light'}).interfaceMode).toBe('new');
+  expect(validateAppearance({preset:'lightv2',base:'light'}).interfaceMode).toBe('new');
+  expect(validateAppearance({preset:'',base:'light'}).interfaceMode).toBe('classic');
+  expect(validateAppearance({...DEFAULT_APPEARANCE,interfaceMode:'classic',preset:'stellar'}).interfaceMode).toBe('classic');
+  expect(()=>validateAppearance({...DEFAULT_APPEARANCE,interfaceMode:'immersive'})).toThrow('Invalid interfaceMode');
+ });
+ it('lets users switch editions without changing their theme and persists the selection',()=>{
+  render(<AppearanceSettings/>);
+  const preset=useAppearance.getState().settings.preset;
+  expect(screen.getByRole('button',{name:'New interface'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByText('Focused workspaces with command search and responsive navigation.')).toBeInTheDocument();
+  expect(screen.getByText('The familiar Sterling layout and navigation.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Classic interface'}));
+  expect(useAppearance.getState().settings).toMatchObject({interfaceMode:'classic',preset});
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!)).toMatchObject({interfaceMode:'classic',preset});
+  fireEvent.click(screen.getByRole('button',{name:'New interface'}));
+  expect(useAppearance.getState().settings.interfaceMode).toBe('new');
+ });
+ it('avoids a repeated page heading when Appearance is embedded in the New profile panel',()=>{
+  const {container,rerender}=render(<AppearanceSettings embedded/>);
+  expect(container.querySelector('.appearance-heading')).toBeNull();
+  useAppearance.getState().update({interfaceMode:'classic'});
+  rerender(<AppearanceSettings embedded/>);
+  expect(container.querySelector('.appearance-heading')).not.toBeNull();
+ });
+ it('applies the interface edition without replacing the selected palette',()=>{
+  const settings=validateAppearance({interfaceMode:'classic',preset:'stellar',base:'light'});
+  applyAppearance(settings,'light','home');
+  expect(document.documentElement.dataset).toMatchObject({interfaceMode:'classic',appearance:'stellar'});
+  applyAppearance({...settings,interfaceMode:'new'},'light','home');
+  expect(document.documentElement.dataset).toMatchObject({interfaceMode:'new',appearance:'stellar'});
+ });
+ it('asks before switching away from a settings draft and leaves the edition unchanged on cancel',()=>{
+  setDraftDirty('appearance-test',true);
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+  expect(requestInterfaceModeChange('classic')).toBe(false);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(useAppearance.getState().settings.interfaceMode).toBe('new');
+  confirm.mockReturnValue(true);
+  expect(requestInterfaceModeChange('classic')).toBe(true);
+  expect(useAppearance.getState().settings.interfaceMode).toBe('classic');
+  confirm.mockRestore();
+ });
+});
 describe('Meridian options',()=>{
  const root=()=>document.documentElement;
  it('defaults to standard density, list home and teal, and loads packages saved before the options existed',()=>{
   expect(DEFAULT_APPEARANCE).toMatchObject({meridianDensity:'standard',meridianHome:'list',meridianAccent:'teal',meridianTables:'priority',meridianTrading:'classic'});
-  const {meridianDensity,meridianHome,meridianAccent,meridianTables,meridianTrading,...old}=DEFAULT_APPEARANCE;void meridianDensity;void meridianHome;void meridianAccent;void meridianTables;void meridianTrading;
+  const {interfaceMode,meridianDensity,meridianHome,meridianAccent,meridianTables,meridianTrading,...old}=DEFAULT_APPEARANCE;void interfaceMode;void meridianDensity;void meridianHome;void meridianAccent;void meridianTables;void meridianTrading;
   expect(validateAppearance(old)).toEqual(DEFAULT_APPEARANCE);
  });
  it('rejects unknown option values',()=>{for(const v of [{meridianDensity:'tight'},{meridianHome:'grid'},{meridianAccent:'green'},{meridianTables:'wrap'},{meridianTrading:'neon'}])expect(()=>validateAppearance(v)).toThrow();});

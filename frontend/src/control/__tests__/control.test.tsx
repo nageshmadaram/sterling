@@ -2,7 +2,7 @@ import {useStellarPreferences} from '../../components/stellar/stellarPreferences
 import {financialFigure} from '../format';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
-import {SDL_CONTROL_COLOR,sdlCss} from '../../sdl/tokens';
+import {SDL_COLOR,SDL_CONTROL_COLOR,sdlCss} from '../../sdl/tokens';
 import {controlThemeCss,controlChartColors} from '../../styles/controlTheme';
 import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import {applyAppearance,DEFAULT_APPEARANCE,validateAppearance} from '../../appearance/store';
@@ -29,6 +29,11 @@ describe('Control semantic contract',()=>{
  it('uses generated SDL values and never remaps financial/status identity',()=>{
   const css=controlThemeCss();
   expect(sdlCss()).toContain('--sdl-action: #6D28D9');
+  expect(sdlCss()).toContain('--sdl-bg-canvas: #1B1C1D');
+  expect(SDL_COLOR.grey['bg-canvas']).not.toBe(SDL_COLOR.dark['bg-canvas']);
+  for(const background of ['bg-canvas','bg-surface','bg-raised','bg-subtle'] as const)
+   for(const foreground of ['text-primary','text-secondary','text-tertiary'] as const)
+    expect(contrast(SDL_COLOR.grey[foreground],SDL_COLOR.grey[background]),`${foreground} on ${background} grey`).toBeGreaterThanOrEqual(4.5);
   for(const name of ['accent','k-green','k-red','k-orange','k-kite-orange','k-blue','k-kite-blue','sdl-market-up','sdl-market-down','sdl-accent'])expect(css).not.toMatch(new RegExp(`--${name}:`));
  });
  it.each(['sterling-control','sterling-control-dark'])('persists %s without losing other explicit preferences',preset=>{

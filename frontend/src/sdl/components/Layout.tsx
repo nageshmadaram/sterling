@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import './sdl.css';
 
 export interface ListRowProps {
@@ -32,17 +32,75 @@ export interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
 }
 
+type FieldFrameProps = {label: string; help?: string; error?: string; id: string; children: ReactNode};
+
+function FieldFrame({label, help, error, id, children}: FieldFrameProps) {
+  return <div className={`sdl-field${error ? ' sdl-field--invalid' : ''}`}>
+    <label className="sdl-field__label" htmlFor={id}>{label}</label>
+    {children}
+    {error ? <span id={`${id}-error`} className="sdl-field__error">{error}</span>
+      : help && <span id={`${id}-help`} className="sdl-field__help">{help}</span>}
+  </div>;
+}
+
 /** Label above, input, then help or error. The error is announced with the input. */
-export function Field({ label, help, error, id, ...input }: FieldProps) {
+export function Field({ label, help, error, id, className, 'aria-describedby': describedBy, ...input }: FieldProps) {
   const auto = useId();
   const inputId = id ?? auto;
-  const describe = error ? `${inputId}-error` : help ? `${inputId}-help` : undefined;
   return (
-    <div className={`sdl-field${error ? ' sdl-field--invalid' : ''}`}>
-      <label className="sdl-field__label" htmlFor={inputId}>{label}</label>
-      <input id={inputId} className="sdl-field__control" aria-invalid={error ? true : undefined} aria-describedby={describe} {...input} />
-      {error ? <span id={`${inputId}-error`} className="sdl-field__error">{error}</span>
-        : help && <span id={`${inputId}-help`} className="sdl-field__help">{help}</span>}
-    </div>
+    <FieldFrame label={label} help={help} error={error} id={inputId}>
+      <input {...input} id={inputId} className={['sdl-field__control', className].filter(Boolean).join(' ')}
+        aria-invalid={error ? true : input['aria-invalid']} aria-describedby={[describedBy, error ? `${inputId}-error` : help ? `${inputId}-help` : undefined].filter(Boolean).join(' ') || undefined} />
+    </FieldFrame>
   );
+}
+
+export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  label: string;
+  help?: string;
+  error?: string;
+}
+
+export function SelectField({label, help, error, id, className, 'aria-describedby': describedBy, ...select}: SelectFieldProps) {
+  const auto = useId();
+  const selectId = id ?? auto;
+  return <FieldFrame label={label} help={help} error={error} id={selectId}>
+    <select {...select} id={selectId} className={['sdl-field__control', className].filter(Boolean).join(' ')}
+      aria-invalid={error ? true : select['aria-invalid']} aria-describedby={[describedBy, error ? `${selectId}-error` : help ? `${selectId}-help` : undefined].filter(Boolean).join(' ') || undefined}/>
+  </FieldFrame>;
+}
+
+export interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  help?: string;
+  error?: string;
+}
+
+export function TextAreaField({label, help, error, id, className, 'aria-describedby': describedBy, ...textarea}: TextAreaFieldProps) {
+  const auto = useId();
+  const textareaId = id ?? auto;
+  return <FieldFrame label={label} help={help} error={error} id={textareaId}>
+    <textarea {...textarea} id={textareaId} className={['sdl-field__control', className].filter(Boolean).join(' ')}
+      aria-invalid={error ? true : textarea['aria-invalid']} aria-describedby={[describedBy, error ? `${textareaId}-error` : help ? `${textareaId}-help` : undefined].filter(Boolean).join(' ') || undefined}/>
+  </FieldFrame>;
+}
+
+export type SuggestionOption = string | {value: string; label?: string};
+
+export interface SuggestionFieldProps extends Omit<FieldProps, 'list'> {
+  suggestions: readonly SuggestionOption[];
+}
+
+/** Native datalist suggestions keep input behavior and keyboard support in the browser. */
+export function SuggestionField({suggestions, ...field}: SuggestionFieldProps) {
+  const listId = useId();
+  return <>
+    <Field {...field} list={listId}/>
+    <datalist id={listId}>
+      {suggestions.map((suggestion, index) => {
+        const option = typeof suggestion === 'string' ? {value: suggestion} : suggestion;
+        return <option key={`${index}-${option.value}`} value={option.value} label={option.label}/>;
+      })}
+    </datalist>
+  </>;
 }

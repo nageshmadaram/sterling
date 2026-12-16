@@ -25,6 +25,7 @@ import React from 'react';
 import { k, tint } from '../../../styles/kiteUI';
 import { ENGINE_LABEL, type EngineId } from './boardTypes';
 import { Tip } from '../InfoTooltip';
+import { useStellarTheme } from '../../stellar/useStellarTheme';
 
 export interface EngineTabState {
   id: EngineId;
@@ -66,6 +67,7 @@ export function EngineTabs({ tabs, active, onSelect, afterSupertrend, trailingTa
   afterSupertrend?: React.ReactNode;
   trailingTab?: React.ReactNode;
 }) {
+  const stellar = useStellarTheme();
   return (
     <div role="tablist" aria-label="Signal engine" style={{ display: 'flex', flex: 1, minWidth: 0 }}>
       {tabs.map((tab) => {
@@ -85,12 +87,12 @@ export function EngineTabs({ tabs, active, onSelect, afterSupertrend, trailingTa
                 borderBottom: `2px solid ${on ? 'var(--k-brand)' : 'transparent'}`,
                 background: 'transparent',
                 color: on ? k.text : k.dim,
-                fontSize: 9.5, fontWeight: on ? 700 : 500, letterSpacing: '.05em',
+                fontSize: 9.5, fontWeight: on ? 700 : 500, letterSpacing: stellar ? 'normal' : '.05em',
                 fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
               }}
             >
               <StateDot running={tab.running} live={tab.live} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ENGINE_LABEL[tab.id].toUpperCase()}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{stellar ? ENGINE_LABEL[tab.id] : ENGINE_LABEL[tab.id].toUpperCase()}</span>
               {tab.running && tab.live > 0 && (
                 <span style={{
                   fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),

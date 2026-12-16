@@ -54,6 +54,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [pinnedOpen,setPinnedOpen]=useState(true);
   const [now, setNow] = useState(Date.now);
   const drawerRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const appearance = useAppearance();
   // LightV2 is a Light-colour opt-in: only its chrome shares Stellar's navigation model.
   const lightV2 = enabled && appearance.settings.preset === 'lightv2' && appearance.settings.base === 'light';
@@ -71,6 +72,18 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const canKite = granted.includes('kite');
   const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'SterlingHQ';
   const workspaceIdentity = current==='kite'?(canKite&&allowed?WORKSPACE_NAMES.kite:'Access restricted'):current==='home'?'Workspaces':current==='github'?'Releases':title;
+  const routeKey = `${enabled}:${current}:${activeModule}:${preferences.view}:${detailTitle}:${releasesView}:${utilityInfoPage||''}`;
+  const previousRouteKey = useRef(routeKey);
+  useEffect(()=>{
+    if(previousRouteKey.current===routeKey)return;
+    previousRouteKey.current=routeKey;
+    const stage=stageRef.current;
+    if(!stage)return;
+    stage.classList.remove('st-transitioning');
+    const frame=window.requestAnimationFrame(()=>stage.classList.add('st-transitioning'));
+    const timer=window.setTimeout(()=>stage.classList.remove('st-transitioning'),500);
+    return()=>{window.cancelAnimationFrame(frame);window.clearTimeout(timer);};
+  },[routeKey]);
   useEffect(() => {
     const query = window.matchMedia?.('(max-width: 960px)');
     const update = () => {setMobile(query?.matches ?? false); setDrawer(false);};
@@ -252,7 +265,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div className="st-system-pulse" id="stellar-pulse-slot" role="region" tabIndex={0} aria-label="System and data status">{(current !== 'kite' || !allowed) && <><span><i className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/>{session ? 'Session verified' : 'Access unverified'}</span><span>{granted.length} workspaces available</span><span className="st-pulse-tail">{verifiedAt ? `Policy checked ${Math.max(0, Math.floor((now - verifiedAt) / 1000))}s ago` : 'Awaiting policy response'}</span></>}</div>
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
-    <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
+    <div ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
     {/* One persistent footer for standalone protected pages and Stellar KITE.
         Classic/LightV2 KITE keeps its native dock; denied pages get no nav. */}
     {session&&allowed&&((current==='github'&&githubAllowed)||

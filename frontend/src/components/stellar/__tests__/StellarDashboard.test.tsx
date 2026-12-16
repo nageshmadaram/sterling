@@ -20,70 +20,84 @@ function show(scenario:StellarScenario='verified') {
   render(<QueryClientProvider client={client}><StellarDashboard/></QueryClientProvider>);
   return client;
 }
+function showMore() {
+  fireEvent.click(screen.getByText('More account and market data'));
+}
 it('shows broker-derived totals and excludes closed positions from open P&L',async()=>{
   show();
-  await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080'));
-  expect(screen.getByRole('region',{name:'AVAILABLE MARGIN'})).toHaveTextContent('₹2,75,640');
-  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).toHaveTextContent('₹240');
-  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).not.toHaveTextContent('9999');
+  await waitFor(()=>expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('₹33,080'));
+  expect(screen.getByRole('region',{name:'Available margin'})).toHaveTextContent('₹2,75,640');
+  expect(screen.getByRole('region',{name:'Open position P&L'})).toHaveTextContent('₹240');
+  expect(screen.getByRole('region',{name:'Open position P&L'})).not.toHaveTextContent('9999');
+  showMore();
   const allocation=screen.getByRole('region',{name:'Capital allocation'});
   expect(within(allocation).getByRole('meter',{name:'Equity margin used'})).toHaveAttribute('aria-valuenow','8.12');
 });
+it('keeps execution state visible and reveals secondary account data on demand',async()=>{
+  show();
+  await screen.findByRole('region',{name:'Execution safeguards'});
+  expect(screen.getByText('More account and market data').closest('details')).not.toHaveAttribute('open');
+  showMore();
+  expect(screen.getByRole('region',{name:'Portfolio movers'})).toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Market calendar'})).toBeInTheDocument();
+});
 it.each(['offline','failed','partial'] as StellarScenario[])('%s does not invent a zero portfolio value',async scenario=>{
   show(scenario);
-  if(scenario==='offline')await screen.findByRole('heading',{name:'Connect to view holdings'});
+  if(scenario==='offline')await screen.findByRole('heading',{name:'Connect to see holdings'});
   if(scenario==='failed')await screen.findByRole('heading',{name:'Holdings unavailable'});
   if(scenario==='partial')await screen.findByRole('table');
-  const metric=screen.getByRole('region',{name:'HOLDINGS VALUE'});
+  const metric=screen.getByRole('region',{name:'Holdings value'});
   expect(metric.querySelector('strong')).toHaveTextContent('—');expect(metric).not.toHaveTextContent('₹0');
 });
 it('distinguishes a confirmed empty holdings list from a failed source',async()=>{
   show('empty');await screen.findByRole('heading',{name:'No holdings returned'});
-  expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹0');
+  expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('₹0');
   expect(screen.queryByRole('heading',{name:'Holdings unavailable'})).toBeNull();
 });
 it('filters real quoted movers and changes the actual history period',async()=>{
   show();
+  showMore();
   const movers=screen.getByRole('region',{name:'Portfolio movers'});
   await waitFor(()=>expect(within(movers).getByText('BETA')).toBeInTheDocument());
-  fireEvent.click(within(movers).getByRole('button',{name:'Gainers'}));
+  fireEvent.change(within(movers).getByLabelText('Mover direction'),{target:{value:'positive'}});
   expect(within(movers).queryByText('BETA')).toBeNull();expect(within(movers).getByText('ALPHA')).toBeInTheDocument();
-  const chart=screen.getByRole('region',{name:'Market overview'});
+  const chart=screen.getByRole('region',{name:'NIFTY 50'});
   await waitFor(()=>expect(within(chart).getByRole('img')).toHaveAttribute('aria-label',expect.stringContaining('90 daily observations')));
-  fireEvent.click(within(chart).getByRole('button',{name:'1M'}));
+  fireEvent.change(within(chart).getByLabelText('Chart period'),{target:{value:'1m'}});
   expect(within(chart).getByRole('img').getAttribute('aria-label')).not.toContain('90 daily observations');
 });
 it('retains prior holdings on refresh failure and identifies the snapshot as stale',async()=>{
-  const client=show();await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080'));
+  const client=show();await waitFor(()=>expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('₹33,080'));
   mocks.get.mockImplementation(async()=>{throw new Error('Connection interrupted');});
   await client.refetchQueries({queryKey:['kite-holdings']});
-  await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('Stale'));
-  expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080');
+  await waitFor(()=>expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('Stale'));
+  expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('₹33,080');
 });
 
 it('expires successful cached control observations without changing their values or execution state',async()=>{
   const client=show();
   const safeguards=screen.getByRole('region',{name:'Execution safeguards'});
-  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Observed'));
   const saved=client.getQueryData(['ops-live-status']);
   const activity=client.getQueryData(['kite-engine-activity']);
   await act(async()=>{
     client.setQueryData(['ops-live-status'],saved,{updatedAt:Date.now()-35_001});
     client.setQueryData(['kite-engine-activity'],activity,{updatedAt:Date.now()-35_001});
   });
-  await waitFor(()=>expect(safeguards).toHaveTextContent('Stale snapshot'));
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Stale'));
   expect(within(safeguards).getAllByText('Unknown')).toHaveLength(5);
+  showMore();
   expect(screen.getByRole('region',{name:'Market calendar'})).toHaveTextContent('State unknown');
   expect(client.getQueryData(['ops-live-status'])).toBe(saved);
   expect(client.getQueryState(['ops-live-status'])?.status).toBe('success');
   await act(async()=>{client.setQueryData(['ops-live-status'],saved,{updatedAt:Date.now()});});
-  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Observed'));
   expect(within(safeguards).getByText('Off')).toBeInTheDocument();
 });
 
 it('marks aged balances stale and retains cached figures when polling has not produced an error',async()=>{
   const client=show();
-  const holdings=screen.getByRole('region',{name:'HOLDINGS VALUE'});
+  const holdings=screen.getByRole('region',{name:'Holdings value'});
   await waitFor(()=>expect(holdings).toHaveTextContent('₹33,080'));
   const saved=client.getQueryData(['kite-holdings']);
   await act(async()=>{
@@ -93,9 +107,9 @@ it('marks aged balances stale and retains cached figures when polling has not pr
   });
   await waitFor(()=>expect(holdings).toHaveTextContent('Stale'));
   expect(holdings).toHaveTextContent('₹33,080');
-  expect(screen.getByRole('region',{name:'AVAILABLE MARGIN'})).toHaveTextContent('Stale');
-  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).toHaveTextContent('₹240');
-  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).toHaveTextContent('Stale');
+  expect(screen.getByRole('region',{name:'Available margin'})).toHaveTextContent('Stale');
+  expect(screen.getByRole('region',{name:'Open position P&L'})).toHaveTextContent('₹240');
+  expect(screen.getByRole('region',{name:'Open position P&L'})).toHaveTextContent('Stale');
   expect(client.getQueryData(['kite-holdings'])).toBe(saved);
   expect(client.getQueryState(['kite-holdings'])?.status).toBe('success');
   await act(async()=>{client.setQueryData(['kite-holdings'],saved,{updatedAt:Date.now()});});
@@ -105,7 +119,7 @@ it('marks aged balances stale and retains cached figures when polling has not pr
 it('keeps an unsupported safeguard endpoint unverified instead of claiming an expired snapshot',async()=>{
   const client=show();
   const safeguards=screen.getByRole('region',{name:'Execution safeguards'});
-  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Observed'));
   await act(async()=>{client.setQueryData(['ops-live-status'],{available:false,status:null},{updatedAt:Date.now()-70_000});});
   await waitFor(()=>expect(safeguards).toHaveTextContent('Unverified'));
   expect(safeguards).not.toHaveTextContent('Stale snapshot');
@@ -114,12 +128,13 @@ it('keeps an unsupported safeguard endpoint unverified instead of claiming an ex
 
 it('does not present a cached broker connection or exchange calendar as freshly confirmed',async()=>{
   const client=show();
-  await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080'));
+  await waitFor(()=>expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('₹33,080'));
+  showMore();
   await act(async()=>{
     client.setQueryData(['kite-status'],client.getQueryData(['kite-status']),{updatedAt:Date.now()-65_001});
   });
   await screen.findByText('Broker connection unverified');
-  expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('Stale');
+  expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('Stale');
   expect(screen.getByRole('region',{name:'Market calendar'})).toHaveTextContent('This snapshot is no longer confirmed fresh');
   expect(client.getQueryState(['kite-status'])?.status).toBe('success');
 });

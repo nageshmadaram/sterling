@@ -195,6 +195,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     if (explicitSignIn.current) return;
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let retryCount = 0;
     preloadDestination();
     const check = () => consumeEarlyStartup<SessionPolicy>('session').then(early=>early||api.get<SessionPolicy>('/api/v1/auth/me'))
       .then(session => { if (alive && !manualMode.current) { prepareVerifiedStartup(qc,session); restoreLoginDestination(); setError(''); setPhase('ready'); } })
@@ -219,7 +220,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
           }
           setError(''); setPhase('login');
         }
-        else { setError('SterlingHQ is reconnecting. Your saved settings and session are retained.'); retry=setTimeout(check,3000); }
+        else {
+          setError('SterlingHQ is reconnecting. Your saved settings and session are retained.');
+          const delay = Math.min(3_000 * 2 ** retryCount, 30_000);
+          retryCount = Math.min(retryCount + 1, 4);
+          retry = setTimeout(check, delay);
+        }
       });
     void check();
     return () => { alive = false; clearTimeout(retry); };

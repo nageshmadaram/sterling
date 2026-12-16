@@ -6,8 +6,6 @@ import {StellarSectionTabs} from '../stellar/StellarWorkspaceUI';
 import {StellarSkeleton} from '../stellar/StellarUI';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {useAppearance} from '../../appearance/store';
-import {useTheme} from '../../store/useStore';
-import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
@@ -158,9 +156,9 @@ function LegacyReleaseRedirect({view}:{view:'prs'|'tracker'}){
 }
 
 export function KiteTab() {
-  const preset = useAppearance(state => state.settings.preset);
-  const theme = useTheme();
-  const stellar = isActiveWorkbenchAppearance(preset, theme);
+  const appearance = useAppearance(state => state.settings);
+  const preset = appearance.preset;
+  const stellar = appearance.interfaceMode === 'new';
   const control=isControlPreset(preset);
   // All themes accept URL-backed module pages; Control keeps its aliases.
   const requestedPage=new URLSearchParams(window.location.search).get('page');
@@ -391,7 +389,7 @@ export function KiteTab() {
 
   // Stellar and LightV2 render the breadcrumb in their persistent header.
   // Classic renders it here. Primary pages never render a Back/Home control.
-  const shellBreadcrumb=stellar||(preset==='lightv2'&&theme==='light');
+  const shellBreadcrumb=stellar;
   if(content&&!shellBreadcrumb&&!['pr-report','release-tracker','pcr'].includes(nav)){
     const moduleTitle=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||`${WORKSPACE_NAMES.kite} page`;
     const segments:RouteCrumb[]=[{label:'Home',onSelect:()=>{handleNavClick(homeNav);}}];

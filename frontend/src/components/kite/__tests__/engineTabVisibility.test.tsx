@@ -76,6 +76,7 @@ vi.mock('../board/SnapbackBoard', () => ({ SnapbackBoard: () => <div data-testid
 // engine's pane inside itself. Rendering the pane alone gives you a board with no
 // tabs, which is why the first version of this file found none.
 import { useKiteSettings } from '../../../store/useKiteSettings';
+import { useAppearance } from '../../../appearance/store';
 import { AdaptiveEdgeRightSidebar } from '../AdaptiveEdgeRightSidebar';
 
 function renderPane() {
@@ -92,6 +93,7 @@ const tab = (name: string) => screen.queryAllByRole('tab', { name: new RegExp(na
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  useAppearance.getState().update({ interfaceMode: 'new' });
   useKiteSettings.setState({ defaultSignalEngine: 'supertrend', engineOrder: [] });
   stEnabled = true;
   gmEnabled = true; sbEnabled = true;
@@ -119,11 +121,26 @@ describe('the dock follows the running switches', () => {
     for (const name of ['SuperTrend', 'StepUp', 'Gamma Unwind', 'Snapback', 'EMA Trend']) {
       expect(tab(name).length, name).toBeGreaterThan(0);
     }
+    expect(screen.getByRole('tab', { name: /SuperTrend/i })).toHaveTextContent('SuperTrend');
+    expect(screen.getByRole('tab', { name: /StepUp/i })).toHaveTextContent('StepUp');
+    for (const label of ['GTI-Approx', 'Price Rules', 'Apex', 'Vector']) {
+      expect(screen.getByText(label, { exact: true })).toBeTruthy();
+    }
     const allTabs = screen.getAllByRole('tab');
-    expect(allTabs).toHaveLength(8);
+    expect(allTabs).toHaveLength(9);
     expect(allTabs[0].getAttribute('aria-label')).toMatch(/^SuperTrend/i);
     expect(allTabs[1].getAttribute('aria-label')).toMatch(/StepUp/i);
     expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
+  });
+
+  it('keeps uppercase engine labels in Classic', () => {
+    useAppearance.getState().update({ interfaceMode: 'classic' });
+    renderPane();
+    expect(screen.getByText('SUPERTREND')).toBeTruthy();
+    expect(screen.getByText('STEPUP')).toBeTruthy();
+    for (const label of ['GTI-APPROX', 'PRICE RULES', 'APEX', 'VECTOR']) {
+      expect(screen.getByText(label, { exact: true })).toBeTruthy();
+    }
   });
 
   it('hides Price Rules while its Trading Config switch is off', () => {

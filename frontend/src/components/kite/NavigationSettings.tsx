@@ -5,7 +5,7 @@ import { useExperienceOptions, NAV_OPTIONS } from '../../store/useExperienceOpti
 
 const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-report', 'release-tracker']);
 
-export function NavigationSettings() {
+export function NavigationSettings({embedded = false}: {embedded?: boolean} = {}) {
   const { options, update } = useExperienceOptions();
   const visibleOrder=options.navOrder.filter(id=>id!=='release-tracker');
 
@@ -25,7 +25,7 @@ export function NavigationSettings() {
   return (
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
       <header className="sterling-nav-settings-header">
-        <h3>Navigation &amp; shortcuts</h3>
+        {!embedded && <h3>Navigation &amp; shortcuts</h3>}
         <p>Choose shortcut visibility and order. Hidden shortcuts remain available in authorized navigation; this does not change access permissions.</p>
       </header>
       <section className="sterling-nav-settings-card" aria-labelledby="navigation-left-links">

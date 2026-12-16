@@ -27,7 +27,7 @@
   display: flex; align-items: center; justify-content: center; gap: var(--sdl-space-3);
   overflow: hidden; pointer-events: none; color: var(--sdl-text-secondary);
   font-family: var(--sdl-font-sans); font-size: var(--sdl-type-footnote-size);
-  transition: height var(--sdl-motion-base) var(--sdl-motion-standard), opacity var(--sdl-motion-base) var(--sdl-motion-standard);
+  transition: opacity var(--sdl-motion-base) var(--sdl-motion-standard);
 }
 .pane-pull[data-ready], .pane-pull[data-busy] { color: var(--sdl-accent); }
 .pane-pull__icon { width: 18px; height: 18px; border-radius: var(--sdl-radius-full); border: 2px solid currentColor; border-right-color: transparent; flex: none; }

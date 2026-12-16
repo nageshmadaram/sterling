@@ -3,8 +3,6 @@ import {readControlPage} from '../control/navigation';
 import {isControlPreset} from '../styles/controlTheme';
 import {useApplicationSidebarHost} from '../hooks/useApplicationSidebarHost';
 import {useInterfaceGuidelines,useAppearance} from '../appearance/store';
-import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
-import {useTheme} from '../store/useStore';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
 import { useExperienceOptions, orderedNavigation, NAV_OPTIONS,canOpenKiteNavigation } from '../store/useExperienceOptions';
@@ -41,9 +39,9 @@ const RadioWorkspace = React.lazy(async () => ({ default: (await import('../comp
 
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
   const enhanced=useInterfaceGuidelines();
-  const stellarAppearance=useAppearance(s=>s.settings.preset);
-  const selectedTheme=useTheme();
-  const stellarLayout=isActiveWorkbenchAppearance(stellarAppearance,selectedTheme);
+  const appearance=useAppearance(s=>s.settings);
+  const stellarAppearance=appearance.preset;
+  const stellarLayout=appearance.interfaceMode==='new';
   const { options: icons8 } = useIcons8Experience();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
@@ -358,7 +356,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           {!applicationSidebar&&<>
-            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
+            {!stellarLayout&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav} onSearch={()=>{if(chooseSpectrum('kite','live'))requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('kite-open-watchlist-search')));}}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
               aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>

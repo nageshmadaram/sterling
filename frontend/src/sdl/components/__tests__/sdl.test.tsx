@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
-import { Button, Dialog, Drawer, Field, IconButton, Segmented, Switch, Tabs } from '..';
+import {Button, ChartFrame, DataTable, Dialog, Drawer, EmptyState, Field, Grid, IconButton, PageHeader, PopoverSurface, Segmented, SelectField, Skeleton, SuggestionField, Switch, Tabs, Text, TextAreaField, Tooltip} from '..';
 
 afterEach(cleanup);
 
@@ -56,6 +56,67 @@ describe('SDL primitives', () => {
     const input = screen.getByLabelText('Display name');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Required');
+  });
+
+  it('shared fields cover inputs, selects and textareas with the same accessible error contract', () => {
+    render(<>
+      <SelectField label="Workspace" error="Choose a workspace"><option value="">Select</option></SelectField>
+      <TextAreaField label="Notes" help="Optional details" />
+      <SuggestionField label="Market" suggestions={['NSE', {value: 'BSE', label: 'Bombay Stock Exchange'}]}/>
+    </>);
+    expect(screen.getByLabelText('Workspace')).toHaveAccessibleDescription('Choose a workspace');
+    expect(screen.getByLabelText('Notes')).toHaveAccessibleDescription('Optional details');
+    const market = screen.getByLabelText('Market');
+    expect(market).toHaveAttribute('list');
+    expect(document.getElementById(market.getAttribute('list')!)?.querySelector('option[value="NSE"]')).toBeInTheDocument();
+  });
+
+  it('shared page, text, grid, table, chart and popover primitives expose semantic structure', () => {
+    const {container} = render(<>
+      <PageHeader title="Positions" description="Current account positions" context="Trading"/>
+      <Text as="h2" size="title" tone="secondary">Risk</Text>
+      <Grid columns={2} gap="spacious" role="group" aria-label="Summary cards"><div>One</div><div>Two</div></Grid>
+      <DataTable caption="Positions" columns={[
+        {id: 'symbol', header: 'Symbol', cell: row => row.symbol},
+        {id: 'quantity', header: 'Quantity', align: 'right', cell: row => row.quantity},
+      ]} rows={[{symbol: 'ACME', quantity: 3}]} rowKey={row => row.symbol}/>
+      <ChartFrame title="Daily return" description="Account performance" legend={<span>Portfolio</span>}><svg aria-label="Return plot"/></ChartFrame>
+      <PopoverSurface role="menu" aria-label="Actions"><button type="button">Edit</button></PopoverSurface>
+    </>);
+    expect(screen.getByRole('heading', {name: 'Positions', level: 1})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Risk', level: 2})).toHaveClass('sdl-type-title');
+    expect(screen.getByRole('group', {name: 'Summary cards'})).toBeInTheDocument();
+    expect(container.querySelector('.sdl-grid')).toHaveAttribute('data-columns', '2');
+    expect(screen.getByRole('region', {name: 'Positions table'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: 'ACME'})).toBeInTheDocument();
+    expect(screen.getByRole('region', {name: 'Daily return'})).toBeInTheDocument();
+    expect(screen.getByRole('group', {name: 'Daily return chart'})).toBeInTheDocument();
+    expect(screen.getByRole('group', {name: 'Chart legend'})).toBeInTheDocument();
+    expect(screen.getByRole('menu', {name: 'Actions'})).toHaveClass('sdl-popover');
+  });
+
+  it('data tables provide a clear empty state when no rows are available', () => {
+    render(<DataTable<{id: string}> caption="Orders" columns={[{id: 'order', header: 'Order', cell: row => row.id}]} rows={[]} rowKey={row => row.id} emptyState="No open orders"/>);
+    expect(screen.getByText('No open orders')).toBeInTheDocument();
+  });
+
+  it('shared loaders and empty states are labelled and constrained to stable primitives', () => {
+    render(<>
+      <Skeleton lines={20} label="Loading positions" variant="row"/>
+      <EmptyState title="No positions" description="Positions will appear after the first fill." action={<Button>Open orders</Button>}/>
+    </>);
+    expect(screen.getByRole('status', {name: 'Loading positions'}).querySelectorAll('i')).toHaveLength(12);
+    expect(screen.getByRole('heading', {name: 'No positions', level: 2})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Open orders'})).toBeInTheDocument();
+  });
+
+  it('tooltips describe their trigger and can be dismissed with Escape', () => {
+    const {container} = render(<Tooltip content="Account settings"><IconButton label="Settings" icon={<svg/>}/></Tooltip>);
+    const trigger = screen.getByRole('button', {name: 'Settings'});
+    const tooltip = screen.getByRole('tooltip');
+    expect(trigger.getAttribute('aria-describedby')).toBe(tooltip.id);
+    fireEvent.keyDown(trigger, {key: 'Escape'});
+    expect(container.querySelector('.sdl-tooltip')).toHaveAttribute('data-dismissed', 'true');
   });
 });
 
