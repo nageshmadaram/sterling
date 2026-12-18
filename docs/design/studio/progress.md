@@ -29,3 +29,13 @@ Validation: production build PASS; 15 edition/picker unit tests PASS. Supplied c
 Remaining work: PreviewLayout shell is not yet wired, SpaceDiscovery and EchoDiscovery are not integrated into private documents, full strategy/archive eligibility isolation and per-control coverage remain NOT RUN. Current/Studio lifecycle browser regression, media playback continuity, comprehensive accessibility and performance evidence remain NOT RUN. Do not claim complete implementation or reviewed alignment. The server SessionPolicy currently supplies no verified tenant identity; such sessions keep selection in memory, as specified. No invented tenant or backend DTO was introduced.
 
 Reproduce: `npm run build`; `npx vitest run src/studio`; `npx playwright test -c playwright.studio.config.ts` from frontend. Comparisons and paired screenshots: `frontend/test-results/studio-parity`. Browser config explicitly uses installed `/usr/bin/google-chrome`. Live To-do remains in_progress. No merge or deployment.
+
+## Stable shell and media continuity checkpoint
+
+The supplied PreviewHeader, PreviewNavigation and PreviewDock now drive real authorized workspace navigation. A stable layout wrapper retains the stage and its chart/player owners across editions. Studio uses the reference rail/header/dock geometry and bypasses legacy viewport fitting without changing saved Current scale. Workspace view controls remain reachable in a disclosure. Signals and Watchlist are actual full-task destinations. Current keeps its existing chrome.
+
+Private media styles now use the reference palette and discovery-rail proportions against existing content. TV hydration race corrected: install appearance listener before the initial ready handshake. Deterministic protected-document tests PASS for both TV and radio through 20 edition messages with original engine node retained. This is DOM lifecycle evidence, not proof of uninterrupted decoding of external live streams.
+
+VECTOR and Archived Strategies launch controls are removed from Studio shared hosts; saved selection is retained with a Current switch instead of mounting the excluded component. The four explicit archived component files remain unchanged.
+
+Validation: production build PASS; 30 focused unit/regression tests PASS (edition, picker, retired navigation, retired journal, unsaved drafts); chart-owner Current → Studio → Current browser test PASS. Strict ARC visual comparison remains FAIL. Differences include actual-data text widths, legacy chart typography/geometry and incomplete screen composition. No synthetic data was introduced to satisfy comparison. Media visual parity and comprehensive permission/state coverage remain NOT RUN.

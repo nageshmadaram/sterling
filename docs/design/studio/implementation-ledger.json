@@ -8400,12 +8400,12 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "NOT RUN",
+      "visual_verification_status": "FAIL",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Runtime reachability, eligibility and state coverage not yet verified"
+        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
       ],
-      "evidence_location": "docs/design/studio/audit.json",
+      "evidence_location": "frontend/test-results/studio-parity",
       "source_sha256": "68e50ebd9878500b84124b0b9ce118a7fdec37edea7d87e2dce51937a71f08e3"
     },
     {
@@ -8454,12 +8454,12 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "NOT RUN",
+      "visual_verification_status": "FAIL",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Runtime reachability, eligibility and state coverage not yet verified"
+        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
       ],
-      "evidence_location": "docs/design/studio/audit.json",
+      "evidence_location": "frontend/test-results/studio-parity",
       "source_sha256": "fbd6d082bbdc2cff995008b23e8b825a5468056323bb64c47ba81e4f493fbef4"
     },
     {
@@ -11073,12 +11073,12 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "NOT RUN",
+      "visual_verification_status": "FAIL",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Implementation and runtime verification outstanding"
+        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
       ],
-      "evidence_location": "docs/design/studio/audit.json"
+      "evidence_location": "frontend/test-results/studio-parity"
     },
     {
       "surface_id": "A02",
@@ -12184,5 +12184,22 @@
       ],
       "evidence_location": "docs/design/studio/audit.json"
     }
-  ]
+  ],
+  "checkpoint_verification": {
+    "build": "PASS",
+    "focused_unit_tests": {
+      "status": "PASS",
+      "count": 30
+    },
+    "chart_owner_round_trip": "PASS",
+    "protected_media_engine_nodes": {
+      "tv": "PASS",
+      "radio": "PASS",
+      "transitions": 20
+    },
+    "arc_visual_parity": "FAIL",
+    "space_visual_parity": "NOT RUN",
+    "echo_visual_parity": "NOT RUN",
+    "evidence": "docs/design/studio/progress.md"
+  }
 }

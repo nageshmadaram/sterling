@@ -8,6 +8,7 @@
    Number.isSafeInteger(value.revision)&&value.revision>=0;
  function apply(value){
   if(!valid(value)||value.revision<revision)return;
+  if(!document.body){addEventListener('DOMContentLoaded',()=>apply(value),{once:true});return;}
   revision=value.revision;
   const root=document.body;
   if(value.edition==='studio'){

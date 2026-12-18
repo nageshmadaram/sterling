@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import './preview.css'
 
 type Content = ReactNode
-type Navigation = Readonly<{
+export type Navigation = Readonly<{
   id: string
   label: string
   icon: Content
@@ -32,6 +32,15 @@ function entry(item: Navigation) {
     {item.icon}<span>{item.label}</span>
   </button>
 }
+
+/** Shared chrome also supports the application's stable content owner. */
+export function PreviewHeader(p:{brand:Content;workspaces:Content;tools:Content}) {
+ return <header>{p.brand}<div className="switch" role="group" aria-label="Workspaces">{p.workspaces}</div><div className="tools">{p.tools}</div></header>
+}
+export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[]}) {
+ return <aside aria-label="Workspace navigation"><small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</aside>
+}
+export function PreviewDock({items}:{items:readonly Navigation[]}) {return <nav className="dock" aria-label="Mobile navigation">{items.map(entry)}</nav>}
 
 /** Supply only visible, permitted destinations from the current workspace. */
 export function PreviewLayout(p: FrameProps) {

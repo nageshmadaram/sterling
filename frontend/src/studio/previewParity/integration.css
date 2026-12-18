@@ -1,0 +1,28 @@
+.studio-layout-owner{display:contents}
+/* Stable application stage: the reference chrome changes around it, never its owners. */
+.stellar-app[data-studio-preview="v1"]{display:block!important;height:100dvh!important;overflow:auto!important;background:#f4f6f2!important;font:15px/1.45 Inter,Arial,sans-serif!important;container-type:inline-size}
+.stellar-app[data-studio-preview="v1"]>.layout{display:grid;grid-template-columns:202px minmax(0,1fr);max-width:1700px;margin:auto;gap:0}
+.stellar-app[data-studio-preview="v1"]>.layout>.st-stage{grid-column:auto;grid-row:auto;padding:0!important;overflow:visible;scrollbar-gutter:auto;background:transparent}
+.stellar-app[data-studio-preview="v1"] .st-kite{display:flex;flex-direction:column;gap:0;padding:30px clamp(18px,3.1cqw,52px) 140px!important;background:transparent!important;font:inherit!important}
+.stellar-app[data-studio-preview="v1"] .control-page-header{padding:0!important;margin:0!important;background:transparent!important;border:0!important;min-height:0!important;display:flex!important;align-items:center;justify-content:space-between}
+.stellar-app[data-studio-preview="v1"] .control-page-header h1{font:700 34px/1.13 Inter,Arial,sans-serif!important;letter-spacing:-1.4px!important}
+.stellar-app[data-studio-preview="v1"] .control-page-header p{margin-top:6px!important;font:450 13px/1.45 Inter,Arial,sans-serif!important}
+.stellar-app[data-studio-preview="v1"] .st-workspace-controls{margin-block:14px;position:static!important}
+.stellar-app[data-studio-preview="v1"] .st-workbench{display:block!important}
+.stellar-app[data-studio-preview="v1"] .st-module-canvas{border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;overflow:visible}
+.stellar-app[data-studio-preview="v1"] .st-module-body{padding:0!important;overflow:visible}
+.stellar-app[data-studio-preview="v1"] .st-dashboard{min-height:0!important;background:transparent!important}
+.stellar-app[data-studio-preview="v1"] .st-dashboard-primary{margin-top:20px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);gap:18px}
+.stellar-app[data-studio-preview="v1"] .st-dashboard-primary>.st-card{padding:22px!important;background:var(--su-paper)!important;border:0!important;border-radius:24px!important}
+.stellar-app[data-studio-preview="v1"] .st-dashboard-primary .st-card-head{padding:0!important;min-height:0!important;background:transparent!important;position:static!important;border:0!important}
+.stellar-app[data-studio-preview="v1"] .st-dashboard-safeguards{grid-column:1/-1}
+@container(max-width:1150px){.stellar-app[data-studio-preview="v1"]>.layout{grid-template-columns:80px minmax(0,1fr)}}
+@container(max-width:920px){.stellar-app[data-studio-preview="v1"] .st-dashboard-primary{grid-template-columns:100%}}
+@container(max-width:700px){.stellar-app[data-studio-preview="v1"]>.layout{display:block}.stellar-app[data-studio-preview="v1"] .st-kite{padding:21px 14px 176px!important}.stellar-app[data-studio-preview="v1"] .control-page-header h1{font-size:27px!important}.stellar-app[data-studio-preview="v1"] .st-dashboard-primary>.st-card{padding:16px!important;border-radius:20px!important}}
+
+.stellar-app[data-studio-preview="v1"]>.layout{gap:normal}
+.stellar-app[data-studio-preview="v1"] .st-kite{display:block;gap:normal}
+.stellar-app[data-studio-preview="v1"] .control-page-header h1{width:fit-content}
+.stellar-app[data-studio-preview="v1"] .hero{box-shadow:0 2px 4px #17201806!important}
+.stellar-app[data-studio-preview="v1"] .su-workspace-tools{margin-top:12px}
+.stellar-app[data-studio-preview="v1"] .su-workspace-tools>summary{cursor:pointer;min-height:44px;padding:10px 14px;border-radius:30px;background:var(--su-paper);width:fit-content;font:600 14px/1.45 Inter,Arial,sans-serif}

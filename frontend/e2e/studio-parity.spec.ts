@@ -12,3 +12,14 @@ for(const width of [390,768,1440])test(`ARC reference comparison ${width}`,async
   await expect(page.locator('.stellar-app')).toHaveAttribute('data-edition','studio');await page.keyboard.press('Escape');await expect(page.locator('.three')).toBeVisible();
  },{workspace:'ARC',width,height:width===768?1024:width===390?844:900});
 });
+test('edition round trip retains chart owner and Current settings',async({page})=>{
+ await serveStellarBuild(page);await mockStellarApp(page,'sterling-control');await page.goto('/kite');
+ const chart=page.locator('.st-history-plot');await expect(chart).toBeVisible();await chart.evaluate(el=>el.setAttribute('data-continuity','original'));
+ const original=await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'));
+ for(const edition of ['Studio','Current']){
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}})));
+  const picker=page.getByRole('region',{name:'UI version settings'});await expect(picker).toBeVisible();await picker.getByRole('radio',{name:new RegExp(edition)}).check();await picker.getByRole('button',{name:'Apply version'}).click();await page.keyboard.press('Escape');
+  await expect(chart).toHaveAttribute('data-continuity','original');
+ }
+ expect(await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'))).toBe(original);
+});

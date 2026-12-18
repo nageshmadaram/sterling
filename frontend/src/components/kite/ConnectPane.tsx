@@ -1,3 +1,5 @@
+import {useEditionStore} from '../../studio/editionStore';
+import {EditionPicker} from '../../studio/EditionPicker';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
@@ -1241,6 +1243,7 @@ function SectionHeading({ title, description }: { title: string; description: st
 }
 
 export function ConnectPane() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const stellar = useStellarTheme();
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
@@ -1249,7 +1252,7 @@ export function ConnectPane() {
   const integrationSettings = configurationAllowed(configuration, 'integrations');
   // Notifications is open to every user: they see which chat the administrator linked.
   const visibleSections = SECTION_DEFS.filter(item =>
-    (!['truedata','github'].includes(item.id) || integrationSettings));
+    (!['truedata','github'].includes(item.id) || integrationSettings)&&(!studio||!['archived','vector'].includes(item.id)));
   const accountsQuery = useKiteAccounts();
   const { data, isLoading } = accountsQuery;
   const { data: kiteStatus } = useKiteStatus();
@@ -1328,6 +1331,7 @@ export function ConnectPane() {
     };
   }, [section]);
 
+  if(studio&&['archived','vector'].includes(section))return <section aria-label="Excluded Studio destination"><h2>This destination is excluded from Studio</h2><p>Switch to Current to use the existing interface.</p><EditionPicker/></section>;
   return (
     <div className={`kite-settings-hub${stellar ? ' st-settings-page' : ''}`} style={{
       width: '100%', height: '100%', minHeight: '100%', boxSizing: 'border-box',

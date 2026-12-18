@@ -31,6 +31,7 @@ function SourceState({state, label, retry}: {state: DashboardState; label: strin
 }
 
 export function StellarMarketHistory() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const history = useCandles('NSE:NIFTY 50', 'D', 260);
   const [range, setRange] = useState<'1m' | '3m' | '1y'>('3m');
   const [hover, setHover] = useState<number | null>(null);
@@ -59,7 +60,7 @@ export function StellarMarketHistory() {
     {history.isLoading ? <StellarSkeleton lines={5}/> : !data.length ? <StellarEmpty icon="chart" title="Market history unavailable" detail="The daily feed has not returned any prices. No chart is inferred." action={<button type="button" className="st-button" onClick={() => void history.refetch()}>Retry history</button>}/> : <>
       {stale && <p className="st-inline-warning" role="status">Stored history snapshot. The feed could not confirm fresh history.</p>}
       <div className="st-chart-summary"><div><strong className="st-number">{stellarNumber(selected?.value ?? null)}</strong><span>{selected ? date(selected.time) : ''}</span></div><StellarBadge tone={toneOf(change)}>{change === null ? 'Change unavailable' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</StellarBadge></div>
-      <div className="st-history-plot" role="img" aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.`}>
+      <div className={`st-history-plot${studio?' chartbox':''}`} role="img" aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.`}>
         <svg viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
           {[18,66,114,162].map(y => <line key={y} x1="0" x2="600" y1={y} y2={y} className="st-chart-grid"/>)}
           <polygon points={`8,178 ${points} 592,178`} className="st-chart-area"/>
@@ -126,7 +127,7 @@ export function StellarDashboard() {
       holdings={{label:'Holdings',value:stellarNumber(holdState==='ready'||holdState==='stale'?totals.current:null,true),open:()=>open('holdings')}}
       holdingsIcon={<Glyph name="holdings" size={20}/>} holdingsSummary={holdState==='ready'?`${holdingsRows.length} holdings`:holdState}
       portfolio={null} watchlist={null} signals={null}/>:<div className="st-metric-strip"><Metric label="Available margin" value={available} state={marginState}/><Metric label="Holdings value" value={totals.current} state={holdState}/><Metric label="Open position P&L" value={pnl} tone={toneOf(pnl)} state={positionState}/></div>}
-    <div data-studio-preserve className="st-dashboard-grid st-dashboard-primary">
+    <div data-studio-preserve className={`st-dashboard-grid st-dashboard-primary${studio?' grid':''}`} >
       <StellarMarketHistory/>
       <StellarCard title="Portfolio" className="st-portfolio-snapshot" action={stateBadge(holdState)}>
         <SourceState state={holdState} label="holdings" retry={() => holdings.refetch()}/>
