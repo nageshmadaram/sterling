@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "head": "0f097cd541d72ac340cee9fc380b96e62441b013",
+  "baseline_changes": [],
+  "graph_tools": "BLOCKED: no graph MCP tools available; used relative static/dynamic import walk",
+  "candidate_owner_count": 383,
+  "reachable_owner_count": 357,
+  "archive_ids": [
+    "adaptive_edge",
+    "intraday",
+    "opening_volume_leaders",
+    "navigator",
+    "vector",
+    "journal",
+    "archived"
+  ],
+  "archive_hashes": {
+    "types/navigator.ts": "1d7caf25e9e6477113d0e5f8ae5a91779b3a0af9476141ac31d2622be7c4639d",
+    "hooks/useNavigator.ts": "358d740083a54b010caab5bb4a160bf72ec9f096be70bd024c0e909d02166bed",
+    "components/charts/navigatorOverlay.ts": "2d128ee3b5a57e0b306b4ee7e9e13ff3127233c59f492e784b55058ea3f1496f",
+    "components/kite/NavigatorEvidencePanel.tsx": "57ad77779dc7da0ca3d88e93d732a279eb5acc66262bc6499298fb2cfea48b25",
+    "components/kite/ArchivedStrategiesPanel.tsx": "25a947d9081d20b2629fcb9b9d027208805a1e9df5c8f9588071934124d7b7fc",
+    "components/kite/board/VectorBoard.tsx": "06e4afc05175bff56c7d258f77cb26c29d087f866724c8156baaa965ba0e3e48",
+    "components/kite/board/VectorSignalCard.tsx": "6770064edf3bb9060b8ff45e9e6ef3c6d5981b8c809811610666a844e7c907c6"
+  },
+  "eligibility": "BLOCKED: account-specific enabled fixtures not supplied",
+  "live_execution": "No production configuration changes or trading calls",
+  "scope": "Static candidates include type-only imports and conditional branches; runtime coverage NOT RUN"
+}
