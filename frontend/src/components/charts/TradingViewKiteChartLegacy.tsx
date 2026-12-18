@@ -1,3 +1,4 @@
+import {useStudioChartChrome} from '../../studio/arc/chartOptions';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   createChart, IChartApi, ColorType, CandlestickSeries, LineSeries, HistogramSeries, AreaSeries, BarSeries,
@@ -587,7 +588,8 @@ export function TradingViewKiteChart({
   // Keep neutral appearance separate from the series palette. Stellar Dark
   // must reach the canvas even though legacy dark series have a fixed palette.
   // Only the series palette is a structural chart dependency.
-  const chrome = useMemo(() => ({...tv, ...neutralTheme}), [tv, neutralTheme]);
+  const currentChrome = useMemo(() => ({...tv, ...neutralTheme}), [tv, neutralTheme]);
+  const chrome=useStudioChartChrome(mainRef,currentChrome);
 
   const indicatorStyle = (key: string, fallback: IndicatorStyle): IndicatorStyle => ({
     ...fallback,

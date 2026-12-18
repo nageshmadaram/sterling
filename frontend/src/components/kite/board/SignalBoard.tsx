@@ -1,3 +1,5 @@
+import {useEditionStore} from '../../../studio/editionStore';
+import {SignalCard} from '../../../studio/arc/SignalCard';
 /**
  * The signal board every engine renders through.
  *
@@ -13,6 +15,7 @@
  */
 import React from 'react';
 const StrategyDetailsContext = React.createContext(false);
+const StudioCardsContext = React.createContext(false);
 import { useMobileExperience } from '../../../store/useMobileExperience';
 import { k, tint } from '../../../styles/kiteUI';
 import {
@@ -1031,9 +1034,10 @@ function Row({
   const isParent = legCount != null;
   // A real subscription, so flipping the preference repaints the rows.
   const showDayColour = useKiteSettings((s) => s.showPriceDirection);
+  const studioCards=React.useContext(StudioCardsContext)&&!['adaptive_edge','intraday','navigator'].includes(signal.engine);
   return (
     <>
-      <div
+      {studioCards?<SignalCard row={signal} expanded={open} onExpand={onToggle} onDetail={onOpenDetail?()=>onOpenDetail(signal):undefined} chart={renderChart?.(signal)} actions={<>{columns.some(c=>c.id==='trade')&&renderTrade?.(signal)}{renderRowActions?.(signal)}</>} nowMs={nowMs}/>:      <div
         role="button"
         tabIndex={0}
         aria-expanded={open}
@@ -1159,7 +1163,7 @@ function Row({
             {renderRowActions(signal)}
           </span>
         )}
-      </div>
+      </div>}
       {open && <EmaEvidenceStrip signal={signal} />}
       {open && (
         <div style={{ padding: 10, background: k.surface, borderBottom: `1px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1168,7 +1172,7 @@ function Row({
             <Marks marks={signal.marks} />
             {signal.flags?.filter(flag => !signal.marks?.some(mark => mark.label === flag.label)).map(flag => <span key={flag.label} title={flag.hint}>{flag.label}</span>)}
           </div>}
-          {!columns.some(column => column.id === 'chart') && renderChart?.(signal)}
+          {!studioCards&&!columns.some(column => column.id === 'chart') && renderChart?.(signal)}
           {renderDetail?.(signal)}
           {signal.sections.length > 0 && (
             <StatCardGrid min={236}>
@@ -1286,6 +1290,7 @@ export function SignalBoard({
   columnLabels?: Partial<Record<ColumnId, string>>;
   columnHints?: Partial<Record<ColumnId, string>>;
 }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const wanted = requested ?? BOARD_COLUMNS;
   const chosen = hidden ? wanted.filter((c) => !hidden.has(c)) : wanted;
   const all = visibleColumns(signals, chosen);
@@ -1343,7 +1348,7 @@ export function SignalBoard({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [signals.length>0]);
 
   const { columns: fitted } = fitColumns(all, boardWidth, {
     minInstrument: ROW_METRICS.instrumentMinWidth,
@@ -1404,9 +1409,10 @@ export function SignalBoard({
   }
 
   return (
-    <StrategyDetailsContext.Provider value={strategyDetailsInExpansion}><div ref={boardRef} className="sterling-signal-board" data-layout={mobileCards ? 'mobile-cards' : 'desktop-table'} style={{fontFamily:k.fontFamily}}>
+    <StrategyDetailsContext.Provider value={strategyDetailsInExpansion}><StudioCardsContext.Provider value={studio&&boardWidth<840}><div ref={boardRef} className="sterling-signal-board" data-layout={mobileCards ? 'mobile-cards' : 'desktop-table'} style={{fontFamily:k.fontFamily}}>
       <div
         role="row"
+        hidden={studio&&boardWidth<840}
         className="sb-head-row"
         onScroll={desktopRowScroll ? SB_HSCROLL : undefined}
         style={{
@@ -1719,7 +1725,7 @@ export function SignalBoard({
           </section>
         );
       })}
-    </div></StrategyDetailsContext.Provider>
+    </div></StudioCardsContext.Provider></StrategyDetailsContext.Provider>
   );
 }
 

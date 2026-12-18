@@ -2,6 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {StellarDashboard} from '../StellarDashboard';
+import {useEditionStore} from '../../../studio/editionStore';
 import {stellarFixtureData,type StellarScenario} from '../../../../e2e/fixtures/stellarFixture';
 
 const mocks=vi.hoisted(()=>({get:vi.fn()}));
@@ -9,7 +10,7 @@ vi.mock('../../../utils/api',()=>({api:mocks}));
 vi.mock('../../../hooks/useKiteLiveTicks',()=>({registerTokens:()=>()=>{},getTick:()=>undefined,useTokenVersion:()=>0,tickFeedAgeMs:()=>Infinity,subscribeKiteOrderUpdates:()=>()=>{}}));
 const clients:QueryClient[]=[];
 beforeEach(()=>vi.resetAllMocks());
-afterEach(()=>{cleanup();clients.forEach(client=>client.clear());clients.length=0;});
+afterEach(()=>{useEditionStore.getState().clear();cleanup();clients.forEach(client=>client.clear());clients.length=0;});
 function show(scenario:StellarScenario='verified') {
   mocks.get.mockImplementation(async(url:string)=>{
     const result=stellarFixtureData(new URL(url,'http://fixture').pathname,scenario);
@@ -137,4 +138,15 @@ it('does not present a cached broker connection or exchange calendar as freshly 
   expect(screen.getByRole('region',{name:'Holdings value'})).toHaveTextContent('Stale');
   expect(screen.getByRole('region',{name:'Market calendar'})).toHaveTextContent('This snapshot is no longer confirmed fresh');
   expect(client.getQueryState(['kite-status'])?.status).toBe('success');
+});
+
+it('Studio labels the supplied opening balance independently of available funds and used margin',async()=>{
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+ const client=show();
+ await waitFor(()=>expect(screen.getByRole('button',{name:/Available funds/})).toHaveTextContent('₹2,75,640'));
+ await act(async()=>{client.setQueryData(['kite-margins'],{equity:{net:20,utilised:{debits:10},available:{opening_balance:42}}});});
+ const funds=screen.getByRole('button',{name:/Available funds/});
+ await waitFor(()=>expect(funds).toHaveTextContent('Opening balance₹42'));expect(funds).not.toHaveTextContent('Total balance');
+ await act(async()=>{client.setQueryData(['kite-margins'],{equity:{net:20,utilised:{debits:10}}});});
+ await waitFor(()=>expect(funds).toHaveTextContent('Opening balance—'));
 });

@@ -1,5 +1,10 @@
 import React from 'react';
-import { CandlestickSeries, ColorType, createChart, LineSeries, LineStyle, type Time } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, createChart, LineSeries, LineStyle, type Time, type IChartApi } from 'lightweight-charts';
+import {useStudioChartChrome,applyEditionChartChrome} from '../../studio/arc/chartOptions';
+import {useEditionStore} from '../../studio/editionStore';
+import {useAppearance} from '../../appearance/store';
+import {useTheme} from '../../store/useStore';
+import {readThemeHex} from '../../styles/theme';
 import { useEmaTrendChart } from '../../hooks/useEmaTrend';
 import { useSimNowMs } from '../../hooks/useReplayStore';
 import { EMA_TREND_MODE_LABEL, type EmaTrendFeature, type EmaTrendMode } from '../../types/emaTrend';
@@ -20,6 +25,13 @@ export function EmaTrendChart({ symbol, mode, signalId, configRevision }: { symb
   const query = useEmaTrendChart(symbol, mode, signalId, configRevision);
   const replay = useSimNowMs() !== null;
   const ref = React.useRef<HTMLDivElement>(null);
+  const chartRef=React.useRef<IChartApi|null>(null);
+  const appearance=useAppearance(s=>s.settings);const theme=useTheme();
+  const fallback=React.useMemo(()=>({bg:readThemeHex('bg'),surface:readThemeHex('bg'),border:readThemeHex('border'),text:readThemeHex('text'),dim:readThemeHex('dim'),fontFamily:getComputedStyle(document.documentElement).getPropertyValue('--app-font').trim()||'sans-serif'}),[appearance,theme]);
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const chrome=useStudioChartChrome(ref,fallback);
+  const chromeRef=React.useRef({studio,chrome});chromeRef.current={studio,chrome};
+  React.useEffect(()=>{if(chartRef.current)applyEditionChartChrome(chartRef.current,studio,chrome);},[studio,chrome]);
   const data = React.useMemo(() => emaTrendChartSeries(query.data?.features || []), [query.data]);
   const latest = query.data?.features?.at(-1);
   React.useEffect(() => {
@@ -29,6 +41,7 @@ export function EmaTrendChart({ symbol, mode, signalId, configRevision }: { symb
     const chart = createChart(host, { autoSize: true, height: 420,
       layout: { background: { type: ColorType.Solid, color: styles.getPropertyValue('--k-bg').trim() || '#10151c' }, textColor: styles.getPropertyValue('--k-text').trim() || '#bfc8d5' },
       timeScale: { timeVisible: mode !== 'swing', secondsVisible: false } });
+    chartRef.current=chart;applyEditionChartChrome(chart,chromeRef.current.studio,chromeRef.current.chrome);
     chart.addSeries(CandlestickSeries, { upColor: '#278a57', downColor: '#c34e4e', borderVisible: false, wickUpColor: '#278a57', wickDownColor: '#c34e4e' }).setData(data.candles);
     for (const [title, color, values] of [
       ['EMA10', '#f39424', data.ema10], ['EMA21', '#27a65c', data.ema21],
@@ -36,7 +49,7 @@ export function EmaTrendChart({ symbol, mode, signalId, configRevision }: { symb
     ] as const) chart.addSeries(LineSeries, { title, color, lineWidth: 2, priceLineVisible: false }).setData([...values]);
     if (data.context.length) chart.addSeries(LineSeries, { title: 'Completed HTF ST', color: '#d3a1ff', lineStyle: LineStyle.Dashed, lineWidth: 2, priceLineVisible: false }).setData(data.context);
     chart.timeScale().fitContent();
-    return () => chart.remove();
+    return () => {chartRef.current=null;chart.remove();};
   }, [data, replay, mode]);
   return <section aria-label="EMA Trend evidence chart" style={{ padding: 12, height: '100%', overflow: 'auto' }}>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>

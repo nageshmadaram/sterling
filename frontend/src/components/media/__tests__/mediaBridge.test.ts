@@ -20,3 +20,10 @@ it('keeps correlated suggestion responses bounded and compatible with legacy dis
  expect(readMediaSuggestionResponse({query:'x'.repeat(201),items:[]})).toBeNull();
  expect(readMediaSuggestionResponse({query:'BBC',requestId:'x'.repeat(65),items:[]})).toBeNull();
 });
+it('accepts only known workspace-specific presentation destinations',()=>{
+ expect(readMediaCommand('tv',{action:'navigate',value:'live',token:'secret'})).toEqual({action:'navigate',value:'live'});
+ expect(readMediaCommand('radio',{action:'navigate',value:'library'})).toEqual({action:'navigate',value:'library'});
+ for(const kind of ['tv','radio'] as const)for(const value of ['orders','../admin','',{},'x'.repeat(500)])expect(readMediaCommand(kind,{action:'navigate',value})).toBeNull();
+ expect(readMediaCommand('tv',{action:'navigate',value:'shortwave'})).toBeNull();
+ expect(readMediaCommand('radio',{action:'navigate',value:'epg'})).toBeNull();
+});

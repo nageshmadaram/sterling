@@ -539,14 +539,17 @@ ${escTitle.length
 ${escTitle}
 ${escapeAttr(String(filter))}
 ${escapeAttr(artwork(ch))}
+${escapeAttr(artwork(featured))}
 ${escapeAttr(artwork(sample))}
 ${escapeAttr(cat)}
 ${escapeAttr(category)}
 ${escapeAttr(ch.name)}
 ${escapeAttr(ch.url)}
+${escapeAttr(featured.url)}
 ${escapeAttr(l.id)}
 ${escapeHtml((ch.group||
 ${escapeHtml((item.unavailable?
+${escapeHtml([featured.group,featured.lang].filter(Boolean).join(
 ${escapeHtml(activeChannel.group||
 ${escapeHtml(activeChannel.lang||
 ${escapeHtml(activeChannel.name)}
@@ -561,6 +564,7 @@ ${escapeHtml(ch.name)}
 ${escapeHtml(ch.name.slice(0,24))}
 ${escapeHtml(ch.url)}
 ${escapeHtml(epg
+${escapeHtml(featured.name)}
 ${escapeHtml(getChannelEpgSchedule(ch,
 ${escapeHtml(initials)}
 ${escapeHtml(item.title||
@@ -577,6 +581,7 @@ ${escapeHtml(t.label)}
 ${escapeHtml(term)}
 ${escapeRadioText(ch.freqKhz?
 ${escapeRadioText(ch.freqLabel
+${escapeRadioText(ch.freqLabel||ch.subtitle)}
 ${escapeRadioText(ch.id)}
 ${escapeRadioText(ch.subtitle)}
 ${escapeRadioText(ch.title)}
@@ -605,6 +610,7 @@ ${icon(glyph)}
 ${icon}
 ${idx
 ${idx}
+${index?
 ${iptvSources.length}
 ${isDef
 ${isPlaying
@@ -716,6 +722,7 @@ ${v}
 &&e.clientY-drag.y
 &&episodeList.some(ch=
 &&event.target.closest(
+&&featured?
 &&item.description.trim()){
 &&retry&&!video.muted)
 &&retry)
@@ -1404,6 +1411,7 @@ ${v}
 ).pause();const
 ).paused));
 ).prepend(browse);
+).prepend(feature);}
 ).prepend(heading);
 ).prepend(home);
 ).replace(
@@ -1495,6 +1503,7 @@ ${v}
 );dots.className=
 );else
 );empty.className=
+);feature.id=
 );freq.textContent=station.freqKhz?
 );handle.setAttribute(
 );heading.className=
@@ -1632,6 +1641,7 @@ ${v}
 )document.querySelectorAll(
 )enterPip();});
 )for(const
+)openMobileSheet();
 )openRadioSources();
 )openSourceManagerModal();
 )openStartupChannelModal();
@@ -1652,7 +1662,9 @@ ${v}
 )score+=4;
 )seen.add(item.key);
 )sheet.querySelector(
+)showLikedLibrary();else
 )syncAllActivePlaylists(false);}
+)toggleMobileSearch();else
 )tvBackdropMode=saved.background;
 )updateSubscribeLikeUI();lastHomeKey=
 )updateSubscribeLikeUI();},
@@ -1672,6 +1684,7 @@ ${v}
 ){if(mobile.matches)showSheet();else
 ){if(sheet.classList.contains(
 ){langs.set(c.lang,(langs.get(c.lang)||0)+1);}
+){libraryShell?.hide();radioListView=false;loadCategory(
 ){list.remove();input.focus();}});
 ){rememberRadioPlace();appConfig.catalogFilters=filters;radioListView=true;saveAppConfig();loadCategory(cat,true);document.documentElement.dataset.radioView=
 ){syncPlayPauseIcons(true);resumeOnNextGesture();return;}
@@ -1689,6 +1702,7 @@ ${v}
 )}${shortcutSetting}
 )});
 )},
+)}Watch
 *
 *************************************************************************/
 *+*{margin-top:10px!important;}
@@ -2282,6 +2296,7 @@ ${v}
 /^tag-(hyderabad|hyd)$/.test(row.id));if(h
 /aside
 /audio
+/b
 /body
 /button
 /defs
@@ -3143,6 +3158,7 @@ ${v}
 :now.scrollTo({top:0,behavior:
 :root
 :scope
+:value,true);}
 :verifiedPool.length?
 :view===
 ;
@@ -3177,6 +3193,7 @@ ${v}
 ;dots.setAttribute(
 ;empty.setAttribute(
 ;expanded=false;
+;feature.className=
 ;for(let
 ;frame.toggleAttribute(
 ;handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
@@ -3206,6 +3223,7 @@ ${v}
 ;renderHome();if(typeof
 ;renderHome();return
 ;renderHome();schedule();
+;renderHome();});
 ;retry.addEventListener(
 ;retry.textContent=
 ;return
@@ -3278,6 +3296,7 @@ ${v}
 ?12:20);
 ?14:8)
 ?1:-1)+buttons.length)%buttons.length]?.focus();}if(event.key===
+?2:0).map(ch
 ?35:appConfig.qualityProfile===
 ?40:e.key===
 ?4:8))if(count
@@ -3851,6 +3870,7 @@ Fall
 Fallback
 Family
 Feature
+Featured
 Feed
 Feedback
 Feeds
@@ -5213,6 +5233,7 @@ Zoom
 ].includes(catalogScope);}
 ].includes(clean.activeCategory))delete
 ].includes(clean.bootBehavior))delete
+].includes(data.value)){closeSheet();if(expanded)setExpanded(false);document.body.dataset.studioView=data.value;run(data.value);}
 ].includes(document.documentElement.dataset.radioView);}
 ].includes(e.key)){e.preventDefault();resize(e.key===
 ].includes(event.key))
@@ -5220,6 +5241,8 @@ Zoom
 ].includes(kind))
 ].includes(saved.fit)){currentFitMode=saved.fit;v.classList.remove(
 ].includes(saved.view))view=saved.view;
+].includes(value)&&libraryShell&&shellActive())libraryShell.show(value);
+].includes(value)){
 ].includes(value)){appConfig.catalogFilters={};saveAppConfig();loadCategory(value);return;}
 ].map(cat=
 ].player-slider
@@ -5355,6 +5378,7 @@ actually
 adapter:
 add
 add,
+addEventListener(
 additional
 address(url)&&address(url)===address(streamObj.streamUrl)))
 address=value=
@@ -6964,6 +6988,7 @@ document.body.classList.toggle(
 document.body.className
 document.body.className=
 document.body.dataset.mediaView=view;
+document.body.dataset.studioView;
 document.body.dataset.tvBackdrop=tvBackdropMode;
 document.body.style.setProperty(
 document.createDocumentFragment();
@@ -7385,9 +7410,14 @@ favs
 feDropShadow
 feat
 feature
+feature.innerHTML=topSix.slice(0,2).map((ch,index)=
+feature=document.body.dataset.edition===
+feature=document.getElementById(
+feature?.remove();
 featured
 featured:
 featured:()=
+featured=activeChannel||quick[0];
 features
 features:{sleep:true,alarm:true,stats:true},
 features:{wakeLock:true,mediaSession:true},isActive:()=
@@ -7998,7 +8028,7 @@ html,body
 html.tv-booting
 html:not([data-radio-ready])
 html;
-html=
+html=feature+
 http
 http://
 http://www.w3.org/2000/svg
@@ -8219,6 +8249,7 @@ if(!enabled)
 if(!episodeList.length)throw
 if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
 if(!event.shiftKey&&document.activeElement===last){first.focus();event.preventDefault();}}});
+if(!feature){feature=document.createElement(
 if(!gesture||!e.changedTouches.length)return;
 if(!home||!window.SterlingRadioHome)return;
 if(!hosted)return;
@@ -8343,6 +8374,7 @@ if(data?.type!==
 if(data?.type===
 if(didHydrate
 if(direct){
+if(document.body.dataset.edition===
 if(document.documentElement.dataset.radioView===
 if(document.getElementById(
 if(document.hidden)tryResumeBackgroundAudio();
@@ -8499,7 +8531,9 @@ if(unchanged){updateCatalogLoadMoreUI();return;}
 if(url.protocol===
 if(value
 if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=
+if(value)delete
 if(value){
+if(value===
 if(video
 if(video.classList.contains(
 if(video.paused
@@ -8994,6 +9028,7 @@ likedStations.splice(idx,
 likedStations.unshift(activeStream);
 likedStations.unshift(st);
 likedStations;
+lime
 limit
 limit);
 limit)matches.push(station);
@@ -9068,6 +9103,7 @@ loadCategory(b.category),b.short):null;}).filter(Boolean);
 loadCategory(cat));after.after(chip);after=chip;
 loadCategory(cat));browse.querySelector(
 loadCategory(cat,
+loadCategory(value===
 loadPodcastsViaJsonp(
 loadPodcastsViaJsonp(term)
 loadRailProgrammeGuides([activeChannel]);
@@ -9458,6 +9494,7 @@ nav.solid-sp-mob-nav
 nav:not(#tv-mobile-nav)
 nav=document.createElement(
 nav=document.querySelector(
+navigate
 navigatingPlaybackQueue
 navigatingPlaybackQueue=false;
 navigatingPlaybackQueue=true;
@@ -9806,6 +9843,7 @@ paging
 paint;
 painted
 paints
+pair
 pair=token+(tokens[index+1]||
 pal
 palette
@@ -9886,6 +9924,7 @@ pbaudio139
 pct
 pct);
 peace
+peach
 peaking
 pending=null,frame=0;
 pendingBootStation
@@ -10701,6 +10740,7 @@ renderNextBatch()
 renderNextBatch();
 renderNowMore(){
 renderPersonalizedShelves()
+renderPersonalizedShelves());
 renderPersonalizedShelves();
 renderPersonalizedShelves?.();loadCategory(appConfig.activeCategory,true);showToast?.(
 renderRadioHome();
@@ -11981,6 +12021,7 @@ stepSwFreq(direction)
 stepping,
 sterling-artwork-update
 sterling-media-activated
+sterling-media-edition
 sterling-media-sleep
 sterling-programme-guide
 sterling-radio-mobile-recovery
@@ -12068,10 +12109,13 @@ stroke-opacity=
 stroke-width=
 stroke=
 strong
+studio
 style
 style;}
 style=
 stylesheet
+su-echo-feature
+su-tv-feature
 sub
 sub,
 subBadge
@@ -12589,7 +12633,7 @@ top-3.5
 top-4
 top:
 top:clamp(70px,calc((100dvh
-topSix.map(ch
+topSix.slice(document.body.dataset.edition===
 topSix=[],quickSeen=new
 tori
 total
@@ -13303,6 +13347,7 @@ zoom.
 {clearAllSearches();return;}
 {clearTimeout(timeout);if(revision===searchRevision)document.querySelectorAll(
 {clearTimeout(timeout);}
+{closeMobileSheet();
 {const
 {contain:layout
 {content:
@@ -13372,7 +13417,9 @@ zoom.
 {img.decoding=
 {img.onerror=null;img.src=artwork({...ch,logo:
 {lastApplySearch=0;applySearchNow(query);},220);}else
+{lastHomeKey=
 {let
+{libraryShell?.hide();if(value===
 {list:radioListView,cat:appConfig.activeCategory,filters:{...(appConfig.catalogFilters||{})},view:document.documentElement.dataset.radioView,shell:libraryShell?.state().page||null,scroll:document.querySelector(
 {margin-left:0;}
 {max-width:100%;overflow-x:clip;}

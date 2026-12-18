@@ -121,7 +121,8 @@ export function StellarDashboard() {
     {studio ? <ArcOverview metricsOnly
       funds={{label:'Available funds',value:stellarNumber(marginState==='ready'||marginState==='stale'?available:null,true),open:()=>open('more')}}
       used={stellarNumber(marginState==='ready'||marginState==='stale'?used:null,true)}
-      balance={stellarNumber((marginState==='ready'||marginState==='stale')&&available!==null&&used!==null?available+used:null,true)}
+      balanceLabel="Opening balance"
+      balance={stellarNumber(marginState==='ready'||marginState==='stale'?finiteValue(margins.data?.equity?.available?.opening_balance):null,true)}
       day={{label:'Open position P&L',value:stellarNumber(positionState==='ready'||positionState==='stale'?pnl:null,true),open:()=>open('positions')}}
       dayIcon={<Glyph name="chart" size={20}/>} sparkline={<span>{positionState==='ready'?'Broker snapshot':positionState}</span>}
       holdings={{label:'Holdings',value:stellarNumber(holdState==='ready'||holdState==='stale'?totals.current:null,true),open:()=>open('holdings')}}

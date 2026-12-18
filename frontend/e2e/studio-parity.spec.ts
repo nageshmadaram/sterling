@@ -19,6 +19,9 @@ test('edition round trip retains chart owner and Current settings',async({page})
  for(const edition of ['Studio','Current']){
   await page.evaluate(()=>dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}})));
   const picker=page.getByRole('region',{name:'UI version settings'});await expect(picker).toBeVisible();await picker.getByRole('radio',{name:new RegExp(edition)}).check();await picker.getByRole('button',{name:'Apply version'}).click();await page.keyboard.press('Escape');
+  const pulse=page.getByRole('region',{name:'System and data status'});
+  await expect(pulse).toBeVisible();await expect(pulse).toContainText(/Live routing off|Routing unverified|Live routing enabled/);
+  await expect(pulse).toContainText(/Broker/);
   await expect(chart).toHaveAttribute('data-continuity','original');
  }
  expect(await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'))).toBe(original);

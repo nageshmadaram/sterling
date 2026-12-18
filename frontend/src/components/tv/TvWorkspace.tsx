@@ -71,7 +71,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
   const appearance = useTheme();
   const lightPlayerShell = appearance === 'light';
   const appearanceRef = useRef(appearance); appearanceRef.current=appearance;
-  useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
+  useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'appearance',value:readMediaEdition().edition==='studio'?readMediaEdition().tone:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('tv', reloadKey);
 
   // The authenticated host is interactive while this optional media iframe loads.
@@ -84,7 +84,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     // until hydration; this extra onLoad nudge covers that race too.
     const frame = ref.current;
     if (frame?.contentWindow) frame.contentWindow.postMessage({
-      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
+      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:readMediaEdition().edition==='studio'?readMediaEdition().tone:appearanceRef.current,icons8:useIcons8Experience.getState().options,
     }, '*');
   }, []);
 
@@ -108,7 +108,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
         readyRef.current = true;
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
-          values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
+          values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:readMediaEdition().edition==='studio'?readMediaEdition().tone:appearanceRef.current,icons8:useIcons8Experience.getState().options,
         }, '*'); // opaque-origin sandbox requires "*" for targetOrigin
         for(const command of pendingCommands.current.values())frame.contentWindow?.postMessage(command,'*');
         pendingCommands.current.clear();

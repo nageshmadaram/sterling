@@ -27,7 +27,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "c77518532c7d480a5b8a792c14bb1ce4a846feaacd27b8b340c4a189c7544c89"
+      "source_sha256": "bcd1758437f7e2ff17dcef0e509183f9ac29d8f938f9ff5b14b9919e205a8f49"
     },
     {
       "surface_id": "owner:art/clay/ClayMedia.tsx",
@@ -155,6 +155,7 @@
         "features/brokers/NativeResearchWorkspace.tsx",
         "sdl/components/Overlay.tsx",
         "sdl/components/Toast.tsx",
+        "studio/primitives.tsx",
         "styles/kiteUI.tsx"
       ],
       "feature_flag": "existing runtime configuration; NOT RUN",
@@ -1202,7 +1203,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "d121c866ef0f5fc1012296d00d7e285c013f02b98adad4d14c4cd642745ba17d"
+      "source_sha256": "1043a79e432981e18022c79e8a5f0bbae9493669dbf69b8eac952d21fb3696da"
     },
     {
       "surface_id": "owner:components/charts/LiveChart.tsx",
@@ -1308,7 +1309,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "af48b51d8fa6c7d1eca6c1e4d54f66db492a181f191a70c5ec1125421bbb001a"
+      "source_sha256": "7e6db85c7c2ee595bd5dfcd60df19e6178d4de2525d806f81fe77651e3e214b3"
     },
     {
       "surface_id": "owner:components/charts/overlays/PositionOverlay.tsx",
@@ -1679,7 +1680,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "cbd755d6adb16c65aa4942839ddfc057396e55c91efc15b0bad3709b9a97e289"
+      "source_sha256": "2f0484df97b48f0d601efc021a75c789fded6392588723aca14c31986aa04e87"
     },
     {
       "surface_id": "owner:components/kite/AlertsPane.tsx",
@@ -1735,7 +1736,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "0564efe546f8093d8eac41d98d3b0918dc4a02500a7d28fc773b0dcba646962e"
+      "source_sha256": "2dede8c24e96a95a4cbb7eaba2fb6b47fc9a7b4b4cb58460d29adf17373a699d"
     },
     {
       "surface_id": "owner:components/kite/ArchivedStrategiesPanel.tsx",
@@ -2045,7 +2046,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "5788636d656c98e1752ca0586ef2f2fd678af9ec88d257889f75736542f2efd2"
+      "source_sha256": "caf5327c5af65266f7b51fe683fa3a062af14a1137d52921613b025d9ac4b568"
     },
     {
       "surface_id": "owner:components/kite/ConnectPane.tsx",
@@ -2072,7 +2073,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "5c1691275c40817d3c4ff90c49ba3d3a723f9d0cb388c1df0fb4e2076426740c"
+      "source_sha256": "75e79b266318d201078d9e6b434d2be1bdbfbd856805376fa085c884e8d90100"
     },
     {
       "surface_id": "owner:components/kite/CreateAlertModal.tsx",
@@ -3039,7 +3040,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "b766f7ac59a3431cef54c136d5d3e5224a2fcad726ee090d0825c186f0e08931"
+      "source_sha256": "8831cc723f21377ddf391a78047ded658da3fad625893f027ffd8fba81fc0bd5"
     },
     {
       "surface_id": "owner:components/kite/KiteFooterPnl.tsx",
@@ -4213,7 +4214,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "942c028e7e8eb1b9371eaa2fcb8a77c006b9da92f243aa301bf2021faa78a288"
+      "source_sha256": "39a75ca06bccff71705833a5e49cc5c9fbfa77f5a444c5f3316bd7e4862b5f42"
     },
     {
       "surface_id": "owner:components/kite/OrdersPane.tsx",
@@ -4517,7 +4518,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "fefeea8a8aaec163002d1f907491e7a92b194ced66ff863f1545c8a576e3a65b"
+      "source_sha256": "489d7ef2891b75e6ffab184b1e8c875aa144686ec2917140199eb90beb24d463"
     },
     {
       "surface_id": "owner:components/kite/ProfilePhotoCropper.tsx",
@@ -4764,7 +4765,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "f36fdd14e312374fc0a520e32f479f34a515010c155a93b38f73f4f60e0d441a"
+      "source_sha256": "4ecb5525a612336f94d80e436ab0c258a4f16d7c3f48ef013e36c1e3744887e5"
     },
     {
       "surface_id": "owner:components/kite/SharedRiskSettings.tsx",
@@ -5042,7 +5043,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "75ac6a769e3cd962842e2d09971f64fdbdda60c0833ac39a9b4d8fda396d114d"
+      "source_sha256": "46622c57cacecba336cf5be7113b42970f8ec04e797cf6eae2b996436c440626"
     },
     {
       "surface_id": "owner:components/kite/SterlingWatchListWithHoldingsSync.tsx",
@@ -6030,7 +6031,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "3de9437cb59c92ce78df42bace050be7f847bf732a22931736fdeac6a3efa2e9"
+      "source_sha256": "377747cafec3baa785366c149b26f3832cb41ffe895332c96a7a7586c717ad9d"
     },
     {
       "surface_id": "owner:components/kite/board/SignalPriceBoard.tsx",
@@ -7538,7 +7539,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "5a8fa5fc558f078f1ce2c288158bb3b5a4e9e56bb11fef24b2a3fabb8bde6028"
+      "source_sha256": "ebf6869f8c454274b6c9c66fd5d859a54044594f7c7c15e075183f9684b80ea3"
     },
     {
       "surface_id": "owner:components/kite/replay/ReplayTimeline.tsx",
@@ -7897,7 +7898,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "f9195467c0a89b0b8de5d6d95343577d26c5ddf4f883c18c1fe442675b5fcd13"
+      "source_sha256": "2e3a42afd3f2818064aadaac5bd9f4585a32e57da80e12dac70bfa158c536605"
     },
     {
       "surface_id": "owner:components/media/MediaHeaderControls.tsx",
@@ -7925,7 +7926,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "46fe902f78a45ee9900207501e92dc9823987517342e3ab7aa4fd1c55db514fd"
+      "source_sha256": "820c95f82609c2c2e3e102eecaa338b4d0dc7a4eeb4268049d9fc8d43d03d677"
     },
     {
       "surface_id": "owner:components/navigation/MobileSheetPanel.tsx",
@@ -7955,7 +7956,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "1353023e918f1389986b8e626376007d3b2a0ce607ee61e305f371cdb7e6d95d"
+      "source_sha256": "5dffc991a6c17dbc8a3bffc34f1d84b7227b3030477dac1ba8cc88360b3c7899"
     },
     {
       "surface_id": "owner:components/navigation/RouteBreadcrumbs.tsx",
@@ -8017,7 +8018,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "a2368806cb5b8dddae0a8286febbfeecffa8446d04e1b6aa2cea29168305620e"
+      "source_sha256": "024788291d54798389add5ada2344e703426a84e7a5ebb0d58220fad241133b7"
     },
     {
       "surface_id": "owner:components/sim/RunChip.tsx",
@@ -8376,7 +8377,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "5dee7f8ab961667d1e8f88a14220700a716418610ec3e0e9fe869e9f7537f38a"
+      "source_sha256": "4047283a2b4f83667b851d0a7f208b11c474b4b5da38b9190b87526c9f2671ae"
     },
     {
       "surface_id": "owner:components/stellar/StellarAppShell.tsx",
@@ -8400,13 +8401,13 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "FAIL",
+      "visual_verification_status": "NOT RUN",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
+        "Runtime reachability, eligibility and state coverage not yet verified"
       ],
-      "evidence_location": "frontend/test-results/studio-parity",
-      "source_sha256": "68e50ebd9878500b84124b0b9ce118a7fdec37edea7d87e2dce51937a71f08e3"
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "4b9b00eb3fb11e7b8a78f55f1bdfce80a57ebec416dce12caaf03bedd6d170f7"
     },
     {
       "surface_id": "owner:components/stellar/StellarCommandPalette.tsx",
@@ -8433,7 +8434,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "0b58d210b31fdf7c39531f7dc661e549b1169153d9d94900fa7c51b1ac558ef8"
+      "source_sha256": "cf4f27a6650858ca5d26bff68ef00747098c06f885f1c89ac444715aacdb62a0"
     },
     {
       "surface_id": "owner:components/stellar/StellarDashboard.tsx",
@@ -8454,13 +8455,13 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "FAIL",
+      "visual_verification_status": "NOT RUN",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
+        "Runtime reachability, eligibility and state coverage not yet verified"
       ],
-      "evidence_location": "frontend/test-results/studio-parity",
-      "source_sha256": "fbd6d082bbdc2cff995008b23e8b825a5468056323bb64c47ba81e4f493fbef4"
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "1a2ef64f8a3c999aee8f6474af3bf9443d84d1cb05762788f439945925c3b553"
     },
     {
       "surface_id": "owner:components/stellar/StellarFundsOverview.tsx",
@@ -8567,7 +8568,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "4d07ceeeda7b662e6df676fee6de4ed9375e4b2dce1fed97ae6c29e761c544f5"
+      "source_sha256": "ab375e779aab835d055e72fdaad76c69d1fb4b466c9d56b09f57290d53360ab5"
     },
     {
       "surface_id": "owner:components/stellar/StellarKitePulse.tsx",
@@ -8594,7 +8595,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "a29dcf567e91e91e2333d9c708aefde526963d67b06ec063b91c6ce4d4338c4e"
+      "source_sha256": "61ae045d00a898d64542998b8721bfc09e9e15556173ddbebc5d2c5986129a7b"
     },
     {
       "surface_id": "owner:components/stellar/StellarPositionDepth.tsx",
@@ -8734,7 +8735,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "ed3eb0f927ceb96f9e95f3812d25847c1bbc1e92f49de5dcfe79202a524ad329"
+      "source_sha256": "4b837e1c9b78e5a19b2b2817ee2286f5517f78d7e257aa270c6eaa4d044f792d"
     },
     {
       "surface_id": "owner:components/stellar/StellarUI.tsx",
@@ -8778,7 +8779,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "6e2b933b65a6667ef21794daa6088d5e340b80df89088b71fa2d04225fb9914f"
+      "source_sha256": "f2d07c5dc4a32706eed7cd3426f9a3123d76f6f536edcaa7c23dc33461407560"
     },
     {
       "surface_id": "owner:components/stellar/StellarWorkspaceUI.tsx",
@@ -8815,7 +8816,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "0be72d5f41d63ea2c006a04d3dc52194843558d5f1cbce59b37158e5595f3f50"
+      "source_sha256": "c2e71231f140842d02f3100a118799dff92595a7142fd61ebb8933e527fd7cbb"
     },
     {
       "surface_id": "owner:components/stellar/WorkbenchPreferenceOwner.tsx",
@@ -8954,7 +8955,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "707d6584251dbd29d7f5d2239d0ab35f7f9465af127447e1317d301c8f731f4a"
+      "source_sha256": "37c88638732822bb1d36da65f510b4af42e36a1dd8bc0b95db44be02cf45f274"
     },
     {
       "surface_id": "owner:control/ControlHome.tsx",
@@ -10373,7 +10374,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "f1d5625359ea2bcfcd5d2b9ac67595006606e9deb2f1d6c593be89a35f89e202"
+      "source_sha256": "834c535d15d6c35abdc2ceece8fe4e91f51de436bf63867e1d3d3052c59736f8"
     },
     {
       "surface_id": "owner:pages/SimpleTerminal.tsx",
@@ -10490,7 +10491,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "fad103d10ba9a8bdc8ad24ca2696bbd688315633b35097d2a9cdff93b68ed710"
+      "source_sha256": "f63a507a99d2efa23629693dac70aec69a900ded05a22908f727a83bf846da95"
     },
     {
       "surface_id": "owner:refresh/PaneFreshness.tsx",
@@ -10741,6 +10742,149 @@
       ],
       "evidence_location": "docs/design/studio/audit.json",
       "source_sha256": "65a1e28ccc45c1955e79b83af7bdd8d6cdc5bb48c9f904f574a7c793435f1b08"
+    },
+    {
+      "surface_id": "owner:studio/EditionPicker.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "EditionPicker",
+      "source_file": "frontend/src/studio/EditionPicker.tsx",
+      "parent_component": [
+        "components/kite/AdaptiveEdgeRightSidebar.tsx",
+        "components/kite/AppearanceSettings.tsx",
+        "components/kite/ConnectPane.tsx",
+        "components/media/MediaAccountSettings.tsx"
+      ],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": true,
+      "desktop_status": "NOT RUN",
+      "tablet_status": "NOT RUN",
+      "mobile_status": "NOT RUN",
+      "interaction_status": "NOT RUN",
+      "accessibility_status": "NOT RUN",
+      "visual_verification_status": "NOT RUN",
+      "functional_verification_status": "NOT RUN",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "242e41396e21d1ddd3528fba695fbe2c028de3633dbc73f826df6d08edd9fa74"
+    },
+    {
+      "surface_id": "owner:studio/StudioBoundary.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "StudioBoundary",
+      "source_file": "frontend/src/studio/StudioBoundary.tsx",
+      "parent_component": [
+        "App.tsx",
+        "components/stellar/StellarAppShell.tsx",
+        "components/stellar/StellarKiteLayout.tsx",
+        "pages/WorkspaceRouter.tsx",
+        "studio/arc/chartOptions.ts",
+        "studio/media/editionBridge.ts",
+        "studio/useStudioSurface.ts"
+      ],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": true,
+      "desktop_status": "NOT RUN",
+      "tablet_status": "NOT RUN",
+      "mobile_status": "NOT RUN",
+      "interaction_status": "NOT RUN",
+      "accessibility_status": "NOT RUN",
+      "visual_verification_status": "NOT RUN",
+      "functional_verification_status": "NOT RUN",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "036578cf7082b89eda0964d15b9e1a9cb2926c6f32dae9a4b4ecbf035fc2ed16"
+    },
+    {
+      "surface_id": "owner:studio/arc/SignalCard.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "SignalCard",
+      "source_file": "frontend/src/studio/arc/SignalCard.tsx",
+      "parent_component": [
+        "components/kite/board/SignalBoard.tsx"
+      ],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": true,
+      "desktop_status": "NOT RUN",
+      "tablet_status": "NOT RUN",
+      "mobile_status": "NOT RUN",
+      "interaction_status": "NOT RUN",
+      "accessibility_status": "NOT RUN",
+      "visual_verification_status": "NOT RUN",
+      "functional_verification_status": "NOT RUN",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "e04159c01f184cb5241af18b497aa37d95f26feb007b762a96c79a5f985d5623"
+    },
+    {
+      "surface_id": "owner:studio/previewParity/PreviewLayout.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "PreviewLayout",
+      "source_file": "frontend/src/studio/previewParity/PreviewLayout.tsx",
+      "parent_component": [
+        "components/stellar/StellarAppShell.tsx",
+        "components/stellar/StellarDashboard.tsx"
+      ],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": true,
+      "desktop_status": "NOT RUN",
+      "tablet_status": "NOT RUN",
+      "mobile_status": "NOT RUN",
+      "interaction_status": "NOT RUN",
+      "accessibility_status": "NOT RUN",
+      "visual_verification_status": "NOT RUN",
+      "functional_verification_status": "NOT RUN",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "106ae2a0ca57aefc55816c2e8254477c16c7de09ec7831282365a137500a7c88"
+    },
+    {
+      "surface_id": "owner:studio/primitives.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "primitives",
+      "source_file": "frontend/src/studio/primitives.tsx",
+      "parent_component": [],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": false,
+      "desktop_status": "BLOCKED",
+      "tablet_status": "BLOCKED",
+      "mobile_status": "BLOCKED",
+      "interaction_status": "BLOCKED",
+      "accessibility_status": "BLOCKED",
+      "visual_verification_status": "BLOCKED",
+      "functional_verification_status": "BLOCKED",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "ba27e6250bccdc742579e4ddeb655170f8d423083ca0aa7b0067e4a4371bf40a"
     },
     {
       "surface_id": "owner:styles/kiteUI.tsx",
@@ -11073,12 +11217,12 @@
       "mobile_status": "NOT RUN",
       "interaction_status": "NOT RUN",
       "accessibility_status": "NOT RUN",
-      "visual_verification_status": "FAIL",
+      "visual_verification_status": "NOT RUN",
       "functional_verification_status": "NOT RUN",
       "outstanding_defects": [
-        "Reference chrome and real metric cards integrated; full screen composition and exact visual parity outstanding"
+        "Implementation and runtime verification outstanding"
       ],
-      "evidence_location": "frontend/test-results/studio-parity"
+      "evidence_location": "docs/design/studio/audit.json"
     },
     {
       "surface_id": "A02",
@@ -12189,17 +12333,44 @@
     "build": "PASS",
     "focused_unit_tests": {
       "status": "PASS",
-      "count": 30
+      "count": 155,
+      "files": 17
+    },
+    "expanded_stellar_tests": {
+      "passed": 239,
+      "failed": 1,
+      "failure_reproduces_on_baseline": true
+    },
+    "order_ticket_regressions": {
+      "status": "PASS",
+      "count": 10
     },
     "chart_owner_round_trip": "PASS",
-    "protected_media_engine_nodes": {
+    "watchlist_search_chart_period_and_notification_sheet": {
+      "status": "PASS",
+      "widths": [
+        390,
+        1440
+      ]
+    },
+    "protected_media_playback": {
       "tv": "PASS",
       "radio": "PASS",
-      "transitions": 20
+      "transitions": 20,
+      "source": "local test media"
     },
-    "arc_visual_parity": "FAIL",
-    "space_visual_parity": "NOT RUN",
-    "echo_visual_parity": "NOT RUN",
+    "visual_comparison": {
+      "ARC": "FAIL",
+      "Space": "FAIL",
+      "Echo": "FAIL",
+      "widths": [
+        390,
+        768,
+        1440
+      ]
+    },
+    "classic_studio_arc_content": "INCOMPLETE: source audit; runtime coverage NOT RUN",
+    "full_active_surface_coverage": "INCOMPLETE",
     "evidence": "docs/design/studio/progress.md"
   }
 }

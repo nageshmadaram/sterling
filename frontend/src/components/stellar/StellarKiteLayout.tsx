@@ -136,6 +136,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     const next = WORKBENCH_VIEWS.find(option => option === value);
     if (next) selectView(next);
   };
+  const studioOverview=studio&&view==='overview'&&activeNav==='dashboard'&&!mainViewTitle;
   const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
   return <main data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
     <StellarKitePulse/>
@@ -147,13 +148,13 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
 
     <details className="su-workspace-tools" open={studio?undefined:true}><summary hidden={!studio}>Workspace tools</summary><div className="st-workspace-controls"><label className="st-view-select"><span className="st-sr-only">Workspace view</span><select className="st-inline-select" aria-label="Workspace view" value={view} onChange={event => selectWorkspaceView(event.currentTarget.value)}>{views.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><details className="st-view-options"><summary><Glyph name="settings" size={15}/>View options</summary><div><label>Data density<select className="st-inline-select" value={preferences.density} onChange={event => preferences.update({density:event.currentTarget.value === 'compact' ? 'compact' : 'comfortable'})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label><label><input type="checkbox" checked={preferences.research} onChange={event => preferences.update({research:event.target.checked})}/>Research panel</label><label><input type="checkbox" checked={preferences.terminal} onChange={event => preferences.update({terminal:event.target.checked})}/>Activity panel</label><button type="button" className="st-button" onClick={() => preferences.update({research:false,terminal:false,density:'comfortable',view:'overview'})}>Reset view</button><button type="button" className="st-button" onClick={() => window.dispatchEvent(new Event('stellar-refresh-workspace'))}>Refresh workspace</button></div></details></div>
     </details>
-    <div className="st-workbench" data-research={showResearch}>
+    <div className="st-workbench" data-studio-overview={studioOverview||undefined} data-research={showResearch}>
       <div className="st-primary-region" hidden={view !== 'overview'}><RefreshScope id={`stellar-module-${activeNav}`}><section className="st-module-canvas" data-module={mainViewTitle ? 'instrument' : activeNav} aria-label={title}><div className="st-module-body">{content}</div></section></RefreshScope></div>
       {/* Elements stay mounted when changing focus, retaining searches, drafts and scroll. */}
-      <div className="st-research-region" hidden={!showResearch && view !== 'watchlist' && view !== 'signals'} data-focused={view !== 'overview'}>
+      <div className="st-research-region" hidden={!studioOverview && !showResearch && view !== 'watchlist' && view !== 'signals'} data-focused={view !== 'overview'}>
         {showResearch && <div className="st-research-tabs"><StellarSegmented label="Research panel" value={preferences.researchTab} onChange={researchTab => preferences.update({researchTab})} options={[{id:'signals',label:'Signals'},{id:'watchlist',label:'Watchlist'}]}/><button type="button" className="st-icon-button" aria-label="Hide research panel" onClick={() => preferences.update({research:false})}><Glyph name="close" size={15}/></button></div>}
-        <div className="st-research-body" hidden={view !== 'watchlist' && !(showResearch && preferences.researchTab === 'watchlist')}><WorkRegion id="watchlist" title="Watchlist" index="02">{sidebar}</WorkRegion></div>
-        <div className="st-research-body" hidden={view !== 'signals' && !(showResearch && preferences.researchTab === 'signals')}><WorkRegion id="signals" title="Strategy signals" index="03">{rightSidebar}</WorkRegion></div>
+        <div className="st-research-body" hidden={!studioOverview && view !== 'watchlist' && !(showResearch && preferences.researchTab === 'watchlist')}><WorkRegion id="watchlist" title="Watchlist" index="02">{sidebar}</WorkRegion></div>
+        <div className="st-research-body" hidden={!studioOverview && view !== 'signals' && !(showResearch && preferences.researchTab === 'signals')}><WorkRegion id="signals" title="Strategy signals" index="03">{rightSidebar}</WorkRegion></div>
       </div>
       <div className="st-terminal-region" hidden={view !== 'terminal' && !(preferences.terminal && view === 'overview')} data-focused={view === 'terminal'}><WorkRegion id="terminal" title="Engine activity" index="04">{bottomBar}</WorkRegion></div>
       <div className="st-replay-region" hidden={view !== 'replay'}><ReplayDock embedded/></div>

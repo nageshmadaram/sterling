@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useRef, type CSSProperties, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -8,13 +9,14 @@ import {useStellarTheme} from './useStellarTheme';
 export function StellarTradeDialog({label, onClose, legacyStyle, legacyBackdropStyle, children}: {
   label: string; onClose: () => void; legacyStyle: CSSProperties; legacyBackdropStyle?: CSSProperties; children: ReactNode;
 }) {
+  const surface=useStudioSurface();
   const stellar = useStellarTheme();
   const panel = useRef<HTMLDivElement>(null);
   useModalLayer(stellar, panel, onClose);
   useMobileBackLayer(stellar, onClose, 'stellar-trade-dialog');
   if (!stellar) return <><div onMouseDown={onClose} style={legacyBackdropStyle || {position:'fixed',inset:0,background:'var(--kite-europe-backdrop-soft, rgba(0,0,0,0.06))',zIndex:1100}}/>
     <div style={legacyStyle}>{children}</div></>;
-  return createPortal(<div className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
+  return createPortal(<div {...surface} data-edition-blocked="true" className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
     <div ref={panel} className="st-trade-dialog" data-dialog={label} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>{children}</div>
   </div>, document.body);
 }

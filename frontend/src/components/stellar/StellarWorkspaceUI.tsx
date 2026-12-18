@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useId, useRef, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -58,11 +59,12 @@ export function StellarQueryState({label, hasData, error, fetching, retry}: {lab
 
 /** Dialog behavior is shared with the existing account and command overlays. */
 export function StellarDialog({title, caption, onClose, children}: {title: string; caption?: string; onClose: () => void; children: ReactNode}) {
+  const surface=useStudioSurface();
   const ref = useRef<HTMLElement>(null);
   const id = useId();
   useModalLayer(true, ref, onClose);
   useMobileBackLayer(true, onClose, 'stellar-details');
-  return createPortal(<div className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
+  return createPortal(<div {...surface} className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
     <section ref={ref} className="st-dialog" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
       <header><div><p className="st-eyebrow">POSITION DETAILS</p><h2 id={id}>{title}</h2>{caption && <p>{caption}</p>}</div>
         <button type="button" className="st-icon-button" aria-label="Close position details" onClick={onClose}><Glyph name="close" size={18}/></button></header>

@@ -1,3 +1,4 @@
+import {useEditionStore} from '../studio/editionStore';
 import { createPortal } from 'react-dom';
 import { useCallback, useState, useLayoutEffect, useEffect } from 'react';
 import { TvWorkspace } from '../components/tv/TvWorkspace';
@@ -6,6 +7,7 @@ import { MediaHeaderControls } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
 import {useAppearance} from '../appearance/store';
 export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const stellarLayout = useAppearance(s => s.settings.interfaceMode === 'new');
   const [state, setState] = useState<{ query: string }>({ query: '' });
   const onState = useCallback((value: { query: string }) => setState({ query: value.query }), []);
@@ -37,7 +39,7 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
       observer.disconnect();
       window.removeEventListener('sterling-media-menu-open', onMenuOpen);
     };
-  }, [feature,active]);
+  }, [feature,active,studio]);
   const command = (action: string, value?: string) => window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`, { detail: { action, value } }));
   useEffect(()=>{if(!active)return;const onKey=(event:KeyboardEvent)=>{
     const target=event.target as Element;if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||target.closest?.('input,textarea,select,[contenteditable=true],dialog[open],[role=dialog]'))return;
@@ -46,9 +48,9 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
     event.preventDefault();if(key==='f'){const frame=document.querySelector<HTMLIFrameElement>(`[data-testid=sterling-${feature}-frame]`);if(document.fullscreenElement)void document.exitFullscreen();else void frame?.requestFullscreen?.();return;}
     window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`,{detail:{action:'shortcut',value:(event.shiftKey&&['n','p'].includes(key)?'shift+':'')+key}}));
   };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature,active]);
-  return <main className={`workspace-media${stellarLayout?' stellar-media-workspace':''}`} aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
-    {stellarLayout && <header className="stellar-media-studio">
-      <div><p className="st-eyebrow">{feature === 'tv' ? 'SPACE / TELEVISION' : 'ECHO / RADIO'}</p><h1>{feature === 'tv' ? 'Your watch studio' : 'Your listening room'}</h1></div>
+  return <main className={`workspace-media${stellarLayout||studio?' stellar-media-workspace':''}`} aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
+    {(stellarLayout||studio) && <header className="stellar-media-studio">
+      <div><p className="st-eyebrow">{feature === 'tv' ? 'SPACE / TELEVISION' : 'ECHO / RADIO'}</p><h1>{feature === 'tv' ? (studio?'Discover':'Your watch studio') : (studio?'Listen now':'Your listening room')}</h1></div>
       <p>{feature === 'tv' ? 'Explore channels, manage your queue and watch live.' : 'Explore stations, build your queue and keep listening.'}</p>
     </header>}
     {active && toolbar && createPortal(

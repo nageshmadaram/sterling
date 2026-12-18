@@ -78,6 +78,7 @@ type OverviewProps = Readonly<{
   funds: Metric
   used: Metric['value']
   balance: Metric['value']
+  balanceLabel?: string
   day: Metric
   dayIcon: Content
   sparkline: Content
@@ -107,7 +108,7 @@ export function ArcOverview(p: OverviewProps) {
     <div className="three">
       <button type="button" className="hero lime" onClick={p.funds.open}>
         <span className="row"><span>{p.funds.label}<span className="big" style={{display:'block'}}>{p.funds.value}</span></span><Wallet/></span>
-        <span className="inset"><span><small>Used margin</small>{p.used}</span><span><small>Total balance</small>{p.balance}</span></span>
+        <span className="inset"><span><small>Used margin</small>{p.used}</span><span><small>{p.balanceLabel||'Total balance'}</small>{p.balance}</span></span>
       </button>
       <button type="button" className="hero sky" onClick={p.day.open}>
         <span className="row">{p.day.label}<span className="tile inset">{p.dayIcon}</span></span>

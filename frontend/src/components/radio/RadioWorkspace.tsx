@@ -62,7 +62,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const appearance = useTheme();
   const lightPlayerShell = appearance === 'light';
   const appearanceRef = useRef(appearance); appearanceRef.current=appearance;
-  useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
+  useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'appearance',value:readMediaEdition().edition==='studio'?readMediaEdition().tone:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('radio', version);
 
   // The authenticated host is interactive while this optional media iframe loads.
@@ -72,7 +72,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
     if (!frame?.contentWindow || hydratedRef.current) return;
-    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs(),icons8:useIcons8Experience.getState().options}, '*');
+    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:readMediaEdition().edition==='studio'?readMediaEdition().tone:appearanceRef.current,values:readRadioPrefs(),icons8:useIcons8Experience.getState().options}, '*');
     hydratedRef.current = true;
   },[]);
 

@@ -9,6 +9,8 @@ export type ChartChrome = {
   text: string;
   dim: string;
   fontFamily?: string;
+  fontSize?: number;
+  grid?: string;
 };
 
 /** Repaint the existing canvas without disposing data, viewport or listeners. */
@@ -18,10 +20,11 @@ export function applyChartChrome(chart: IChartApi, chrome: ChartChrome) {
       background: {type: ColorType.Solid, color: chrome.bg},
       textColor: chrome.dim,
       ...(chrome.fontFamily ? {fontFamily: chrome.fontFamily} : {}),
+      ...(chrome.fontSize ? {fontSize:chrome.fontSize} : {}),
     },
     grid: {
-      vertLines: {color: chrome.border + '66'},
-      horzLines: {color: chrome.border + '66'},
+      vertLines: {color: chrome.grid || chrome.border + '66'},
+      horzLines: {color: chrome.grid || chrome.border + '66'},
     },
     crosshair: {
       vertLine: {labelBackgroundColor: chrome.surface},

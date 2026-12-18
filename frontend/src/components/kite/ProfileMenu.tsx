@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import {signOutThisBrowser} from '../../utils/signOut';
 import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
@@ -54,6 +55,7 @@ function SectionHeader({ icon, label }: { icon: string; label: string }) {
 
 // ─── Main export ─────────────────────────────────────────────────────────────
 export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigger?: boolean; mediaKind?: 'tv' | 'radio' } = {}) {
+  const surface=useStudioSurface();
   const q = useSterlingProfile();
   const qc = useQueryClient();
   const install=useAppInstall();
@@ -280,6 +282,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       {triggerBtn}
       {createPortal(
         <div
+          {...surface}
           id="sterling-profile-dialog"
           className={`appearance-modal sterling-profile-modal${mobileSheet ? " sterling-mobile-sheet-modal" : ""}`}
           role="dialog"

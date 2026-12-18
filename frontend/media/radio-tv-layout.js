@@ -17,7 +17,7 @@
   const identity=document.createElement('div');identity.className='radio-watch-identity';identity.innerHTML='<strong id="radio-watch-name"></strong><small id="radio-watch-frequency"></small>';
   cover.append(identity);stage.append(cover);
   const tools=document.createElement('div');tools.className='radio-watch-tools';tools.innerHTML=`<button type="button" data-radio-click="82" aria-label="Radio options">${icon('more')}</button>`;stage.append(tools);
-  footer.classList.remove('solid-sp-footer');footer.classList.add('radio-watch-transport');stage.append(footer);
+  footer.classList.remove('solid-sp-footer');footer.classList.add('radio-watch-transport','player');stage.append(footer);
   const metadata=$('sp-np-title').parentElement.parentElement;metadata.className='radio-watch-metadata';
   const actions=document.createElement('div');actions.className='radio-watch-metadata-actions';
   for(const [label,action] of [['Station sources',openRadioSources],['Radio tuner',openMobileTuner]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',action);actions.append(b);}
@@ -170,4 +170,13 @@
   glyph(footer.querySelector('[data-radio-click="55"]'),'previous');glyph(footer.querySelector('[data-radio-click="57"]'),'next');glyph(footer.querySelector('[data-radio-click="54"]'),'surprise');
   let wasDesktop=innerWidth>=1024;addEventListener('resize',()=>{const desktop=innerWidth>=1024;if(desktop&&!wasDesktop){queueInputs='';renderQueue();}wasDesktop=desktop;});
   sync();
+})();
+
+// Mark the native transport currently visible in this document, without a new player.
+(()=>{
+ const mark=()=>{const studio=document.body?.dataset.edition==='studio';const compact=innerWidth<1024;
+  document.querySelector('.radio-watch-transport')?.classList.toggle('player',Boolean(studio&&!compact));
+  document.querySelector('.solid-sp-miniplayer')?.classList.toggle('player',Boolean(studio&&compact));
+ };
+ addEventListener('sterling-media-edition',mark);addEventListener('resize',mark,{passive:true});mark();
 })();

@@ -3257,6 +3257,14 @@
         if (action === 'search' && typeof value === 'string' && value.length <= 200) onSearchInput(value);
         if(action==='suggest'&&typeof value==='string')publishRadioSuggestions(value.slice(0,200),event.data.requestId);
         if(action==='select-suggestion'&&typeof value==='string'){const ch=findStationById(value);if(ch){startPlayback(ch);clearAllSearches();}}
+        if(action==='navigate'&&['home','search','library','podcasts','shortwave','playing'].includes(value)){
+          if(value==='playing')openMobileSheet();
+          else {closeMobileSheet();
+            if(value==='home'){libraryShell?.hide();radioListView=false;loadCategory('all',true);}
+            else if(['search','library'].includes(value)&&libraryShell&&shellActive())libraryShell.show(value);
+            else {libraryShell?.hide();if(value==='search')toggleMobileSearch();else if(value==='library')showLikedLibrary();else loadCategory(value==='home'?'all':value,true);}
+          }
+        }
         if(action==='sources')openRadioSources();
         if (action === 'more') { closeStartupModal(); closeDspModal(); initRadioExtras(); radioExtras?.open(); }
         if (action === 'startup') openStartupModal();
@@ -3540,6 +3548,7 @@
       audio.volume = boostFactor;
     }
 
+    addEventListener('sterling-media-edition',()=>renderPersonalizedShelves());
     // =========================================================================
     // 9. RENDER PERSONALIZED SHELVES & GRIDS
     // =========================================================================
@@ -3556,7 +3565,12 @@
       const topSix=[],quickSeen=new Set();
       for(const station of [...recentsList.slice(0,4),...mostPlayedList.slice(0,4),...starterStations,...CURATED_RADIO_POOL]){if(!station||quickSeen.has(station.id))continue;quickSeen.add(station.id);topSix.push(station);if(topSix.length===8)break;}
 
-      document.getElementById('sp-top-compact-grid').innerHTML = topSix.map(ch => {
+      let feature=document.getElementById('su-echo-feature');
+      if(document.body.dataset.edition==='studio'){
+        if(!feature){feature=document.createElement('div');feature.id='su-echo-feature';feature.className='pair';document.getElementById('radio-home-quick').prepend(feature);}
+        feature.innerHTML=topSix.slice(0,2).map((ch,index)=>`<button type="button" data-radio-click="71" data-radio-arg="${escapeRadioText(ch.id)}" class="${index?'peach':'lime'} card"><img src="${getStationIdentityThumbnail(ch)}" alt=""/><span><small>${index?'From your catalog':'Featured station'}</small><strong>${escapeRadioText(ch.title)}</strong><span>${escapeRadioText(ch.freqLabel||ch.subtitle)}</span></span></button>`).join('');
+      }else feature?.remove();
+      document.getElementById('sp-top-compact-grid').innerHTML = topSix.slice(document.body.dataset.edition==='studio'?2:0).map(ch => {
         const emblem = getStationIdentityThumbnail(ch);
         return `
           <div data-radio-click="71" data-radio-arg="${escapeRadioText(ch.id)}" class="group h-[56px] bg-[#242424] hover:bg-[#323232] rounded-[4px] overflow-hidden flex items-center justify-between pr-2.5 cursor-pointer transition">

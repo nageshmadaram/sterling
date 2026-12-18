@@ -1,6 +1,7 @@
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { createPortal } from 'react-dom';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { k, tint, Icons } from '../../styles/kiteUI';
 import { Glyph } from '../../art/glyphs/Glyph';
@@ -73,6 +74,7 @@ const Refresh = () => <Glyph name="refresh" size={13} weight={2} />;
 const Pencil = () => <Glyph name="pencil" size={14} />;
 
 export function OrderWindow({ options, onClose }: Props) {
+  const surface=useStudioSurface();
   useMobileBackLayer(true,onClose,'order-ticket');
   const mobileBounds = useWorkspaceOverlayBounds();
   const { initialSide, initialQty, product: productHint, tag, onPlaced } = options;
@@ -611,11 +613,11 @@ export function OrderWindow({ options, onClose }: Props) {
     <>
       {styleTag}
 
-      <div role="dialog" aria-modal="true" aria-label={`${side} order ticket`} className="sterling-order-ticket" style={{ position: 'fixed', left: pos.x, top: pos.y, zIndex: 100100, display: 'flex', alignItems: 'flex-start', fontFamily: k.fontFamily, '--order-mobile-top': `${mobileBounds.top}px`, '--order-mobile-bottom': `${mobileBounds.bottom}px` } as React.CSSProperties}>
+      <div {...surface} data-edition-blocked="true" role="dialog" aria-modal="true" aria-label={`${side} order ticket`} className="sterling-order-ticket" style={{ position: 'fixed', left: pos.x, top: pos.y, zIndex: 100100, display: 'flex', alignItems: 'flex-start', fontFamily: k.fontFamily, '--order-mobile-top': `${mobileBounds.top}px`, '--order-mobile-bottom': `${mobileBounds.bottom}px` } as React.CSSProperties}>
         <div style={{ position: 'relative', width: cardW, transition: 'width .12s' }}>
           {nudge && nudgeOpen && <NudgePopup message={nudge.message} onClose={() => setNudgeOpen(false)} />}
 
-          <div style={cardStyle}>
+          <div className="su-order-card" style={cardStyle}>
             {cardInner}
           </div>
         </div>

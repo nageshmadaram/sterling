@@ -15,6 +15,7 @@ import { useDebounced } from '../../hooks/useDebounced';
 import { notifyOrder } from '../../store/useKiteNotifications';
 import { useStellarTheme } from '../stellar/useStellarTheme';
 import './watchlistResponsive.css';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 
 const S = {
   container: { display: 'flex', flexDirection: 'column' as const, height: '100%', background: t.bg, fontFamily: t.fontFamily },
@@ -470,6 +471,7 @@ function positionToWatchItem(position: any): WatchItem | null {
 }
 
 export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (symbol: string, defaultTab: 'chart' | 'option-chain') => void }) {
+  const surface=useStudioSurface();const studio=surface['data-edition']==='studio';
   const stellar = useStellarTheme();
   const [query, setQuery] = useState('');
   const [searchSegment, setSearchSegment] = useState<'all' | 'fo' | 'indices' | 'cash' | 'etf'>('all');
@@ -721,7 +723,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
   }, [watch, quotes, ltp, s.sortBy, s.chgType]);
 
   return (
-    <div className="sterling-watchlist" style={S.container}>
+    <div {...surface} className="sterling-watchlist" style={S.container}>
       <div style={{ position: 'sticky', top: 0, zIndex: "var(--sdl-layer-sticky)" }}>
         <KiteSearchBar 
           query={query} 
@@ -1056,7 +1058,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                 >
                   <div
                     className={`mw-item mac-hover-tint ${isExp ? 'expanded' : ''}`}
-                    tabIndex={0}
+                    tabIndex={studio?-1:0}
                     aria-label={`${rawTs} details`}
                     aria-expanded={isExp}
                     onKeyDown={(event) => {
@@ -1072,7 +1074,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     </div>
 
                     <div className="mw-symbol" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
-                      <span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>
+                      {studio?<button type="button" className="su-watch-instrument" aria-label={`${w.symbol} quote details`} aria-expanded={isExp} onClick={event=>{event.stopPropagation();toggleExpand(w.symbol);}}><span className="su-watch-icon" aria-hidden="true"><Glyph name="chart" size={20}/></span><span><strong>{rawTs}</strong><small>{w.symbol.split(':')[0]}{tag?` · ${tag}`:''}</small></span></button>:<span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>}
                       <SignalMarker symbol={w.symbol} color={t.dim} />
                     </div>
 
@@ -1115,7 +1117,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
 
       {/* ── More Options Menu ── */}
       {menuOpen && createPortal(
-        <div role="menu" aria-label="Instrument options"
+        <div {...surface} className="su-instrument-menu" role="menu" aria-label="Instrument options"
           style={{
             position: 'fixed',
             top: Math.max(8, Math.min(menuOpen.top, window.innerHeight - 220)),

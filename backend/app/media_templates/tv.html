@@ -4896,14 +4896,14 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     const hue=[...name].reduce((n,ch)=>n+ch.charCodeAt(0)*7,0)%360;
     document.body.style.setProperty('--tv-channel-hue',String(hue));
   }
-  const channelButton=(ch,quick=false)=>`<button type="button" class="${quick?'':'tm-album'}" data-tm-channel="${escapeAttr(ch.url)}" aria-label="Watch ${escapeAttr(ch.name)}">${quick?`<img src="${escapeAttr(artwork(ch))}" alt="" loading="lazy"/><span>${escapeHtml(ch.name)}</span>`:`<div class="tm-cover"><img src="${escapeAttr(artwork(ch))}" alt="" loading="lazy"/><span class="tm-live">LIVE TV</span></div><strong>${escapeHtml(ch.name)}</strong><small>${escapeHtml(ch.group || 'Television')} · ${escapeHtml(ch.lang || 'Global')}</small>`}</button>`;
+  const channelButton=(ch,quick=false)=>`<button type="button" class="${quick?'':'tm-album cover'}" data-tm-channel="${escapeAttr(ch.url)}" aria-label="Watch ${escapeAttr(ch.name)}">${quick?`<img src="${escapeAttr(artwork(ch))}" alt="" loading="lazy"/><span>${escapeHtml(ch.name)}</span>`:`<div class="tm-cover"><img src="${escapeAttr(artwork(ch))}" alt="" loading="lazy"/><span class="tm-live">LIVE TV</span></div><strong>${escapeHtml(ch.name)}</strong><small>${escapeHtml(ch.group || 'Television')} · ${escapeHtml(ch.lang || 'Global')}</small>`}</button>`;
   // Each Home shelf's channels, so a tap queues that shelf (see the data-tm-channel click handler).
   const shelfPools=new Map();
   function shelf(title,pool,filter) {
     pool=pool.filter(isChannelVisible);
     if(!pool.length)return '';
     shelfPools.set(String(filter),pool);
-    return `<section><div class="tm-section-title"><h2>${title}<small class="media-shelf-count">${pool.length.toLocaleString()} ${filter==='all'?(pool.length===1?'pick':'picks'):(pool.length===1?'channel':'channels')}</small></h2><button data-tm-category="${filter}">${filter==='all'?'Browse all':'Show all'}</button></div><div class="tm-shelf" data-tm-shelf="${escapeAttr(String(filter))}">${pool.slice(0,10).map(ch=>channelButton(ch)).join('')}</div></section>`;
+    return `<section><div class="tm-section-title"><h2>${title}<small class="media-shelf-count">${pool.length.toLocaleString()} ${filter==='all'?(pool.length===1?'pick':'picks'):(pool.length===1?'channel':'channels')}</small></h2><button data-tm-category="${filter}">${filter==='all'?'Browse all':'Show all'}</button></div><div class="tm-shelf rail" data-tm-shelf="${escapeAttr(String(filter))}">${pool.slice(0,10).map(ch=>channelButton(ch)).join('')}</div></section>`;
   }
   let lastHomeCatalog=null,lastHomeKey='';
   function renderHome() {
@@ -4928,13 +4928,16 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(ranked.length>10)ranked.pop();
     }
     const recommendations=ranked.map(item=>item.ch);
-    const html=`<div class="tm-quick">${quick.map(ch=>channelButton(ch,true)).join('')}</div>${shelf(recentHistory.length?'Jump back in':'Start watching',recent,recentHistory.length?'recent':verifiedPool.length?'verified':'all')}${shelf(seed?'Recommended for you':'Made for your screen',recommendations,'all')}<section><div class="tm-section-title"><h2>Find your next favourite</h2></div><div class="media-browse-grid">${categoryTiles}</div></section>${shelf('Live from India',allChannels.filter(ch=>ch.isIndian||INDIAN_LANG_IDS.includes(ch.lang)),'indian')}${shelf('Your saved channels',favorites,'favs')}${['News','Movies','Sports','Music','Documentary','Kids & Anime','Devotional'].map(cat=>shelf(cat,allChannels.filter(ch=>ch.group===cat),cat)).join('')}`;
+    const featured=activeChannel||quick[0];
+    const feature=document.body.dataset.edition==='studio'&&featured?`<section class="su-tv-feature cinema" aria-label="Featured channel"><div class="art"><img src="${escapeAttr(artwork(featured))}" alt=""/></div><div><b>${escapeHtml([featured.group,featured.lang].filter(Boolean).join(' · '))}</b><h2>${escapeHtml(featured.name)}</h2><button type="button" data-tm-channel="${escapeAttr(featured.url)}">${icon('play')}Watch now</button></div></section>`:'';
+    const html=feature+`<div class="tm-quick">${quick.map(ch=>channelButton(ch,true)).join('')}</div>${shelf(recentHistory.length?'Jump back in':'Start watching',recent,recentHistory.length?'recent':verifiedPool.length?'verified':'all')}${shelf(seed?'Recommended for you':'Made for your screen',recommendations,'all')}<section><div class="tm-section-title"><h2>Find your next favourite</h2></div><div class="media-browse-grid">${categoryTiles}</div></section>${shelf('Live from India',allChannels.filter(ch=>ch.isIndian||INDIAN_LANG_IDS.includes(ch.lang)),'indian')}${shelf('Your saved channels',favorites,'favs')}${['News','Movies','Sports','Music','Documentary','Kids & Anime','Devotional'].map(cat=>shelf(cat,allChannels.filter(ch=>ch.group===cat),cat)).join('')}`;
     // Patch section by section: unchanged rows keep their DOM and loaded logos, so a catalog refresh
     // or a channel change does not flash the whole page.
     const next=document.createElement('div');next.innerHTML=html;const fresh=[...next.children],current=[...home.children];
     fresh.forEach((node,index)=>{const old=current[index];if(old&&old.outerHTML===node.outerHTML)return;if(old)old.replaceWith(node);else home.append(node);});
     for(const extra of current.slice(fresh.length))extra.remove();
   }
+  addEventListener('sterling-media-edition',()=>{lastHomeKey='';renderHome();});
   function setPlayerText(element,text){if(element.textContent!==text)element.textContent=text;}
   function setPlayerGlyph(button,name){if(button.dataset.glyph!==name){button.innerHTML=icon(name);button.dataset.glyph=name;}}
   function sync() {
@@ -5017,6 +5020,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(!value){now.scrollTop=0;document.body.style.setProperty('--tm-now-scroll','0px');}
     if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=>{nowNav=null;setExpanded(false);})||null;
     if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
+    if(value)delete document.body.dataset.studioView;
     expanded=value;sync();
     if(value){
       const video=document.getElementById('video-player');
@@ -5386,6 +5390,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       else run('home');
       document.getElementById('main-scroll')?.scrollTo({top:0,behavior:'auto'});
     }
+    if(data.action==='navigate'&&['home','live','library','history','epg'].includes(data.value)){closeSheet();if(expanded)setExpanded(false);document.body.dataset.studioView=data.value;run(data.value);}
     if(data.action==='startup')openStartupChannelModal();
     if(data.action==='sources')openSourceManagerModal();
     if(data.action==='play-search'){

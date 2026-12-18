@@ -2,12 +2,12 @@ import {readMediaSuggestions, type MediaSuggestion} from './mediaSuggestions';
 
 export type MediaKind = 'tv' | 'radio';
 export type MediaCommand = {
-  action: 'explore' | 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
+  action: 'navigate' | 'explore' | 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
   value?: string;
   requestId?: string;
 };
 export type MediaSuggestionResponse = {query: string; items: MediaSuggestion[]; requestId?: string};
-const common = new Set(['explore','shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
+const common = new Set(['navigate','explore','shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
 /** Sterling's players have one skin. */
 export type MediaTheme = 'library';
 // Legacy migration: skin ids saved or sent before the single Library skin are
@@ -26,6 +26,11 @@ export function readMediaCommand(kind: MediaKind, value: unknown): MediaCommand 
   if (typeof data.action !== 'string' || !(common.has(data.action) ||
       (kind === 'tv' ? ['play-search','collapse'] : ['minimize']).includes(data.action))) return null;
   const result: MediaCommand = {action: data.action as MediaCommand['action']};
+  if(result.action==='navigate'){
+    const allowed=kind==='tv'?['home','live','library','history','epg']:['home','search','library','podcasts','shortwave','playing'];
+    if(typeof data.value!=='string'||!allowed.includes(data.value))return null;
+    result.value=data.value;
+  }
   if (['shortcut','appearance','theme','search','suggest','select-suggestion'].includes(result.action)) {
     const limit = result.action === 'select-suggestion' ? 4096 : result.action === 'shortcut' ? 20 : 200;
     if (typeof data.value !== 'string' || data.value.length > limit) return null;
