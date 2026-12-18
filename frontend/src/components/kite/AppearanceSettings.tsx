@@ -1,3 +1,4 @@
+import {EditionPicker} from '../../studio/EditionPicker';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
@@ -36,6 +37,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
     {!isNewEmbedded && <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE), and the default palette, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic palette ${base}`} · selected</span></header>}
+    <EditionPicker/>
     <section className="appearance-setting-group" aria-labelledby="appearance-interface-group">
       <header><h3 id="appearance-interface-group">Choose your interface</h3><p>Switch any time. Your theme and workspace data stay unchanged.</p></header>
       <div className="appearance-version-grid" role="group" aria-label="Interface version">

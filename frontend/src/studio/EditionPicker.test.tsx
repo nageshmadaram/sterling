@@ -1,0 +1,11 @@
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {EditionPicker} from './EditionPicker';
+import {useEditionStore} from './editionStore';
+import {resetDraftGuard,setDraftDirty} from '../components/kite/config/unsavedDraftGuard';
+import {useOrderWindowStore} from '../store/useOrderWindowStore';
+beforeEach(()=>{useEditionStore.getState().clear();useEditionStore.getState().bind({tenant:'test',user:'test'});resetDraftGuard();vi.stubGlobal('requestAnimationFrame',(fn:FrameRequestCallback)=>{fn(0);return 1;});});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();useOrderWindowStore.getState().closeOrderWindow();resetDraftGuard();});
+it('previews a radio choice until explicit apply and supports Undo',()=>{render(<EditionPicker/>);fireEvent.click(screen.getByRole('radio',{name:/Studio/}));expect(useEditionStore.getState().pref.edition).toBe('current');fireEvent.click(screen.getByRole('button',{name:'Apply version'}));expect(useEditionStore.getState().pref.edition).toBe('studio');fireEvent.click(screen.getByRole('button',{name:'Undo'}));expect(useEditionStore.getState().pref.edition).toBe('current');});
+it('Cancel resets the proposed choice without writing preferences',()=>{render(<EditionPicker/>);fireEvent.click(screen.getByRole('radio',{name:/Studio/}));fireEvent.click(screen.getByRole('button',{name:'Cancel'}));expect(screen.getByRole('radio',{name:/Current/})).toBeChecked();expect(localStorage.getItem('sterling.ui.edition.v1:test:test')).toBeNull();});
+it('retains drafts and order tickets rather than dismissing them on Apply',()=>{render(<EditionPicker/>);fireEvent.click(screen.getByRole('radio',{name:/Studio/}));setDraftDirty('settings',true);fireEvent.click(screen.getByRole('button',{name:'Apply version'}));expect(useEditionStore.getState().pref.edition).toBe('current');expect(screen.getByRole('status')).toHaveTextContent('Finish the current action first');resetDraftGuard();useOrderWindowStore.getState().openOrderWindow({symbol:'TEST',exchange:'NSE',initialSide:'BUY'});fireEvent.click(screen.getByRole('button',{name:'Apply version'}));expect(useEditionStore.getState().pref.edition).toBe('current');expect(useOrderWindowStore.getState().isOpen).toBe(true);});

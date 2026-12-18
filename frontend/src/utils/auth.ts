@@ -96,6 +96,7 @@ export async function clearBrowserNavigationSession(): Promise<void> {
 }
 
 export function clearAuthTokens(): void {
+  if(typeof window!=='undefined')window.dispatchEvent(new Event('sterling-edition-logout'));
   const s = sessionStore();
   if (s) {
     s.removeItem(ACCESS_KEY);

@@ -65,6 +65,7 @@ export function PreviewLayout(p: FrameProps) {
 
 type Metric = Readonly<{ label: string; value: Content; open: () => void }>
 type OverviewProps = Readonly<{
+  metricsOnly?: boolean
   funds: Metric
   used: Metric['value']
   balance: Metric['value']
@@ -108,12 +109,12 @@ export function ArcOverview(p: OverviewProps) {
         <span className="big">{p.holdings.value}</span><small>{p.holdingsSummary}</small>
       </button>
     </div>
-    <div className="grid">
+    {!p.metricsOnly && <><div className="grid">
       <section className="card">{p.portfolio}</section>
       <section className="card">{p.watchlist}</section>
     </div>
     <div className="gap"/>
-    <section className="card">{p.signals}</section>
+    <section className="card">{p.signals}</section></>}
   </>
 }
 

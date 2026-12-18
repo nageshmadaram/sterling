@@ -1,3 +1,4 @@
+import {StudioBoundary} from './studio/StudioBoundary';
 import {StartupCurtain, StartupPending} from './components/StartupCurtain';
 import { lazy, Suspense, useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -65,7 +66,7 @@ export function App() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <ConfirmProvider>
-            <ThemedApp />
+            <StudioBoundary><ThemedApp /></StudioBoundary>
             <PublishedReleaseWatcher />
           </ConfirmProvider>
         </QueryClientProvider>

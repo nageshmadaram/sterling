@@ -2334,6 +2334,8 @@ ${v}
 /media/release-activity.js
 /media/sheet-swipe.js
 /media/stream-health.js
+/media/studio-edition.js
+/media/studio.css
 /media/tv-discovery.js
 /nav
 /option

@@ -1,3 +1,4 @@
+import {EditionPicker} from '../../studio/EditionPicker';
 export function MediaAccountSettings({kind,onFeatures}:{
   kind:'tv'|'radio'; onFeatures?:()=>void;
 }) {
@@ -10,6 +11,7 @@ export function MediaAccountSettings({kind,onFeatures}:{
   const command=(action:string)=>launch(()=>window.dispatchEvent(new CustomEvent(
     `sterling-${kind}-command`,{detail:{action}})));
   return <div className="media-account-settings" aria-label={kind==='tv'?'Space player settings':'Echo player settings'}>
+    <EditionPicker/>
     <strong className="media-account-heading">☀ {kind==='tv'?'Space':'Echo'} player</strong>
     <div className="media-account-actions">
       <button type="button" onClick={()=>command('startup')}>Default {kind==='tv'?'channel':'station'}</button>

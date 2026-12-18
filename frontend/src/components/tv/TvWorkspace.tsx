@@ -1,3 +1,4 @@
+import {readMediaEdition,useMediaEdition} from '../../studio/media/editionBridge';
 import {attachMapTileBridge} from '../media/mediaMapTiles';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
@@ -53,6 +54,7 @@ function readTvPreferences(): Partial<Record<TvKey, string>> {
 export type TvHeaderState = {theme:MediaTheme;query:string};
 export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
+  useMediaEdition('tv',ref);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>attachMapTileBridge(()=>ref.current,()=>activeRef.current),[]);
   useEffect(()=>{ref.current?.contentWindow?.postMessage({type:'sterling.tv.activate',active},'*');},[active]);
@@ -82,7 +84,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     // until hydration; this extra onLoad nudge covers that race too.
     const frame = ref.current;
     if (frame?.contentWindow) frame.contentWindow.postMessage({
-      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
+      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
     }, '*');
   }, []);
 
@@ -106,7 +108,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
         readyRef.current = true;
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
-          values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
+          values: readTvPreferences(), hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
         }, '*'); // opaque-origin sandbox requires "*" for targetOrigin
         for(const command of pendingCommands.current.values())frame.contentWindow?.postMessage(command,'*');
         pendingCommands.current.clear();

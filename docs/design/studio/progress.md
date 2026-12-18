@@ -17,3 +17,15 @@ Phases 02–22: NOT RUN.
 3. Use intercepted fixtures for browser verification; never submit real transactions.
 
 No user-facing application changes in the audit commit. Build artifacts and browser evidence remain local until reviewed. The full redesign remains in progress.
+
+## Preview parity checkpoint
+
+Owner supplied commit `7c29ca1587daf1a22d504f0011d066d26df3ccca` cherry-picked as `19ca10755`. All uncommitted work was stashed including untracked files and restored successfully with no conflicts. All five reference files read completely. The reference is used only as test input; no prototype data or handlers are shipped.
+
+Implemented locally: independent edition store and selector, draft/order/pending-write guards, local identity scoping, cross-tab prompts, session-only fallback, isolated workbench preferences, scoped tokens/primitives, protected media appearance messages, and ArcOverview metric cards bound to existing broker observations. Existing chart component remains at its original React position. Open position P&L retains its true label; it is not relabelled as day P&L. Missing values remain unavailable.
+
+Validation: production build PASS; 15 edition/picker unit tests PASS. Supplied comparison helper executed at ARC 390×844, 768×1024 and 1440×900; visual parity FAIL. First screenshot inspection exposed overlapping legacy controls under broad reference selectors; removed the shell-wide scope and isolated the unconverted chart regions before repeating. No approved baselines changed.
+
+Remaining work: PreviewLayout shell is not yet wired, SpaceDiscovery and EchoDiscovery are not integrated into private documents, full strategy/archive eligibility isolation and per-control coverage remain NOT RUN. Current/Studio lifecycle browser regression, media playback continuity, comprehensive accessibility and performance evidence remain NOT RUN. Do not claim complete implementation or reviewed alignment. The server SessionPolicy currently supplies no verified tenant identity; such sessions keep selection in memory, as specified. No invented tenant or backend DTO was introduced.
+
+Reproduce: `npm run build`; `npx vitest run src/studio`; `npx playwright test -c playwright.studio.config.ts` from frontend. Comparisons and paired screenshots: `frontend/test-results/studio-parity`. Browser config explicitly uses installed `/usr/bin/google-chrome`. Live To-do remains in_progress. No merge or deployment.

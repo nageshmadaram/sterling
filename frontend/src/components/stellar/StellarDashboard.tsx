@@ -1,3 +1,5 @@
+import {ArcOverview} from '../../studio/previewParity/PreviewLayout';
+import {useEditionStore} from '../../studio/editionStore';
 import {useMemo, useState} from 'react';
 import {useKiteStatus, useKiteMargins, useKiteHoldings, useKitePositions, useKiteQuote, useKiteIPOs, useKiteCorporateActions} from '../../hooks/useKite';
 import {useCandles} from '../../hooks/useCandles';
@@ -70,6 +72,7 @@ export function StellarMarketHistory() {
 }
 
 export function StellarDashboard() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const status = useKiteStatus();
   const connected = !status.isError && status.data?.connected === true;
   const margins = useKiteMargins(connected);
@@ -112,10 +115,18 @@ export function StellarDashboard() {
   const safetyExpired = safety.data?.available === true && safety.dataUpdatedAt > 0 && !safetyFresh;
   const events = [...(Array.isArray(ipos.data) ? ipos.data : []).map(item => ({item,kind:'IPO'})),...(Array.isArray(actions.data) ? actions.data : []).map(item => ({item,kind:'Corporate action'}))].slice(0,5);
   const marketState = activityFresh && !activity.isError ? activity.data?.market_open : undefined;
-  return <div className="st-dashboard" aria-label="Account overview" aria-busy={status.isLoading}>
+  return <div className="st-dashboard" data-studio-preview={studio?'v1':undefined} aria-label="Account overview" aria-busy={status.isLoading}>
     {(!connected || !brokerFresh) && <div className="st-connection-notice" role="status"><span>{status.isLoading ? 'Checking broker connection' : status.isError || !brokerFresh ? 'Broker connection unverified' : status.data?.transient ? 'Broker check unavailable' : 'Broker not connected'}</span><button type="button" className="st-button" onClick={() => open('connect')}>Connect</button></div>}
-    <div className="st-metric-strip"><Metric label="Available margin" value={available} state={marginState}/><Metric label="Holdings value" value={totals.current} state={holdState}/><Metric label="Open position P&L" value={pnl} tone={toneOf(pnl)} state={positionState}/></div>
-    <div className="st-dashboard-grid st-dashboard-primary">
+    {studio ? <ArcOverview metricsOnly
+      funds={{label:'Available funds',value:stellarNumber(marginState==='ready'||marginState==='stale'?available:null,true),open:()=>open('more')}}
+      used={stellarNumber(marginState==='ready'||marginState==='stale'?used:null,true)}
+      balance={stellarNumber((marginState==='ready'||marginState==='stale')&&available!==null&&used!==null?available+used:null,true)}
+      day={{label:'Open position P&L',value:stellarNumber(positionState==='ready'||positionState==='stale'?pnl:null,true),open:()=>open('positions')}}
+      dayIcon={<Glyph name="chart" size={20}/>} sparkline={<span>{positionState==='ready'?'Broker snapshot':positionState}</span>}
+      holdings={{label:'Holdings',value:stellarNumber(holdState==='ready'||holdState==='stale'?totals.current:null,true),open:()=>open('holdings')}}
+      holdingsIcon={<Glyph name="holdings" size={20}/>} holdingsSummary={holdState==='ready'?`${holdingsRows.length} holdings`:holdState}
+      portfolio={null} watchlist={null} signals={null}/>:<div className="st-metric-strip"><Metric label="Available margin" value={available} state={marginState}/><Metric label="Holdings value" value={totals.current} state={holdState}/><Metric label="Open position P&L" value={pnl} tone={toneOf(pnl)} state={positionState}/></div>}
+    <div data-studio-preserve className="st-dashboard-grid st-dashboard-primary">
       <StellarMarketHistory/>
       <StellarCard title="Portfolio" className="st-portfolio-snapshot" action={stateBadge(holdState)}>
         <SourceState state={holdState} label="holdings" retry={() => holdings.refetch()}/>
@@ -131,7 +142,7 @@ export function StellarDashboard() {
         ].map(row => <div key={row.label}><span>{row.label}</span><StellarBadge tone={row.tone as StellarTone}>{row.value}</StellarBadge></div>)}</div>
       </StellarCard>
     </div>
-    <details className="st-dashboard-more">
+    <details data-studio-preserve className="st-dashboard-more">
       <summary>More account and market data</summary>
       <div className="st-dashboard-grid st-dashboard-secondary">
       <StellarCard title="Capital allocation" action={<StellarInfo label="About capital allocation">Margin usage is used margin divided by available plus used margin. Missing components remain unavailable.</StellarInfo>}>

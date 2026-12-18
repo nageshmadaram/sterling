@@ -1,3 +1,4 @@
+import {readMediaEdition,useMediaEdition} from '../../studio/media/editionBridge';
 import {attachMapTileBridge} from '../media/mediaMapTiles';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
@@ -46,6 +47,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   playerStateRef.current=onPlayerState;
   const commandsRef = useRef<MediaCommand[]>([]);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  useMediaEdition('radio',frameRef);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>attachMapTileBridge(()=>frameRef.current,()=>activeRef.current),[]);
   useEffect(()=>{frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.activate',active},'*');},[active]);
@@ -70,7 +72,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
     if (!frame?.contentWindow || hydratedRef.current) return;
-    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs(),icons8:useIcons8Experience.getState().options}, '*');
+    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,studio:readMediaEdition(),...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs(),icons8:useIcons8Experience.getState().options}, '*');
     hydratedRef.current = true;
   },[]);
 

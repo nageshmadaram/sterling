@@ -1,3 +1,7 @@
+import {useWorkbench,readWorkbench} from '../../studio/workbench';
+import {useEditionStore} from '../../studio/editionStore';
+import {useStudioTone} from '../../studio/StudioBoundary';
+import '../../studio/frame.css';
 import {isControlPreset} from '../../styles/controlTheme';
 import {ControlNavigation} from '../../control/ControlNavigation';
 import {controlDestinations,type ControlDestination,readControlPage} from '../../control/navigation';
@@ -34,7 +38,9 @@ function initialModule(): NavItem {
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
 export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, utilityInfo=false, utilityInfoPage=null, verifiedAt, onNavigate, onChoose, children}: Props) {
-  const preferences = useStellarPreferences();
+  const preferences = useWorkbench();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const studioTone=useStudioTone();
   const navId = useId();
   const order = useExperienceOptions(state => state.options.navOrder);
   const pinnedIds=useExperienceOptions(state=>state.options.pinnedNavigation);
@@ -255,7 +261,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   else if(current==='radio')breadcrumb.push({label:'Echo'});
   else if(current==='tv')breadcrumb.push({label:'Space'});
   if(breadcrumb.length===1)breadcrumb[0]={label:'Home'};
-  return <div className={enabled ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !overlayNavigation} data-light-v2={lightV2 || undefined} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
+  return <div data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} className={enabled ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !overlayNavigation} data-light-v2={lightV2 || undefined} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
     {enabled && <a href={lightV2 ? '#sterling-lightv2-stage' : '#sterling-main'} className="st-skip-link">Skip to workspace</a>}
     {enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
     {enabled && overlayNavigation && drawer && createPortal(<div className="st-modal-backdrop st-drawer-backdrop" onClick={event => {if (event.target === event.currentTarget) setDrawer(false);}}><aside ref={drawerRef} id={lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'} className="st-sidebar st-drawer" role="dialog" aria-modal="true" aria-label="SterlingHQ navigation" tabIndex={-1}>{sidebar}</aside></div>, document.body)}

@@ -1,3 +1,4 @@
+import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import {signOutThisBrowser} from '../../utils/signOut';
 import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
 import { useModalLayer } from '../../hooks/useModalLayer';
@@ -131,6 +132,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const profileDirty = !!q.data && initialized.current && (name !== q.data.display_name || photo !== q.data.photo);
   const securityDirty = !!q.data && initialized.current && (username !== q.data.username || !!current || !!password || !!confirm);
   const dirty = profileDirty || securityDirty;
+  useUnsavedDraftGuard('studio-profile',open&&dirty);
 
   useEffect(() => {
     if (!(stellar||mobileSheet) || !open || !dirty) return;
