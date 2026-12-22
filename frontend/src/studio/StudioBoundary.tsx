@@ -1,3 +1,4 @@
+import {EditionUndo} from './EditionUndo';
 import {Component,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react';
 import {useEditionStore,storageKey} from './editionStore';
 import {applyEdition} from './editionTransition';
@@ -31,7 +32,7 @@ export class StudioBoundary extends Component<{children:ReactNode},{failed:boole
 }
 export function EditionNotices(){
   const {error,remote,notice}=useEditionStore();
-  return <>{error&&<div role="alert">{error}</div>}{remote&&<div role="status">UI version changed in another tab. <button type="button" onClick={()=>applyEdition(remote)}>Apply other tab’s version</button><button type="button" onClick={()=>useEditionStore.setState({remote:null})}>Keep this version</button></div>}<span className="su-announcement" role="status" aria-live="polite">{notice}</span></>;
+  return <><EditionUndo/>{error&&<div role="alert">{error}</div>}{remote&&<div role="status">UI version changed in another tab. <button type="button" onClick={()=>applyEdition(remote)}>Apply other tab’s version</button><button type="button" onClick={()=>useEditionStore.setState({remote:null})}>Keep this version</button></div>}<span className="su-announcement" role="status" aria-live="polite">{notice}</span></>;
 }
 export function useStudioTone(){
   const tone=useEditionStore(s=>s.pref.tone);

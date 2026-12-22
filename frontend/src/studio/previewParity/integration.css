@@ -1,3 +1,4 @@
+@import "../arc/ledgers.css";
 .studio-layout-owner{display:contents}
 /* Stable application stage: the reference chrome changes around it, never its owners. */
 .stellar-app[data-studio-preview="v1"]{display:block!important;height:100dvh!important;overflow:auto!important;background:#f4f6f2!important;font:15px/1.45 Inter,Arial,sans-serif!important;container-type:inline-size}
@@ -100,3 +101,82 @@
 .stellar-app[data-studio-preview="v1"] .su-watch-instrument{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:var(--su-ink);padding:0;min-height:44px;min-width:0;text-align:left;flex:1;font:600 14px/1.45 Inter,Arial,sans-serif}
 .su-watch-instrument>span:last-child{min-width:0;overflow-wrap:anywhere}.su-watch-instrument strong{display:block}.su-watch-instrument small{display:block;font:450 13px/1.45 Inter,Arial,sans-serif;color:var(--su-muted);margin-top:3px}.su-watch-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:16px;background:var(--su-sky);color:#17201c}.mw-list>div:nth-child(3n+2) .su-watch-icon{background:var(--su-peach)}.mw-list>div:nth-child(3n) .su-watch-icon{background:var(--su-lime)}
 .stellar-app[data-studio-preview="v1"] .sterling-watchlist .mw-drag-handle{display:none}
+/* Classic keeps its mounted pane owners and saved arrangement underneath Studio. */
+[data-edition="studio"].sterling-workspace-shell{display:block!important;height:auto!important;overflow:visible!important;background:transparent!important;font:15px/1.45 Inter,Arial,sans-serif!important;padding:30px clamp(18px,3.1cqw,52px) 140px}
+[data-edition="studio"].sterling-workspace-shell>div:not(.kw-pane){height:auto!important;overflow:visible!important}
+[data-edition="studio"].sterling-workspace-shell [data-testid="kite-workspace"]{height:auto!important;overflow:visible!important}
+[data-edition="studio"].sterling-workspace-shell :is(.kw-grid-owner,.mobile-pane-host){position:relative!important;inset:auto!important;display:grid!important;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr)!important;grid-template-rows:auto!important;gap:18px!important;height:auto!important;background:transparent!important;overflow:visible!important}
+[data-edition="studio"].sterling-workspace-shell :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]){grid-column:1/-1!important;grid-row:auto!important;height:auto!important;overflow:visible!important;border:0!important;display:block!important}
+[data-edition="studio"].sterling-workspace-shell :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="watchlist"]){grid-column:1!important}
+[data-edition="studio"].sterling-workspace-shell :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="signals"]){grid-column:2!important}
+[data-edition="studio"].sterling-workspace-shell .kw-pane{height:auto!important;overflow:visible!important;border-radius:24px!important;background:var(--su-paper)!important;color:var(--su-ink)!important;padding:22px}
+[data-edition="studio"].sterling-workspace-shell .kw-pane-header{background:transparent!important;border:0!important;padding:0 0 16px!important}
+[data-edition="studio"].sterling-workspace-shell .kw-pane-title{font:700 21px/1.45 Inter,Arial,sans-serif!important;letter-spacing:-.65px!important}
+[data-edition="studio"].sterling-workspace-shell :is(.kw-pane-slot-label,.kw-pane-drag-dots,.kw-resizer,.mobile-pane-tabs,.kite-activity-rail){display:none!important}
+[data-edition="studio"].sterling-workspace-shell .kw-pane-body{height:auto!important;min-height:160px!important;overflow:visible!important}
+[data-edition="studio"].sterling-workspace-shell [data-workspace-pane="dashboard"] .kw-pane-body>div,[data-edition="studio"].sterling-workspace-shell [data-workspace-pane="dashboard"] .kw-pane-body>div>div{height:auto!important;overflow:visible!important}
+[data-edition="studio"].sterling-workspace-shell [data-workspace-pane="watchlist"] .kw-pane-body,[data-edition="studio"].sterling-workspace-shell [data-workspace-pane="signals"] .kw-pane-body{max-height:650px!important;overflow:auto!important}
+[data-edition="studio"].sterling-workspace-shell[data-studio-view="overview"] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="terminal"]){display:none!important}
+[data-edition="studio"].sterling-workspace-shell:not([data-studio-home="true"])[data-studio-view="overview"] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):not(:has(>[data-workspace-pane="dashboard"])){display:none!important}
+[data-edition="studio"].sterling-workspace-shell[data-studio-view="watchlist"] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):not(:has(>[data-workspace-pane="watchlist"])),[data-edition="studio"].sterling-workspace-shell[data-studio-view="signals"] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):not(:has(>[data-workspace-pane="signals"])),[data-edition="studio"].sterling-workspace-shell[data-studio-view="terminal"] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):not(:has(>[data-workspace-pane="terminal"])){display:none!important}
+[data-edition="studio"].sterling-workspace-shell:not([data-studio-view="overview"]) :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]){grid-column:1/-1!important}
+[data-edition="studio"].kite-dashboard-parity{background:transparent;container-type:normal;font:15px/1.45 Inter,Arial,sans-serif}
+[data-edition="studio"] .kd-shell{width:100%;padding:0}
+.su-classic-metrics[data-studio-preview="v1"]{min-height:0;container-type:normal;background:transparent}
+[data-edition="studio"] .kd-greeting{font:700 34px/1.13 Inter,Arial,sans-serif!important;letter-spacing:-1.4px}
+[data-edition="studio"] :is(.kd-holdings-zone,.kd-movers,.kd-calendar,.kd-market,.kd-positions-chart){border:0!important;border-radius:24px;padding:22px;background:var(--su-paper);margin-top:18px}
+@container(max-width:920px){[data-edition="studio"].sterling-workspace-shell :is(.kw-grid-owner,.mobile-pane-host){grid-template-columns:100%!important}[data-edition="studio"].sterling-workspace-shell :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]){grid-column:1!important}}
+@container(max-width:700px){[data-edition="studio"].sterling-workspace-shell{padding:21px 14px 176px}[data-edition="studio"].sterling-workspace-shell .kw-pane{padding:16px;border-radius:20px}[data-edition="studio"] .kd-greeting{font-size:27px!important}}
+
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer{display:flex!important;position:static!important;height:auto!important;padding:12px 0!important;margin-top:18px;background:transparent!important;border:0!important;z-index:auto!important}
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer{flex-wrap:wrap!important;gap:12px!important}
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer>div{display:flex!important;max-width:100%!important;flex-wrap:wrap!important}
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer>div[aria-label="Workspace and engine status"]>div:first-child{display:none!important}
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer :is(.mobile-footer-interface-switch,[aria-label="Restore all panes"],[title^="Restore "]){display:none!important}
+[data-edition="studio"].sterling-workspace-shell .kw-pane-header>div>button:is([aria-label^="Minimize "],[aria-label^="Half screen "],[aria-label^="Maximize "],[aria-label^="Full screen "],[aria-label^="Restore "]){display:none!important}
+.stellar-app[data-studio-preview="v1"] .term-root{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;min-height:0!important;overflow:visible!important;background:transparent!important;color:var(--su-ink)!important;font:15px/1.45 var(--su-font)!important;z-index:auto!important}
+.stellar-app[data-studio-preview="v1"] .term-root>div:has(>.sterling-header-row){display:none!important}
+.stellar-app[data-studio-preview="v1"] .term-root>[role="main"]{display:block!important;overflow:visible!important;height:auto!important}
+[data-edition="studio"].sterling-workspace-shell>aside[aria-label="Kite navigation"]{display:none!important}
+[data-edition="studio"].sterling-workspace-shell [data-workspace-slot]:has(>[data-workspace-pane="dashboard"]){order:-1}
+[data-edition="studio"].sterling-workspace-shell .mobile-pane-host>[role="tabpanel"]:has(>[data-workspace-pane="dashboard"]){order:-1}
+.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-inspector]{display:grid!important;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);gap:18px;align-items:start;margin-top:20px}
+.st-workbench[data-studio-inspector]>.st-primary-region{grid-column:2;grid-row:1;min-width:0}
+.st-workbench[data-studio-inspector]>.st-research-region{grid-column:1;grid-row:1;min-width:0;width:auto!important;max-width:none!important}
+.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-inspector] .st-module-canvas{background:var(--su-paper)!important;border-radius:24px!important;padding:22px!important;min-height:480px}
+.st-workbench[data-studio-inspector] .st-region-heading{padding:20px;background:transparent}
+.st-workbench[data-studio-inspector] .st-region-content{min-height:400px;max-height:none;overflow:visible}
+@container(max-width:920px){.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-inspector]{grid-template-columns:100%}.st-workbench[data-studio-inspector]>.st-research-region{grid-column:1;grid-row:1}.st-workbench[data-studio-inspector]>.st-primary-region{grid-column:1;grid-row:2}}
+[data-edition="studio"] .su-classic-page-heading:not([hidden]){display:flex;margin-bottom:20px;color:var(--su-ink);background:transparent}
+[data-edition="studio"] .su-classic-page-heading h1{font:700 34px/1.13 Inter,Arial,sans-serif;letter-spacing:-1.4px;margin:0}
+.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-inspector]>.st-research-region{grid-column:1;grid-row:1}
+.stellar-app[data-studio-preview="v1"] [data-edition="studio"].sterling-workspace-shell[data-studio-inspector] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="dashboard"]){display:block!important;grid-column:2!important;grid-row:1!important;order:0}
+.stellar-app[data-studio-preview="v1"] [data-edition="studio"].sterling-workspace-shell[data-studio-inspector] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="signals"]),.stellar-app[data-studio-preview="v1"] [data-edition="studio"].sterling-workspace-shell[data-studio-inspector] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="watchlist"]){grid-column:1!important;grid-row:1!important}
+[data-edition="studio"].sterling-workspace-shell[data-studio-inspector] [data-workspace-pane="dashboard"] .kw-pane-body{min-height:480px!important}
+@container(max-width:920px){.stellar-app[data-studio-preview="v1"] [data-edition="studio"].sterling-workspace-shell[data-studio-inspector] :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]):has(>[data-workspace-pane="dashboard"]){grid-column:1!important;grid-row:2!important}}
+@container(max-width:700px){[data-edition="studio"] .su-classic-page-heading h1{font-size:27px}}
+
+/* Keep native strategy selection and controls, with the preview's readable pill geometry. */
+[data-edition="studio"] .signals-workspace{background:transparent!important;height:auto!important;min-width:0}
+[data-edition="studio"] .signal-engine-tabs{flex-wrap:wrap;align-items:center;gap:10px;padding:16px!important;background:transparent!important;border-bottom:1px solid var(--su-edge)!important}
+[data-edition="studio"] .signal-engine-tabs>[role="tablist"]{flex-wrap:wrap;gap:8px;overflow:visible!important;flex-basis:100%!important}
+[data-edition="studio"] .signal-engine-tabs .sb-tab{flex:0 0 auto!important;min-width:0!important;max-width:100%;min-height:44px;padding:10px 15px!important;border:0!important;border-radius:30px!important;background:var(--su-paper)!important;color:var(--su-ink)!important;font:600 14px/20px var(--su-font)!important;box-shadow:0 2px 4px #1323180a}
+[data-edition="studio"] .signal-engine-tabs .sb-tab[aria-selected="true"]{background:var(--su-ink)!important;color:var(--su-paper)!important}
+[data-edition="studio"] .signal-engine-tabs .sb-tab>span{overflow:visible!important;text-overflow:clip!important}
+[data-edition="studio"] .signal-engine-tabs .strategy-scroll-next{display:none}
+[data-edition="studio"] .signal-engine-viewport{overflow:visible!important}
+[data-edition="studio"] .sterling-signal-board{background:var(--su-paper);color:var(--su-ink)}
+[data-edition="studio"] .sterling-signal-board [data-kite-action]{min-width:44px!important;min-height:44px!important;border-radius:30px!important;font-size:14px!important}
+[data-edition="studio"] .sterling-signal-board [data-kite-action="chart"]{border:1px solid var(--su-control)!important}
+
+/* The existing overview history becomes the initial strategy context; its owner stays mounted. */
+.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-history] .st-module-canvas{padding:0!important;background:transparent!important;min-height:0!important;height:auto}
+.st-workbench[data-studio-history] .st-dashboard>:not(.st-dashboard-primary):not(.st-connection-notice),.st-workbench[data-studio-history] .st-dashboard-primary>:not(.st-dashboard-history){display:none!important}
+.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-history] .st-dashboard-primary{display:block!important;margin:0}
+[data-edition="studio"].sterling-workspace-shell[data-studio-history] [data-workspace-pane="dashboard"] .kd-shell>:not(.kd-bottom),[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-bottom>:not(.kd-market){display:none!important}
+[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-bottom{display:block;padding:0}
+[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-market{padding:0;margin:0}
+/* Native fixed transports span the phone viewport; discovery keeps its 14px gutters. */
+@container(max-width:700px){.stellar-app[data-studio-preview="v1"] .workspace-media>:is([data-testid="sterling-tv-workspace"],[data-testid="sterling-radio-workspace"]){margin-inline:-14px;width:calc(100% + 28px)!important;max-width:none}}
+.stellar-app[data-studio-preview="v1"] .stellar-media-studio>p{display:block!important;margin:6px 0 0!important;font:450 13px/1.45 Inter,Arial,sans-serif!important;color:var(--su-muted)!important}
+.stellar-app[data-studio-preview="v1"] .stellar-media-studio>p{text-align:left!important;max-width:none!important;width:auto!important}

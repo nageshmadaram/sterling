@@ -15,14 +15,14 @@ const read=(id:Identity|null,dark:boolean):Pref=>{
   if(key)try{return validatePref(JSON.parse(localStorage.getItem(key)||'null'))||defaultPref(dark);}catch{/* Invalid/denied storage is never rewritten on read. */}
   return defaultPref(dark);
 };
-type Store={identity:Identity|null;owner:string;pref:Pref;lastGood:Pref;remote:Pref|null;notice:string;error:string;transition:boolean;
+type Store={identity:Identity|null;owner:string;pref:Pref;lastGood:Pref;remote:Pref|null;undo:Pref|null;undoPaused:boolean;notice:string;error:string;transition:boolean;
   bind:(id:Identity|null,dark?:boolean)=>void;apply:(next:Pref,guard:()=>boolean)=>ApplyResult;offer:(raw:unknown)=>void;rollback:()=>void;clear:()=>void};
 export const useEditionStore=create<Store>((set,get)=>({
-  identity:null,owner:'',pref:defaultPref(),lastGood:defaultPref(),remote:null,notice:'',error:'',transition:false,
+  identity:null,owner:'',pref:defaultPref(),lastGood:defaultPref(),remote:null,undo:null,undoPaused:false,notice:'',error:'',transition:false,
   bind:(id,dark=false)=>{
     if(get().owner===identityKey(id))return;
     const pref=read(id,dark);
-    set({identity:id,owner:identityKey(id),pref,lastGood:pref,remote:null,notice:'',error:'',transition:false});
+    set({identity:id,owner:identityKey(id),pref,lastGood:pref,remote:null,undo:null,undoPaused:false,notice:'',error:'',transition:false});
   },
   apply:(candidate,guard)=>{
     const before=get();
@@ -40,7 +40,7 @@ export const useEditionStore=create<Store>((set,get)=>({
       let saved=false;
       const key=storageKey(before.identity);
       if(key)try{localStorage.setItem(key,JSON.stringify(pref));saved=true;}catch{/* Keep the explicit session choice. */}
-      set({pref,lastGood:before.pref,remote:null,error:'',notice:saved?(pref.edition==='studio'?'Studio applied':'Current restored'):'Saved for this session only'});
+      set({pref,lastGood:before.pref,remote:null,undo:before.pref,undoPaused:false,error:'',notice:saved?(pref.edition==='studio'?'Studio applied':'Current restored'):'Saved for this session only'});
       return saved?'applied':'session-only';
     }catch{set({error:'Couldn’t apply UI version. Your previous version is still selected.'});return 'failed';}
     finally{set({transition:false});}
@@ -49,6 +49,6 @@ export const useEditionStore=create<Store>((set,get)=>({
     const pref=validatePref(raw);
     if(pref&&pref.revision>get().pref.revision)set({remote:pref});
   },
-  rollback:()=>set(state=>({pref:{...state.pref,edition:'current'},remote:null,error:'Studio could not render. Current restored. You can retry from Appearance.',notice:''})),
-  clear:()=>set({identity:null,owner:'',pref:defaultPref(),lastGood:defaultPref(),remote:null,notice:'',error:'',transition:false}),
+  rollback:()=>set(state=>({pref:{...state.pref,edition:'current'},remote:null,undo:null,undoPaused:false,error:'Studio could not render. Current restored. You can retry from Appearance.',notice:''})),
+  clear:()=>set({identity:null,owner:'',pref:defaultPref(),lastGood:defaultPref(),remote:null,undo:null,undoPaused:false,notice:'',error:'',transition:false}),
 }));

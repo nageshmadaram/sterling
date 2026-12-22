@@ -60,13 +60,17 @@ export function StellarMarketHistory() {
     {history.isLoading ? <StellarSkeleton lines={5}/> : !data.length ? <StellarEmpty icon="chart" title="Market history unavailable" detail="The daily feed has not returned any prices. No chart is inferred." action={<button type="button" className="st-button" onClick={() => void history.refetch()}>Retry history</button>}/> : <>
       {stale && <p className="st-inline-warning" role="status">Stored history snapshot. The feed could not confirm fresh history.</p>}
       <div className="st-chart-summary"><div><strong className="st-number">{stellarNumber(selected?.value ?? null)}</strong><span>{selected ? date(selected.time) : ''}</span></div><StellarBadge tone={toneOf(change)}>{change === null ? 'Change unavailable' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</StellarBadge></div>
-      <div className={`st-history-plot${studio?' chartbox':''}`} role="img" aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.`}>
-        <svg viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
+      <div className={`st-history-plot${studio?' chartbox':''}`} role={studio?'group':'img'} tabIndex={studio?0:undefined} aria-roledescription={studio?'interactive chart':undefined} aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.${studio?' Use arrow keys, Home or End to inspect values. Escape returns to the latest observation.':''}`} onKeyDown={event=>{
+        if(!studio||event.ctrlKey||event.altKey||event.metaKey||!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(event.key))return;
+        event.preventDefault();const current=hover??data.length-1;
+        setHover(event.key==='Escape'?null:event.key==='Home'?0:event.key==='End'?data.length-1:Math.max(0,Math.min(data.length-1,current+(event.key==='ArrowLeft'?-1:1))));
+      }}>
+        <svg aria-hidden={studio||undefined} viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
           {[18,66,114,162].map(y => <line key={y} x1="0" x2="600" y1={y} y2={y} className="st-chart-grid"/>)}
           <polygon points={`8,178 ${points} 592,178`} className="st-chart-area"/>
           <polyline points={points} className="st-chart-line"/>
           {hover !== null && data[hover] && <line x1={hover / Math.max(1,data.length - 1) * 584 + 8} x2={hover / Math.max(1,data.length - 1) * 584 + 8} y1="12" y2="178" className="st-chart-crosshair"/>}
-        </svg><span className="st-chart-high">{stellarNumber(high)}</span><span className="st-chart-low">{stellarNumber(low)}</span>
+        </svg><span className="st-chart-high">{stellarNumber(high)}</span><span className="st-chart-low">{stellarNumber(low)}</span><span className="st-sr-only" role="status" aria-live="polite">{studio&&hover!==null&&selected?`${date(selected.time)}: ${stellarNumber(selected.value)}`:''}</span>
       </div><div className="st-chart-axis"><span>{first && date(first.time)}</span><span>{last && date(last.time)}</span></div>
     </>}
   </StellarCard>;

@@ -135,25 +135,25 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
           {stellar && !visibleOrders.length && <tr><td colSpan={8}><StellarEmpty title="No matching orders" detail="Change the status filter or search to see other orders." action={<button type="button" className="st-button" onClick={() => {setQuery('');setFilter('all');}}>Clear filters</button>}/></td></tr>}
           {visibleOrders.map((o: any) => (
             <React.Fragment key={o.order_id}>
-            <tr onClick={() => setExpandedId(expandedId === o.order_id ? null : o.order_id)} style={{ cursor: 'pointer' }}>
-              <td data-col="time" style={S.td}>{o.order_timestamp}</td>
-              <td data-col="type" style={{ ...S.td, color: o.transaction_type === 'BUY' ? 'var(--k-green)' : 'var(--k-red-strong)' }}>
+            <tr className="su-order-row" onClick={() => setExpandedId(expandedId === o.order_id ? null : o.order_id)} style={{ cursor: 'pointer' }}>
+              <td data-label="Time" data-col="time" style={S.td}>{o.order_timestamp}</td>
+              <td data-label="Side" data-col="type" style={{ ...S.td, color: o.transaction_type === 'BUY' ? 'var(--k-green)' : 'var(--k-red-strong)' }}>
                 <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' : 'var(--kite-europe-danger-bg, rgba(229, 57, 53, 0.1))', borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)' }}>{o.transaction_type}</span>
               </td>
-              <td data-col="inst" style={{...S.td, whiteSpace: 'nowrap'}}>
+              <td data-label="Instrument" data-col="inst" style={{...S.td, whiteSpace: 'nowrap'}}>
                 {stellar ? <button type="button" className="st-text-action" aria-label={`Order history for ${formatInstrument(o.tradingsymbol)} ${o.order_id}`} aria-expanded={expandedId === o.order_id} onClick={event => {event.stopPropagation();setExpandedId(expandedId === o.order_id ? null : o.order_id);}}><InstrumentLabel symbol={o.tradingsymbol} /></button> : <span style={{ color: 'var(--k-text)', marginRight: 8 }}><InstrumentLabel symbol={o.tradingsymbol} /></span>}
                 <span style={{ fontSize: 'var(--sdl-type-caption-size)', color: 'var(--k-dim)', background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 'var(--sdl-radius-sm)' }}>{o.exchange || 'NSE'}</span>
               </td>
-              <td data-col="product" style={S.td}>{o.product}</td>
-              <td data-col="qty" style={S.td}>{o.filled_quantity ?? 0}/{o.quantity}</td>
-              <td data-col="price" style={S.td}>{fmtPx(o.average_price ?? 0)}</td>
-              <td data-col="status" style={S.td}>
+              <td data-label="Product" data-col="product" style={S.td}>{o.product}</td>
+              <td data-label="Filled / quantity" data-col="qty" style={S.td}>{o.filled_quantity ?? 0}/{o.quantity}</td>
+              <td data-label="Average price" data-col="price" style={S.td}>{fmtPx(o.average_price ?? 0)}</td>
+              <td data-label="Status" data-col="status" style={S.td}>
                 <span style={statusStyle(o.status)}>{o.status}</span>
                 {o.variety && o.variety !== 'regular' && (
                   <span style={{ marginLeft: 6, padding: '1px 5px', background: 'var(--k-surface-hover)', color: 'var(--k-dim)', borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)', fontWeight: 600, textTransform: 'uppercase' }}>{o.variety}</span>
                 )}
               </td>
-              <td data-col="more" style={{ ...S.td, textAlign: 'right' }}>
+              <td data-label="Actions" data-col="more" style={{ ...S.td, textAlign: 'right' }}>
                 {MODIFIABLE_STATUSES.has(o.status) && (
                   <>
                     <button type="button" className="st-text-action" onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ border:0, background:'transparent', padding:0, cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 'var(--sdl-type-footnote-size)', marginRight: 12 }}>Modify</button>

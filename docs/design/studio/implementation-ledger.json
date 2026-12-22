@@ -204,7 +204,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "33f3de549da3e53d5ac13a77a5c798dc9eb3f291dd14794174d5fbbe92742c24"
+      "source_sha256": "9a48f76b33dd69f7dab055bd1cc1d30bd4235936af1b0a8fa89ccbcf01cbb556"
     },
     {
       "surface_id": "owner:components/EmaTrendSettings.tsx",
@@ -2983,7 +2983,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "54c756c1660453ea07cd8dd2287c6aff5c89f0e0ee0da74a64dd765c6d52169e"
+      "source_sha256": "27d3ea23e4c2d5c597558dac78d515a16ca4bd90dbd0ca3debe59f0a1e9dfb8c"
     },
     {
       "surface_id": "owner:components/kite/KiteExchangeSettingsCard.tsx",
@@ -3163,7 +3163,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "637592f2507cd46da52238a6eae33f3d3dbf63cd4b489d135b3ec6d4aee2d0b9"
+      "source_sha256": "de5503a8aaa69d1cbbc8a1208df8dcc62f5d6160d1ba36880680dde72f75e07f"
     },
     {
       "surface_id": "owner:components/kite/KiteLoader.tsx",
@@ -4241,7 +4241,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "c7d22fec8b99e5c3f3665d6a50d68a94bd7832fbd4d868c2f6009f2611aff0e8"
+      "source_sha256": "c7158d3408e62e66de9e520bf2ef2a4031cfd60c1a958ff16af7d14e56cea201"
     },
     {
       "surface_id": "owner:components/kite/PaneHeaderActions.tsx",
@@ -4378,7 +4378,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "4cedffece3c87a261584c07ca6c46b252a36524cc5178952c01afe72823f36bd"
+      "source_sha256": "1cb5fc042913829f86ffe44d24255cf367acb42e15769ca7544cbfad6d1043cb"
     },
     {
       "surface_id": "owner:components/kite/PositionsPane.tsx",
@@ -4405,7 +4405,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "216fcdac799afadea3b3f67da9e2a2495dc484060128b4fad87735441f9b6486"
+      "source_sha256": "fcc22b00df62a868eaf783a5d5506e7320d92c89952fc708656b42f562ffce45"
     },
     {
       "surface_id": "owner:components/kite/PriceCell.tsx",
@@ -4819,7 +4819,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "50462cb2d9e085e3b0da9bb79c58c85a45cc9f28b63d8a6118b7a15bf0e456d2"
+      "source_sha256": "7306d6add5ef7238ee39d2b4b8120a229bb0c03aeaac7215e5db8723cf58d7d1"
     },
     {
       "surface_id": "owner:components/kite/SignalEngineOrderSettings.tsx",
@@ -6031,7 +6031,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "377747cafec3baa785366c149b26f3832cb41ffe895332c96a7a7586c717ad9d"
+      "source_sha256": "8927aa0a8f4583a786a0d2795b8ce4b8bfced83982115de279f54c633c8a69d0"
     },
     {
       "surface_id": "owner:components/kite/board/SignalPriceBoard.tsx",
@@ -8407,7 +8407,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "4b9b00eb3fb11e7b8a78f55f1bdfce80a57ebec416dce12caaf03bedd6d170f7"
+      "source_sha256": "4585bbab217a4b7fc0f71ac8d8972a047c7d36c35035da82e5f544d7c15f8c72"
     },
     {
       "surface_id": "owner:components/stellar/StellarCommandPalette.tsx",
@@ -8461,7 +8461,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "1a2ef64f8a3c999aee8f6474af3bf9443d84d1cb05762788f439945925c3b553"
+      "source_sha256": "15ff6217006e982ec3efbb77d96baeec1da78beff6e35359a10da148050c1aa0"
     },
     {
       "surface_id": "owner:components/stellar/StellarFundsOverview.tsx",
@@ -8568,7 +8568,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "ab375e779aab835d055e72fdaad76c69d1fb4b466c9d56b09f57290d53360ab5"
+      "source_sha256": "6d0ba3b7e5ba64261b66a4e6590b0151774381604a59dee566398ed62d331ee1"
     },
     {
       "surface_id": "owner:components/stellar/StellarKitePulse.tsx",
@@ -8577,6 +8577,7 @@
       "component": "StellarKitePulse",
       "source_file": "frontend/src/components/stellar/StellarKitePulse.tsx",
       "parent_component": [
+        "components/kite/KiteLayout.tsx",
         "components/stellar/StellarKiteLayout.tsx"
       ],
       "feature_flag": "existing runtime configuration; NOT RUN",
@@ -8735,7 +8736,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "4b837e1c9b78e5a19b2b2817ee2286f5517f78d7e257aa270c6eaa4d044f792d"
+      "source_sha256": "c97433cf877022f2b5f520f10e30c7742d831ff395e5b6e793163240f065f67b"
     },
     {
       "surface_id": "owner:components/stellar/StellarUI.tsx",
@@ -8816,7 +8817,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "c2e71231f140842d02f3100a118799dff92595a7142fd61ebb8933e527fd7cbb"
+      "source_sha256": "109b59270dd0ec57552a79250c2b7a9219e1944881180e4c48cf6a29a103f5d9"
     },
     {
       "surface_id": "owner:components/stellar/WorkbenchPreferenceOwner.tsx",
@@ -10753,6 +10754,7 @@
         "components/kite/AdaptiveEdgeRightSidebar.tsx",
         "components/kite/AppearanceSettings.tsx",
         "components/kite/ConnectPane.tsx",
+        "components/kite/SignalDetailPane.tsx",
         "components/media/MediaAccountSettings.tsx"
       ],
       "feature_flag": "existing runtime configuration; NOT RUN",
@@ -10771,7 +10773,34 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "242e41396e21d1ddd3528fba695fbe2c028de3633dbc73f826df6d08edd9fa74"
+      "source_sha256": "643c3cccab6babbe79853411a89168c9cd3e98a73c2453d6dd162c56abf9a44b"
+    },
+    {
+      "surface_id": "owner:studio/EditionUndo.tsx",
+      "workspace": "Shared",
+      "route": "runtime-dependent",
+      "component": "EditionUndo",
+      "source_file": "frontend/src/studio/EditionUndo.tsx",
+      "parent_component": [
+        "studio/StudioBoundary.tsx"
+      ],
+      "feature_flag": "existing runtime configuration; NOT RUN",
+      "permission_requirements": "existing session/capability checks; NOT RUN",
+      "strategy_identity": "runtime-dependent",
+      "archive_classification": "candidate",
+      "static_reachable": true,
+      "desktop_status": "NOT RUN",
+      "tablet_status": "NOT RUN",
+      "mobile_status": "NOT RUN",
+      "interaction_status": "NOT RUN",
+      "accessibility_status": "NOT RUN",
+      "visual_verification_status": "NOT RUN",
+      "functional_verification_status": "NOT RUN",
+      "outstanding_defects": [
+        "Runtime reachability, eligibility and state coverage not yet verified"
+      ],
+      "evidence_location": "docs/design/studio/audit.json",
+      "source_sha256": "1d3587fb9e45bda29d8c28b3e8cd20fd19ad1716fb2fc7bd848ea098179b4c5d"
     },
     {
       "surface_id": "owner:studio/StudioBoundary.tsx",
@@ -10804,7 +10833,7 @@
         "Runtime reachability, eligibility and state coverage not yet verified"
       ],
       "evidence_location": "docs/design/studio/audit.json",
-      "source_sha256": "036578cf7082b89eda0964d15b9e1a9cb2926c6f32dae9a4b4ecbf035fc2ed16"
+      "source_sha256": "99d50af218680660acfd4636bd75290cf2a4923c2ced2c26fec9b7bf4d73728f"
     },
     {
       "surface_id": "owner:studio/arc/SignalCard.tsx",
@@ -10840,6 +10869,7 @@
       "component": "PreviewLayout",
       "source_file": "frontend/src/studio/previewParity/PreviewLayout.tsx",
       "parent_component": [
+        "components/kite/KiteDashboard.tsx",
         "components/stellar/StellarAppShell.tsx",
         "components/stellar/StellarDashboard.tsx"
       ],
@@ -12330,47 +12360,38 @@
     }
   ],
   "checkpoint_verification": {
-    "build": "PASS",
-    "focused_unit_tests": {
-      "status": "PASS",
-      "count": 155,
-      "files": 17
+    "date": "2026-12-22",
+    "branch": "feature/sterling-studio-ui",
+    "parent_revision": "f7e373734",
+    "production_build": "PASS",
+    "focused_units": {
+      "files": 12,
+      "passed": 59,
+      "failed": 0
     },
-    "expanded_stellar_tests": {
-      "passed": 239,
-      "failed": 1,
-      "failure_reproduces_on_baseline": true
+    "prior_expanded_api_regression": {
+      "files": 18,
+      "passed": 90,
+      "failed": 11,
+      "failures": "All 11 AccountMenu.magic failures reproduce on untouched canonical baseline; six API suites pass."
     },
-    "order_ticket_regressions": {
-      "status": "PASS",
-      "count": 10
+    "browser_checks": {
+      "arc_interactions": "20 PASS on the current implementation before final trade-sheet styling; covered owner retention, native ledgers, strategy inspector, keyboard inspection and the tested phone accessibility state.",
+      "settings_and_undo": "5 PASS across New/Classic phone/desktop and global guarded Undo.",
+      "native_order_editor": "4 PASS after final guard/style corrections: viewport-width phone sheet, source partial-fill values, preserved draft on backdrop press, explicit cancellation and zero order writes.",
+      "echo_shortcut": "PASS: Explore remains available; native station action preserves selected station and protected engine through Current restoration.",
+      "playback": "Both protected players PASS advancing local-media playback through 20 edition transitions each. External live stream reliability is not certified.",
+      "current_chart_roundtrip": "PASS"
     },
-    "chart_owner_round_trip": "PASS",
-    "watchlist_search_chart_period_and_notification_sheet": {
-      "status": "PASS",
-      "widths": [
-        390,
-        1440
-      ]
-    },
-    "protected_media_playback": {
-      "tv": "PASS",
-      "radio": "PASS",
-      "transitions": 20,
-      "source": "local test media"
-    },
-    "visual_comparison": {
-      "ARC": "FAIL",
-      "Space": "FAIL",
-      "Echo": "FAIL",
-      "widths": [
-        390,
-        768,
-        1440
-      ]
-    },
-    "classic_studio_arc_content": "INCOMPLETE: source audit; runtime coverage NOT RUN",
-    "full_active_surface_coverage": "INCOMPLETE",
-    "evidence": "docs/design/studio/progress.md"
+    "visual_status": "All nine strict home comparisons remain FAIL. Supplied helper and source reference are unchanged. Active media geometry is attached separately because common selector lookup can include a hidden prewarmed player.",
+    "inventory": "448 surfaces; 389 TSX owners; 362 statically candidate reachable owners. Not runtime coverage.",
+    "delivery": "Local in progress; no merge, deployment, live trading or strategy configuration changes.",
+    "remaining": [
+      "Complete active-screen and state coverage",
+      "Reviewed visual alignment",
+      "Classic focus/minimized/fullscreen/replay permutations",
+      "Comprehensive permission, accessibility and performance evidence",
+      "Actual sessions without a verified tenant remain memory scoped"
+    ]
   }
 }

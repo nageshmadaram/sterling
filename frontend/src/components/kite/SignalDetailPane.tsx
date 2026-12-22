@@ -1,3 +1,6 @@
+import {useEditionStore} from '../../studio/editionStore';
+import {EditionPicker} from '../../studio/EditionPicker';
+import {isArchivedStrategyIdentity} from '../../studio/eligibility';
 import React, { useState, useRef, useEffect } from 'react';
 import { k, tint, Icons } from '../../styles/kiteUI';
 import { LABELS } from '../../lib/format';
@@ -335,6 +338,7 @@ function CollapsibleCard({ id, title, collapsed, dragging, dragOffset, onHeaderP
 }
 
 export function SignalDetailPane({ token, underlying, timestamp_ms, source, onClose, onShowSetup, onShowOptionChain, onOpenChart }: Props) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const { data, isLoading, isError, dataUpdatedAt } = useEngineDetail(token, timestamp_ms, true, source);
   const nowMs = useEffectiveNowMs();
   const openOrderWindow = useOrderWindowStore((s) => s.openOrderWindow);
@@ -458,6 +462,8 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
   const bull = data?.regime === 'BULL';
   const move = (data && data.spot_at_trigger > 0 && data.spot_now > 0) ? data.spot_now - data.spot_at_trigger : null;
 
+  if(studio&&(isArchivedStrategyIdentity(source)||isArchivedStrategyIdentity(data?.source)))return <section aria-label="Excluded Studio strategy detail"><h2>This strategy detail is excluded from Studio</h2><p>Your saved record is available in Current. Existing positions remain accessible in Positions.</p><button type="button" onClick={onClose}>Back</button><EditionPicker/></section>;
+
   return (
     <div className="signal-detail-page" ref={scrollRef} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily, overflow: 'auto', scrollbarGutter: 'stable' }}>
       <style>{`
@@ -565,7 +571,7 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
               because it is the context the rest of the dock is read against. */}
           {(() => {
             const engine = ENGINE_BY_SOURCE[data.source ?? 'spot'] ?? ENGINE_BY_SOURCE.spot;
-            const nav = data.navigator ?? null;
+            const nav = studio?null:data.navigator ?? null;
             const isNav = data.source === 'navigator';
             const navTone = nav ? (NAV_STATUS_TONE[nav.status] ?? k.dim) : k.dim;
             return (

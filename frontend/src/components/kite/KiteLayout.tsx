@@ -1,4 +1,8 @@
 import {useApplicationSidebarHost} from '../../hooks/useApplicationSidebarHost';
+import {useStudioSurface} from '../../studio/useStudioSurface';
+import {useWorkbench,readWorkbench} from '../../studio/workbench';
+import {StellarKitePulse} from '../stellar/StellarKitePulse';
+import {useEditionStore} from '../../studio/editionStore';
 import {KiteSidebarNavigation} from './KiteSidebarNavigation';
 import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
@@ -212,11 +216,12 @@ function PaneWindow(props: PaneWindowProps) {
 }
 
 function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onFocus, onRestoreFocus, onDragStart, onDragEnd }: PaneWindowProps) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const sectionRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   usePaneRefreshKey(sectionRef);
   const focusedHere = focus?.pane === pane.id;
-  const canDrag = !locked && focus === null;
+  const canDrag = !studio && !locked && focus === null;
   const control = (kind: 'minimize' | 'half' | 'maximize' | 'fullscreen', label: string, mode?: WorkspaceFocusMode) => (
     <button
       type="button"
@@ -249,7 +254,7 @@ function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onF
         draggable={canDrag}
         onDragStart={(event) => onDragStart(pane.id, event)}
         onDragEnd={onDragEnd}
-        onDoubleClick={() => focusedHere ? onRestoreFocus() : onFocus(pane.id, 'maximized')}
+        onDoubleClick={() => {if(!studio)focusedHere ? onRestoreFocus() : onFocus(pane.id, 'maximized');}}
         title={locked ? 'Layout locked' : focusedHere ? 'Double-click to restore workspace' : focus ? 'Double-click to focus this pane' : 'Drag to reposition · double-click to maximize'}
         style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-3)', background: 'var(--k-surface)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
       >
@@ -307,6 +312,15 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 }
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+  const surface=useStudioSurface();const studio=surface['data-edition']==='studio';
+  const studioPreferences=useWorkbench();
+  const studioView=studioPreferences.view;
+  const studioHistory=studio&&!mainViewTitle&&activeNav==='dashboard'&&studioView==='signals';
+  const studioInspector=studioHistory||studio&&!!mainViewTitle&&(studioView==='signals'||studioView==='watchlist');
+  useEffect(()=>{
+    const change=(event:Event)=>{const next=(event as CustomEvent).detail;if(studio&&['overview','watchlist','signals','terminal','replay'].includes(next))readWorkbench().update({view:next});};
+    window.addEventListener('stellar-workbench-view',change);return()=>window.removeEventListener('stellar-workbench-view',change);
+  },[studio]);
   const deliveryPage = activeNav === 'pr-report' || activeNav === 'release-tracker';
   const enhanced=useInterfaceGuidelines();
   const stellarNavigation=useAppearance(state=>state.settings.interfaceMode==='new');
@@ -431,6 +445,10 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
       orderPreviousPane.current = null;
     };
     const onChartOpen = () => {
+      if(useEditionStore.getState().pref.edition==='studio'){
+        const current=readWorkbench();if(!['signals','watchlist'].includes(current.view))current.update({view:'overview'});
+        setInstrumentSearchOpen(false);return;
+      }
       setLayout(current => current.minimized.includes('dashboard') ? restorePane(current, 'dashboard') : current);
       setFocus(current => current?.pane !== 'dashboard' ? null : current);
       if (detailPreviousPane.current === null) detailPreviousPane.current = mobilePaneRef.current;
@@ -849,6 +867,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
 
   const standardWorkspace = (
     <div
+      className="kw-grid-owner"
       style={{
         position: 'absolute', inset: 0, display: 'grid', minWidth: 0, minHeight: 0,
         gridTemplateColumns: `${leftVisible ? layout.sizes.left : 0}px minmax(0,1fr) ${rightVisible ? layout.sizes.right : 0}px`,
@@ -858,7 +877,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
     >
       {WORKSPACE_SLOTS.map((slot) => {
         const paneId = layout.slots[slot];
-        if (!isVisible(paneId)) return null;
+        if (!isVisible(paneId)&&!studio) return null;
         return <div key={slot} data-workspace-slot={slot} style={{
           ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 0, overflow: 'hidden',
           borderRight: (slot === 'left' && (centerColumnOccupied || rightVisible)) || ((slot === 'center' || slot === 'bottom') && rightVisible) ? '1px solid var(--k-border-3)' : undefined,
@@ -909,7 +928,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
 
   return (
     <TodaySignalPriorityProvider>
-    <div className="sterling-workspace-shell" data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
+    <div {...surface} className="sterling-workspace-shell" data-studio-inspector={studioInspector||undefined} data-studio-history={studioHistory||undefined} data-studio-view={studio?studioView:undefined} data-studio-home={studio&&activeNav==='dashboard'&&!mainViewTitle||undefined} data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
+      {studio&&<StellarKitePulse/>}
+      <header className="su-classic-page-heading" hidden={!studio||studioView==='overview'}><h1>{studioView==='signals'?'Signals':studioView==='watchlist'?'Watchlist':studioView==='terminal'?'Terminal':'Replay'}</h1></header>
       <style>{WORKSPACE_CSS}</style>
 
       {applicationSidebar&&createPortal(<KiteSidebarNavigation activeNav={activeNav}

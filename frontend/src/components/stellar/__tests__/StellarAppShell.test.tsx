@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../../studio/editionStore';
 import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {useEffect,useState} from 'react';
@@ -11,12 +12,13 @@ import type {SessionPolicy} from '../../../pages/WorkspaceRouter';
 vi.mock('../../AccountMenu',()=>({AccountMenu:()=> <button type="button">Account menu</button>}));
 const policy:SessionPolicy={user_id:'qa',username:'QA',role:'user',administrator:false,features:{kite:true,radio:true,tv:false},visibility:{kite:true,radio:true,tv:false},policy_revision:1};
 beforeEach(()=>{
+  useEditionStore.getState().clear();
   localStorage.clear();sessionStorage.clear();useStellarPreferences.setState({collapsed:false,expandedGroups:{Trading:true,Research:true,System:false},density:'comfortable',view:'overview',research:true,researchTab:'signals',terminal:false});
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light'});useStore.getState().setTheme('light');
   useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS}});
   Element.prototype.scrollIntoView=vi.fn();
 });
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();useEditionStore.getState().clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
   return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
 }
@@ -249,4 +251,21 @@ it('keeps wordmark and visual breadcrumb in independent header grid cells',()=>{
   expect(within(route).getByText('Echo')).toHaveAttribute('aria-current','page');
   fireEvent.click(brand);
   expect(choose).toHaveBeenCalledOnce();
+});
+
+it('uses the approved Studio task order while keeping the same domain owner',()=>{
+  render(shell({session:{...policy,features:{kite:true,radio:true,tv:true},visibility:{kite:true,radio:true,tv:true}}}));
+  const owner=screen.getByText('Domain content');
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['ARC','Space','Echo']);
+  expect(within(screen.getByRole('complementary',{name:'Workspace navigation'})).getAllByRole('button').slice(0,6).map(e=>e.textContent)).toEqual(['Overview','Signals','Watchlist','Orders','Positions','Holdings']);
+  expect(screen.getByText('Domain content')).toBe(owner);
+  act(()=>useEditionStore.getState().clear());expect(screen.getByText('Domain content')).toBe(owner);
+});
+it('does not expose ARC or media actions in a restricted Studio workspace',()=>{
+  useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));
+  render(shell({allowed:false,session:{...policy,features:{kite:false,radio:true,tv:false},visibility:{kite:false,radio:true,tv:false}}}));
+  expect(within(screen.getByRole('complementary',{name:'Workspace navigation'})).queryAllByRole('button')).toHaveLength(0);
+  expect(screen.queryByRole('navigation',{name:'Mobile navigation'})).toBeNull();
+  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['Echo']);
 });

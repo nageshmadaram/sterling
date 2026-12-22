@@ -1,3 +1,5 @@
+import {observedNumber,financialFigure} from '../../control/format';
+import {useEditionStore} from '../../studio/editionStore';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {StellarSummary} from '../stellar/StellarWorkspaceUI';
 import {StellarEmpty} from '../stellar/StellarUI';
@@ -230,6 +232,7 @@ function PositionBreakdown({ positions }: { positions: any[] }) {
 }
 
 export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const stellar = useStellarTheme();
   const { data: holdings, error: holdingsError, refetch: retryHoldings, isFetching: fetchingHoldings } = useKiteHoldings(true);
   const { data: positionResponse, error: positionsError, refetch: retryPositions, isFetching: fetchingPositions } = useKitePositions(true);
@@ -395,6 +398,8 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
   const totalHoldingsVal = (holdings || []).reduce((total: number, h: any) => total + num(h.quantity) * num(h.last_price), 0);
   const totalHoldingsInvestment = (holdings || []).reduce((total: number, h: any) => total + num(h.quantity) * num(h.average_price), 0);
 
+  const holdingsMoney=(value:number,fields:string[],plus=true)=>studio&&!(holdings||[]).every((row:any)=>fields.every(field=>observedNumber(row[field])!==null))?'—':formatMoney(value,plus);
+
   const downloadPositions = () => downloadCsv('positions.csv', toCsv(sortedPositions, [
     { header: 'Instrument', value: (p: any) => p.tradingsymbol },
     { header: 'Exchange', value: (p: any) => p.exchange },
@@ -556,10 +561,10 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
       {showHoldings && (
         <section className="portfolio-section">
           {stellar && <StellarSummary label="Holdings summary" items={[
-            {label:'Invested',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsInvestment,false),detail:'Reported cost basis'},
-            {label:'Current value',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsVal,false),detail:'Broker holding prices'},
-            {label:"Day’s P&L",value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsDayPnl),detail:'All holdings',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsDayPnl > 0 ? 'positive' : totalHoldingsDayPnl < 0 ? 'negative' : 'neutral'},
-            {label:'Total P&L',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsPnl),detail:'Before charges',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsPnl > 0 ? 'positive' : totalHoldingsPnl < 0 ? 'negative' : 'neutral'},
+            {label:'Invested',value:holdings == null || holdingsError ? '—' : holdingsMoney(totalHoldingsInvestment,['quantity','average_price'],false),detail:'Reported cost basis'},
+            {label:'Current value',value:holdings == null || holdingsError ? '—' : holdingsMoney(totalHoldingsVal,['quantity','last_price'],false),detail:'Broker holding prices'},
+            {label:"Day’s P&L",value:holdings == null || holdingsError ? '—' : holdingsMoney(totalHoldingsDayPnl,['quantity','day_change']),detail:'All holdings',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsDayPnl > 0 ? 'positive' : totalHoldingsDayPnl < 0 ? 'negative' : 'neutral'},
+            {label:'Total P&L',value:holdings == null || holdingsError ? '—' : holdingsMoney(totalHoldingsPnl,['pnl']),detail:'Before charges',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsPnl > 0 ? 'positive' : totalHoldingsPnl < 0 ? 'negative' : 'neutral'},
           ]}/>}
           <div className="portfolio-toolbar st-ledger-toolbar">
             <h2 className="portfolio-title">Holdings <span>({holdings == null || holdingsError ? '—' : holdings.length})</span></h2>
@@ -573,7 +578,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
           <BrokerReadStatus label="holdings" error={holdingsError} hasData={holdings != null} retry={retryHoldings} isFetching={fetchingHoldings} />
           {!holdings?.length ? (!holdingsError && holdings != null ? stellar ? <StellarEmpty icon="holdings" title="No equity holdings" detail="The connected broker has not reported equity holdings for this book."/> : <div style={S.hint}>No equity holdings.</div> : null) : (
             <div className="portfolio-table-scroll">
-              <table className="portfolio-table st-ledger-table" style={{ minWidth: 820 }}>
+              <table className="portfolio-table st-ledger-table su-holdings-table" style={{ minWidth: 820 }}>
                 <thead><tr>
                   <SortHeader label="Instrument" sortKey="tradingsymbol" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={S.th} />
                   <SortHeader label="Qty" sortKey="quantity" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={{ ...S.th, textAlign: 'right' }} />
@@ -590,24 +595,24 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   const netChange = num(h.average_price) ? (num(h.last_price) - num(h.average_price)) / num(h.average_price) * 100 : 0;
                   const dayChangePct = num(h.day_change_percentage);
                   return (
-                    <tr key={`${h.exchange}:${h.tradingsymbol}:${index}`} className="portfolio-row">
-                      <td style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 'var(--sdl-type-caption-size)', color: 'var(--kite-europe-warning, #f57c00)', background: 'var(--kite-europe-warning-bg, rgba(245,124,0,.09))', padding: '1px 4px', borderRadius: 'var(--sdl-radius-sm)' }}>T1: {num(h.t1_quantity)}</span>}</td>
-                      <td style={{ ...S.td, textAlign: 'right' }}>{num(h.quantity)}</td>
-                      <td style={{ ...S.td, textAlign: 'right' }}>{num(h.average_price).toFixed(2)}</td>
-                      <td style={{ ...S.td, textAlign: 'right' }}>{num(h.last_price).toFixed(2)}</td>
-                      <td style={{ ...S.td, textAlign: 'right' }}>{currentValue.toFixed(2)}</td>
-                      <td className="pnl-column" style={{ ...S.td, textAlign: 'right', color: pnlColor(pnl) }}>{formatMoney(pnl)}</td>
-                      <td style={{ ...S.td, textAlign: 'right', color: pnlColor(netChange) }}>{netChange.toFixed(2)}%</td>
-                      <td style={{ ...S.td, textAlign: 'right', color: pnlColor(dayChangePct), position: 'relative' }}><span className="portfolio-content">{dayChangePct.toFixed(2)}%</span><div className="portfolio-actions" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'none', background: COLORS.rowHover, paddingLeft: 6 }}><KiteActionButtons onBuy={(event) => { event.stopPropagation(); handleOpenOrder(h, 'BUY', num(h.quantity)); }} buyLabel="Add" onSell={(event) => { event.stopPropagation(); handleOpenOrder(h, 'SELL', Math.max(0, num(h.quantity) - num(h.t1_quantity))); }} sellLabel="Exit" onBasket={(event) => { event.stopPropagation(); const qty = Math.max(0, num(h.quantity) - num(h.t1_quantity)); if (!qty) return; addToBasket({ symbol: h.tradingsymbol, exchange: h.exchange, side: 'SELL', qty, product: h.product || 'CNC', orderType: 'MARKET', price: 0, trigger: 0 }); }} /></div></td>
+                    <tr key={`${h.exchange}:${h.tradingsymbol}:${index}`} className="portfolio-row su-holdings-row">
+                      <td data-label="Instrument" style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 'var(--sdl-type-caption-size)', color: 'var(--kite-europe-warning, #f57c00)', background: 'var(--kite-europe-warning-bg, rgba(245,124,0,.09))', padding: '1px 4px', borderRadius: 'var(--sdl-radius-sm)' }}>T1: {num(h.t1_quantity)}</span>}</td>
+                      <td data-label="Quantity" style={{ ...S.td, textAlign: 'right' }}>{studio?financialFigure(h.quantity):num(h.quantity)}</td>
+                      <td data-label="Average cost" style={{ ...S.td, textAlign: 'right' }}>{studio?financialFigure(h.average_price):num(h.average_price).toFixed(2)}</td>
+                      <td data-label="LTP" style={{ ...S.td, textAlign: 'right' }}>{studio?financialFigure(h.last_price):num(h.last_price).toFixed(2)}</td>
+                      <td data-label="Current value" style={{ ...S.td, textAlign: 'right' }}>{studio&&(observedNumber(h.quantity)===null||observedNumber(h.last_price)===null)?'—':currentValue.toFixed(2)}</td>
+                      <td data-label="P&L" className="pnl-column" style={{ ...S.td, textAlign: 'right', color: pnlColor(pnl) }}>{studio&&observedNumber(h.pnl)===null?'—':formatMoney(pnl)}</td>
+                      <td data-label="Net change" style={{ ...S.td, textAlign: 'right', color: pnlColor(netChange) }}>{studio&&(observedNumber(h.last_price)===null||observedNumber(h.average_price)===null||observedNumber(h.average_price)===0)?'—':`${netChange.toFixed(2)}%`}</td>
+                      <td data-label="Day change" style={{ ...S.td, textAlign: 'right', color: pnlColor(dayChangePct), position: 'relative' }}><span className="portfolio-content">{studio&&observedNumber(h.day_change_percentage)===null?'—':`${dayChangePct.toFixed(2)}%`}</span><div className="portfolio-actions" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'none', background: COLORS.rowHover, paddingLeft: 6 }}><KiteActionButtons onBuy={(event) => { event.stopPropagation(); handleOpenOrder(h, 'BUY', num(h.quantity)); }} buyLabel="Add" onSell={(event) => { event.stopPropagation(); handleOpenOrder(h, 'SELL', Math.max(0, num(h.quantity) - num(h.t1_quantity))); }} sellLabel="Exit" onBasket={(event) => { event.stopPropagation(); const qty = Math.max(0, num(h.quantity) - num(h.t1_quantity)); if (!qty) return; addToBasket({ symbol: h.tradingsymbol, exchange: h.exchange, side: 'SELL', qty, product: h.product || 'CNC', orderType: 'MARKET', price: 0, trigger: 0 }); }} /></div></td>
                     </tr>
                   );
                 })}</tbody>
               </table>
               <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, padding: '13px 12px', borderTop: `1px solid ${COLORS.border}`, fontSize: 'var(--sdl-type-footnote-size)' }}>
-                <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Total investment</span>{formatMoney(totalHoldingsInvestment, false)}</span>
-                <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Current value</span>{formatMoney(totalHoldingsVal, false)}</span>
-                <span style={{ color: pnlColor(totalHoldingsDayPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Day&apos;s P&amp;L</span>{formatMoney(totalHoldingsDayPnl)}</span>
-                <span style={{ color: pnlColor(totalHoldingsPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Total P&amp;L</span>{formatMoney(totalHoldingsPnl)}</span>
+                <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Total investment</span>{holdingsMoney(totalHoldingsInvestment,['quantity','average_price'],false)}</span>
+                <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Current value</span>{holdingsMoney(totalHoldingsVal,['quantity','last_price'],false)}</span>
+                <span style={{ color: pnlColor(totalHoldingsDayPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Day&apos;s P&amp;L</span>{holdingsMoney(totalHoldingsDayPnl,['quantity','day_change'])}</span>
+                <span style={{ color: pnlColor(totalHoldingsPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Total P&amp;L</span>{holdingsMoney(totalHoldingsPnl,['pnl'])}</span>
               </div>
             </div>
           )}

@@ -31,7 +31,7 @@ export type StellarSummaryMetric = {label: string; value: ReactNode; detail?: st
 export function StellarSummary({label, items}: {label: string; items: readonly StellarSummaryMetric[]}) {
   return <dl className="st-summary-strip" aria-label={label}>
     {items.map(item => <div key={item.label} data-tone={item.tone || 'neutral'}><dt>{item.label}</dt>
-      <dd>{item.value}</dd>{item.detail && <p>{item.detail}</p>}</div>)}
+      <dd>{item.value}{item.detail && <p>{item.detail}</p>}</dd></div>)}
   </dl>;
 }
 

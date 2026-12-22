@@ -181,3 +181,44 @@ html.tv-hosted body[data-edition="studio"][data-studio-view="home"] #main-scroll
 html.tv-hosted body[data-edition="studio"][data-studio-view="home"] #tv-mobile-home{display:contents!important}
 html.tv-hosted body[data-edition="studio"] .su-tv-feature{order:-2;flex:none}
 html.tv-hosted body[data-edition="studio"] .sd-discovery-nav{order:-1;flex:none}
+html body[data-edition="studio"] .radio-header-chips{background:transparent!important;background-image:none!important}
+html body[data-edition="studio"][data-studio-size="tablet"] .solid-sp-miniplayer.player{gap:10px}
+html.radio-hosted body[data-edition="studio"] .solid-sp-miniplayer.player{background:var(--su-paper)!important}
+body[data-edition="studio"][data-motion="off"] *,body[data-edition="studio"][data-motion="off"] *:before,body[data-edition="studio"][data-motion="off"] *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+/* Source theme IDs otherwise outrank the edition palette on the canvas and transport. */
+html.tv-hosted body[data-edition="studio"] #app-workspace #main-scroll{background:var(--su-canvas)!important;background-image:none!important}
+html.radio-hosted body[data-edition="studio"] #library-app .solid-sp-miniplayer.player{background:var(--su-paper)!important;background-image:none!important}
+html body[data-edition="studio"][data-studio-size="phone"] #app-workspace #main-scroll,
+html body[data-edition="studio"][data-studio-size="phone"] #library-app main.sp-canvas-bg{padding:0 14px 176px!important}
+html body[data-edition="studio"][data-studio-size="phone"] #library-app .solid-sp-miniplayer.player{left:2.5%!important;right:auto!important;width:95%!important}
+html.tv-hosted body[data-edition="studio"] .tm-shelf.rail{margin:0!important;padding:0 0 12px!important}
+/* Listen now begins with its feature pair and native quick stations, before catalog filters. */
+html[data-radio-home="1"] body[data-edition="studio"] #library-app main.radio-watch-scroll{display:flex!important;flex-direction:column!important}
+html[data-radio-home="1"] body[data-edition="studio"] #library-app main.radio-watch-scroll>*{flex-shrink:0}
+html[data-radio-home="1"] body[data-edition="studio"] #radio-home-quick{order:-3}
+html[data-radio-home="1"] body[data-edition="studio"] #sp-recents-section{order:-2}
+html[data-radio-home="1"] body[data-edition="studio"] #radio-rows-holder{order:-1}
+html body[data-edition="studio"] #su-echo-feature button{min-height:0}
+html body[data-edition="studio"] #su-echo-quick-heading{font:700 21px/1.45 Inter,Arial,sans-serif!important;letter-spacing:-.65px;margin:24px 0 18px!important}
+html body[data-edition="studio"] #sp-top-compact-grid.rail{display:grid!important;grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:23%;gap:16px!important;overflow:auto;scroll-snap-type:x proximity;padding-bottom:12px}
+html body[data-edition="studio"] #sp-top-compact-grid.rail>.su-echo-quick-card{display:block!important;min-width:0;min-height:0!important;height:auto;padding:0!important;border:0;border-radius:18px;background:transparent!important;box-shadow:none;text-align:left;scroll-snap-align:start;color:var(--su-ink)!important;font:600 14px/1.45 Inter,Arial,sans-serif}
+html body[data-edition="studio"] #sp-top-compact-grid.rail>.su-echo-quick-card img{display:block;width:100%!important;height:auto!important;aspect-ratio:1;object-fit:contain;border-radius:18px;background:var(--su-paper)}
+html body[data-edition="studio"] .su-echo-quick-card strong{display:block;font:600 14px/1.45 Inter,Arial,sans-serif;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body[data-edition="studio"] .su-echo-quick-card small{display:block;font:400 13px/1.45 Inter,Arial,sans-serif;color:var(--su-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body[data-edition="studio"][data-studio-size="tablet"] #sp-top-compact-grid.rail{grid-auto-columns:32%}
+html body[data-edition="studio"][data-studio-size="phone"] #sp-top-compact-grid.rail{grid-auto-columns:45%}
+html body[data-edition="studio"] #su-echo-feature button{justify-content:center}
+html body[data-edition="studio"] #sp-top-compact-grid.rail>.su-echo-quick-card{gap:8px}
+html[data-radio-home="1"] body[data-edition="studio"] #library-app main.sp-canvas-bg{display:flex!important;flex-direction:column!important}
+html[data-radio-home="1"] body[data-edition="studio"] #library-app main.sp-canvas-bg>*{flex-shrink:0}
+html[data-radio-home="1"] body[data-edition="studio"] .radio-header-chips{order:-2}
+html[data-radio-home="1"] body[data-edition="studio"] #sp-recents-section{order:-1}
+html[data-radio-home="1"] body[data-edition="studio"] #radio-rows-holder{order:0}
+html body[data-edition="studio"] #sp-top-compact-grid.rail>.su-echo-quick-card{border-radius:18px!important}
+html.tv-hosted body[data-edition="studio"] .su-tv-feature>.art img{transform:scale(1.24)}
+/* The phone Listen now view uses the outer search/map controls; Explore keeps its filters. */
+html[data-radio-home="1"] body[data-edition="studio"] #library-app>header:has(#sp-mchip-all){display:none!important}
+html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover{width:100%!important;min-width:0!important;border-radius:18px!important}
+html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover>img,
+html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover>.rh-mosaic{width:100%!important;height:auto!important;aspect-ratio:1;border-radius:18px!important}
+html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-mosaic>img{width:100%!important;height:100%!important;aspect-ratio:1;border-radius:0!important}

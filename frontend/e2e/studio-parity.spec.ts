@@ -9,7 +9,7 @@ for(const width of [390,768,1440])test(`ARC reference comparison ${width}`,async
   await page.goto('/kite?account=appearance');
   const picker=page.getByRole('region',{name:'UI version settings'});await expect(picker).toBeVisible();
   await picker.getByRole('radio',{name:/Studio/}).check();await picker.getByRole('button',{name:'Apply version'}).click();
-  await expect(page.locator('.stellar-app')).toHaveAttribute('data-edition','studio');await page.keyboard.press('Escape');await expect(page.locator('.three')).toBeVisible();
+  await expect(page.locator('.stellar-app')).toHaveAttribute('data-edition','studio');await page.keyboard.press('Escape');await expect(page.locator('.three')).toBeVisible();await expect(page.getByRole('region',{name:'UI version updated'})).not.toBeVisible({timeout:10000});
  },{workspace:'ARC',width,height:width===768?1024:width===390?844:900});
 });
 test('edition round trip retains chart owner and Current settings',async({page})=>{

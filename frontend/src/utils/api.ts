@@ -11,6 +11,9 @@ import { VIEW_HEADER, getView } from '../store/useViewStore';
  */
 let pendingApiWrites=0;
 export const hasPendingApiWrites=()=>pendingApiWrites>0;
+const writeActivityListeners=new Set<()=>void>();
+export const subscribeApiWriteActivity=(listener:()=>void)=>{writeActivityListeners.add(listener);return()=>{writeActivityListeners.delete(listener);};};
+function notifyWriteActivity(){for(const listener of writeActivityListeners)try{listener();}catch{/* Presentation observers cannot interrupt a request. */}}
 
 export type ApiRequestOptions = { signal?: AbortSignal };
 export type ApiWriteOptions = ApiRequestOptions & { keepalive?: boolean };
@@ -18,11 +21,11 @@ export type ApiWriteOptions = ApiRequestOptions & { keepalive?: boolean };
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const method = (options?.method || 'GET').toUpperCase();
   const writing=!['GET','HEAD','OPTIONS'].includes(method);
-  if(writing)pendingApiWrites++;
+  if(writing){pendingApiWrites++;if(pendingApiWrites===1)notifyWriteActivity();}
   try {
     return await perform<T>(path, options);
   } finally {
-    if(writing)pendingApiWrites--;
+    if(writing){pendingApiWrites--;if(pendingApiWrites===0)notifyWriteActivity();}
     if (writing) notifyWriteSettled(method, path);
   }
 }

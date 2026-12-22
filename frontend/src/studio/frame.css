@@ -10,7 +10,7 @@
 [data-edition="studio"] .st-command-header {gap:12px;padding-inline:20px;}
 [data-edition="studio"] .st-stage {min-width:0;min-height:0;background:var(--su-canvas);padding:24px;scroll-padding-bottom:100px;}
 [data-edition="studio"] :is(.st-card,.st-module-canvas,.st-work-region) {background:var(--su-paper);border:1px solid var(--su-edge);border-radius:24px;box-shadow:var(--su-card);min-width:0;}
-[data-edition="studio"] :is(.st-button,.st-icon-button,.st-nav button,.st-nav a) {min-height:44px;border-radius:14px;}
+[data-edition="studio"] :is(.st-button,.st-icon-button,.st-nav button,.st-nav a) {min-height:44px;border-radius:30px;}
 [data-edition="studio"] :is(.st-button,.st-icon-button) {background:var(--su-paper);color:var(--su-ink);border-color:var(--su-control);}
 [data-edition="studio"] :is(.st-nav [aria-current=page],.st-nav a[aria-current=page]) {background:var(--su-info-bg);color:var(--su-link);box-shadow:inset 3px 0 var(--su-link);}
 [data-edition="studio"] .st-page-heading h1,[data-edition="studio"] .control-page-header h1 {font-size:2rem;line-height:1.1875;letter-spacing:-.035em;font-weight:700;color:var(--su-ink);}
@@ -35,3 +35,7 @@
 @media(max-width:960px){[data-edition="studio"].stellar-app{grid-template-columns:minmax(0,1fr)}[data-edition="studio"] .st-drawer{width:min(320px,calc(100vw - 24px))}[data-edition="studio"] .st-drawer :is(.st-nav-label,.st-brand>div,.st-workspace-switch>span,.st-sidebar-search>span,.st-nav-group-items>button>span){display:initial}}
 @media(max-width:767px){[data-edition="studio"] .st-stage{padding:16px;padding-bottom:calc(100px + env(safe-area-inset-bottom))}[data-edition="studio"] .st-page-heading h1,[data-edition="studio"] .control-page-header h1{font-size:1.625rem;line-height:2rem}[data-edition="studio"] .st-command-header{padding-inline:16px}[data-edition="studio"] .st-app-header{min-height:56px}[data-edition="studio"] .st-workbench{gap:12px}}
 @media(max-width:359px){[data-edition="studio"] .st-stage{padding-inline:12px}}
+
+[data-edition="studio"]{--bg-base:var(--su-canvas);--bg-card:var(--su-paper);--bg-subtle:var(--su-well);--text-primary:var(--su-ink);--text-secondary:var(--su-secondary);--text-muted:var(--su-muted);--border-default:var(--su-edge);--border-subtle:var(--su-edge)}
+[data-edition="studio"]{--k-blue-kite-fill:var(--su-link)}
+[data-edition="studio"]{--k-blue-kite:var(--su-link)}

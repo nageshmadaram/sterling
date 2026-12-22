@@ -19,8 +19,19 @@ it('changes row presentation without remounting expanded owner content or submit
  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
  expect(screen.queryByRole('article')).toBeNull();expect(screen.getByLabelText('Retained owner draft')).toBe(input);expect(input).toHaveValue('keep this draft');
 });
-it('does not apply the new card renderer to archived strategy identities',()=>{
+it('excludes archived strategy records in Studio and restores the original Current selection',()=>{
  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
  const view=render(<SignalBoard signals={[{...row,engine:'intraday'}]} openId={null} nowMs={now} onToggle={()=>{}}/>);
+ expect(view.container.querySelector('.sb-row')).toBeNull();expect(screen.getByRole('status')).toHaveTextContent('Archived strategy records are excluded');
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
  expect(view.container.querySelector('.sb-row')).not.toBeNull();expect(screen.queryByRole('article')).toBeNull();
+});
+
+it('filters archived child records only in the Studio presentation',()=>{
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+ const children=[{...row,id:'active-child'},{...row,id:'archived-child',engine:'intraday' as const}];
+ const view=render(<SignalBoard signals={[{...row,id:'group',children}]} openId={null} nowMs={now} onToggle={()=>{}}/>);
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+ expect(view.container.querySelectorAll('.sb-row')).toHaveLength(3);
 });
