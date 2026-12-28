@@ -40,7 +40,7 @@ export function EditAlertModal({ alert, onClose }: { alert: KiteAlert; onClose: 
               style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${k.border}`, borderRadius: 3, fontSize: 14 }}
             />
           </label>
-          {error && <div style={{ color: k.red, fontSize: 12 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: k.red, fontSize: 12 }}>{error}</div>}
         </div>
         <div style={{ display: 'flex', gap: 10, padding: '14px 18px', borderTop: `1px solid ${k.border}` }}>
           <button onClick={remove} disabled={busy} style={{ background: 'var(--k-bg)', color: k.red, border: `1px solid ${k.red}`, borderRadius: 3, padding: '9px 16px', fontSize: 13, cursor: busy ? 'not-allowed' : 'pointer' }}>Delete</button>

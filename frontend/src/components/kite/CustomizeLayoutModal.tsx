@@ -1,4 +1,4 @@
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import React from 'react';
 import { k } from '../../styles/kiteUI';
@@ -89,6 +89,7 @@ export function CustomizeLayoutModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        className="su-native-modal"
         style={{
           width: 'min(540px, calc(100vw - 32px))',
           background: 'var(--k-bg)',

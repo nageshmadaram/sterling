@@ -17,7 +17,7 @@
   const identity=document.createElement('div');identity.className='radio-watch-identity';identity.innerHTML='<strong id="radio-watch-name"></strong><small id="radio-watch-frequency"></small>';
   cover.append(identity);stage.append(cover);
   const tools=document.createElement('div');tools.className='radio-watch-tools';tools.innerHTML=`<button type="button" data-radio-click="82" aria-label="Radio options">${icon('more')}</button>`;stage.append(tools);
-  footer.classList.remove('solid-sp-footer');footer.classList.add('radio-watch-transport');stage.append(footer);
+  footer.classList.remove('solid-sp-footer');footer.classList.add('radio-watch-transport','player');stage.append(footer);
   const metadata=$('sp-np-title').parentElement.parentElement;metadata.className='radio-watch-metadata';
   const actions=document.createElement('div');actions.className='radio-watch-metadata-actions';
   for(const [label,action] of [['Station sources',openRadioSources],['Radio tuner',openMobileTuner]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',action);actions.append(b);}
@@ -136,7 +136,7 @@
   // A TV-style menu launches one foreground sheet at a time. Child dialogs
   // continue to own their existing source/settings persistence and focus rules.
   const menu=document.createElement('dialog');menu.id='radio-features-sheet';menu.className='media-settings-dialog radio-features-sheet';menu.setAttribute('aria-labelledby','radio-features-title');
-  const menuActions=[['sources','Station sources','library',()=>openRadioSources()],['startup','Default startup station','screen',()=>openStartupModal()],['languages','Bands & languages','search',()=>{closeMobileSheet();loadCategory('all');document.querySelector('.radio-header-chips')?.scrollIntoView({block:'start'});}],['queue','Playing queue','queue',()=>{$('sheet-queue').click();}],['equalizer','Sound equalizer & audio quality','settings',()=>openDspModal()],['sleep','Sleep timer','clock',()=>{document.querySelector('.media-timer-trigger')?.click();}],['tuner','Radio tuner','settings',()=>openMobileTuner()],['extras','Extras: Surprise me, backup, shortcuts','surprise',()=>{initRadioExtras();radioExtras?.open();}],['tools','All Radio tools & themes','settings',()=>openStartupModal()]];
+  const menuActions=[['sources','Station sources','library',()=>openRadioSources()],['startup','Default startup station','screen',()=>openStartupModal()],['languages','Bands & languages','search',()=>{closeMobileSheet();if(document.body.dataset.edition==='studio'){loadCategory('discover');canvas.scrollTo({top:0,behavior:'auto'});return;}loadCategory('all');document.querySelector('.radio-header-chips')?.scrollIntoView({block:'start'});}],['queue','Playing queue','queue',()=>{$('sheet-queue').click();}],['equalizer','Sound equalizer & audio quality','settings',()=>openDspModal()],['sleep','Sleep timer','clock',()=>{document.querySelector('.media-timer-trigger')?.click();}],['tuner','Radio tuner','settings',()=>openMobileTuner()],['extras','Extras: Surprise me, backup, shortcuts','surprise',()=>{initRadioExtras();radioExtras?.open();}],['tools','All Radio tools & themes','settings',()=>openStartupModal()]];
   // Keep the same preference beside Radio's actual mobile Settings entries.
   // It is also present in Extras; both controls use a single saved preference.
   const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this station</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue"></label>`;
@@ -170,4 +170,13 @@
   glyph(footer.querySelector('[data-radio-click="55"]'),'previous');glyph(footer.querySelector('[data-radio-click="57"]'),'next');glyph(footer.querySelector('[data-radio-click="54"]'),'surprise');
   let wasDesktop=innerWidth>=1024;addEventListener('resize',()=>{const desktop=innerWidth>=1024;if(desktop&&!wasDesktop){queueInputs='';renderQueue();}wasDesktop=desktop;});
   sync();
+})();
+
+// Mark the native transport currently visible in this document, without a new player.
+(()=>{
+ const mark=()=>{const studio=document.body?.dataset.edition==='studio';const compact=innerWidth<1024;
+  document.querySelector('.radio-watch-transport')?.classList.toggle('player',Boolean(studio&&!compact));
+  document.querySelector('.solid-sp-miniplayer')?.classList.toggle('player',Boolean(studio&&compact));
+ };
+ addEventListener('sterling-media-edition',mark);addEventListener('resize',mark,{passive:true});mark();
 })();

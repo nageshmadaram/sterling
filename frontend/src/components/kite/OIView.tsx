@@ -1,3 +1,5 @@
+import {useEditionStore} from '../../studio/editionStore';
+import {ArcReadState} from '../../studio/arc/ArcReadState';
 import React, { useState, useEffect, useMemo } from 'react';
 import { maxPainStrike } from './maxPainStrike';
 import { k } from '../../styles/kiteUI';
@@ -92,8 +94,9 @@ const Num = ({ v, signed, side }: { v: number; signed?: boolean; side: 'ce' | 'p
 );
 
 export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string; mode: Mode; allowPlaceholder?: boolean }) {
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const [expiry, setExpiry] = useState(0);
-  const { data: live } = useKiteOptionChain(symbol);
+  const { data: live,isLoading,isError,refetch,isFetching,error } = useKiteOptionChain(symbol);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
 
   const name = symbol.split(':')[1] || symbol;
@@ -103,6 +106,7 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
   const selIdx = Math.min(expiry, Math.max(0, (isLive ? liveExpiries.length : 1) - 1));
   const expiryDate = isLive ? (liveExpiries[selIdx]?.date ?? '') : 'placeholder';
   const underlying = live?.underlying ?? name;
+  const incompleteOi=isLive&&(live!.chain[expiryDate]??[]).some(row=>[row.call?.oi,row.put?.oi].some(value=>value==null||!Number.isFinite(Number(value))));
 
   // Raw live rows for the selected expiry (oi only; chg filled in after baseline).
   const liveRows = useMemo(() => {
@@ -118,7 +122,7 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
 
   // Capture / load the day baseline for the selected (underlying, expiry).
   useEffect(() => {
-    if (!isLive || !liveRows.length) { setBaseline(null); return; }
+    if (!isLive || !liveRows.length || studio&&incompleteOi) { setBaseline(null); return; }
     const key = `kiteOiBaseline:${underlying}:${expiryDate}:${istDateKey()}`;
     let bl: Baseline | null = null;
     try { const raw = localStorage.getItem(key); if (raw) bl = JSON.parse(raw); } catch { /* ignore */ }
@@ -129,7 +133,7 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
       try { localStorage.setItem(key, JSON.stringify(bl)); } catch { /* ignore */ }
     }
     setBaseline(bl);
-  }, [isLive, underlying, expiryDate, liveRows]);
+  }, [isLive, underlying, expiryDate, liveRows,studio,incompleteOi]);
 
   // Final rows: live rows with ΔOI vs baseline, else the placeholder chain.
   const rows: OiRow[] = useMemo(() => {
@@ -174,10 +178,15 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
 
   const isChange = mode === 'change';
 
+  if(studio&&incompleteOi)return <ArcReadState label={isChange?'OI change':'Open interest'} empty detail="Some option-chain fields are unavailable." retry={refetch} busy={isFetching}/>;
+
+  if(studio&&(!isLive||!liveRows.length))return <ArcReadState label={isChange?'OI change':'Open interest'} empty={!isLoading&&!isError} pending={isLoading} retry={refetch} busy={isFetching} error={error}/>;
+
   if (!isLive && !allowPlaceholder) return <p role="status" style={{padding:16,color:k.dim}}>No verified KITE option-chain data available for this underlying. Original sample mode is disabled in research views.</p>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>
+    <div className="su-open-interest" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>
+      {studio&&isError&&<p role="status" className="su-instrument-read-note">Data update failed. <button type="button" disabled={isFetching} onClick={()=>void refetch()}>Retry</button></p>}
       {/* Header */}
       <div style={{ padding: '12px 16px 4px', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--k-ink-1)' }}>{name}</span>

@@ -1,0 +1,116 @@
+{
+  "mode": "SIGNALS",
+  "live_execution": false,
+  "account_id": "arc-review",
+  "session_date": "2026-12-09",
+  "session_phase": "closed",
+  "market_open": false,
+  "updated_time": "17:07:49",
+  "hydrated_count": 42,
+  "total_count": 42,
+  "hydrating": false,
+  "reason": null,
+  "hydrate_error": null,
+  "provenance": {
+    "source": "zerodha_kite",
+    "synthetic": false,
+    "ticker_subscribed": true,
+    "live_open_symbols": 42,
+    "live_tick_symbols": 42,
+    "recorded_ticks_replayed": 1200,
+    "live_ticks_applied": 50,
+    "backfill_1m_bars": 42
+  },
+  "next_strategy": {
+    "policy": "stepup-next-v1",
+    "research_only": true,
+    "live_execution": false,
+    "option_economics_verified": false,
+    "profitability_verified": false,
+    "observed_symbols": 1,
+    "watch_count": 1,
+    "rows": [
+      {
+        "symbol": "NIFTY",
+        "status": "WATCH",
+        "direction": "BUY",
+        "watch_side": "CE",
+        "ltp": 25963.35,
+        "entry": 25937.9,
+        "target": 25998,
+        "stop": 25912.9,
+        "reward_risk": 1.7,
+        "momentum_r": 0.5,
+        "efficiency": 0.7,
+        "trigger_price": 25963.35,
+        "trigger_time": "15:25:20",
+        "received_at": "2026-12-09T15:25:20+05:30",
+        "transitions": 1,
+        "reason": "Underlying watch only"
+      }
+    ]
+  },
+  "buy_count": 1,
+  "sell_count": 1,
+  "abstained_count": 0,
+  "buy_rows": [
+    {
+      "rank": 1,
+      "side_table": "BUY",
+      "symbol": "NIFTY",
+      "exchange": "NSE",
+      "tradingsymbol": "NIFTY 50",
+      "instrument_type": "index",
+      "ltp": 25963.35,
+      "chg": 28,
+      "pct_chg": 0.11,
+      "open": 25937.9,
+      "high": 26041.85,
+      "low": 25840.2,
+      "direction": "BUY",
+      "signal_time": "15:30:00",
+      "signal_time_note": "Completed candle close proxy",
+      "entry": 25937.9,
+      "entry_level": "open",
+      "exit": 25998,
+      "exit_level": "high1",
+      "stoploss": 25912.9,
+      "last_signal": "sell/stoploss at25963.35",
+      "active": true,
+      "unavailable_reason": null
+    }
+  ],
+  "sell_rows": [
+    {
+      "rank": 1,
+      "side_table": "SELL",
+      "symbol": "ADANIENSOL",
+      "exchange": "NSE",
+      "tradingsymbol": "ADANIENSOL",
+      "instrument_type": "stock",
+      "ltp": 1290,
+      "chg": -54.2,
+      "pct_chg": -4.2,
+      "open": 1343.4,
+      "high": 1343.4,
+      "low": 1286.3,
+      "direction": "SELL",
+      "signal_time": "15:25:20",
+      "entry": 1294,
+      "entry_level": "low4",
+      "exit": 1280,
+      "exit_level": "low5",
+      "stoploss": 1300,
+      "last_signal": "buy/stoploss at1288",
+      "active": true,
+      "unavailable_reason": null
+    }
+  ],
+  "pending_rows": [
+    {
+      "symbol": "PAYTM",
+      "unavailable_reason": "Missing completed symbol candles",
+      "data_source": "incomplete_history"
+    }
+  ]
+}

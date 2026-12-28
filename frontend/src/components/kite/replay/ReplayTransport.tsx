@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../../studio/editionStore';
 import React, { useRef, useState } from 'react';
 import { useReplayState, useReplayStore } from '../../../hooks/useReplayStore';
 import { useReplayTransport } from '../../../hooks/useReplayTransport';
@@ -17,6 +18,7 @@ export function stepSizeFor(e: { shiftKey: boolean; altKey: boolean }): number {
  * Matches the inline dropdown design pattern used across the bar.
  */
 export function ReplaySpeedDropdown() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const speed = useReplayStore((s) => s.status.config?.speed ?? s.draft.speed);
   const transport = useReplayTransport();
   const [open, setOpen] = useState(false);
@@ -36,7 +38,7 @@ export function ReplaySpeedDropdown() {
         onClick={() => setOpen((o) => !o)}
         data-testid="replay-speed-trigger"
       >
-        <span className="rd-inline-drop-label">SPEED</span>
+        <span className="rd-inline-drop-label">{studio?'Speed':'SPEED'}</span>
         <span className="rd-inline-drop-value">{speedLabel(speed)}</span>
         <Icons.ChevronDown size={10} className="rd-inline-drop-caret" />
       </button>

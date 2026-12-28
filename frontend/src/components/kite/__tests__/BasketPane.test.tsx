@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { BasketPane } from '../BasketPane';
+import { useEditionStore } from '../../../studio/editionStore';
 import { useKiteBasketStore } from '../../../store/useKiteBasketStore';
 
 const mockMutateAsync = vi.fn();
@@ -16,6 +17,7 @@ vi.mock('../../../hooks/useSterlingKiteEngine', () => ({
 beforeEach(() => {
   useKiteBasketStore.setState({ entries: [] });
   mockMutateAsync.mockReset();
+  useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}}));
 });
 
 describe('BasketPane', () => {
@@ -98,3 +100,18 @@ describe('BasketPane', () => {
     expect(useKiteBasketStore.getState().entries).toHaveLength(1);
   });
 });
+
+ it('retains native quantity and price edits across Studio and Current without placing an order',()=>{
+  useKiteBasketStore.getState().add({symbol:'INFY',exchange:'NSE',side:'BUY',qty:2,product:'CNC',orderType:'LIMIT',price:1400,trigger:0});
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+  const view=render(<BasketPane onClose={vi.fn()}/>);
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Quantity for INFY'}),{target:{value:'7'}});
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Price for INFY'}),{target:{value:'1410.5'}});
+  expect(screen.getByText('Draft')).toBeInTheDocument();
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+  expect(screen.getByRole('spinbutton',{name:'Quantity for INFY'})).toHaveValue(7);
+  expect(screen.getByRole('spinbutton',{name:'Price for INFY'})).toHaveValue(1410.5);
+  expect(screen.getByText('Pending')).toBeInTheDocument();
+  expect(useKiteBasketStore.getState().entries[0]).toMatchObject({qty:7,price:1410.5,status:'idle'});
+  expect(mockMutateAsync).not.toHaveBeenCalled();view.unmount();
+ });

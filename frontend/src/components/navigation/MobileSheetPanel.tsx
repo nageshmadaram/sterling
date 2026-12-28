@@ -12,7 +12,7 @@ const EDGE_GAP=8;
 export function measureSheetHeaderClearance():number {
   if(typeof document==='undefined')return 56;
   const headers=Array.from(document.querySelectorAll<HTMLElement>(
-    '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
+    '.st-app-header .st-command-header,.sterling-header-row,.workspace-header,.stellar-app[data-studio-preview="v1"]>header'
   ));
   const visible=headers.map(node=>node.getBoundingClientRect())
     .filter(rect=>rect.height>0&&rect.top>=-8&&rect.bottom>0)

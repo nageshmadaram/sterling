@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import { Glyph } from '../../art/glyphs/Glyph';
 

@@ -27,8 +27,8 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const card: React.CSSProperties = {
   background: c.surface,
   border: `1px solid ${c.border}`,
-  borderRadius: 14,
-  padding: 16,
+  borderRadius: 'var(--data-lake-card-radius,14px)',
+  padding: 'var(--data-lake-card-padding,16px)',
   fontFamily: c.fontFamily,
 };
 
@@ -36,9 +36,10 @@ const btn = (tone: string, solid = false): React.CSSProperties => ({
   background: solid ? tone : 'transparent',
   color: solid ? c.bg : tone,
   border: `1px solid ${tone}`,
-  borderRadius: 9,
+  borderRadius: 'var(--data-lake-control-radius,9px)',
+  minHeight: 'var(--data-lake-control-height,auto)',
   padding: '6px 12px',
-  fontSize: 12,
+  fontSize: 'var(--data-lake-control-font,12px)',
   fontWeight: 600,
   cursor: 'pointer',
   fontFamily: c.fontFamily,
@@ -50,9 +51,9 @@ function nf(n: number | undefined | null): string {
 
 function Stat({ label, value, tone, sub }: { label: string; value: string; tone?: string; sub?: string }) {
   return (
-    <div style={{ background: c.raised, border: `1px solid ${c.border}`, borderRadius: 11, padding: '10px 13px', minWidth: 118 }}>
-      <div style={{ color: c.dim, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
-      <div style={{ color: tone || c.bright, fontSize: 17, fontWeight: 750, marginTop: 3 }}>{value}</div>
+    <div className="su-lake-stat" style={{ background: c.raised, border: `1px solid ${c.border}`, borderRadius: 11, padding: '10px 13px', minWidth: 118 }}>
+      <div className="su-lake-stat-label" style={{ color: c.dim, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
+      <div className="su-lake-stat-value" style={{ color: tone || c.bright, fontSize: 17, fontWeight: 750, marginTop: 3 }}>{value}</div>
       {sub && <div style={{ color: c.dim, fontSize: 10.5, marginTop: 1 }}>{sub}</div>}
     </div>
   );
@@ -254,7 +255,7 @@ export function DataLakePane() {
       {/* ── header ─────────────────────────────────────────────────────── */}
       <div style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ color: c.bright, fontSize: 16, fontWeight: 750, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="su-lake-title" style={{ color: c.bright, fontSize: 16, fontWeight: 750, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ width: 8, height: 8, borderRadius: 4, background: loading ? c.muted : available ? c.green : c.amber }} />
             Offline Market Data
           </div>
@@ -264,14 +265,14 @@ export function DataLakePane() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => void refresh()} style={btn(c.muted)}>Refresh</button>
-          <button onClick={() => setPickerOpen(true)} style={btn(c.blue, !available)}>
+          <button className="su-lake-choose" onClick={() => setPickerOpen(true)} style={btn(c.blue, !available)}>
             {available ? 'Change folder' : 'Choose folder'}
           </button>
         </div>
       </div>
 
       {error && (
-        <div style={{ ...card, color: c.red, background: tint(c.red, 9), borderColor: tint(c.red, 35), fontSize: 12 }}>
+        <div role="alert" style={{ ...card, color: c.red, background: tint(c.red, 9), borderColor: tint(c.red, 35), fontSize: 12 }}>
           Cannot reach the backend: {error}
         </div>
       )}
@@ -301,7 +302,7 @@ export function DataLakePane() {
       {available && (
         <>
           {/* ── totals ───────────────────────────────────────────────── */}
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div className="su-lake-stats" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Stat label="Instruments" value={nf(stats.symbols)} />
             <Stat label="Bars stored" value={nf(stats.candles)} />
             <Stat label="On disk" value={`${stats.gib ?? 0} GiB`} sub={`${summary?.free_gib ?? 0} GiB free`} />
@@ -312,7 +313,7 @@ export function DataLakePane() {
           </div>
 
           {/* ── chunk status ─────────────────────────────────────────── */}
-          <div style={card}>
+          <div className="su-lake-card" style={card}>
             <div style={{ color: c.bright, fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
               Download coverage · {nf(stats.chunks_settled)} of {nf(chunkTotal)} chunks settled
             </div>
@@ -328,9 +329,10 @@ export function DataLakePane() {
 
           {/* ── instruments + chart ──────────────────────────────────── */}
           <div className="offline-data-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) minmax(0,1fr)', gap: 14, alignItems: 'start' }}>
-            <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <div className="su-lake-card" style={{ ...card, padding: 0, overflow: 'hidden' }}>
               <div style={{ padding: 12, borderBottom: `1px solid ${c.border}` }}>
                 <input
+                  aria-label="Search stored instruments"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search symbol or token…"
@@ -384,7 +386,7 @@ export function DataLakePane() {
               </div>
             </div>
 
-            <div style={card}>
+            <div className="su-lake-card" style={card}>
               {!selected && (
                 <div style={{ color: c.dim, fontSize: 12.5 }}>
                   Pick an instrument to plot its stored history.

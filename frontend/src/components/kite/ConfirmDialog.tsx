@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useInterfaceGuidelines} from '../../appearance/store';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   open, title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
   danger = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
+  const surface=useStudioSurface();
   const enhanced=useInterfaceGuidelines();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -54,6 +56,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
+      {...surface}
       className="cdlg-overlay"
       role="presentation"
       aria-modal={enhanced ? undefined : true}

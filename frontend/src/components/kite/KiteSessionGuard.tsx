@@ -1,7 +1,7 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {KiteSheetGrip,useKiteSheetHeight,useKiteSheetClearance} from './KiteExpandableSheet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {
   useKiteAccounts, useActivateKiteAccount, useKiteStatus, useKiteAuthBroadcast, useGenerateKiteSession, useOpenKiteLogin,
   useRefreshKiteSession, useKiteLogout,

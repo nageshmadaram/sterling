@@ -1,4 +1,4 @@
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NavigationIcon} from './NavigationIcon';
 import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';

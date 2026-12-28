@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../../../studio/editionStore';
 import {beforeEach} from 'vitest';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../../../appearance/store';
 /**
@@ -9,7 +10,7 @@ import {useAppearance,DEFAULT_APPEARANCE} from '../../../../appearance/store';
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act,render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../../../hooks/useKite', () => ({ useKiteQuote: () => ({ data: {} }) }));
 vi.mock('../../AdaptiveEdgePositionCalculator', () => ({
@@ -125,4 +126,14 @@ describe('the instrument label on a board row', () => {
   });
 });
 
-beforeEach(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''}));
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceMode:'classic'});useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}}));});
+
+it('shows the same native published levels in Studio Classic and retains Current Classic presentation',()=>{
+ const source=sig({levels:{ltp:62,entry:58,stop:40,trail:null,target:null,exit:null}});
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+ render(<BoardDetailPane signal={source} onClose={()=>{}}/>);
+ const levels=screen.getByRole('region',{name:'Published signal levels'});expect(levels).toHaveTextContent('Entry58');expect(levels).toHaveTextContent('Stop loss40');expect(levels).toHaveTextContent('—');
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+ expect(screen.queryByRole('region',{name:'Published signal levels'})).not.toBeInTheDocument();expect(screen.getByText('58.00')).toBeInTheDocument();
+ expect(source.levels).toEqual({ltp:62,entry:58,stop:40,trail:null,target:null,exit:null});
+});

@@ -3,9 +3,11 @@ import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {StellarEmpty} from './StellarUI';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 
 export type StellarCommand = {id: string; title: string; description: string; group: string; icon: string; run: () => void};
 export function StellarCommandPalette({open, onClose, commands}: {open: boolean; onClose: () => void; commands: StellarCommand[]}) {
+  const surface=useStudioSurface();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
@@ -26,7 +28,7 @@ export function StellarCommandPalette({open, onClose, commands}: {open: boolean;
   }, [active, open, query]);
   if (!open) return null;
   const run = (command: StellarCommand) => {onClose(); requestAnimationFrame(command.run);};
-  return createPortal(<div className="st-modal-backdrop st-command-backdrop" onClick={event => {if (event.target === event.currentTarget) onClose();}}>
+  return createPortal(<div {...surface} className="st-modal-backdrop st-command-backdrop" onClick={event => {if (event.target === event.currentTarget) onClose();}}>
     <div ref={panel} role="dialog" aria-modal="true" aria-label="SterlingHQ command palette" className="st-command" tabIndex={-1}>
       <div className="st-command-search"><Glyph name="search" size={20}/><input role="combobox" aria-label="Search SterlingHQ" aria-autocomplete="list" aria-expanded="true" aria-controls="stellar-command-results" aria-activedescendant={matches[active] ? `st-command-${matches[active].id}` : undefined} value={query} onChange={event => {setQuery(event.target.value); setSelected(0);}} placeholder="Search workspaces, tools and actions…" onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;

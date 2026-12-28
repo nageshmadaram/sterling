@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../../studio/useStudioSurface';
 import React, { useCallback, useRef, useState, type ReactNode, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useMobileBackLayer } from '../../../hooks/useMobileBackLayer';
@@ -7,6 +8,7 @@ import { useFocusTrap, useScrollLock } from '../replay/primitives/useFocusTrap';
 export function StrategyBoardFooter({ name, children, onReset }: {
   name: string; children: ReactNode; onReset?: () => void;
 }) {
+  const surface=useStudioSurface();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -40,7 +42,7 @@ export function StrategyBoardFooter({ name, children, onReset }: {
       {hasHistory && <button type="button" className="sb-tool" aria-label="Gamma history and coverage" aria-expanded={open} onClick={() => setOpen(true)} style={{ flexShrink: 0, color: 'inherit' }}>History</button>}
       {!open && notes}
     </section>}
-    {open && createPortal(<div className="strategy-options-backdrop" onClick={e => { if (e.target === e.currentTarget) close(); }}>
+    {open && createPortal(<div {...surface} className="strategy-options-backdrop" onClick={e => { if (e.target === e.currentTarget) close(); }}>
       <section ref={panelRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="Gamma history and coverage" className="strategy-options-panel">
         <header><strong>Gamma history &amp; coverage</strong>
           {onReset && <button type="button" aria-label="Reset strategy view" title="Show the current session; keep configuration unchanged" onClick={onReset}>↺</button>}

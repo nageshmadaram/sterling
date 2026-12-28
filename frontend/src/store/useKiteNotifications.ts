@@ -12,6 +12,8 @@ export interface KiteNotif {
   title: string;
   message: string;
   orderId?: string;
+  /** Presentation context only; acknowledgement and retention stay unchanged. */
+  context?: 'settings';
   ts: number;
 }
 

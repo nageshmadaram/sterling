@@ -1,0 +1,37 @@
+[data-edition="studio"] {
+  --su-canvas:#f4f6f2; --su-paper:#FFFFFF; --su-well:#EDF0EB;
+  --su-ink:#161A18; --su-secondary:#47524E; --su-muted:#606a66;
+  --su-edge:#e1e6df; --su-control:#77847E; --su-action:#171B19; --su-on-action:#FFFFFF;
+  --su-lime:#D7F877; --su-sky:#BDD9FF; --su-peach:#ffcca8; --su-lilac:#DED4FF;
+  --su-on-tint:#17201C; --su-link:#174EC9; --su-focus:#164DCA;
+  --su-up:#007451; --su-down:#B52640; --su-warn:#8E5100; --su-info:#1A53AB;
+  --su-up-bg:#DDF7EC; --su-down-bg:#FFE5E9; --su-warn-bg:#FFF0D1; --su-info-bg:#E3EFFF;
+  --su-scrim:rgb(8 13 17 / .48); --su-grid:rgb(35 51 49 / .095);
+  --su-hover:rgb(25 39 35 / .055); --su-press:rgb(25 39 35 / .105);
+  --su-card:0 2px 5px rgb(17 27 22 / .045);
+  --su-float:0 8px 28px rgb(17 27 22 / .14),0 1px 4px rgb(17 27 22 / .06);
+  --su-dialog:0 24px 72px rgb(5 12 17 / .23);
+  --su-font:Inter,Arial,sans-serif;
+  --su-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --su-s1:4px; --su-s2:8px; --su-s3:12px; --su-s4:16px; --su-s5:20px;
+  --su-s6:24px; --su-s8:32px; --su-s10:40px; --su-s12:48px; --su-s16:64px;
+  --su-r1:8px; --su-r2:12px; --su-r3:18px; --su-r4:24px; --su-r5:32px; --su-pill:999px;
+  --su-glass:blur(18px) saturate(130%); --su-backdrop:blur(6px);
+  --su-sticky:10; --su-rail:20; --su-dock:30; --su-pop:40; --su-mask:50;
+  --su-modal:60; --su-tip:70; --su-toast:80; --su-block:90;
+  --su-enter:cubic-bezier(.2,.8,.2,1); --su-leave:cubic-bezier(.4,0,1,1);
+  color:var(--su-ink); background:var(--su-canvas); font:400 15px/1.45 var(--su-font);
+  font-synthesis:none; isolation:isolate;
+}
+[data-edition="studio"][data-tone="dark"] {
+  --su-canvas:#101418; --su-paper:#1d232a; --su-well:#232B2E;
+  --su-ink:#fafafa; --su-secondary:#CAD3CF; --su-muted:#b8c0c9;
+  --su-edge:#343b46; --su-control:#879892; --su-action:#F4F7F5; --su-on-action:#111815;
+  --su-link:#94BDFF; --su-focus:#9BC5FF; --su-up:#6CE0B2; --su-down:#FF94A6;
+  --su-warn:#FFCE7B; --su-info:#9AC6FF; --su-up-bg:#103E33; --su-down-bg:#4C2530;
+  --su-warn-bg:#462F14; --su-info-bg:#19375E; --su-grid:rgb(225 242 240 / .11);
+  --su-hover:rgb(255 255 255 / .075); --su-press:rgb(255 255 255 / .13);
+  --su-scrim:rgb(0 0 0 / .66);
+}
+
+.su-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }

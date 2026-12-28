@@ -10,8 +10,11 @@
  * rule traps modals rendered inside the page tree, which makes them appear *behind* the
  * content.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
+import {useEditionStore} from '../../studio/editionStore';
+import {useModalLayer} from '../../hooks/useModalLayer';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import { c, tint } from '../../styles/terminalUI';
 import { Icons8Icon } from '../icons8/Icons8Icon';
 import { Glyph } from '../../art/glyphs/Glyph';
@@ -50,6 +53,10 @@ export default function FolderPicker({
   browse,
   defaultFolderName = 'SterlingLake',
 }: Props) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const panel=useRef<HTMLDivElement>(null);
+  useModalLayer(studio&&open,panel,onClose);
+  useMobileBackLayer(studio&&open,onClose,'data-folder-picker');
   const [tab, setTab] = useState<Tab>('volumes');
   const [volumes, setVolumes] = useState<LakeVolume[]>([]);
   const [listing, setListing] = useState<BrowseResult | null>(null);
@@ -89,13 +96,13 @@ export default function FolderPicker({
   }, [open, load]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open||studio) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose,studio]);
 
   const go = useCallback(
     async (path: string) => {
@@ -132,9 +139,10 @@ export default function FolderPicker({
 
   return createPortal(
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Choose the market-data folder"
+      className="su-lake-folder-backdrop"
+      role={studio?undefined:'dialog'}
+      aria-modal={studio?undefined:true}
+      aria-label={studio?undefined:'Choose the market-data folder'}
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -150,6 +158,12 @@ export default function FolderPicker({
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        ref={panel}
+        role={studio?'dialog':undefined}
+        aria-modal={studio?true:undefined}
+        aria-label={studio?'Choose the market-data folder':undefined}
+        tabIndex={studio?-1:undefined}
+        className="su-native-modal su-lake-folder-panel"
         style={{
           background: c.surface,
           border: `1px solid ${c.border}`,
@@ -163,7 +177,7 @@ export default function FolderPicker({
         }}
       >
         {/* header */}
-        <div
+        <div className="su-lake-folder-heading"
           style={{
             padding: '16px 20px',
             borderBottom: `1px solid ${c.border}`,
@@ -173,12 +187,11 @@ export default function FolderPicker({
           }}
         >
           <div>
-            <div style={{ color: c.bright, fontWeight: 700, fontSize: 15 }}>
-              Where should market data be stored?
+            <div className="su-lake-folder-title" style={{ color: c.bright, fontWeight: 700, fontSize: 15 }}>
+              {studio?'Choose data folder':'Where should market data be stored?'}
             </div>
             <div style={{ color: c.dim, fontSize: 11.5, marginTop: 3 }}>
-              Pick any folder — a USB drive is ideal. It is remembered by identity, so it
-              keeps working even if the drive reconnects at a different path.
+              {studio?'Choose a folder for stored market data.':'Pick any folder — a USB drive is ideal. It is remembered by identity, so it keeps working even if the drive reconnects at a different path.'}
             </div>
           </div>
           <button type="button" aria-label="Close folder picker" onClick={onClose} style={{ ...btn(c.muted), padding: '6px 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -194,6 +207,7 @@ export default function FolderPicker({
           {(['volumes', 'browse'] as Tab[]).map((t) => (
             <button
               key={t}
+              aria-pressed={tab===t}
               onClick={() => setTab(t)}
               style={{
                 ...btn(tab === t ? c.green : c.muted, tab === t),
@@ -229,6 +243,7 @@ export default function FolderPicker({
                 return (
                   <button
                     key={v.path}
+                    aria-pressed={chosen}
                     onClick={() => setSelected(target)}
                     disabled={!usable}
                     title={
@@ -357,6 +372,7 @@ export default function FolderPicker({
                 </label>
                 <button
                   onClick={() => setSelected(listing.path)}
+                  aria-pressed={selected === listing.path}
                   style={btn(selected === listing.path ? c.green : c.blue, selected === listing.path)}
                 >
                   Use this folder
@@ -438,6 +454,7 @@ export default function FolderPicker({
             >
               <span style={{ color: c.dim, fontSize: 11 }}>Subfolder on the drive:</span>
               <input
+                aria-label="Subfolder name"
                 value={folderName}
                 onChange={(e) => setFolderName(e.target.value.replace(/[^\w.-]/g, ''))}
                 style={{
@@ -456,9 +473,10 @@ export default function FolderPicker({
             </div>
           )}
           <div
-            style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+            className="su-lake-folder-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
           >
             <input
+              aria-label="Location name"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Name this location (optional)"
@@ -492,6 +510,7 @@ export default function FolderPicker({
           )}
           {problem && (
             <pre
+              role="alert"
               style={{
                 color: c.amber,
                 fontSize: 11,

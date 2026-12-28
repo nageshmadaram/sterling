@@ -120,7 +120,7 @@ export function useResetEngineConfig() {
       qc.invalidateQueries({ queryKey: ['kite-engine-signals'] });
       qc.invalidateQueries({ queryKey: ['kite-engine-setup'] });
       qc.invalidateQueries({ queryKey: ['kite-engine-detail'] });
-      notifyOrder({
+      notifyOrder({context:'settings',
         kind: 'info',
         title: 'Settings reset',
         message: 'Sterling Arc Engine configuration restored to defaults.',

@@ -1,5 +1,5 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import { k } from '../../styles/kiteUI';
 import { layoutRect, layoutViewport } from '../../styles/applyViewportScale';
 

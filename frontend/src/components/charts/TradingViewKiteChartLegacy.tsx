@@ -1,3 +1,6 @@
+import {useEditionStore} from '../../studio/editionStore';
+import {StudioChartDialog} from '../../studio/arc/StudioChartDialog';
+import {useStudioChartChrome} from '../../studio/arc/chartOptions';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   createChart, IChartApi, ColorType, CandlestickSeries, LineSeries, HistogramSeries, AreaSeries, BarSeries,
@@ -135,6 +138,7 @@ export function TradingViewKiteChart({
   onParamsChange,
   onChartReady,
 }: TradingViewKiteChartProps) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const [internalDrawings, setInternalDrawings] = useState<Drawing[]>(externalDrawings || []);
   const drawings = onDrawingsChange ? (externalDrawings || []) : internalDrawings;
   const setDrawings = onDrawingsChange || setInternalDrawings;
@@ -160,6 +164,7 @@ export function TradingViewKiteChart({
   } = useKiteDrawings({ initialDrawings: drawings, onChange: setDrawings });
 
   const mainRef = useRef<HTMLDivElement>(null);
+  const chromeHost = useRef<HTMLDivElement>(null);
   // (drawingPointsRef/drawModeRef are declared below with the other refs, kept
   // fresh here on every render so long-lived chart callbacks can read live values)
   const profileRef = useRef<HTMLCanvasElement>(null); // for full histo VP
@@ -587,7 +592,8 @@ export function TradingViewKiteChart({
   // Keep neutral appearance separate from the series palette. Stellar Dark
   // must reach the canvas even though legacy dark series have a fixed palette.
   // Only the series palette is a structural chart dependency.
-  const chrome = useMemo(() => ({...tv, ...neutralTheme}), [tv, neutralTheme]);
+  const currentChrome = useMemo(() => ({...tv, ...neutralTheme}), [tv, neutralTheme]);
+  const chrome=useStudioChartChrome(chromeHost,currentChrome);
 
   const indicatorStyle = (key: string, fallback: IndicatorStyle): IndicatorStyle => ({
     ...fallback,
@@ -2481,7 +2487,7 @@ export function TradingViewKiteChart({
   );
 
   return (
-    <div style={{ 
+    <div ref={chromeHost} style={{
       display: 'flex', 
       flexDirection: 'column', 
       height: isFullscreen ? '100vh' : (height || '100%'), 
@@ -2975,7 +2981,7 @@ export function TradingViewKiteChart({
            pane gets its own createChart instance (MiniGridPane below) and all
            panes stay in lockstep via the same subscribeVisibleTimeRangeChange
            sync pattern already used for the RSI/MACD sub-panes above. */
-        <div style={{
+        <div data-arc-surface="chart-grid" role="group" aria-label="Chart grid" tabIndex={studio?0:undefined} style={{
           flex: 1, minHeight: 180, overflow: 'hidden', background: chrome.bg,
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
@@ -3002,26 +3008,21 @@ export function TradingViewKiteChart({
 
       {/* Real Indicator Dialog (TV fx style modal) */}
       {showStudies && (
-        <div className="tv-backdrop-anim" style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)',
-          zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }} onClick={() => setShowStudies(false)}>
-          <div
-            className="tv-modal-anim"
-            style={{
+        <StudioChartDialog title="Indicators" onClose={() => setShowStudies(false)} style={{
               background: chrome.surface, color: chrome.text, width: 520, maxWidth: 'calc(100vw - 24px)', maxHeight: '78vh',
               border: `1px solid ${chrome.border}`, borderRadius: 6, overflow: 'hidden',
               boxShadow: '0 8px 30px rgba(0,0,0,0.4)'
-            }}
-            onClick={e => e.stopPropagation()}
-          >
+            }} backdropStyle={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)',
+          zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }} className="tv-modal-anim" backdropClass="tv-backdrop-anim">
             <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: chrome.bg }}>
               <strong style={{ fontSize: 14 }}>Indicators</strong>
-              <button onClick={() => setShowStudies(false)} style={{ background: 'none', border: 'none', color: chrome.dim, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconClose /></button>
+              <button aria-label="Close chart dialog" onClick={() => setShowStudies(false)} style={{ background: 'none', border: 'none', color: chrome.dim, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconClose /></button>
             </div>
             <div style={{ padding: 8, maxHeight: '62vh', overflowY: 'auto' }}>
               <input 
-                placeholder="Search (e.g. EMA, RSI, MACD)..." 
+                aria-label="Search indicators" placeholder="Search (e.g. EMA, RSI, MACD)..."
                 value={indicatorSearch} 
                 onChange={e => setIndicatorSearch(e.target.value)}
                 style={{ width: '100%', padding: 6, marginBottom: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}
@@ -3168,7 +3169,7 @@ export function TradingViewKiteChart({
                     return { ...current, extraIndicators: next };
                   });
                   return (
-                    <div key={indicator.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto auto auto auto auto', gap: 6, alignItems: 'end', padding: '7px 4px', borderTop: `1px solid ${chrome.border}` }}>
+                    <div key={indicator.id} className="su-chart-indicator-row" role="group" aria-label={indicator.name} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto auto auto auto auto', gap: 6, alignItems: 'end', padding: '7px 4px', borderTop: `1px solid ${chrome.border}` }}>
                       <label style={{ fontSize: 9, color: chrome.dim }}>
                         {indicator.kind === 'formula' ? 'Formula (open, high, low, close, volume, hl2, hlc3, ohlc4, change)' : 'Name'}
                         <input
@@ -3209,20 +3210,18 @@ export function TradingViewKiteChart({
             <div style={{ padding: 8, fontSize: 9, color: chrome.dim, borderTop: `1px solid ${chrome.border}`, background: chrome.bg }}>
               Add/remove indicators, use the gear for parameters and style, or add repeated/custom instances below.
             </div>
-          </div>
-        </div>
+          </StudioChartDialog>
       )}
 
       {showCompare && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowCompare(false)}>
-          <div style={{ width: 460, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.35)' }} onClick={(event) => event.stopPropagation()}>
+        <StudioChartDialog title="Compare symbols" onClose={() => setShowCompare(false)} style={{ width: 460, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.35)' }} backdropStyle={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}>
               <strong>Compare symbols</strong>
-              <button onClick={() => setShowCompare(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button>
+              <button aria-label="Close chart dialog" onClick={() => setShowCompare(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button>
             </div>
             <div style={{ padding: 12 }}>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input autoFocus value={compareSearch} onChange={(event) => setCompareSearch(event.target.value)} placeholder="NSE:TCS" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
+                <input aria-label="Symbol to compare" autoFocus={!studio} value={compareSearch} onChange={(event) => setCompareSearch(event.target.value)} placeholder="NSE:TCS" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
                 <button
                   onClick={() => addComparison(compareSearch)}
                   disabled={!compareSearch.trim() || workspace.comparisons.length >= MAX_COMPARISONS}
@@ -3261,16 +3260,14 @@ export function TradingViewKiteChart({
             </div>
             <div style={{ padding: 10, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}>
               <button onClick={() => setWorkspace((current) => ({ ...current, ...setComparisons([]) }))} style={{ flex: 1, padding: 7, background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Clear all</button>
-              <button onClick={() => setShowCompare(false)} style={{ flex: 1, padding: 7, background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Done</button>
+              <button aria-label="Close chart dialog" onClick={() => setShowCompare(false)} style={{ flex: 1, padding: 7, background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Done</button>
             </div>
-          </div>
-        </div>
+          </StudioChartDialog>
       )}
 
       {showChartSettings && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowChartSettings(false)}>
-          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart settings</strong><button onClick={() => setShowChartSettings(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
+        <StudioChartDialog title="Chart settings" onClose={() => setShowChartSettings(false)} style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} backdropStyle={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart settings</strong><button aria-label="Close chart dialog" onClick={() => setShowChartSettings(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               {([['candleUp', 'Up candle'], ['candleDown', 'Down candle']] as const).map(([key, label]) => (
                 <label key={key} style={{ fontSize: 10, color: chrome.dim }}>{label}<input type="color" value={workspace.appearance[key]} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, [key]: event.target.value } }))} style={{ display: 'block', width: '100%', height: 30, marginTop: 4 }} /></label>
@@ -3278,16 +3275,14 @@ export function TradingViewKiteChart({
               <label style={{ fontSize: 11, color: chrome.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.gridVisible} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, gridVisible: event.target.checked } }))} /> Grid lines</label>
               <label style={{ fontSize: 11, color: chrome.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.magnetCrosshair} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, magnetCrosshair: event.target.checked } }))} /> Magnet crosshair</label>
             </div>
-          </div>
-        </div>
+          </StudioChartDialog>
       )}
 
       {showTemplates && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowTemplates(false)}>
-          <div style={{ width: 440, maxWidth: 'calc(100vw - 24px)', maxHeight: '75vh', overflow: 'hidden', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart templates</strong><button onClick={() => setShowTemplates(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
+        <StudioChartDialog title="Chart templates" onClose={() => setShowTemplates(false)} style={{ width: 440, maxWidth: 'calc(100vw - 24px)', maxHeight: '75vh', overflow: 'hidden', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} backdropStyle={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart templates</strong><button aria-label="Close chart dialog" onClick={() => setShowTemplates(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 10, display: 'flex', gap: 8 }}>
-              <input value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Template name" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
+              <input aria-label="Template name" value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Template name" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
               <button onClick={saveCurrentTemplate} disabled={!templateName.trim()} style={{ padding: '7px 12px', background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer', opacity: templateName.trim() ? 1 : 0.5 }}>Save current</button>
             </div>
             <div style={{ padding: '0 10px 10px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
@@ -3296,7 +3291,7 @@ export function TradingViewKiteChart({
               <button onClick={resetCurrentWorkspace} style={{ padding: 7, background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Reset workspace</button>
             </div>
             <div style={{ padding: '0 10px 10px' }}>
-              <textarea
+              <textarea aria-label="Chart template JSON"
                 value={templateImportText}
                 onChange={(event) => { setTemplateImportText(event.target.value); setTemplateError(''); }}
                 placeholder="Paste or export template JSON"
@@ -3315,16 +3310,14 @@ export function TradingViewKiteChart({
               ))}
               {!templates.length && <div style={{ padding: 18, textAlign: 'center', color: chrome.dim, fontSize: 11 }}>No saved templates.</div>}
             </div>
-          </div>
-        </div>
+          </StudioChartDialog>
       )}
 
       {showGoToDate && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowGoToDate(false)}>
-          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Go to date / Bar Replay</strong><button onClick={() => setShowGoToDate(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
+        <StudioChartDialog title="Go to date / Bar Replay" onClose={() => setShowGoToDate(false)} style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} backdropStyle={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Go to date / Bar Replay</strong><button aria-label="Close chart dialog" onClick={() => setShowGoToDate(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 14, display: 'grid', gap: 10 }}>
-              <input type="datetime-local" value={goToDateValue} onChange={(event) => setGoToDateValue(event.target.value)} style={{ width: '100%', padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
+              <input aria-label="Chart date and time" type="datetime-local" value={goToDateValue} onChange={(event) => setGoToDateValue(event.target.value)} style={{ width: '100%', padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
               <label style={{ display: 'grid', gap: 4, fontSize: 10, color: chrome.dim }}>
                 Replay speed
                 <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} style={{ padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}>
@@ -3336,8 +3329,7 @@ export function TradingViewKiteChart({
               <button onClick={jumpToDate} disabled={!goToDateValue} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Go to date</button>
               <button onClick={startReplay} disabled={!fullBaseCandles.length} style={{ flex: 1, padding: 8, background: tv.purple, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Start replay</button>
             </div>
-          </div>
-        </div>
+          </StudioChartDialog>
       )}
 
       {alertDialog && (

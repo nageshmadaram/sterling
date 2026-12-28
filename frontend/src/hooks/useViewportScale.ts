@@ -1,3 +1,4 @@
+import {useEditionStore} from '../studio/editionStore';
 /**
  * Holds the document's scale in sync with the monitor and the user's setting.
  *
@@ -11,6 +12,7 @@ import { useStore } from '../store/useStore';
 import { watchViewportScale } from '../styles/applyViewportScale';
 
 export function useViewportScale(): void {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const density = useStore((s) => s.density);
   const userScale = useStore((s) => s.zoomLevel);
   const autoFitPreference = useStore((s) => s.autoFitDensity);
@@ -19,7 +21,7 @@ export function useViewportScale(): void {
   const autoFit = interfaceMode === 'new' ? false : autoFitPreference;
 
   useEffect(
-    () => watchViewportScale(() => ({ density, userScale, autoFit })),
-    [density, userScale, autoFit],
+    () => watchViewportScale(() => ({ density, userScale:studio?1:userScale, autoFit:studio?false:autoFit })),
+    [density, userScale, autoFit,studio],
   );
 }

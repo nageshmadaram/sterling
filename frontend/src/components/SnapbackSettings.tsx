@@ -1,3 +1,6 @@
+import {StudioDisclosure} from '../studio/StudioDisclosure';
+import {ArcReadState} from '../studio/arc/ArcReadState';
+import {useEditionStore} from '../studio/editionStore';
 import { StrategyModeInfo } from './kite/board/StrategyModeInfo';
 import React from 'react';
 import {
@@ -126,7 +129,8 @@ const TRADING_MODES: Array<{ value: SnapbackTradingMode; label: string; hint: st
 ];
 
 export function SnapbackSettings() {
-  const { data, isLoading } = useSnapbackConfig();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const { data, isLoading, isError, refetch, isFetching, error } = useSnapbackConfig();
   const setCfg = useUpdateSnapback();
 
   const server = data?.config;
@@ -172,6 +176,8 @@ export function SnapbackSettings() {
     setResetConfirm(false);
   }, [defaults, resetConfirm]);
 
+  if(studio&&isLoading)return <ArcReadState label="Snapback settings" pending/>;
+  if(studio&&(isError||(!cfg||!server||!defaults||!strategy)))return <ArcReadState label="Snapback settings" retry={refetch} busy={isFetching} error={error}/>;
   if (isLoading || !cfg || !server || !defaults || !strategy) {
     return (
       <PanelCard>
@@ -211,7 +217,7 @@ export function SnapbackSettings() {
         offNote="Off. Nothing is scanned and no orders can be placed."
       />
 
-      <StrategyModeInfo engine="snapback" sb={cfg} />
+      <StudioDisclosure label="Strategy notes"><StrategyModeInfo engine="snapback" sb={cfg} /></StudioDisclosure>
 
       <Section title="Trading mode" description="Pick a style. Each loads its own candle and hold settings."
         summary={TRADING_MODES.find((mode) => mode.value === (cfg.trading_mode ?? 'swing'))?.label ?? 'Daily swing'} defaultOpen persistKey="snapback-mode">

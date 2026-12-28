@@ -399,12 +399,12 @@ export function useUpdateGammaMove() {
       qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
       qc.invalidateQueries({ queryKey: HISTORY_KEY });
       notifyOrder({
-        kind: 'info', title: 'Gamma Unwind updated',
+        context:'settings', kind: 'info', title: 'Gamma Unwind updated',
         message: 'Gamma Unwind settings saved.',
       });
     },
     onError: (err: any) => notifyOrder({
-      kind: 'error', title: 'Save failed',
+      context:'settings', kind: 'error', title: 'Save failed',
       message: err?.message || 'Could not update Gamma Unwind settings.',
     }),
   });

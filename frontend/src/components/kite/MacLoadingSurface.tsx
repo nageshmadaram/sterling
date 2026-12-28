@@ -1,5 +1,5 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import { k } from '../../styles/kiteUI';
 import { useKiteSettings } from '../../store/useKiteSettings';
 import { KiteLoader } from './KiteLoader';

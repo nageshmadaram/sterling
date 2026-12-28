@@ -1,8 +1,11 @@
+import {StudioDisclosure} from '../../studio/StudioDisclosure';
+import {useEditionStore} from '../../studio/editionStore';
+import {EditionPicker} from '../../studio/EditionPicker';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
 import {Glyph} from '../../art/glyphs/Glyph';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
 import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
@@ -14,7 +17,8 @@ const MERIDIAN_DENSITIES = [['standard','Standard'],['compact','Compact'],['room
 const MERIDIAN_TABLES = [['priority','Key columns'],['scroll','Scroll all columns']] as const;
 const MERIDIAN_TRADING = [['classic','Classic'],['contrast','Higher contrast']] as const;
 const MERIDIAN_HOME_LAYOUTS = [['list','List'],['cards','Cards']] as const;
-export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}) {
+export function AppearanceSettings({embedded = false,focusSection='all'}: {embedded?: boolean;focusSection?:'all'|'typography'|'start-screen'} = {}) {
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const { settings, update, replace } = useAppearance();
   const startScreenGroup = React.useId();
   const base = useStore(s => s.theme);
@@ -34,21 +38,22 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   };
   const isNewEmbedded = embedded && settings.interfaceMode === 'new';
   const shown = THEME_PRESETS;
-  return <section className="appearance-settings" aria-label="Themes and appearance">
+  return <section className="appearance-settings" data-focus-section={focusSection} aria-label="Themes and appearance">
     {!isNewEmbedded && <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE), and the default palette, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic palette ${base}`} · selected</span></header>}
+    <EditionPicker/>
     <section className="appearance-setting-group" aria-labelledby="appearance-interface-group">
-      <header><h3 id="appearance-interface-group">Choose your interface</h3><p>Switch any time. Your theme and workspace data stay unchanged.</p></header>
+      <header><h3 id="appearance-interface-group">{studio?'Workspace layout':'Choose your interface'}</h3><p>{studio?'Choose a workspace layout.':'Switch any time. Your theme and workspace data stay unchanged.'}</p></header>
       <div className="appearance-version-grid" role="group" aria-label="Interface version">
         {([
           {mode:'new',title:'New interface',description:'Focused workspaces with command search and responsive navigation.'},
           {mode:'classic',title:'Classic interface',description:'The familiar Sterling layout and navigation.'},
         ] as const).map(option=><button key={option.mode} type="button" className="appearance-version-option"
-          aria-label={option.title} aria-pressed={settings.interfaceMode===option.mode}
+          aria-label={studio?(option.mode==='new'?'Standard layout':'Docked layout'):option.title} aria-pressed={settings.interfaceMode===option.mode}
           onClick={()=>chooseInterface(option.mode)}>
           <span className={`appearance-version-preview appearance-version-preview-${option.mode}`} aria-hidden="true">
             <i/><i/><i/><i/><i/>
           </span>
-          <span className="appearance-version-copy"><strong>{option.title}</strong><small>{option.description}</small></span>
+          <span className="appearance-version-copy"><strong>{studio?(option.mode==='new'?'Standard layout':'Docked layout'):option.title}</strong><small>{studio?(option.mode==='new'?'One workspace with responsive navigation.':'Arrange the native workspace panels.'):option.description}</small></span>
           <span className="appearance-version-state">{settings.interfaceMode===option.mode?'Current':'Choose'}</span>
         </button>)}
       </div>
@@ -69,8 +74,9 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
         </label>)}
       </div>
     </fieldset>
+    <StudioDisclosure label="Current themes">
     <section className="appearance-setting-group" aria-labelledby="appearance-theme-group">
-      <header><h3 id="appearance-theme-group">Themes & colour</h3><p>Choose a base palette or apply an existing theme.</p></header>
+      <header><h3 id="appearance-theme-group">{studio?'Current themes':'Themes & colour'}</h3><p>{studio?'Used by the Current interface.':'Choose a base palette or apply an existing theme.'}</p></header>
       <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
     <div className="appearance-grid" aria-label="Theme gallery">{shown.map(p => <article key={p.id} className="appearance-tile" style={{ background: p.bg, color: p.text, borderColor: current?.id === p.id ? p.accent : 'transparent', borderRadius: p.radius || 3 }}>
       <button className="appearance-preview" aria-label={`Preview ${p.name}`} onClick={e => { previewTrigger.current=e.currentTarget; setPreview(p); }} style={{ color:p.text, fontFamily:FONTS[p.font] }}>
@@ -80,17 +86,19 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
     </article>)}</div>
     </section>
+    </StudioDisclosure>
     <section className="appearance-setting-group" aria-labelledby="appearance-preferences-group">
-      <header><h3 id="appearance-preferences-group">Typography, motion & surfaces</h3><p>These presentation preferences follow the selected palette and interface.</p></header>
+      <header><h3 id="appearance-preferences-group">{focusSection==='typography'?'Typeface':studio?'Display preferences':'Typography, motion & surfaces'}</h3><p>These presentation preferences follow the selected palette and interface.</p></header>
       <InterfaceGuidelinesToggle/>
       <div className="appearance-options">
       <label>Typeface<select aria-label="Appearance font" value={settings.font} onChange={e => update({ font:e.target.value as typeof settings.font })}>{['preset',...Object.keys(FONTS)].map(f => <option key={f}>{f}</option>)}</select><small>Uses installed fonts with local fallbacks.</small></label>
       <label>Motion<select aria-label="Appearance motion" value={settings.motion} onChange={e => update({ motion:e.target.value as typeof settings.motion })}>{['system','off','calm','expressive'].map(v => <option key={v}>{v}</option>)}</select><small>System reduced-motion preference always wins.</small></label>
-      <label>Backdrop<select aria-label="Appearance background" value={settings.background} onChange={e => update({ background:e.target.value as typeof settings.background })}>{['plain','glow','grid','dots'].map(v => <option key={v}>{v}</option>)}</select></label>
-      <label>Corners<select aria-label="Appearance corners" value={settings.corners} onChange={e => update({ corners:e.target.value as typeof settings.corners })}>{['preset','square','soft'].map(v => <option key={v}>{v}</option>)}</select></label>
-      <label>Accent<input aria-label="Appearance accent" type="color" value={settings.accent || current?.accent || '#2563eb'} onChange={e => update({ accent:e.target.value })} /><button onClick={() => update({ accent:'' })}>Use theme accent</button></label>
+      <label>{studio?'Current backdrop':'Backdrop'}<select aria-label="Appearance background" value={settings.background} onChange={e => update({ background:e.target.value as typeof settings.background })}>{['plain','glow','grid','dots'].map(v => <option key={v}>{v}</option>)}</select></label>
+      <label>{studio?'Current corners':'Corners'}<select aria-label="Appearance corners" value={settings.corners} onChange={e => update({ corners:e.target.value as typeof settings.corners })}>{['preset','square','soft'].map(v => <option key={v}>{v}</option>)}</select></label>
+      <label>{studio?'Current accent':'Accent'}<input aria-label="Appearance accent" type="color" value={settings.accent || current?.accent || '#2563eb'} onChange={e => update({ accent:e.target.value })} /><button onClick={() => update({ accent:'' })}>Use theme accent</button></label>
     </div>
     </section>
+    <StudioDisclosure label="Current theme options">
     <section className="appearance-setting-group" aria-labelledby="appearance-meridian-group">
       <header><h3 id="appearance-meridian-group">Meridian-specific display</h3><p>These options apply when the Meridian theme is active.</p></header>
       <div className="appearance-options appearance-meridian" role="group" aria-label="Meridian options">
@@ -102,6 +110,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <p className="appearance-note">{current?.id.startsWith('meridian') ? 'These apply to the Meridian theme you have selected.' : 'These apply when you select Meridian or Meridian Dark.'}</p>
     </div>
     </section>
+    </StudioDisclosure>
     <section className="appearance-setting-group" aria-labelledby="appearance-transfer-group">
       <header><h3 id="appearance-transfer-group">Backup & restore appearance</h3></header>
       <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />

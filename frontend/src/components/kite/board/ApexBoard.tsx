@@ -102,7 +102,7 @@ export function ApexSettingsPanel(){
         {status.isError&&<p role="alert">{forbidden(status.error)?'Sign in again to access Apex.':'Scanner status unavailable.'}</p>}
         {s?.reason&&<p>{reasons[s.reason]??s.reason}</p>}
         {action.isError&&<p role="alert">Scanner request failed. Refresh status before retrying.</p>}
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <div className="su-apex-scanner-actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button type="button" disabled={!canStart} onClick={()=>action.mutate('start')}>Start scanner</button>
           <button type="button" disabled={!canStop} onClick={()=>action.mutate('stop')}>Pause scanner for session</button>
           <button type="button" onClick={()=>{action.reset();void status.refetch();}}>Refresh status</button>
@@ -148,7 +148,7 @@ export function ApexSettingsPanel(){
       </div>
     </PanelCard>
     {realScope&&today&&<PanelCard><PanelSectionHeading title="Adaptive research" description="Experimental quote observations, independent of the baseline signal board."/><div style={content}>
-      <label>Research date <input type="date" aria-label="Adaptive research date" max={today} value={day} onChange={e=>setAdaptiveDate(e.target.value)}/></label>
+      <label className="su-apex-research-date">Research date <input type="date" aria-label="Adaptive research date" max={today} value={day} onChange={e=>setAdaptiveDate(e.target.value)}/></label>
       <ApexAdaptivePreview key={realScope+':'+day} scope={realScope} day={day} enabled={s?.adaptive_preview_enabled===true} reason={s?.adaptive_preview_reason} currentSession={current} snapshot={active&&current?s?.data?.adaptive_preview:undefined} options={active&&current?s?.data?.display_options:undefined} stocks={active&&current?s?.data?.display_stocks:undefined}/>
     </div></PanelCard>}
     {realScope&&<ApexPaperResearch key={realScope} scope={realScope} scannerPaused={s?.phase==='STOPPED'&&s?.reason==='PAUSED_FOR_SESSION'}/>}

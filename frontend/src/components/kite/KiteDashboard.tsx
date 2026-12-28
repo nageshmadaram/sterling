@@ -1,4 +1,7 @@
 import {DataState} from '../../sdl/components/DataState';
+import {useStudioSurface} from '../../studio/useStudioSurface';
+import {ArcOverview} from '../../studio/previewParity/PreviewLayout';
+import {useObservationFreshness,STELLAR_ACCOUNT_MAX_AGE_MS} from '../stellar/useObservationFreshness';
 import {dashboardState, finiteValue, holdingTotals, openPosition, positionPnl, quoteChangePercent, type DashboardState} from './dashboardData';
 export {positionPnl} from './dashboardData';
 import { useAppearance } from '../../appearance/store';
@@ -245,6 +248,7 @@ function PositionsChart({positions, state}: {positions: any[]; state: DashboardS
 }
 
 export function KiteDashboard() {
+  const surface=useStudioSurface();const studio=surface['data-edition']==='studio';
   const statusQuery = useKiteStatus();
   const connected = !!statusQuery.data?.connected;
   const marginsQuery = useKiteMargins(connected);
@@ -252,11 +256,16 @@ export function KiteDashboard() {
   const positionsQuery = useKitePositions(connected);
   const iposQuery = useKiteIPOs(connected);
   const actionsQuery = useKiteCorporateActions(connected);
+  const brokerFresh=useObservationFreshness(statusQuery.dataUpdatedAt,STELLAR_ACCOUNT_MAX_AGE_MS);
+  const marginsFresh=useObservationFreshness(marginsQuery.dataUpdatedAt,STELLAR_ACCOUNT_MAX_AGE_MS);
+  const holdingsFresh=useObservationFreshness(holdingsQuery.dataUpdatedAt,STELLAR_ACCOUNT_MAX_AGE_MS);
+  const positionsFresh=useObservationFreshness(positionsQuery.dataUpdatedAt,STELLAR_ACCOUNT_MAX_AGE_MS);
 
   const holdings = holdingsQuery.data || [];
   const positions = positionsQuery.data?.net || [];
-  const holdingsState = dashboardState({connected,loading:statusQuery.isLoading || holdingsQuery.isLoading,error:holdingsQuery.isError,hasData:Array.isArray(holdingsQuery.data)});
-  const positionsState = dashboardState({connected,loading:statusQuery.isLoading || positionsQuery.isLoading,error:positionsQuery.isError,hasData:Array.isArray(positionsQuery.data?.net)});
+  const holdingsState = dashboardState({connected,loading:statusQuery.isLoading || holdingsQuery.isLoading,error:holdingsQuery.isError||(studio&&(!holdingsFresh||!brokerFresh)),hasData:Array.isArray(holdingsQuery.data)});
+  const positionsState = dashboardState({connected,loading:statusQuery.isLoading || positionsQuery.isLoading,error:positionsQuery.isError||(studio&&(!positionsFresh||!brokerFresh)),hasData:Array.isArray(positionsQuery.data?.net)});
+  const marginState=dashboardState({connected,loading:statusQuery.isLoading||marginsQuery.isLoading,error:marginsQuery.isError||!marginsFresh||!brokerFresh,hasData:!!marginsQuery.data});
   const calendarState = dashboardState({connected,loading:iposQuery.isLoading || actionsQuery.isLoading,error:iposQuery.isError || actionsQuery.isError,hasData:Array.isArray(iposQuery.data) || Array.isArray(actionsQuery.data)});
   const quoteSymbols = useMemo(() => Array.from(new Set([...holdings, ...positions].map(symbolOf).filter(Boolean))).slice(0, 60), [holdings, positions]);
   const quotesQuery = useKiteQuote(quoteSymbols, connected && quoteSymbols.length > 0, 30_000, 'quote');
@@ -275,7 +284,7 @@ export function KiteDashboard() {
   const moversStale = connected && (holdingsState === 'stale' || positionsState === 'stale' || quotesQuery.isError);
   const losers = (connected ? [...movers] : []).filter((row) => row.changePct !== null && row.changePct < 0).sort((a, b) => a.changePct! - b.changePct!);
   const margins = marginsQuery.data;
-  const marginValue = (value: unknown) => connected && !marginsQuery.isError && value != null && Number.isFinite(Number(value)) ? Number(value) : null;
+  const marginValue = (value: unknown) => studio?(marginState==='ready'||marginState==='stale'?finiteValue(value):null):connected && !marginsQuery.isError && value != null && Number.isFinite(Number(value)) ? Number(value) : null;
   const eq = marginValue(margins?.equity?.net);
   const eqUsed = marginValue(margins?.equity?.utilised?.debits);
   const eqOpening = marginValue(margins?.equity?.available?.opening_balance);
@@ -283,9 +292,13 @@ export function KiteDashboard() {
   const comUsed = marginValue(margins?.commodity?.utilised?.debits);
   const comOpening = marginValue(margins?.commodity?.available?.opening_balance);
   const busy = statusQuery.isLoading || marginsQuery.isLoading || holdingsQuery.isLoading || positionsQuery.isLoading;
+  const totals=holdingTotals(holdings);
+  const pnlValues=positions.filter(openPosition).map(positionPnl);
+  const openPnl=pnlValues.every(value=>value!==null)?pnlValues.reduce<number>((sum,value)=>sum+(value??0),0):null;
+  const amount=(value:number|null)=>value===null?'—':`₹${money(value)}`;
 
   return (
-    <div className="kite-dashboard-parity" aria-busy={busy}>
+    <div {...surface} className="kite-dashboard-parity" aria-busy={busy}>
       <style>{`
         .kite-dashboard-parity{--kd-border:${BORDER};--kd-text:${TEXT};--kd-muted:${MUTED};width:100%;min-height:100%;background:var(--k-bg);color:var(--kd-text);font-family:${k.fontFamily};font-size:12px}.kite-dashboard-parity *{box-sizing:border-box}.kd-shell{width:min(1240px,100%);margin:0 auto;padding:24px 28px 54px}.kd-greeting{font-size:21px;font-weight:400;margin:0 0 24px}.kd-margins{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--kd-border);padding-bottom:28px}.kd-margin-card{min-height:160px;padding:0 44px 0 0}.kd-margin-card+ .kd-margin-card{border-left:1px solid var(--kd-border);padding-left:44px;padding-right:0}.kd-card-title{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:20px}.kd-card-title svg{width:15px;height:15px;fill:none;stroke:var(--k-ink-7);stroke-width:1.6}.kd-margin-body{display:flex;justify-content:space-between;gap:32px}.kd-margin-main strong{display:block;font-size:42px;line-height:1.05;font-weight:300;letter-spacing:-1px}.kd-margin-main span,.kd-margin-meta span{color:var(--kd-muted)}.kd-margin-main span{display:block;margin-top:8px}.kd-margin-meta{min-width:180px;padding-top:8px}.kd-margin-meta div{display:flex;justify-content:space-between;gap:22px;margin-bottom:14px}.kd-margin-meta b{font-weight:500}.kd-link,.kd-link-button,.kd-view-all{color:${BLUE};text-decoration:none;border:0;background:none;padding:0;cursor:pointer;font-size:11px}.kd-margin-card>.kd-link{display:inline-block;margin-top:23px}.kd-holdings-zone{min-height:285px;border-bottom:1px solid var(--kd-border);display:flex;align-items:center;justify-content:center;padding:34px 0}.kd-empty-holdings{text-align:center;color:var(--kd-muted)}.kd-empty-holdings svg{width:62px;height:62px;fill:none;stroke:var(--k-faint-4);stroke-width:2}.kd-empty-holdings p{line-height:1.55;margin:18px 0}.kd-empty-holdings button{border:0;border-radius:3px;background:${BLUE};color:var(--k-on-accent);padding:10px 25px;cursor:pointer}.kd-holdings-summary{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:28px;text-align:center}.kd-holdings-summary div{padding:18px;border-right:1px solid var(--kd-border)}.kd-holdings-summary div:nth-child(3){border-right:0}.kd-holdings-summary span{display:block;color:var(--kd-muted);margin-bottom:8px}.kd-holdings-summary strong{font-size:24px;font-weight:400}.kd-holdings-summary button{grid-column:1/-1;margin:auto}.kd-middle{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:22px;padding:34px 0;border-bottom:1px solid var(--kd-border)}.kd-movers,.kd-calendar{min-width:0}.kd-movers header{display:flex;align-items:center;gap:8px;margin-bottom:13px;font-size:13px}.kd-movers header small{font-size:9px;color:var(--kd-muted);background:var(--k-surface-4);padding:2px 5px}.kd-movers header button{margin-left:auto;border:0;background:none;color:var(--k-ink-5)}.kd-mover-list{border:1px solid var(--kd-border)}.kd-mover-row{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border-bottom:1px solid var(--k-hairline)}.kd-mover-row:last-child{border-bottom:0}.kd-mover-row>div{display:flex;flex-direction:column;gap:2px}.kd-mover-row>div:last-child{text-align:right}.kd-mover-row b{font-size:11px;font-weight:500}.kd-mover-row small{font-size:9px;color:var(--kd-muted)}.kite-dashboard-parity .positive{color:${GREEN}!important}.kite-dashboard-parity .negative{color:${RED}!important}.kd-view-all{margin-top:11px}.kd-calendar-tabs{display:flex;gap:20px;border-bottom:1px solid var(--kd-border);overflow:auto}.kd-calendar-tabs button{white-space:nowrap;border:0;background:none;padding:0 0 10px;color:var(--kd-muted);font-size:11px}.kd-calendar-tabs button.active{color:var(--kd-text);border-bottom:2px solid var(--k-orange)}.kd-calendar-body{border:1px solid var(--kd-border);border-top:0;padding:11px}.kd-calendar-body>small{font-size:11px;color:var(--k-ink-5)}.kd-calendar-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--k-hairline-2);padding:8px 0}.kd-calendar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-calendar-row small{color:var(--kd-muted);white-space:nowrap;font-size:9px}.kd-bottom{display:grid;grid-template-columns:1fr 1fr;gap:46px;padding-top:34px}.kd-market h3,.kd-positions-chart h3{font-size:13px;font-weight:500;margin:0 0 20px}.kd-market-select{display:inline-flex;border:1px solid var(--kd-border);padding:5px 8px;color:var(--kd-muted);margin-bottom:8px}.kd-market-chart{width:100%;height:145px}.kd-position-bars{padding-top:8px}.kd-position-row{display:grid;grid-template-columns:minmax(150px,45%) 1fr;gap:16px;align-items:center;margin-bottom:10px}.kd-position-row>span{color:var(--kd-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}.kd-position-row i{height:7px;background:var(--k-surface-4);display:block}.kd-position-row i b{display:block;height:100%}.kite-dashboard-parity .positive-bg{background:var(--k-blue-bar)}.kite-dashboard-parity .negative-bg{background:var(--k-orange-bar)}.kd-empty-mini{padding:18px;color:var(--kd-muted);text-align:center}@media(max-width:1050px){.kd-middle{grid-template-columns:1fr 1fr}.kd-calendar{grid-column:1/-1}.kd-margin-meta{min-width:150px}.kd-margin-card{padding-right:24px}.kd-margin-card+.kd-margin-card{padding-left:24px}}@media(max-width:760px){.kd-shell{padding:20px 16px}.kd-margins,.kd-bottom,.kd-middle{grid-template-columns:1fr}.kd-margin-card+.kd-margin-card{border-left:0;border-top:1px solid var(--kd-border);padding:24px 0 0;margin-top:24px}.kd-margin-card{padding:0}.kd-margin-body{flex-direction:column}.kd-margin-meta{width:100%}.kd-calendar{grid-column:auto}.kd-holdings-summary{grid-template-columns:1fr}.kd-holdings-summary div{border-right:0;border-bottom:1px solid var(--kd-border)}.kd-position-row{grid-template-columns:42% 1fr}}
         /* A dashboard dock can be narrow even on a wide monitor. */
@@ -307,7 +320,7 @@ export function KiteDashboard() {
       <div className="kd-shell">
         <MacReveal>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
-            <h1 className="kd-greeting" style={{ margin: 0 }}>Dashboard</h1>
+            <h1 className="kd-greeting" style={{ margin: 0 }}>{studio?'Overview':'Dashboard'}</h1>
             <button type="button" className="kd-search-trigger" aria-label="Search symbols, contracts and commands"
               onClick={() => window.dispatchEvent(new CustomEvent('kite-open-command-palette'))}
               title="Search symbols, contracts, strategies & layout commands (Ctrl+K)"
@@ -339,10 +352,10 @@ export function KiteDashboard() {
         {!connected && <DataState title={statusQuery.isLoading ? 'Checking broker connection' : statusQuery.isError ? 'Broker connection unavailable' : 'Kite is offline'} detail="Connect your broker to view verified account data." action={<button type="button" className="kd-link-button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'connect'}))}>Open broker connection →</button>}/>}
         {connected && marginsQuery.isError && <DataState title={marginsQuery.data ? 'Balance snapshot may be stale' : 'Balances unavailable'} detail="The latest margin request failed. Missing values are not zero balances." action={<button type="button" className="kd-link-button" onClick={() => void marginsQuery.refetch()}>Retry balances</button>}/>}
 
-        <div className="kd-margins">
+        {studio?<div data-studio-preview="v1" data-tone={surface['data-tone']} className="su-classic-metrics"><ArcOverview metricsOnly funds={{label:marginState==='stale'?'Available funds · stale':marginState==='ready'?'Available funds':`Available funds · ${marginState}`,value:amount(eq),open:()=>nav('more')}} used={amount(eqUsed)} balanceLabel="Opening balance" balance={amount(eqOpening)} day={{label:'Open position P&L',value:amount(positionsState==='ready'||positionsState==='stale'?openPnl:null),open:()=>nav('positions')}} dayIcon={<Glyph name="chart" size={20}/>} sparkline={<span>{positionsState==='ready'?'Broker snapshot':positionsState}</span>} holdings={{label:'Holdings',value:amount(holdingsState==='ready'||holdingsState==='stale'?totals.current:null),open:()=>nav('holdings')}} holdingsIcon={<Glyph name="holdings" size={20}/>} holdingsSummary={holdingsState==='ready'?`${holdings.length} holdings`:holdingsState} portfolio={null} watchlist={null} signals={null}/></div>:<div className="kd-margins">
           <MarginCard title="Equity" available={eq} used={eqUsed} opening={eqOpening} loading={marginsQuery.isLoading && !margins} />
           <MarginCard title="Commodity" available={com} used={comUsed} opening={comOpening} loading={marginsQuery.isLoading && !margins} />
-        </div>
+        </div>}
         <div className="kd-holdings-zone">
           {holdingsState === 'loading' ? <MacSkeleton width="70%" height={150} radius={5}/>
             : holdingsState === 'offline' ? <DataState title="Connect to view holdings" detail="Portfolio contents have not been confirmed."/>

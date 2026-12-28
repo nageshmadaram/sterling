@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import {useEditionStore} from '../../../studio/editionStore';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {act,render,screen,fireEvent} from '@testing-library/react';
 import React from 'react';
 import { SignalDetailPane } from '../SignalDetailPane';
 
@@ -72,4 +73,14 @@ describe('SignalDetailPane option-leg actions', () => {
     fireEvent.click(btn);
     expect(h.open).toHaveBeenCalledWith(expect.objectContaining({ initialSide: 'BUY', symbol: 'NIFTY26OCT25000CE' }));
   });
+});
+
+afterEach(()=>useEditionStore.getState().clear());
+it.each(['navigator','spot'] as const)('keeps an archived Navigator response outside Studio for request source %s',source=>{
+ h.detail=detail({source:'navigator',navigator:{status:'CONFIRMED',execution_eligible:true,reason_codes:[]}});
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));
+ render(<SignalDetailPane token={1} underlying="NIFTY" timestamp_ms={NOW-3_600_000} source={source} onClose={()=>{}} onShowSetup={()=>{}} onShowOptionChain={()=>{}}/>);
+ expect(screen.getByRole('region',{name:'Excluded Studio strategy detail'})).toBeVisible();expect(screen.queryByText('BUY')).toBeNull();expect(h.open).not.toHaveBeenCalled();
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+ expect(screen.queryByRole('region',{name:'Excluded Studio strategy detail'})).toBeNull();expect(screen.getByText('Value-Flow Navigator')).toBeVisible();expect(h.open).not.toHaveBeenCalled();
 });

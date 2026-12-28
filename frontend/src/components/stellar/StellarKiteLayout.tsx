@@ -1,3 +1,10 @@
+import {useArcPageTitles} from '../../studio/arc/pageTitles';
+import {useInlineInspector} from '../../studio/arc/useInlineInspector';
+import {StudioOverflow} from '../../studio/StudioOverflow';
+import {useWorkbench,readWorkbench} from '../../studio/workbench';
+import {useEditionStore} from '../../studio/editionStore';
+import {useStudioTone} from '../../studio/StudioBoundary';
+import '../../studio/frame.css';
 import {WORKSPACE_NAMES} from '../workspaces/workspaceCatalog';
 import {PageHeader} from '../../control/PageTemplate';
 import {isControlPreset} from '../../styles/controlTheme';
@@ -39,24 +46,33 @@ function WorkRegion({id, title, index, children}: {id: string; title: string; in
   </section></RefreshScope>;
 }
 /** Receives domain-owned elements and callbacks. No legacy terminal/dock shell mounts. */
-export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, content, onBasketClick, basketCount = 0}: KiteLayoutProps) {
+export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, content, onBasketClick, basketCount = 0,onCloseDetail}: KiteLayoutProps) {
   const control=useAppearance(s=>isControlPreset(s.settings.preset));
   const preferredHome=useKiteSettings(state=>state.defaultSection);
   const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,useExperienceOptions.getState().options)
     && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
-  const preferences = useStellarPreferences();
+  const preferences = useWorkbench();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const studioTone=useStudioTone();
   const queryClient = useQueryClient();
   const book = useView();
   const simulation = useSimStatus();
   const replayOpen = useReplayStore(state => state.open);
-  const view = mainViewTitle ? 'overview' : preferences.view;
+  const view = mainViewTitle&&!studio ? 'overview' : preferences.view;
+  const showStrategyHistory=studio&&!mainViewTitle&&activeNav==='dashboard'&&view==='signals';
+  const showInspector=showStrategyHistory||studio&&!!mainViewTitle&&(view==='signals'||view==='watchlist');
+  const inspectorRef=useRef<HTMLDivElement>(null);
+  const mobileInspector=useInlineInspector(studio&&!!mainViewTitle&&showInspector,inspectorRef,()=>onCloseDetail?.());
   // A workbench tab is a nested view, not a workspace exit. Android/browser
   // Back from Signals/Watchlist/Terminal/Replay returns to KITE Home first.
   useMobileBackLayer(!mainViewTitle&&view!=='overview',()=>{
     if(view==='replay')useReplayStore.getState().setOpen(false);
-    useStellarPreferences.getState().update({view:'overview'});
+    readWorkbench().update({view:'overview'});
   },`stellar-workbench-${view}`);
-  const title = mainViewTitle || moduleLabel(activeNav);
+  const pageTitles=useArcPageTitles(s=>s.entries);
+  const selectedTitle=pageTitles[view==='signals'?'signals':activeNav]?.title;
+  const displayDetailTitle=studio&&mainViewTitle?pageTitles.instrument?.title||mainViewTitle:mainViewTitle;
+  const title = studio&&(view==='signals'||view==='overview'&&!mainViewTitle)?selectedTitle||moduleLabel(activeNav):displayDetailTitle||moduleLabel(activeNav);
   const module = stellarModule(activeNav);
   const pendingFooterView=useRef<WorkbenchView|null>(null);
   useEffect(() => {
@@ -70,18 +86,18 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
   useEffect(() => {
     const change = (event: Event) => {
       const next = (event as CustomEvent).detail;
-      if (WORKBENCH_VIEWS.includes(next)) {useStellarPreferences.getState().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);}
+      if (WORKBENCH_VIEWS.includes(next)) {readWorkbench().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);}
     };
     const refresh = () => {void queryClient.refetchQueries({type:'active'}, {cancelRefetch:false});};
-    const focus = () => useStellarPreferences.getState().update({view:'overview'});
-    const replay = () => {const next = useStellarPreferences.getState().view === 'replay' ? 'overview' : 'replay'; useStellarPreferences.getState().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
+    const focus = () => {const current=readWorkbench();if(useEditionStore.getState().pref.edition==='studio'&&['signals','watchlist'].includes(current.view))return;current.update({view:'overview'});};
+    const replay = () => {const next = readWorkbench().view === 'replay' ? 'overview' : 'replay'; readWorkbench().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
     window.addEventListener('stellar-workbench-view', change);
     window.addEventListener('stellar-refresh-workspace', refresh);
     window.addEventListener('kite-focus-main-pane', focus);
     window.addEventListener('kite-toggle-replay-dock', replay);
     return () => {window.removeEventListener('stellar-workbench-view', change);window.removeEventListener('stellar-refresh-workspace', refresh);window.removeEventListener('kite-focus-main-pane', focus);window.removeEventListener('kite-toggle-replay-dock', replay);};
   }, [queryClient]);
-  useEffect(() => {if (!replayOpen && useStellarPreferences.getState().view === 'replay') preferences.update({view:'overview'});}, [replayOpen]);
+  useEffect(() => {if (!replayOpen && readWorkbench().view === 'replay') preferences.update({view:'overview'});}, [replayOpen]);
   // The shared footer is outside KITE's scroll surface. Route its intents
   // into the already-mounted KITE owner; no full-page navigation or reload.
   useEffect(()=>{
@@ -91,19 +107,19 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
       if(!supported.has(target))return;
       if(target==='dashboard'){
         onNavClick(homeModule);
-        useStellarPreferences.getState().update({view:'overview'});
+        readWorkbench().update({view:'overview'});
       }else if(WORKBENCH_VIEWS.includes(target as WorkbenchView)){
         const next=target as WorkbenchView;
         if(activeNav!=='dashboard'){
           pendingFooterView.current=next;
           if(onNavClick('dashboard')===false)pendingFooterView.current=null;
         }else{
-          useStellarPreferences.getState().update({view:next});
+          readWorkbench().update({view:next});
           if(next==='replay')useReplayStore.getState().setOpen(true);
         }
       }else if(canOpenKiteNavigation(target,useExperienceOptions.getState().options)){
         onNavClick(target as NavItem);
-        useStellarPreferences.getState().update({view:'overview'});
+        readWorkbench().update({view:'overview'});
       }
     };
     window.addEventListener(FOOTER_TARGET_EVENT,go);
@@ -130,23 +146,27 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     const next = WORKBENCH_VIEWS.find(option => option === value);
     if (next) selectView(next);
   };
+  const studioOverview=studio&&view==='overview'&&activeNav==='dashboard'&&!mainViewTitle;
   const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
-  return <main id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
+  const workspaceTools=(<details className="su-workspace-tools" open={studio?undefined:true}><summary hidden={!studio}>View</summary><div className="st-workspace-controls"><label className="st-view-select"><span className="st-sr-only">Workspace view</span><select className="st-inline-select" aria-label="Workspace view" value={view} onChange={event => selectWorkspaceView(event.currentTarget.value)}>{views.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><details className="st-view-options"><summary><Glyph name="settings" size={15}/>View options</summary><div><label>Data density<select className="st-inline-select" value={preferences.density} onChange={event => preferences.update({density:event.currentTarget.value === 'compact' ? 'compact' : 'comfortable'})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label><label><input type="checkbox" checked={preferences.research} onChange={event => preferences.update({research:event.target.checked})}/>Research panel</label><label><input type="checkbox" checked={preferences.terminal} onChange={event => preferences.update({terminal:event.target.checked})}/>Activity panel</label><button type="button" className="st-button" onClick={() => preferences.update({research:false,terminal:false,density:'comfortable',view:'overview'})}>Reset view</button><button type="button" className="st-button" onClick={() => window.dispatchEvent(new Event('stellar-refresh-workspace'))}>Refresh</button></div></details></div>
+    </details>);
+  return <main data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
     <StellarKitePulse/>
     <SimBanner/>
-    {control ? <PageHeader title={view==='overview'?title:views.find(option=>option.id===view)?.label||title}
-      description={mainViewTitle?'Instrument research and signal context':view==='overview'?module?.description||'Account and workspace context':view==='terminal'?'Engine events and diagnostics.':'Your saved instruments, signals and replay controls.'}
-      context={<>{module?.group||'Trading'} / {book==='simulation'?'SIMULATION BOOK':'BROKER BOOK'}</>}
-      actions={<><NotificationBell/><button type="button" className="st-button" aria-label="Open basket" onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket<StellarBadge>{basketCount}</StellarBadge></button>{accountBookSelect}</>}/> : (<header className="st-page-heading"><div><h1>{view === 'overview' ? title : views.find(option => option.id === view)?.label}</h1></div><div className="st-page-actions"><NotificationBell/><button type="button" className="st-button" aria-label="Open basket" onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket<StellarBadge>{basketCount}</StellarBadge></button>{accountBookSelect}</div></header>)}
+    {control || studio ? <PageHeader title={view==='overview'||studio&&view==='signals'?title:views.find(option=>option.id===view)?.label||title}
+      description={studio?undefined:mainViewTitle?'Instrument research and signal context':view==='overview'?module?.description||'Account and workspace context':view==='terminal'?'Engine events and diagnostics.':'Your saved instruments, signals and replay controls.'}
+      context={studio?undefined:<>{module?.group||'Trading'} / {book==='simulation'?'SIMULATION BOOK':'BROKER BOOK'}</>}
+      actions={studio?<StudioOverflow label="Page options" compact><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}{workspaceTools}</StudioOverflow>:<><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}</>}/> : (<header className="st-page-heading"><div><h1>{view === 'overview' ? title : views.find(option => option.id === view)?.label}</h1></div><div className="st-page-actions"><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}</div></header>)}
 
-    <div className="st-workspace-controls"><label className="st-view-select"><span className="st-sr-only">Workspace view</span><select className="st-inline-select" aria-label="Workspace view" value={view} onChange={event => selectWorkspaceView(event.currentTarget.value)}>{views.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><details className="st-view-options"><summary><Glyph name="settings" size={15}/>View options</summary><div><label>Data density<select className="st-inline-select" value={preferences.density} onChange={event => preferences.update({density:event.currentTarget.value === 'compact' ? 'compact' : 'comfortable'})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label><label><input type="checkbox" checked={preferences.research} onChange={event => preferences.update({research:event.target.checked})}/>Research panel</label><label><input type="checkbox" checked={preferences.terminal} onChange={event => preferences.update({terminal:event.target.checked})}/>Activity panel</label><button type="button" className="st-button" onClick={() => preferences.update({research:false,terminal:false,density:'comfortable',view:'overview'})}>Reset view</button><button type="button" className="st-button" onClick={() => window.dispatchEvent(new Event('stellar-refresh-workspace'))}>Refresh workspace</button></div></details></div>
-    <div className="st-workbench" data-research={showResearch}>
-      <div className="st-primary-region" hidden={view !== 'overview'}><RefreshScope id={`stellar-module-${activeNav}`}><section className="st-module-canvas" data-module={mainViewTitle ? 'instrument' : activeNav} aria-label={title}><div className="st-module-body">{content}</div></section></RefreshScope></div>
+    {!studio&&workspaceTools}
+    <div className="st-workbench" data-studio-overview={studioOverview||undefined} data-studio-inspector={showInspector||undefined} data-studio-history={showStrategyHistory||undefined} data-research={showResearch}>
+      {mobileInspector&&<div className="su-inspector-mask" onClick={()=>onCloseDetail?.()} aria-hidden="true"/>}
+      <div ref={inspectorRef} className="st-primary-region" data-studio-mobile-inspector={mobileInspector||undefined} role={mobileInspector?'dialog':undefined} aria-modal={mobileInspector?true:undefined} aria-label={mobileInspector?title:undefined} tabIndex={mobileInspector?-1:undefined} hidden={view !== 'overview'&&!showInspector}>{mobileInspector&&<header className="su-inspector-heading"><h2>{displayDetailTitle}</h2><button type="button" data-inspector-close aria-label="Close instrument inspector" onClick={()=>onCloseDetail?.()}><Glyph name="close" size={20}/></button></header>}<RefreshScope id={`stellar-module-${activeNav}`}><section className="st-module-canvas" data-module={mainViewTitle ? 'instrument' : activeNav} aria-label={title}><div className="st-module-body">{content}</div></section></RefreshScope></div>
       {/* Elements stay mounted when changing focus, retaining searches, drafts and scroll. */}
-      <div className="st-research-region" hidden={!showResearch && view !== 'watchlist' && view !== 'signals'} data-focused={view !== 'overview'}>
+      <div className="st-research-region" hidden={!studioOverview && !showResearch && view !== 'watchlist' && view !== 'signals'} data-focused={view !== 'overview'}>
         {showResearch && <div className="st-research-tabs"><StellarSegmented label="Research panel" value={preferences.researchTab} onChange={researchTab => preferences.update({researchTab})} options={[{id:'signals',label:'Signals'},{id:'watchlist',label:'Watchlist'}]}/><button type="button" className="st-icon-button" aria-label="Hide research panel" onClick={() => preferences.update({research:false})}><Glyph name="close" size={15}/></button></div>}
-        <div className="st-research-body" hidden={view !== 'watchlist' && !(showResearch && preferences.researchTab === 'watchlist')}><WorkRegion id="watchlist" title="Watchlist" index="02">{sidebar}</WorkRegion></div>
-        <div className="st-research-body" hidden={view !== 'signals' && !(showResearch && preferences.researchTab === 'signals')}><WorkRegion id="signals" title="Strategy signals" index="03">{rightSidebar}</WorkRegion></div>
+        <div className="st-research-body" hidden={!studioOverview && view !== 'watchlist' && !(showResearch && preferences.researchTab === 'watchlist')}><WorkRegion id="watchlist" title="Watchlist" index="02">{sidebar}</WorkRegion></div>
+        <div className="st-research-body" hidden={!studioOverview && view !== 'signals' && !(showResearch && preferences.researchTab === 'signals')}><WorkRegion id="signals" title="Strategy signals" index="03">{rightSidebar}</WorkRegion></div>
       </div>
       <div className="st-terminal-region" hidden={view !== 'terminal' && !(preferences.terminal && view === 'overview')} data-focused={view === 'terminal'}><WorkRegion id="terminal" title="Engine activity" index="04">{bottomBar}</WorkRegion></div>
       <div className="st-replay-region" hidden={view !== 'replay'}><ReplayDock embedded/></div>

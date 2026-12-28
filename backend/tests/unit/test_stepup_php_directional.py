@@ -70,8 +70,9 @@ def test_refinement_policy_is_global_and_equality_only():
 
 
 def test_refinement_all_profiles_are_ordered_and_isolated():
-    assert len(p.REFINEMENT_POLICIES)==23
-    for name in p.REFINEMENT_POLICIES:
+    historical = [name for name in p.REFINEMENT_POLICIES if name.startswith("dec14_refine_")]
+    assert len(historical)==23
+    for name in historical:
         eng=p.create_php_engine(name)
         for kind in ("stock","index"):
             prices=[eng._level(D("26000"),k,kind) for k in range(-8,9)]
@@ -123,3 +124,46 @@ def test_retained_eod_reference_entry_target_and_stop_geometry():
                           D(row["opening"]),row["direction"],parse_level_index(row["entry_level"]),
                           "15:30:00",None,"15:30:00",None,None,trigger_price=D(row["transition_price"]))
         assert (st.entry_price,st.target_price,st.initial_stop)==tuple(D(row[k]) for k in ("entry","target","stop")), row["symbol"]
+
+
+def test_dec17_research_geometry_is_opt_in_and_preserves_policy():
+    name = "compound_088_022_research"
+    assert p.DEFAULT_PROFILE == "dec14_refine_central_s0_t1_o0"
+    control = p.create_php_engine()
+    candidate = p.create_php_engine(name)
+    assert p.REFINEMENT_POLICIES[name] == p.REFINEMENT_POLICIES[p.DEFAULT_PROFILE]
+    assert candidate._level(D("922.2"), 2, "stock") == D("939")
+    assert candidate._level(D("2994"), -2, "stock") == D("2942")
+    assert candidate._level(D("83407.57"), 2, "index") == D("83775")
+    assert candidate._level(D("83407.57"), -1, "index") == D("83224")
+    for kind in ("stock", "index"):
+        prices = [candidate._level(D("26000"), k, kind) for k in range(-8, 9)]
+        assert all(b > a > 0 for a, b in zip(prices, prices[1:]))
+    for engine in (control, candidate):
+        engine.seed_from_open_bar(symbol="RELIANCE", session_date="2026-12-17",
+                                  session_open="1000", bar0_close="1001", ts="09:16:00")
+        engine.on_tick(symbol="RELIANCE", ltp="1009", session_open="1000",
+                       session_date="2026-12-17", ts="09:16:01")
+    assert control.get_state("RELIANCE").entry_index == 0
+    assert candidate.get_state("RELIANCE").entry_index == 1
+
+
+def test_dec17_third_rung_research_only_changes_stock_rungs():
+    prior = "compound_088_022_research"
+    name = "compound_088_022_stock_third_0935_research"
+    assert p.DEFAULT_PROFILE == "dec14_refine_central_s0_t1_o0"
+    assert p.PROFILES[prior]["index"] == p.PROFILES[name]["index"]
+    assert {r for r in p.PROFILES[prior]["stock"]
+            if p.PROFILES[prior]["stock"][r] != p.PROFILES[name]["stock"][r]} == {-3, 3}
+    assert p.REFINEMENT_POLICIES[name] == p.REFINEMENT_POLICIES[prior]
+    candidate = p.create_php_engine(name)
+    for opening, rung, expected in (
+        ("3961", 3, "4073"), ("4037", -3, "3925"),
+        ("2994", -3, "2911"), ("1059", 3, "1089"),
+        ("2241", 3, "2304"), ("1235", -3, "1201"),
+        ("1131", -3, "1100"),
+    ):
+        assert candidate._level(D(opening), rung, "stock") == D(expected)
+    for kind in ("stock", "index"):
+        prices = [candidate._level(D("26000"), k, kind) for k in range(-8, 9)]
+        assert all(b > a > 0 for a, b in zip(prices, prices[1:]))

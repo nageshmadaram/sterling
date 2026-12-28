@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { k } from '../../styles/kiteUI';
+import {useEditionStore} from '../../studio/editionStore';
+import {ArcReadState} from '../../studio/arc/ArcReadState';
+import {StudioDisclosure} from '../../studio/StudioDisclosure';
 import { useEngineOpenPositions, useCloseEnginePosition, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
 import { useKiteLtp } from '../../hooks/useKite';
 import type { EngineOpenPosition, EngineVehicle, ExitMode, AlignmentChip } from '../../types/kiteEngine';
@@ -18,7 +21,7 @@ const VEHICLE_META: Record<EngineVehicle, { label: string; color: string; bg: st
 function VehicleBadge({ vehicle }: { vehicle: EngineVehicle }) {
   const m = VEHICLE_META[vehicle] ?? { label: vehicle, color: 'var(--k-ink-4)', bg: 'var(--k-surface-4)' };
   return (
-    <span style={{
+    <span data-vehicle={vehicle} style={{
       display: 'inline-block', padding: '1px 7px', borderRadius: 10,
       fontSize: 10, fontWeight: 600, letterSpacing: 0.4,
       color: m.color, background: m.bg, border: `1px solid ${m.color}30`,
@@ -31,7 +34,7 @@ function VehicleBadge({ vehicle }: { vehicle: EngineVehicle }) {
 function DirectionBadge({ direction }: { direction: 'long' | 'short' }) {
   const isLong = direction === 'long';
   return (
-    <span style={{
+    <span data-direction={direction} style={{
       display: 'inline-block', padding: '1px 7px', borderRadius: 10,
       fontSize: 10, fontWeight: 600, letterSpacing: 0.4,
       color: isLong ? k.green : k.red,
@@ -114,8 +117,8 @@ function PositionRow({ p, ltp, onClose, signalsData }: {
   const num = { padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: 12 } as const;
 
   return (
-    <tr style={{ borderBottom: `1px solid ${k.border}` }}>
-      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+    <tr role="row" style={{ borderBottom: `1px solid ${k.border}` }}>
+      <td role="cell" data-field="symbol" data-label="Instrument" style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
         <StatusDot status={p.status} />
         <span style={{ fontWeight: 500, fontSize: 12 }}>{p.symbol}</span>
         {p.exit_pending && <span style={{ color: k.orange, marginLeft: 6 }}>Exit awaiting fill</span>}
@@ -126,19 +129,19 @@ function PositionRow({ p, ltp, onClose, signalsData }: {
         <ExitRuleBadge exitMode={p.exit_mode} />
         <LiveAlignment underlying={p.underlying} signalsData={signalsData} exitMode={p.exit_mode} />
       </td>
-      <td style={{ padding: '8px 10px' }}>
+      <td role="cell" data-field="vehicle" data-label="Vehicle" style={{ padding: '8px 10px' }}>
         <VehicleBadge vehicle={p.vehicle} />
       </td>
-      <td style={{ padding: '8px 10px' }}>
+      <td role="cell" data-field="direction" data-label="Direction" style={{ padding: '8px 10px' }}>
         <DirectionBadge direction={p.direction} />
       </td>
-      <td style={num} title="Units (lots x lot size)">
+      <td role="cell" data-field="qty" data-label="Qty" style={num} title="Units (lots x lot size)">
         {fmtQty(p.qty)}
         {p.lot_size > 0 && (
           <span style={{ color: 'var(--k-ink-6)', fontSize: 11 }}> ({p.qty / p.lot_size}L)</span>
         )}
       </td>
-      <td style={num} title="Average fill premium per unit; the bracket is the fill against the intended entry (red = paid more than intended)">
+      <td role="cell" data-field="entry" data-label="Entry" style={num} title="Average fill premium per unit; the bracket is the fill against the intended entry (red = paid more than intended)">
         {fmtPx(m.entry)}
         {m.slippagePct != null && Math.abs(m.slippagePct) >= 0.05 && (
           <span style={{ color: m.slippagePct > 0 ? k.red : k.green, fontSize: 10, marginLeft: 4 }}>
@@ -146,20 +149,20 @@ function PositionRow({ p, ltp, onClose, signalsData }: {
           </span>
         )}
       </td>
-      <td style={num} title="Last traded premium per unit">{fmtPx(m.ltp)}</td>
-      <td style={num} title={m.stopKind === 'TSL' ? 'Trailing stop: the stop has moved since entry' : 'Stop set at entry (SL)'}>
+      <td role="cell" data-field="ltp" data-label="LTP" style={num} title="Last traded premium per unit">{fmtPx(m.ltp)}</td>
+      <td role="cell" data-field="stop" data-label="SL / TSL" style={num} title={m.stopKind === 'TSL' ? 'Trailing stop: the stop has moved since entry' : 'Stop set at entry (SL)'}>
         {fmtPx(m.stop)}
         {m.stopKind && <span style={{ color: k.dim, fontSize: 9, marginLeft: 4 }}>{m.stopKind}</span>}
       </td>
-      <td style={{ ...num, color: m.pnlInr == null ? undefined : pnlColor(m.pnlInr) }} title="Open profit against the average fill, rupees, before costs">
+      <td role="cell" data-field="pnl" data-label="P&L" style={{ ...num, color: m.pnlInr == null ? undefined : pnlColor(m.pnlInr) }} title="Open profit against the average fill, rupees, before costs">
         {fmtPnl(m.pnlInr)}
         {m.pnlPct != null && (
           <span style={{ fontSize: 10, marginLeft: 4 }}>({fmtPct(m.pnlPct, 1, true)})</span>
         )}
       </td>
-      <td style={num} title="Rupees lost if the entry stop is honoured">{fmtMoney(m.riskInr)}</td>
-      <td style={num} title="Premium paid for the position">{fmtMoney(m.capitalInr)}</td>
-      <td style={{ padding: '8px 10px', fontSize: 10, color: (p.current_red_count || 0) >= (p.exit_threshold || 1) ? k.red : k.dim }}>
+      <td role="cell" data-field="risk" data-label="Risk" style={num} title="Rupees lost if the entry stop is honoured">{fmtMoney(m.riskInr)}</td>
+      <td role="cell" data-field="capital" data-label="Capital" style={num} title="Premium paid for the position">{fmtMoney(m.capitalInr)}</td>
+      <td role="cell" data-field="health" data-label="Health (reds)" data-health={(p.current_red_count || 0) >= (p.exit_threshold || 1) ? 'exit' : 'watch'} style={{ padding: '8px 10px', fontSize: 10, color: (p.current_red_count || 0) >= (p.exit_threshold || 1) ? k.red : k.dim }}>
         {(p.current_red_count ?? 0)}/{p.exit_threshold ?? 1} red
         {(p.current_red_count != null && p.exit_threshold) && (
           <div style={{width: 40, height: 6, background: '#222', borderRadius: 3, display: 'inline-block', marginLeft: 4, verticalAlign: 'middle'}}>
@@ -167,13 +170,13 @@ function PositionRow({ p, ltp, onClose, signalsData }: {
           </div>
         )}
       </td>
-      <td style={{ padding: '8px 10px', color: 'var(--k-ink-6)', fontSize: 11 }}>
+      <td role="cell" data-field="age" data-label="Age" style={{ padding: '8px 10px', color: 'var(--k-ink-6)', fontSize: 11 }}>
         {age !== null ? (age < 60 ? `${age}m` : `${Math.floor(age / 60)}h${age % 60}m`) : '—'}
       </td>
-      <td style={{ padding: '8px 10px' }}>
+      <td role="cell" data-field="actions" data-label="Actions" style={{ padding: '8px 10px' }}>
         {confirm ? (
           <span>
-            <button
+            <button className="su-engine-confirm"
               onClick={() => { onClose(p.symbol); setConfirm(false); }}
               style={{ fontSize: 11, padding: '2px 8px', marginRight: 4, background: k.red, color: 'var(--k-bg)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
             >
@@ -202,20 +205,23 @@ function PositionRow({ p, ltp, onClose, signalsData }: {
 // ─── Pane ─────────────────────────────────────────────────────────────────────
 
 export function EnginePositionsPane() {
-  const { data, isLoading } = useEngineOpenPositions();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const { data, isLoading, isError, error, isFetching, refetch } = useEngineOpenPositions();
   // The today's endpoint retains ongoing positions from prior sessions.
   // No unrestricted signal journal is needed for the positions pane.
   const { data: signalsData } = useEngineSignals(true);
   const close = useCloseEnginePosition();
 
-  const positions = data?.positions ?? [];
+  const denied=studio&&isError&&[401,403].includes((error as {status?:number}|null)?.status??0);
+  const unavailable=studio&&(isError||(!isLoading&&!Array.isArray(data?.positions)));
+  const positions = denied||studio&&!Array.isArray(data?.positions)?[]:data?.positions??[];
   // One batched LTP read for every held contract (not one request per row).
   const quoteKeys = positions.filter((p) => p.symbol).map((p) => `${p.exchange}:${p.symbol}`);
   const { data: quotes } = useKiteLtp(quoteKeys, quoteKeys.length > 0);
 
   return (
-    <div style={{ padding: '16px 20px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+    <div className="su-engine-protection" role="region" aria-label="Engine positions" style={{ padding: '16px 20px' }}>
+      <div className="su-engine-protection-heading" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
         <span style={{ fontWeight: 600, fontSize: 14, color: k.text }}>Engine Positions</span>
         {positions.length > 0 && (
           <span style={{
@@ -227,39 +233,41 @@ export function EnginePositionsPane() {
         )}
       </div>
 
+      {unavailable&&<ArcReadState label="Engine positions" error={error} retry={refetch} busy={isFetching} detail={positions.length?'Showing saved records. Latest status unavailable.':undefined}/>}
+
       {isLoading && (
         <div style={{ color: 'var(--k-ink-6)', fontSize: 13, padding: '24px 0', textAlign: 'center' }}>
           Loading…
         </div>
       )}
 
-      {!isLoading && positions.length === 0 && (
+      {!isLoading && positions.length === 0 && !unavailable && (
         <div style={{ color: 'var(--k-faint)', fontSize: 13, padding: '24px 0', textAlign: 'center' }}>
           No engine positions tracked
         </div>
       )}
 
       {positions.length > 0 && (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead>
-              <tr style={{ borderBottom: `2px solid ${k.border}`, color: 'var(--k-ink-6)', fontSize: 11 }}>
-                <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Symbol</th>
-                <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Vehicle</th>
-                <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Direction</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.qty}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.entry}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.ltp}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.sl} / {LABELS.tsl}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.pnl}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.risk}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.capital}</th>
-                <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Health (reds)</th>
-                <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Age</th>
-                <th style={{ padding: '6px 10px', fontWeight: 500 }} />
+        <div className="su-engine-protection-table" role="region" aria-label="Engine protection table" tabIndex={0} style={{ overflowX: 'auto' }}>
+          <table role="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead role="rowgroup">
+              <tr role="row" style={{ borderBottom: `2px solid ${k.border}`, color: 'var(--k-ink-6)', fontSize: 11 }}>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Symbol</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Vehicle</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Direction</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.qty}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.entry}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.ltp}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.sl} / {LABELS.tsl}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.pnl}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.risk}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 500 }}>{LABELS.capital}</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Health (reds)</th>
+                <th role="columnheader" style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 500 }}>Age</th>
+                <th role="columnheader" style={{ padding: '6px 10px', fontWeight: 500 }} />
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {positions.map((p) => (
                 <PositionRow
                   key={p.symbol}
@@ -280,9 +288,9 @@ export function EnginePositionsPane() {
         </div>
       )}
 
-      <div style={{ fontSize: 9, color: 'var(--k-ink-6)', padding: '6px 10px', borderTop: `1px solid ${k.border}`, marginTop: 4 }}>
+      <StudioDisclosure label="Position rules" currentContents><div className="su-engine-rules" style={{ fontSize: 9, color: 'var(--k-ink-6)', padding: '6px 10px', borderTop: `1px solid ${k.border}`, marginTop: 4 }}>
         Entry = 3 green lines + fresh arrow. Exit = your chosen red counter (1/2/3 or 3+signal). Live bars + X/Y = current reds vs your entry-time threshold. Trail ratchets tighter on the innermost still-green ST.
-      </div>
+      </div></StudioDisclosure>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {EditionOwner,EditionNotices} from '../studio/StudioBoundary';
 import {BRAND_NAME,BRAND_WORDMARK} from '../config/brand';
 import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
@@ -42,7 +43,7 @@ const Administration = lazy(() => import('./Administration'));
 const GitHubWorkspace = lazy(() => import('./GitHubWorkspace'));
 export type Feature = Workspace;
 type Destination = Feature | 'home' | 'hub' | 'administration' | 'github';
-export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; account_type?: string; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
+export type SessionPolicy = { tenant_id?: string; user_id: string; username: string; role: string; administrator: boolean; account_type?: string; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/github' ? 'github' : path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 function readInformation():InformationPage|null {const view=new URLSearchParams(window.location.search).get('info');return window.location.pathname==='/hub'&&(view==='help'||view==='about')?view:null;}
@@ -293,6 +294,8 @@ export function WorkspaceRouter() {
     ()=>navigate(session?.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
     'administration-root-page');
   const page = <>
+    <EditionOwner identity={session?{user:session.user_id,tenant:typeof session.tenant_id==='string'&&session.tenant_id.trim()?session.tenant_id:null}:null} dark={theme!=='light'}/>
+    <EditionNotices/>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={`workspace-policy:${session.user_id}`} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>

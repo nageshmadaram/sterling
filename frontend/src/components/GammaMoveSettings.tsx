@@ -1,3 +1,6 @@
+import {StudioDisclosure} from '../studio/StudioDisclosure';
+import {ArcReadState} from '../studio/arc/ArcReadState';
+import {useEditionStore} from '../studio/editionStore';
 import { StrategyModeInfo } from './kite/board/StrategyModeInfo';
 import React from 'react';
 import { useIsSimulation } from '../store/useViewStore';
@@ -37,7 +40,8 @@ function setTime(values: string[], index: number, value: string) {
 }
 
 export function GammaMoveSettings() {
-  const { data, isLoading } = useGammaMoveConfig();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const { data, isLoading, isError, refetch, isFetching, error } = useGammaMoveConfig();
   const setCfg = useUpdateGammaMove();
   const server = data?.config;
   const sim = useIsSimulation();
@@ -63,6 +67,8 @@ export function GammaMoveSettings() {
     }});
   }, [draft, setCfg]);
 
+  if(studio&&isLoading)return <ArcReadState label="Gamma Unwind settings" pending/>;
+  if(studio&&(isError||(!cfg||!server||!defaults||!strategy||!effective)))return <ArcReadState label="Gamma Unwind settings" retry={refetch} busy={isFetching} error={error}/>;
   if (isLoading || !cfg || !server || !defaults || !strategy || !effective) {
     return <PanelCard><div style={{ color: DIM, fontSize: 12 }}>Loading Gamma Unwind settings…</div></PanelCard>;
   }
@@ -74,6 +80,7 @@ export function GammaMoveSettings() {
       runningNote="Daily zones → highest open-interest strike → closed-candle setup → breakout → four entry checks."
       offNote="Off. No watchlists, alerts or new trades." />
 
+    <StudioDisclosure label="Strategy notes">
     <ConfigNote><span><strong>{strategy.reference_package} · {strategy.spec_version} · {strategy.edition} edition.</strong>{' '}{strategy.how_it_works}</span></ConfigNote>
     <ConfigNote><span><strong>Execution is an adapter, not part of the supplied client.</strong>{' '}
       Only ENTRY can execute. STRONG WATCHLIST alerts only; WATCHLIST stays on the board.
@@ -86,6 +93,7 @@ export function GammaMoveSettings() {
     <Section title="Original holding rules" description="Hold is determined by contract expiry, not a selectable horizon mode." summary="Expiry-based · unchanged" defaultOpen persistKey="gamma-modes">
       <ConfigNote>Expiry within 1 trading day uses the original Intraday hold; otherwise Swing. The original signal and exit rules are unchanged.</ConfigNote>
     </Section>
+    </StudioDisclosure>
     <Section title="Execution adapter" description="Sterling-only controls around the unchanged signal tier."
       summary={String(cfg.execution_lots) + ' lot(s) · ' + (cfg.auto_execute ? 'ALGO' : 'manual') + ' · ' + cfg.stop_mode}
       persistKey="gamma-unwind-execution" defaultOpen>

@@ -1,6 +1,7 @@
+import {useEditionStore} from '../../../studio/editionStore';
 import {useMobileBackLayer} from '../../../hooks/useMobileBackLayer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../../studio/StudioPortal';
 import {
   MIN_DOCK_HEIGHT,
   ReplayMode,
@@ -66,6 +67,7 @@ function ReplaySessionRow({ bucket: _bucket }: { bucket: WidthBucket }) {
    Unified table — tabbed signals and trades, defaulting to trades.
    ═══════════════════════════════════════════════════════════════════════════ */
 function ReplayUnifiedTable() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const events = useFilteredReplayEvents();
   const trades = useFilteredReplayTrades();
   const tab = useReplayStore((s) => s.tab);
@@ -75,7 +77,7 @@ function ReplayUnifiedTable() {
 
   // If idle with no recorded signals or trades and no historical session, keep compact
   if (events.length === 0 && trades.length === 0 && state === 'idle' && !historical && tab !== 'signals') {
-    return null;
+    return studio?<div className="su-replay-empty" role="status"><h3>No session loaded</h3><p>Choose a date to review.</p></div>:null;
   }
 
   const activeTab = tab === 'signals' ? 'signals' : 'trades';
@@ -196,6 +198,7 @@ function ReplayPlayerBarInfo() {
    Main dock component.
    ═══════════════════════════════════════════════════════════════════════════ */
 export function ReplayDock({embedded = false}: {embedded?: boolean} = {}) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const open = useReplayStore((s) => s.open);
   useMobileBackLayer(open,()=>useReplayStore.getState().setOpen(false),'replay');
   const mode = useReplayStore((s) => s.mode);
@@ -401,7 +404,7 @@ export function ReplayDock({embedded = false}: {embedded?: boolean} = {}) {
 
       {/* ── Header ───────────────────────────────────────────────── */}
       <div className="rd-clean-header">
-        <>{embedded ? <strong>Session replay · Historical simulation</strong> : <><ReplayShellBar/><ReplayWindowControls/></>}</><button type="button" className="rd-btn rd-btn-sm" aria-label="Close replay" onClick={()=>useReplayStore.getState().setOpen(false)}>×</button>
+        <>{embedded ? <strong>{studio?'Historical replay':'Session replay · Historical simulation'}</strong> : <><ReplayShellBar/><ReplayWindowControls/></>}</><button type="button" className="rd-btn rd-btn-sm" aria-label="Close replay" onClick={()=>useReplayStore.getState().setOpen(false)}>×</button>
       </div>
 
       {/* ── Scrollable body ──────────────────────────────────────── */}

@@ -1,3 +1,8 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
+import {useEditionStore} from '../../studio/editionStore';
+import {StudioDisclosure} from '../../studio/StudioDisclosure';
+import {StudioChartDialog as StudioSourceDialog} from '../../studio/arc/StudioChartDialog';
+import {StudioOverflow} from '../../studio/StudioOverflow';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
@@ -83,6 +88,8 @@ function useTodo() {
 
 export function TodoPane() {
   const [tab, setTab] = useState<'plan' | 'overridden' | 'history'>('plan');
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  useArcPageTitle('todo',tab==='history'?'To-do · History':tab==='overridden'?'Rule exceptions':'To-do');
   const { list } = useTodo();
   const items = list.data?.items ?? [];
   const active = items.filter(i => !i.archived);
@@ -96,7 +103,7 @@ export function TodoPane() {
           <p>{counts.length ? counts.map(([s, n]) => `${n} ${STATUS_META[s].label.toLowerCase()}`).join(' · ') : 'Nothing planned yet'}</p>
         </div>
         <Segmented label="To-do view" value={tab} onChange={setTab}
-          options={[{ value: 'plan', label: 'Plan' }, { value: 'overridden', label: `Overridden Rules (${deferredRules})` }, { value: 'history', label: 'History' }]} />
+          options={[{ value: 'plan', label: 'Plan' }, { value: 'overridden', label: `${studio?'Rule exceptions':'Overridden Rules'} (${deferredRules})` }, { value: 'history', label: 'History' }]} />
       </header>
       {tab === 'plan' ? <PlanView /> : tab === 'overridden' ? <OverriddenRulesView /> : <HistoryView items={items} />}
     </section>
@@ -115,12 +122,12 @@ function OverriddenRulesView() {
   );
   return (
     <section className="td-plan" aria-label="Overridden Rules">
-      <p className="td-state">
+      <StudioDisclosure currentContents label="About exceptions"><p className="td-state">
         Development exception and remediation register. Entries describe requested
         deferrals, their risks, owners, and the checks required before production.
         Adding or completing an item never changes runtime gates, broker permissions,
         SAFE_MODE, HALT, or release authorization.
-      </p>
+      </p></StudioDisclosure>
       <AddBar topics={list.data?.topics ?? []} defaultTopic={OVERRIDDEN_RULES_TOPIC}
         busy={create.isPending} error={create.error ? (create.error as Error).message : ''}
         onAdd={body => create.mutateAsync({ ...body, topic: OVERRIDDEN_RULES_TOPIC })} />
@@ -150,6 +157,7 @@ function OverriddenRulesView() {
 }
 
 function PlanView() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const { list, create, patch } = useTodo();
   const [prefs, setPrefs] = useState(readPrefs);
   const [query, setQuery] = useState('');
@@ -191,17 +199,19 @@ function PlanView() {
           {topics.map(t => <option key={t} value={t}>{t}</option>)}
           {items.some(i => !i.topic) && <option value={NO_TOPIC}>{NO_TOPIC}</option>}
         </select>
+        <div className="su-todo-filters" style={studio?undefined:{display:'contents'}}><StudioDisclosure currentContents label="Filters">
         <Segmented label="Group by" value={prefs.group} onChange={group => setPrefs(p => ({ ...p, group }))}
           options={[{ value: 'topic', label: 'By topic' }, { value: 'status', label: 'By status' }]} />
         <label className="td-toggle"><Switch checked={prefs.showDone} label="Show done" onChange={showDone => setPrefs(p => ({ ...p, showDone }))} />Show done</label>
         {(archivedCount > 0 || archived) && <button type="button" className="td-link" aria-pressed={archived} onClick={() => setArchived(a => !a)}>
           {archived ? 'Back to the list' : `Archived (${archivedCount})`}</button>}
+        </StudioDisclosure></div>
       </div>
 
       {list.isLoading && <p className="td-state" role="status">Loading…</p>}
       {list.isError && <div className="td-state" role="alert"><p>The to-do list could not load.</p>
         <Button variant="secondary" size="compact" onClick={() => void list.refetch()}>Retry</Button></div>}
-      {list.isSuccess && !groups.length && <p className="td-state">{items.length ? 'Nothing matches these filters.' : 'Add the first item above. AI sessions can add items too.'}</p>}
+      {list.isSuccess && !groups.length && <p className="td-state">{studio?(items.length?'No matching tasks.':'No tasks yet.'):(items.length ? 'Nothing matches these filters.' : 'Add the first item above. AI sessions can add items too.')}</p>}
 
       {groups.map(group => (
         <section key={group.key} className="td-group" aria-label={group.title}>
@@ -240,7 +250,7 @@ function AddBar({ topics, defaultTopic, busy, error, onAdd }: { topics: string[]
     } catch { /* error is shown below */ }
   };
   return (
-    <form className="td-add" onSubmit={submit} aria-label="Add a to-do">
+    <StudioDisclosure currentContents label="Add a to-do"><form className="td-add" onSubmit={submit} aria-label="Add a to-do">
       <div className="td-add__row">
         <input ref={titleRef} className="td-input td-add__title" aria-label="New to-do" placeholder="Add a to-do…" maxLength={200}
           value={title} onChange={e => setTitle(e.target.value)} />
@@ -257,16 +267,19 @@ function AddBar({ topics, defaultTopic, busy, error, onAdd }: { topics: string[]
             value={details} onChange={e => setDetails(e.target.value)} />
         : <button type="button" className="td-link" onClick={() => setMore(true)}>Add details</button>}
       {error && <p className="td-error" role="alert">{error}</p>}
-    </form>
+    </form></StudioDisclosure>
   );
 }
 
 function Row({ item, topics, onChange }: { item: TodoItem; topics: string[];
   onChange: (changes: Partial<Pick<TodoItem, 'title' | 'details' | 'status' | 'topic' | 'archived'>>) => void }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const rowRef=useRef<HTMLLIElement>(null);
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ title: item.title, details: item.details, topic: item.topic });
   useEffect(() => { if (!editing) setDraft({ title: item.title, details: item.details, topic: item.topic }); }, [item, editing]);
+  const closeEditor=()=>{setEditing(false);if(studio)requestAnimationFrame(()=>rowRef.current?.querySelector<HTMLElement>('.su-overflow>summary')?.focus());};
   const done = item.status === 'done';
   const save = () => {
     const changes: Partial<TodoItem> = {};
@@ -274,27 +287,29 @@ function Row({ item, topics, onChange }: { item: TodoItem; topics: string[];
     if (draft.details.trim() !== item.details) changes.details = draft.details.trim();
     if (draft.topic.trim() !== item.topic) changes.topic = draft.topic.trim();
     if (Object.keys(changes).length) onChange(changes);
-    setEditing(false);
+    closeEditor();
   };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') setEditing(false); if (e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); save(); } };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') closeEditor(); if (e.key === 'Enter' && !e.shiftKey && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); save(); } };
   const when = done ? `Done ${relative(item.done_ms)}` : item.updated_ms - item.created_ms > 1000 ? `Updated ${relative(item.updated_ms)}` : `Added ${relative(item.created_ms)}`;
   return (
-    <li className="td-item" data-status={item.status} data-archived={item.archived || undefined}>
+    <li ref={rowRef} className="td-item" data-status={item.status} data-archived={item.archived || undefined}>
       <button type="button" className="td-check" role="checkbox" aria-checked={done} disabled={item.archived}
         aria-label={done ? `Reopen ${item.title}` : `Mark ${item.title} done`}
         onClick={() => onChange({ status: done ? 'next' : 'done' })} />
       <div className="td-item__body">
         {editing ? (
+          <StudioSourceDialog title="Edit task" inlineInCurrent onClose={closeEditor} style={{}} backdropStyle={{position:'fixed',inset:0,display:'flex',justifyContent:'center'}} className="su-todo-editor">
+          {studio&&<header className="su-todo-editor-heading"><h2>Edit task</h2><button type="button" aria-label="Close task editor" onClick={closeEditor}>×</button></header>}
           <div className="td-edit" onKeyDown={keys}>
-            <input className="td-input" aria-label="Title" autoFocus maxLength={200} value={draft.title} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} />
-            <textarea className="td-input" aria-label="Details" rows={3} maxLength={4000} value={draft.details} onChange={e => setDraft(d => ({ ...d, details: e.target.value }))} />
-            <input className="td-input" aria-label="Topic" list={`td-topics-${item.id}`} maxLength={60} value={draft.topic} onChange={e => setDraft(d => ({ ...d, topic: e.target.value }))} />
+            <label className="su-todo-field" style={studio?undefined:{display:'contents'}}>{studio&&<span>Title</span>}<input className="td-input" aria-label="Title" autoFocus={!studio} maxLength={200} value={draft.title} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} /></label>
+            <label className="su-todo-field" style={studio?undefined:{display:'contents'}}>{studio&&<span>Details</span>}<textarea className="td-input" aria-label="Details" rows={3} maxLength={4000} value={draft.details} onChange={e => setDraft(d => ({ ...d, details: e.target.value }))} /></label>
+            <label className="su-todo-field" style={studio?undefined:{display:'contents'}}>{studio&&<span>Topic</span>}<input className="td-input" aria-label="Topic" list={`td-topics-${item.id}`} maxLength={60} value={draft.topic} onChange={e => setDraft(d => ({ ...d, topic: e.target.value }))} /></label>
             <datalist id={`td-topics-${item.id}`}>{topics.map(t => <option key={t} value={t} />)}</datalist>
             <div className="td-edit__actions">
               <Button variant="primary" size="compact" onClick={save} disabled={!draft.title.trim()}>Save</Button>
-              <Button variant="tertiary" size="compact" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button variant="tertiary" size="compact" onClick={closeEditor}>Cancel</Button>
             </div>
-          </div>
+          </div></StudioSourceDialog>
         ) : (
           <>
             <button type="button" className="td-item__title" aria-expanded={item.details ? open : undefined}
@@ -314,8 +329,13 @@ function Row({ item, topics, onChange }: { item: TodoItem; topics: string[];
             onChange={e => onChange({ status: e.target.value as TodoStatus })}>
             {ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
           </select>}
-          {!item.archived && <button type="button" className="td-link" onClick={() => setEditing(true)}>Edit</button>}
-          <button type="button" className="td-link" onClick={() => onChange({ archived: !item.archived })}>{item.archived ? 'Restore' : 'Archive'}</button>
+          {studio?<StudioOverflow compact label={`Actions for ${item.title}`}>
+            {!item.archived&&<button type="button" className="td-link" onClick={()=>setEditing(true)}>Edit</button>}
+            <button type="button" className="td-link" onClick={()=>onChange({archived:!item.archived})}>{item.archived?'Restore':'Archive'}</button>
+          </StudioOverflow>:<>
+            {!item.archived && <button type="button" className="td-link" onClick={() => setEditing(true)}>Edit</button>}
+            <button type="button" className="td-link" onClick={() => onChange({ archived: !item.archived })}>{item.archived ? 'Restore' : 'Archive'}</button>
+          </>}
         </div>
       )}
     </li>

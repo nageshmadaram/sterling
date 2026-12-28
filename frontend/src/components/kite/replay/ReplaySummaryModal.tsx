@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../../studio/useStudioSurface';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -38,6 +39,7 @@ import './replay.css';
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export function ReplaySummaryModal() {
+  const surface=useStudioSurface();
   const open = useReplayStore((s) => s.summaryOpen);
   const setOpen = useReplayStore((s) => s.setSummaryOpen);
   const status = useReplayStore((s) => s.status);
@@ -150,6 +152,7 @@ export function ReplaySummaryModal() {
 
   const body = (
     <div
+      {...surface}
       className="rd-overlay"
       onMouseDown={(e) => {
         // Only a press that both starts and ends on the scrim closes it —

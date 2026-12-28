@@ -120,7 +120,7 @@ export function SignalEngineOrderSettings() {
     if (draftOrder != null) setOrder(draftOrder);
     const chosen = draftDefault ?? storedDefault;
     const label = ENGINE_LABEL[chosen as EngineId] ?? chosen;
-    notifyOrder({
+    notifyOrder({context:'settings',
       kind: 'info',
       title: 'Signal board updated',
       message: `Default engine set to ${label}. Tab order saved.`,

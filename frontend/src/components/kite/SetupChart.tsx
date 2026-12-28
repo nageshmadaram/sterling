@@ -1,7 +1,9 @@
 import { useAppearance } from '../../appearance/store';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {useStudioChartChrome,applyEditionChartChrome} from '../../studio/arc/chartOptions';
+import {useEditionStore} from '../../studio/editionStore';
 import {
-  createChart, createSeriesMarkers, CandlestickSeries, LineSeries, ColorType, PriceScaleMode,
+  createChart, createSeriesMarkers, CandlestickSeries, LineSeries, ColorType, PriceScaleMode, type IChartApi,
 } from 'lightweight-charts';
 import { readThemeHex } from '../../styles/theme';
 import { useTheme } from '../../store/useStore';
@@ -27,6 +29,12 @@ export function SetupChart({ token, underlying, onClose }: Props) {
   const appearance = useAppearance(s => s.settings);
   const appTheme = `${baseTheme}:${JSON.stringify(appearance)}`;
   const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef=useRef<IChartApi|null>(null);
+  const fallback=useMemo(()=>({bg:readThemeHex('bg'),surface:readThemeHex('bg'),border:readThemeHex('border'),text:readThemeHex('text'),dim:readThemeHex('dim'),fontFamily:getComputedStyle(document.documentElement).getPropertyValue('--app-font').trim()||k.fontFamily}),[appTheme]);
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const chrome=useStudioChartChrome(containerRef,fallback);
+  const chromeRef=useRef({studio,chrome});chromeRef.current={studio,chrome};
+  useEffect(()=>{if(chartRef.current)applyEditionChartChrome(chartRef.current,studio,chrome);},[studio,chrome]);
   const [isLog, setIsLog] = useState(false);
 
   useEffect(() => {
@@ -40,6 +48,8 @@ export function SetupChart({ token, underlying, onClose }: Props) {
       width: containerRef.current.clientWidth,
       height: containerRef.current.clientHeight,
     });
+    chartRef.current=chart;
+    applyEditionChartChrome(chart,chromeRef.current.studio,chromeRef.current.chrome);
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
       upColor: readThemeHex('green'), downColor: readThemeHex('red'), borderUpColor: readThemeHex('green'),
@@ -76,11 +86,11 @@ export function SetupChart({ token, underlying, onClose }: Props) {
       }
     });
     ro.observe(containerRef.current!);
-    return () => { ro.disconnect(); chart.remove(); };
+    return () => { ro.disconnect(); chartRef.current=null; chart.remove(); };
   }, [data, isLog, appTheme]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--app-font').trim() || k.fontFamily }}>
+    <div data-arc-surface="setup-chart" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--app-font').trim() || k.fontFamily }}>
       <div style={{ padding: '10px 16px', borderBottom: `1px solid ${k.border}`, display: 'flex', alignItems: 'center', gap: 16 }}>
         <button aria-label="Close setup chart" onClick={onClose} style={{ fontSize: 12, color: k.dim, background: 'none', border: `1px solid ${k.border}`, borderRadius: 4, padding: '4px 10px', cursor: 'pointer' }}>← Back</button>
         <span style={{ fontSize: 14, fontWeight: 600, color: k.text }}>{underlying}</span>

@@ -13,7 +13,7 @@ import { formatInstrument } from '../../../lib/instrument';
  * record; when its board moves onto BoardSignal, this replaces it.
  */
 import React from 'react';
-import {useAppearance} from '../../../appearance/store';
+import {useStellarTheme} from '../../stellar/useStellarTheme';
 import {StellarSignalLevels} from '../../stellar/StellarSignalLevels';
 import { useKiteQuote } from '../../../hooks/useKite';
 import { DepthLadder, QuoteStats } from '../MarketDepthPanel';
@@ -94,7 +94,7 @@ function Header({ signal, onClose }: { signal: BoardSignal; onClose: () => void 
 }
 
 export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onClose: () => void }) {
-  const stellar = useAppearance(state => state.settings.interfaceMode === 'new');
+  const stellar = useStellarTheme();
   const frozen = signal.historical === true || signal.engine === 'ema_trend';
   const key = frozen ? null : signal.instrument.quoteKey;
   const { data } = useKiteQuote(key ? [key] : [], !!key, 5_000, 'full');
@@ -120,7 +120,7 @@ export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onCl
   ];
 
   return (
-    <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', background: k.surface, fontFamily: k.fontFamily }}>
+    <div data-arc-surface="signal-detail" style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', background: k.surface, fontFamily: k.fontFamily }}>
       <Header signal={signal} onClose={onClose} />
       {stellar && <StellarSignalLevels entry={signal.levels.entry} stop={signal.levels.stop} target={signal.levels.target} trail={signal.levels.trail}/>}
 

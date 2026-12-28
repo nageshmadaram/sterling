@@ -1,5 +1,5 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
 import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';

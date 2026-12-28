@@ -53,6 +53,19 @@ for _variant,_inclusive,_target_inclusive,_tie_sell in _product(_REFINED_STOCK,(
     PROFILES[_name]=_factors
     REFINEMENT_POLICIES[_name]=(_inclusive,_target_inclusive,_tie_sell)
 
+# Experimental Dec17 geometry; no publisher input or date/clock switches.
+# Outer rungs are extrapolations, not validated publisher levels.
+PROFILES["compound_088_022_research"] = {
+    "stock": compound(D(".0088")), "index": compound(D(".0022")),
+}
+REFINEMENT_POLICIES["compound_088_022_research"] = REFINEMENT_POLICIES[DEFAULT_PROFILE]
+
+# Prior Dec16 descriptive stock third-rung map; experimental, not proven universal.
+PROFILES["compound_088_022_stock_third_0935_research"] = deepcopy(PROFILES["compound_088_022_research"])
+for _third_rung in (-3, 3):
+    PROFILES["compound_088_022_stock_third_0935_research"]["stock"][_third_rung] = compound(D(".00935"))[_third_rung]
+REFINEMENT_POLICIES["compound_088_022_stock_third_0935_research"] = REFINEMENT_POLICIES[DEFAULT_PROFILE]
+
 # Use the same factory for live state and historical reconstruction.
 def create_php_engine(profile=None):
     name=DEFAULT_PROFILE if profile is None else profile

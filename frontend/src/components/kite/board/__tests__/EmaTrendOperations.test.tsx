@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useEditionStore } from '../../../../studio/editionStore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmaTrendOperations } from '../EmaTrendOperations';
 import { emaCampaign } from '../../../../test/emaTrendFixtures';
@@ -78,4 +79,19 @@ describe('EMA paper operations presentation', () => {
     expect(panelCss).not.toMatch(/kite-europe/);
     expect(panelCss).not.toMatch(/background:\s*#/);
   });
+});
+
+it('retains the native confirmation through Studio and Current switching without submitting', () => {
+  mutate.mockClear(); state.data = undefined;
+  useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));
+  render(<EmaTrendOperations campaigns={[emaCampaign()]} />);
+  fireEvent.click(screen.getByRole('button',{name:'Close all EMA paper campaigns'}));
+  expect(screen.getByRole('button',{name:'Confirm paper close all'})).toHaveTextContent(/^Confirm$/);
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+  expect(screen.getByRole('button',{name:'Confirm paper close all'})).toHaveTextContent('Confirm paper close all');
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+  fireEvent.click(screen.getByRole('button',{name:'Keep campaigns'}));
+  expect(screen.queryByRole('button',{name:'Confirm paper close all'})).not.toBeInTheDocument();
+  expect(mutate).not.toHaveBeenCalled();
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
 });

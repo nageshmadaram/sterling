@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../../studio/useStudioSurface';
 import {useMobileBackLayer} from '../../../hooks/useMobileBackLayer';
 import { layoutViewport, toLayoutPx } from '../../../styles/applyViewportScale';
 import { Glyph } from '../../../art/glyphs/Glyph';
@@ -99,6 +100,7 @@ export function ColumnsMenu({ items: allItems, onShowAll, buttonText = 'Columns'
   buttonTitle?: string;
   showAllText?: string;
 }) {
+  const surface=useStudioSurface();
   const items = allItems.filter(item => item.id !== 'dir');
   const [open, setOpen] = React.useState(false);
   useMobileBackLayer(open,()=>setOpen(false),'signal-columns');
@@ -171,7 +173,8 @@ export function ColumnsMenu({ items: allItems, onShowAll, buttonText = 'Columns'
       </button>
 
       {open && createPortal(
-        <div
+        <div {...surface}
+          className="su-columns-menu"
           ref={menuRef}
           role="group"
           aria-label={menuLabel}

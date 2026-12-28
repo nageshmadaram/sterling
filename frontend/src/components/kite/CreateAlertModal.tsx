@@ -60,7 +60,7 @@ export function CreateAlertModal({ onClose }: { onClose: () => void }) {
             </select>
           </label>
           {field('Threshold', threshold, (v) => setThreshold(Number(v)), 'number')}
-          {error && <div style={{ color: k.red, fontSize: 12 }}>{error}</div>}
+          {error && <div role="alert" style={{ color: k.red, fontSize: 12 }}>{error}</div>}
         </div>
         <div style={{ display: 'flex', gap: 10, padding: '14px 18px', borderTop: `1px solid ${k.border}` }}>
           <button onClick={onClose} style={{ flex: 1, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid ${k.border}`, borderRadius: 3, padding: '9px', fontSize: 13, cursor: 'pointer' }}>Cancel</button>

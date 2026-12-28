@@ -2,6 +2,7 @@ import {useLayoutEffect, useRef, useState, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 
 export type StellarMenuAction = {id: string; label: string; icon: string; onSelect: () => void; disabled?: boolean; separatorBefore?: boolean};
 const focusable = 'button:not(:disabled),a[href],input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]';
@@ -19,6 +20,7 @@ export function StellarActionMenu({id, label, anchorRef, actions, onClose, initi
   id: string; label: string; anchorRef: RefObject<HTMLButtonElement | null>;
   actions: readonly StellarMenuAction[]; onClose: () => void; initialFocus?: 'first' | 'last';
 }) {
+  const surface=useStudioSurface();
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
   const closing = useRef(false);
@@ -98,7 +100,7 @@ export function StellarActionMenu({id, label, anchorRef, actions, onClose, initi
   }, [positioned, initialFocus]);
   useLayoutEffect(() => {placement.current?.();});
 
-  return createPortal(<div id={id} ref={panel} className="st-action-menu" role="menu" aria-label={label}
+  return createPortal(<div {...surface} id={id} ref={panel} className="st-action-menu" role="menu" aria-label={label}
     style={{top:position?.top || 0,left:position?.left || 0,maxHeight:position?.maxHeight,maxWidth:position?.maxWidth,visibility:position ? 'visible' : 'hidden'}}
     onKeyDown={event => {
       const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];

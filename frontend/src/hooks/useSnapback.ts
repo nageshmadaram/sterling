@@ -433,10 +433,10 @@ export function useUpdateSnapback() {
       qc.invalidateQueries({ queryKey: KEY });
       qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
       qc.invalidateQueries({ queryKey: HISTORY_KEY });
-      notifyOrder({ kind: 'info', title: 'Snapback updated', message: 'Snapback settings saved.' });
+      notifyOrder({context:'settings', kind: 'info', title: 'Snapback updated', message: 'Snapback settings saved.' });
     },
     onError: (err: any) => {
-      notifyOrder({ kind: 'error', title: 'Save failed', message: err?.message || 'Could not update Snapback settings.' });
+      notifyOrder({context:'settings', kind: 'error', title: 'Save failed', message: err?.message || 'Could not update Snapback settings.' });
     },
   });
 }

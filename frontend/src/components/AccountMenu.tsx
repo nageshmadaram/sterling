@@ -10,6 +10,7 @@ import {signOutThisBrowser} from '../utils/signOut';
 import {disconnectPushDevice} from './kite/PushSettings';
 import type {AccountSection} from './stellar/StellarAccountHeading';
 import {MobileSheetPanel} from './navigation/MobileSheetPanel';
+import {useStudioSurface} from '../studio/useStudioSurface';
 
 const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string;label:string;onClick:()=>void;danger?:boolean;disabled?:boolean;trailing?:ReactNode})=>
     <button type="button" className={`am-row${danger?' am-row--danger':''}`} disabled={disabled} onClick={onClick}>
@@ -19,6 +20,7 @@ const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string
 
 
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
+  const surface=useStudioSurface();
   const dialog=useRef<HTMLDialogElement>(null);
   const sheetPanelRef=useRef<HTMLDivElement>(null);
   const returnFromProfile=useRef(false);
@@ -29,7 +31,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const lightV2=appearance.settings.preset==='lightv2' && theme==='light';
-  const stellar=appearance.settings.interfaceMode==='new';
+  const stellar=surface['data-edition']==='studio'||appearance.settings.interfaceMode==='new';
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
@@ -93,7 +95,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const initial=name.slice(0,1).toUpperCase();
   const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'SterlingHQ account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
-  return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen||delegatedOpen} aria-controls={mobileSheet&&!mediaKind&&!children?'sterling-profile-dialog':menuId} onClick={()=>{
+  return <><button {...surface} className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen||delegatedOpen} aria-controls={mobileSheet&&!mediaKind&&!children?'sterling-profile-dialog':menuId} onClick={()=>{
       // A single mobile ProfileMenu portal owns Account -> Profile -> Security
       // and browser Back. Do not mount a second native dialog over it.
       // Media retains its legacy menu until its player-specific actions have
@@ -110,7 +112,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       setMenuOpen(true);
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{initial}</span>}</button>
-    <dialog id={menuId} ref={dialog} className={`account-menu sdl-account${mobileSheet?' sterling-account-sheet-modal':''}`} aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+    <dialog {...surface} id={menuId} ref={dialog} className={`account-menu sdl-account${mobileSheet?' sterling-account-sheet-modal':''}`} aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="expanded"
         className="account-menu-content" label="account menu" onDismiss={close}>
         {!mobileSheet&&<span className="am-grab" aria-hidden="true" />}

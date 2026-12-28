@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {useEditionStore} from '../../../studio/editionStore';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TodoPane, type TodoItem } from '../TodoPane';
 import { NAV_OPTIONS, normalizeExperienceOptions, orderedNavigation } from '../../../store/useExperienceOptions';
@@ -26,7 +27,7 @@ beforeEach(() => {
   api.post.mockImplementation(async (_p: string, body: Partial<TodoItem>) => { const created = item({ id: 'n', source: 'user', ...body }); items = [...items, created]; return created; });
   api.patch.mockImplementation(async (path: string, body: Partial<TodoItem>) => { const id = path.split('/').pop(); items = items.map(i => (i.id === id ? { ...i, ...body } : i)); return items.find(i => i.id === id); });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); useEditionStore.getState().clear(); vi.clearAllMocks(); });
 
 describe('To-do pane', () => {
   it('groups by topic, then by status in working order, and marks who added each item', async () => {
@@ -85,4 +86,23 @@ describe('To-do navigation', () => {
     const order = orderedNavigation(NAV_OPTIONS.map(([id]) => ({ id })), options).map(i => i.id);
     expect(order.slice(order.indexOf('changelog'), order.indexOf('changelog') + 3)).toEqual(['changelog', 'todo', 'pr-report']);
   });
+});
+
+it('keeps an unsaved composer and its input owner through Studio and Current changes',async()=>{
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));show();await screen.findByText('Draw icons');
+  const summary=screen.getByText('Add a to-do',{selector:'summary'}),disclosure=summary.closest('details')!;
+  act(()=>{disclosure.open=true;fireEvent(disclosure,new Event('toggle'));});
+  const title=screen.getByRole('textbox',{name:'New to-do'});fireEvent.change(title,{target:{value:'Keep my local draft'}});
+  act(()=>useEditionStore.getState().clear());expect(screen.getByRole('textbox',{name:'New to-do'})).toBe(title);expect(title).toHaveValue('Keep my local draft');
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));expect(screen.getByRole('textbox',{name:'New to-do'})).toBe(title);expect(title).toHaveValue('Keep my local draft');expect(api.post).not.toHaveBeenCalled();
+});
+
+it('keeps an unsaved task edit when the same source owner changes interface edition',async()=>{
+  show();await screen.findByText('Draw icons');fireEvent.click(screen.getByRole('button',{name:'Draw icons'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Title'}),{target:{value:'Unsubmitted task edit'}});
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+  expect(within(screen.getByRole('dialog',{name:'Edit task'})).getByRole('textbox',{name:'Title'})).toHaveValue('Unsubmitted task edit');
+  act(()=>useEditionStore.getState().clear());expect(screen.queryByRole('dialog',{name:'Edit task'})).toBeNull();expect(screen.getByRole('textbox',{name:'Title'})).toHaveValue('Unsubmitted task edit');
+  act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+  fireEvent.click(within(screen.getByRole('dialog',{name:'Edit task'})).getByRole('button',{name:'Cancel'}));expect(screen.queryByRole('dialog',{name:'Edit task'})).toBeNull();expect(api.patch).not.toHaveBeenCalled();
 });

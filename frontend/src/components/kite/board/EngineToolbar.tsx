@@ -22,6 +22,7 @@
  *   [ search ................. ] [ filters ] [ engine-specific controls ]
  */
 import React from 'react';
+import {useEditionStore} from '../../../studio/editionStore';
 import { k, tint } from '../../../styles/kiteUI';
 import { ENGINE_LABEL, type EngineId } from './boardTypes';
 import { Tip } from '../InfoTooltip';
@@ -68,8 +69,15 @@ export function EngineTabs({ tabs, active, onSelect, afterSupertrend, trailingTa
   trailingTab?: React.ReactNode;
 }) {
   const stellar = useStellarTheme();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const tabsRef=React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(()=>{
+    if(!studio)return;
+    const list=tabsRef.current,selected=list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if(list&&selected){const left=selected.offsetLeft-list.offsetLeft;list.scrollLeft=Math.max(0,left-(list.clientWidth-selected.offsetWidth)/2);}
+  },[active,studio]);
   return (
-    <div role="tablist" aria-label="Signal engine" style={{ display: 'flex', flex: 1, minWidth: 0 }}>
+    <div ref={tabsRef} role="tablist" aria-label="Signal engine" style={{ display: 'flex', flex: 1, minWidth: 0 }}>
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (
@@ -94,7 +102,7 @@ export function EngineTabs({ tabs, active, onSelect, afterSupertrend, trailingTa
               <StateDot running={tab.running} live={tab.live} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{stellar ? ENGINE_LABEL[tab.id] : ENGINE_LABEL[tab.id].toUpperCase()}</span>
               {tab.running && tab.live > 0 && (
-                <span style={{
+                <span className="su-engine-tab-count" style={{
                   fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),
                   border: `1px solid ${tint(k.green, 35)}`, borderRadius: 8, padding: '0 4px', minWidth: 14, textAlign: 'center',
                 }}>

@@ -1,3 +1,5 @@
+import {ArcOverview} from '../../studio/previewParity/PreviewLayout';
+import {useEditionStore} from '../../studio/editionStore';
 import {useMemo, useState} from 'react';
 import {useKiteStatus, useKiteMargins, useKiteHoldings, useKitePositions, useKiteQuote, useKiteIPOs, useKiteCorporateActions} from '../../hooks/useKite';
 import {useCandles} from '../../hooks/useCandles';
@@ -22,13 +24,15 @@ function Metric({label, value, state, tone = 'neutral', currency = true}: {label
   return <section className="st-metric" aria-label={label}><span className="st-micro">{label}</span>{state === 'loading' ? <StellarSkeleton lines={1}/> : <strong className="st-number" data-tone={tone}>{stellarNumber(state === 'offline' || state === 'unavailable' ? null : value, currency)}</strong>}{badge && <StellarBadge tone="warning">{badge}</StellarBadge>}</section>;
 }
 function SourceState({state, label, retry}: {state: DashboardState; label: string; retry: () => unknown}) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   if (state === 'loading') return <StellarSkeleton/>;
-  if (state === 'offline') return <StellarEmpty icon="connect" title={`Connect to see ${label}`} detail="No broker values are confirmed for this book." action={<button type="button" className="st-button" onClick={() => open('connect')}>Connect<Glyph name="arrow-right" size={14}/></button>}/>;
-  if (state === 'unavailable') return <StellarEmpty title={`${label.charAt(0).toUpperCase() + label.slice(1)} unavailable`} detail="Missing values are not treated as zero." action={<button type="button" className="st-button" onClick={retry}>Retry<Glyph name="refresh" size={14}/></button>}/>;
-  return state === 'stale' ? <p className="st-inline-warning" role="status"><Glyph name="alert" size={15}/>This snapshot is no longer confirmed fresh. Cached data remains visible.</p> : null;
+  if (state === 'offline') return <StellarEmpty icon="connect" title={`Connect to see ${label}`} detail={studio?"Broker data is unavailable.":"No broker values are confirmed for this book."} action={<button type="button" className="st-button" onClick={() => open('connect')}>Connect<Glyph name="arrow-right" size={14}/></button>}/>;
+  if (state === 'unavailable') return <StellarEmpty title={`${label.charAt(0).toUpperCase() + label.slice(1)} unavailable`} detail={studio?"No data received.":"Missing values are not treated as zero."} action={<button type="button" className="st-button" onClick={retry}>Retry<Glyph name="refresh" size={14}/></button>}/>;
+  return state === 'stale' ? <p className="st-inline-warning" role="status"><Glyph name="alert" size={15}/>{studio?'Saved data · freshness unconfirmed':'This snapshot is no longer confirmed fresh. Cached data remains visible.'}</p> : null;
 }
 
 export function StellarMarketHistory() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const history = useCandles('NSE:NIFTY 50', 'D', 260);
   const [range, setRange] = useState<'1m' | '3m' | '1y'>('3m');
   const [hover, setHover] = useState<number | null>(null);
@@ -54,22 +58,27 @@ export function StellarMarketHistory() {
   const points = data.map((row,index) => `${(index / Math.max(1,data.length - 1) * 584 + 8).toFixed(2)},${(162 - (row.value - low) / spread * 144).toFixed(2)}`).join(' ');
   const date = (time: number) => new Date(time * 1000).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
   return <StellarCard title="NIFTY 50" className="st-dashboard-history" action={<label className="st-inline-select-label"><span className="st-sr-only">Chart period</span><select className="st-inline-select" aria-label="Chart period" value={range} onChange={event => {setRange(event.currentTarget.value as '1m' | '3m' | '1y');setHover(null);}}><option value="1m">1 month</option><option value="3m">3 months</option><option value="1y">1 year</option></select></label>}>
-    {history.isLoading ? <StellarSkeleton lines={5}/> : !data.length ? <StellarEmpty icon="chart" title="Market history unavailable" detail="The daily feed has not returned any prices. No chart is inferred." action={<button type="button" className="st-button" onClick={() => void history.refetch()}>Retry history</button>}/> : <>
-      {stale && <p className="st-inline-warning" role="status">Stored history snapshot. The feed could not confirm fresh history.</p>}
+    {history.isLoading ? <StellarSkeleton lines={5}/> : !data.length ? <StellarEmpty icon="chart" title="Market history unavailable" detail={studio?"No history received.":"The daily feed has not returned any prices. No chart is inferred."} action={<button type="button" className="st-button" onClick={() => void history.refetch()}>Retry history</button>}/> : <>
+      {stale && <p className="st-inline-warning" role="status">{studio?'Saved history · freshness unconfirmed':'Stored history snapshot. The feed could not confirm fresh history.'}</p>}
       <div className="st-chart-summary"><div><strong className="st-number">{stellarNumber(selected?.value ?? null)}</strong><span>{selected ? date(selected.time) : ''}</span></div><StellarBadge tone={toneOf(change)}>{change === null ? 'Change unavailable' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</StellarBadge></div>
-      <div className="st-history-plot" role="img" aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.`}>
-        <svg viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
+      <div className={`st-history-plot${studio?' chartbox':''}`} role={studio?'group':'img'} tabIndex={studio?0:undefined} aria-roledescription={studio?'interactive chart':undefined} aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.${studio?' Use arrow keys, Home or End to inspect values. Escape returns to the latest observation.':''}`} onKeyDown={event=>{
+        if(!studio||event.ctrlKey||event.altKey||event.metaKey||!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(event.key))return;
+        event.preventDefault();const current=hover??data.length-1;
+        setHover(event.key==='Escape'?null:event.key==='Home'?0:event.key==='End'?data.length-1:Math.max(0,Math.min(data.length-1,current+(event.key==='ArrowLeft'?-1:1))));
+      }}>
+        <svg aria-hidden={studio||undefined} viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
           {[18,66,114,162].map(y => <line key={y} x1="0" x2="600" y1={y} y2={y} className="st-chart-grid"/>)}
           <polygon points={`8,178 ${points} 592,178`} className="st-chart-area"/>
           <polyline points={points} className="st-chart-line"/>
           {hover !== null && data[hover] && <line x1={hover / Math.max(1,data.length - 1) * 584 + 8} x2={hover / Math.max(1,data.length - 1) * 584 + 8} y1="12" y2="178" className="st-chart-crosshair"/>}
-        </svg><span className="st-chart-high">{stellarNumber(high)}</span><span className="st-chart-low">{stellarNumber(low)}</span>
+        </svg><span className="st-chart-high">{stellarNumber(high)}</span><span className="st-chart-low">{stellarNumber(low)}</span><span className="st-sr-only" role="status" aria-live="polite">{studio&&hover!==null&&selected?`${date(selected.time)}: ${stellarNumber(selected.value)}`:''}</span>
       </div><div className="st-chart-axis"><span>{first && date(first.time)}</span><span>{last && date(last.time)}</span></div>
     </>}
   </StellarCard>;
 }
 
 export function StellarDashboard() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const status = useKiteStatus();
   const connected = !status.isError && status.data?.connected === true;
   const margins = useKiteMargins(connected);
@@ -112,10 +121,19 @@ export function StellarDashboard() {
   const safetyExpired = safety.data?.available === true && safety.dataUpdatedAt > 0 && !safetyFresh;
   const events = [...(Array.isArray(ipos.data) ? ipos.data : []).map(item => ({item,kind:'IPO'})),...(Array.isArray(actions.data) ? actions.data : []).map(item => ({item,kind:'Corporate action'}))].slice(0,5);
   const marketState = activityFresh && !activity.isError ? activity.data?.market_open : undefined;
-  return <div className="st-dashboard" aria-label="Account overview" aria-busy={status.isLoading}>
+  return <div className="st-dashboard" data-studio-preview={studio?'v1':undefined} aria-label="Account overview" aria-busy={status.isLoading}>
     {(!connected || !brokerFresh) && <div className="st-connection-notice" role="status"><span>{status.isLoading ? 'Checking broker connection' : status.isError || !brokerFresh ? 'Broker connection unverified' : status.data?.transient ? 'Broker check unavailable' : 'Broker not connected'}</span><button type="button" className="st-button" onClick={() => open('connect')}>Connect</button></div>}
-    <div className="st-metric-strip"><Metric label="Available margin" value={available} state={marginState}/><Metric label="Holdings value" value={totals.current} state={holdState}/><Metric label="Open position P&L" value={pnl} tone={toneOf(pnl)} state={positionState}/></div>
-    <div className="st-dashboard-grid st-dashboard-primary">
+    {studio ? <ArcOverview metricsOnly
+      funds={{label:'Available funds',value:stellarNumber(marginState==='ready'||marginState==='stale'?available:null,true),open:()=>open('more')}}
+      used={stellarNumber(marginState==='ready'||marginState==='stale'?used:null,true)}
+      balanceLabel="Opening balance"
+      balance={stellarNumber(marginState==='ready'||marginState==='stale'?finiteValue(margins.data?.equity?.available?.opening_balance):null,true)}
+      day={{label:'Open position P&L',value:stellarNumber(positionState==='ready'||positionState==='stale'?pnl:null,true),open:()=>open('positions')}}
+      dayIcon={<Glyph name="chart" size={20}/>} sparkline={<span>{positionState==='ready'?'Broker snapshot':positionState}</span>}
+      holdings={{label:'Holdings',value:stellarNumber(holdState==='ready'||holdState==='stale'?totals.current:null,true),open:()=>open('holdings')}}
+      holdingsIcon={<Glyph name="holdings" size={20}/>} holdingsSummary={holdState==='ready'?`${holdingsRows.length} holdings`:holdState}
+      portfolio={null} watchlist={null} signals={null}/>:<div className="st-metric-strip"><Metric label="Available margin" value={available} state={marginState}/><Metric label="Holdings value" value={totals.current} state={holdState}/><Metric label="Open position P&L" value={pnl} tone={toneOf(pnl)} state={positionState}/></div>}
+    <div data-studio-preserve className={`st-dashboard-grid st-dashboard-primary${studio?' grid':''}`} >
       <StellarMarketHistory/>
       <StellarCard title="Portfolio" className="st-portfolio-snapshot" action={stateBadge(holdState)}>
         <SourceState state={holdState} label="holdings" retry={() => holdings.refetch()}/>
@@ -131,7 +149,7 @@ export function StellarDashboard() {
         ].map(row => <div key={row.label}><span>{row.label}</span><StellarBadge tone={row.tone as StellarTone}>{row.value}</StellarBadge></div>)}</div>
       </StellarCard>
     </div>
-    <details className="st-dashboard-more">
+    <details data-studio-preserve className="st-dashboard-more">
       <summary>More account and market data</summary>
       <div className="st-dashboard-grid st-dashboard-secondary">
       <StellarCard title="Capital allocation" action={<StellarInfo label="About capital allocation">Margin usage is used margin divided by available plus used margin. Missing components remain unavailable.</StellarInfo>}>

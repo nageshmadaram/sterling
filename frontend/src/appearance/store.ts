@@ -132,7 +132,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   root.dataset.interfaceMode = settings.interfaceMode;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
-  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay','st-custom-accent']) root.style.removeProperty(`--${name}`);
+  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay','st-custom-accent']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
   const europeOutsideKite = candidate?.id === 'europe' && workspace !== 'kite';
@@ -197,7 +197,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     }
   }
   const font = settings.font === 'preset' ? p?.font ?? 'inter' : settings.font;
-  put('app-font',FONTS[font]); put('k-font',FONTS[font]);
+  put('app-font',FONTS[font]); put('k-font',FONTS[font]); put('appearance-font',FONTS[font]);
   put('appearance-radius', `${settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p?.radius ?? 9}px`);
   root.dispatchEvent(new Event('sterling-appearance-change'));
 }

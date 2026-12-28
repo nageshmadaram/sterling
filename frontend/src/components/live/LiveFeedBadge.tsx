@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 import { useFeedHealth } from '../../hooks/useFeedHealth';
 import { reconnectLiveFeed, streamLastActivityAt } from '../../hooks/useKiteLiveTicks';
 import { Button, Toast, ToastStack, type ToastTone } from '../../sdl/components';
@@ -18,6 +19,7 @@ export const RECOVERED_MS = 2_500;
  */
 export function LiveFeedBadge() {
   const health = useFeedHealth();
+  const surface=useStudioSurface();
   const [dismissed, setDismissed] = useState(false);
   const [recovered, setRecovered] = useState(false);
   const shown = useRef(false);
@@ -44,7 +46,7 @@ export function LiveFeedBadge() {
   const canRetry = health.level === 'down' || health.level === 'stale';
 
   return createPortal(
-    <ToastStack label="Live data status" placement="top">
+    <ToastStack {...surface} className="su-feed-status" label="Live data status" placement="top">
       <Toast
         className="sdl-toast--pill live-feed-notice"
         data-testid="live-feed-badge"

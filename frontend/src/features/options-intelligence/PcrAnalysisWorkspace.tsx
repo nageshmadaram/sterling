@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {useEditionStore} from '../../studio/editionStore';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {useKiteResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
@@ -8,6 +9,7 @@ import {freshResearchSourceTime,indiaMarketDate,isResearchFuturesMaster,futuresU
 
 /** Extended PCR's tools share its compact shell, without the legacy futures workspace. */
 export function PcrAnalysisWorkspace({account}:{account:string}){
+ const studio=useEditionStore(s=>s.pref.edition==='studio');
  const exchanges=useKiteExchanges(),[underlying,setUnderlying]=useState('NIFTY 50'),[venue,setVenue]=useState<DerivativesExchange>('NFO');
  const [requested,setRequested]=useState(''),[discover,setDiscover]=useState(false),[expiryChoice,setExpiryChoice]=useState(''),[clock,setClock]=useState(Date.now);
  const binding=JSON.stringify([account,venue,underlying]),enabled=exchanges.includes(venue),valid=/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
@@ -27,7 +29,7 @@ export function PcrAnalysisWorkspace({account}:{account:string}){
    <label>Underlying<input aria-label="PCR analysis underlying" list="pcr-analysis-underlyings" value={underlying} maxLength={50} onChange={e=>{setUnderlying(e.target.value.toUpperCase());setExpiryChoice('');}}/></label>
    <datalist id="pcr-analysis-underlyings">{universe.items.map(x=><option key={x.key} value={x.underlying}>{x.exchange}</option>)}</datalist>
    <label>Exchange<select aria-label="PCR analysis exchange" value={venue} onChange={e=>{setVenue(e.target.value as DerivativesExchange);setExpiryChoice('');}}>{(['NFO','BFO'] as const).map(v=><option key={v} value={v} disabled={!exchanges.includes(v)}>{v}</option>)}</select></label>
-   <button type="submit" disabled={!valid||!enabled||chainQuery.isFetching}>{chainQuery.isFetching?'Fetching…':'Fetch latest Kite data'}</button>
+   <button type="submit" disabled={!valid||!enabled||chainQuery.isFetching}>{chainQuery.isFetching?(studio?'Loading…':'Fetching…'):(studio?'Load snapshot':'Fetch latest Kite data')}</button>
    {chain&&<label>Expiry<select aria-label="PCR analysis expiry" value={expiry} onChange={e=>setExpiryChoice(e.target.value)}>{chain.expiries?.map(x=><option key={x.date} value={x.date}>{x.date}</option>)}</select></label>}
   </form>
   {!enabled&&<p role="status">This exchange is disabled in Exchange Filters.</p>}

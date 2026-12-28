@@ -1,0 +1,58 @@
+[data-edition="studio"]:is(.st-modal-backdrop,.cdlg-overlay,.appearance-modal,.rd-overlay,.kite-sheet-backdrop){background:var(--su-scrim)!important;backdrop-filter:var(--su-backdrop)}
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel){background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:24px!important;box-shadow:var(--su-dialog)!important;font:400 1rem/1.5 var(--su-font);max-width:calc(100vw - 40px);max-height:88dvh;min-width:0}
+[data-edition="studio"] .cdlg-panel{width:min(420px,calc(100vw - 32px));padding:24px!important}
+[data-edition="studio"] .st-trade-dialog{width:min(560px,calc(100vw - 40px));overflow:auto}
+[data-edition="studio"] .rd-modal{width:min(760px,calc(100vw - 40px));overflow:auto}
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel) :is(button,input:not([type=checkbox]):not([type=radio]):not([type=range]),select){min-height:44px}
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel) :is(input,select,textarea){background:var(--su-paper);color:var(--su-ink);border-color:var(--su-control);font-size:1rem;border-radius:12px}
+[data-edition="studio"] :is(.st-dialog,.rd-modal,.kite-sheet-panel)>header{padding:20px;gap:12px;border-color:var(--su-edge);background:var(--su-paper);color:var(--su-ink)}
+[data-edition="studio"] :is(.cdlg-title,.st-dialog h2,.rd-modal-title,.kite-sheet-panel h2){font-size:1.375rem;line-height:1.75rem;letter-spacing:-.025em;color:var(--su-ink)}
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel) :focus-visible{outline:3px solid var(--su-focus);outline-offset:3px}
+@media(max-width:600px){[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.profile-panel,.rd-modal,.kite-sheet-panel){width:100%!important;max-width:100%!important;border-radius:28px 28px 0 0!important;max-height:92dvh;padding-bottom:env(safe-area-inset-bottom)}[data-edition="studio"].st-dialog-backdrop{align-items:flex-end!important;padding:0!important}}
+
+[data-edition="studio"] .kite-sheet-panel .kite-sheet-header{display:flex;flex-wrap:wrap!important;gap:12px!important;background:var(--su-paper)!important;color:var(--su-ink)!important}
+[data-edition="studio"] .kite-sheet-header h2{flex:1 0 100%;margin:0}
+[data-edition="studio"] .kite-sheet-panel .kite-sheet-header-actions{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
+[data-edition="studio"].sterling-media-quick-actions{--media-search-bg:var(--su-canvas);--media-search-bar:var(--su-paper);--media-search-text:var(--su-ink);--media-search-muted:var(--su-muted);--media-search-hover:var(--su-hover);--media-search-focus:var(--su-focus)}
+[data-edition="studio"].sterling-mobile-search-overlay{background:var(--su-canvas);color:var(--su-ink)}
+[data-edition="studio"].sterling-media-quick-actions :is(.sterling-media-expanded-search,.sterling-media-suggestions,.sterling-media-settings-popover){background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:24px!important}
+[data-edition="studio"].su-instrument-menu{background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:18px!important;padding:8px!important;box-shadow:var(--su-float)!important}
+[data-edition="studio"].su-instrument-menu button{min-height:44px;color:var(--su-ink);border-radius:12px}
+[data-edition="studio"].st-action-menu{background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:18px!important;padding:8px!important;box-shadow:var(--su-float)!important;font:400 14px/1.45 var(--su-font)}
+[data-edition="studio"].st-action-menu button{min-height:44px;color:var(--su-ink);border-radius:12px}
+[data-edition="studio"] .st-command{background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:24px!important;box-shadow:var(--su-dialog)!important;width:min(760px,calc(100vw - 32px));font:400 15px/1.45 var(--su-font)}
+[data-edition="studio"] :is(.st-command-search,.st-command footer){background:var(--su-paper)!important;color:var(--su-muted);border-color:var(--su-edge);padding:16px 22px}
+[data-edition="studio"] .st-command input{color:var(--su-ink);min-height:44px;font:400 16px/1.45 var(--su-font)}
+[data-edition="studio"] .st-command-option{border-radius:16px;min-height:56px;padding:12px 16px;color:var(--su-ink)}
+[data-edition="studio"] .st-command-option[aria-selected="true"]{background:var(--su-hover)}
+[data-edition="studio"] :is(.st-command-group,.st-command small){color:var(--su-muted)}
+[data-edition="studio"].sterling-order-ticket{--k-bg:var(--su-paper);--k-surface:var(--su-well);--k-border:var(--su-edge);--k-text:var(--su-ink);--k-dim:var(--su-muted);font-family:var(--su-font)!important}
+[data-edition="studio"] .su-order-card{background:var(--su-paper)!important;color:var(--su-ink);border:1px solid var(--su-edge);border-radius:24px!important;box-shadow:var(--su-dialog)!important}
+[data-edition="studio"].sterling-order-ticket :is(input:not([type=checkbox]):not([type=radio]),select){font-size:16px!important;min-height:44px;color:var(--su-ink)}
+[data-edition="studio"].sterling-order-ticket :focus-visible{outline:3px solid var(--su-focus)!important;outline-offset:2px}
+[data-edition="studio"].account-menu-trigger{width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;flex:none;padding:0!important;display:grid!important;place-items:center;border:0!important;border-radius:50%!important;background:#dcd6ff!important;color:#242037!important;font:700 14px/1.45 var(--su-font)!important;overflow:hidden;box-shadow:none!important}
+[data-edition="studio"].account-menu-trigger>span{width:auto!important;height:auto!important;padding:0!important;background:transparent!important;color:inherit!important;letter-spacing:normal;font:inherit}
+[data-edition="studio"].account-menu-trigger img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+[data-edition="studio"].account-menu{background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:24px!important;box-shadow:var(--su-dialog)!important;font:400 15px/1.45 var(--su-font)}
+[data-edition="studio"].account-menu::backdrop{background:var(--su-scrim);backdrop-filter:var(--su-backdrop)}
+[data-edition="studio"].account-menu :is(.am-head,.am-section,.account-menu-content){background:var(--su-paper)!important;color:var(--su-ink)!important;border-color:var(--su-edge)!important}
+[data-edition="studio"].account-menu .am-row{min-height:44px;color:var(--su-ink);border-radius:14px;font:600 14px/1.45 var(--su-font)}
+[data-edition="studio"].account-menu :is(.am-label,.am-note,.am-identity small){color:var(--su-muted)}
+[data-edition="studio"].sterling-media-quick-actions[data-media-theme]{--media-search-bg:var(--su-paper)!important;--media-search-bar:var(--su-well)!important;--media-search-text:var(--su-ink)!important;--media-search-muted:var(--su-muted)!important;--media-search-focus:var(--su-focus)!important;--media-search-hover:var(--su-hover)!important;--media-search-border:var(--su-edge)!important;--media-search-action:var(--su-well)!important;background:transparent!important;color:var(--su-ink)!important}
+.stellar-app[data-studio-preview="v1"] .su-media-toolbar{flex:none}
+.stellar-app[data-studio-preview="v1"] .su-media-toolbar>.sterling-media-quick-actions{display:flex;flex-wrap:nowrap;align-items:center;position:relative;gap:0;flex:none}
+.stellar-app[data-studio-preview="v1"] .su-media-toolbar .sterling-media-icon-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:30px!important;padding:10px;background:transparent!important;color:var(--su-ink)!important}
+[data-edition="studio"].sterling-media-quick-actions :is(.sterling-media-expanded-search,.sterling-media-settings-popover,.sterling-media-suggestions){border-radius:24px!important;border-color:var(--su-edge)!important}
+@container(max-width:700px){.stellar-app[data-studio-preview="v1"]:is([data-workspace="tv"],[data-workspace="radio"])>header>.tools>button[aria-label="All screens"]{display:none}}
+/* Native form owners keep their fields and trading semantics inside the preview dialog. */
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"]{font:400 15px/1.45 var(--su-font)}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] h3{font:700 21px/1.45 var(--su-font)!important;letter-spacing:-.65px}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] label{font:400 14px/1.45 var(--su-font)!important;color:var(--su-muted)}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){border-radius:12px!important;border-color:var(--su-control)!important;background:var(--su-well)!important;color:var(--su-ink)!important;font:400 16px/1.45 var(--su-font)!important;min-height:46px;padding:10px 14px!important}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] button{min-height:44px;border-radius:30px!important;font:600 14px/1.45 var(--su-font)!important;padding:10px 15px!important}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] [aria-label="Close dialog"]{min-width:44px;width:44px;height:44px;padding:10px!important;font-size:20px!important}
+[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"] :focus-visible{outline:3px solid var(--su-focus)!important;outline-offset:2px}
+@media(max-width:600px){[data-edition="studio"].st-modal-backdrop.st-dialog-backdrop{padding:0!important;align-items:flex-end!important}[data-edition="studio"].st-modal-backdrop>.st-trade-dialog[role="dialog"]{width:100%!important;max-width:100%!important;margin:0;border-radius:28px 28px 0 0!important;max-height:92dvh}}
+
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel){border:0!important;font:400 15px/1.5 var(--su-font)}
+[data-edition="studio"] :is(.st-trade-dialog,.st-dialog,.cdlg-panel,.profile-panel,.rd-modal,.kite-sheet-panel) :is(h2,h3){font-weight:600!important}

@@ -1,3 +1,6 @@
+import {useStudioChartChrome} from '../../studio/arc/chartOptions';
+import {StudioChartPopover} from '../../studio/arc/StudioChartPopover';
+import {useEditionStore} from '../../studio/editionStore';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TradingViewKiteChart as LegacyTradingViewKiteChart } from './TradingViewKiteChartLegacy';
 import { useKiteQuote } from '../../hooks/useKite';
@@ -91,6 +94,8 @@ function studyLabel(key: string, params: Record<string, any>) {
 }
 
 export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const [moreMenu,setMoreMenu]=useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const reactId = useId();
   const contextId = useMemo(() => `kite-chart-${reactId.replace(/:/g, '')}`, [reactId]);
@@ -105,6 +110,8 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
   const [localDark, setLocalDark] = useState(!!props.isDark);
   const [clock, setClock] = useState(() => Date.now());
   const effectiveDark = props.onIsDarkChange ? !!props.isDark : localDark;
+  const fallbackChrome=useMemo(()=>props.neutralTheme||{bg:effectiveDark?'#131722':'#fff',surface:effectiveDark?'#1e222d':'#fff',surfaceHover:effectiveDark?'#2a2e39':'#f4f6f8',border:effectiveDark?'#2a2e39':'#e8ebee',text:effectiveDark?'#d1d4dc':'#30343b',dim:effectiveDark?'#a7abb7':'#6f7680'},[props.neutralTheme,effectiveDark]);
+  const wrapperChrome=useStudioChartChrome(sectionRef,fallbackChrome);
   const selectedChartStyle: ChartStyle = props.isHA ? 'heikin-ashi' : chartType === 'candles' ? 'regular' : chartType;
   const selectedChartStyleMeta = CHART_STYLES.find((option) => option.value === selectedChartStyle) || CHART_STYLES[0];
 
@@ -232,6 +239,8 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
     button?.click();
   };
 
+  const fromMore=(action:()=>void)=>{setMoreMenu(false);requestAnimationFrame(()=>{sectionRef.current?.querySelector<HTMLElement>('[aria-label="More chart controls"]')?.focus();action();});};
+
   const changeChartStyle = (next: ChartStyle) => {
     const option = CHART_STYLES.find((candidate) => candidate.value === next);
     if (!option) return;
@@ -277,15 +286,15 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
     <section
       ref={sectionRef}
       className={`sterling-zerodha-chart${effectiveDark ? ' is-dark' : ''}${advancedOpen ? ' show-advanced' : ''}`}
-      style={{ height: props.height ?? '100%', ...(props.neutralTheme ? {
-        '--chart-bg':props.neutralTheme.bg,
-        '--chart-surface':props.neutralTheme.surface,
-        '--chart-border':props.neutralTheme.border,
-        '--chart-text':props.neutralTheme.text,
-        '--chart-muted':props.neutralTheme.dim,
-        '--chart-faint':props.neutralTheme.dim,
-        '--chart-hover':props.neutralTheme.surfaceHover ?? props.neutralTheme.surface,
-        '--chart-active':props.neutralTheme.surfaceHover ?? props.neutralTheme.surface,
+      style={{ height: props.height ?? '100%', ...(studio||props.neutralTheme ? {
+        '--chart-bg':wrapperChrome.bg,
+        '--chart-surface':wrapperChrome.surface,
+        '--chart-border':wrapperChrome.border,
+        '--chart-text':wrapperChrome.text,
+        '--chart-muted':wrapperChrome.dim,
+        '--chart-faint':wrapperChrome.dim,
+        '--chart-hover':wrapperChrome.surfaceHover ?? wrapperChrome.surface,
+        '--chart-active':wrapperChrome.surfaceHover ?? wrapperChrome.surface,
         fontFamily:'var(--app-font, system-ui)',
         fontVariantNumeric:'tabular-nums',
       } : {}) } as React.CSSProperties}
@@ -298,14 +307,14 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
         <ToolButton title="Compare symbol" onClick={() => clickLegacy('compare')}><Icon name="plus"/></ToolButton>
         <div className="zk-menu-host">
           <ToolButton title="Timeframe" active={timeMenu} onClick={() => { setTimeMenu((open) => !open); setChartStyleMenu(false); setIndicatorMenu(false); }}><span className="zk-tf">{props.tf}</span></ToolButton>
-          {timeMenu && <div className="zk-popover zk-timeframes">{TIMEFRAMES.map((tf) => <button key={tf} type="button" className={props.tf === tf ? 'is-selected' : undefined} onClick={() => { props.onTfChange?.(tf); setTimeMenu(false); }}>{tf}</button>)}</div>}
+          {timeMenu && <StudioChartPopover title="Timeframe" onClose={()=>setTimeMenu(false)} className="zk-popover zk-timeframes">{TIMEFRAMES.map((tf) => <button key={tf} type="button" aria-pressed={props.tf===tf} className={props.tf === tf ? 'is-selected' : undefined} onClick={() => { props.onTfChange?.(tf); setTimeMenu(false); }}>{tf}</button>)}</StudioChartPopover>}
         </div>
         <div className="zk-menu-host zk-optional-small">
           <ToolButton title="Chart type" active={chartStyleMenu} onClick={() => { setChartStyleMenu((open) => !open); setTimeMenu(false); setIndicatorMenu(false); }}>
             <Icon name="candle"/><span className="zk-tool-label">{selectedChartStyleMeta.label}</span><span className="zk-tool-chevron"><Icon name="chevron"/></span>
           </ToolButton>
           {chartStyleMenu && (
-            <div className="zk-popover zk-chart-types" role="menu" aria-label="Chart type">
+            <StudioChartPopover title="Chart type" onClose={()=>setChartStyleMenu(false)} role="menu" className="zk-popover zk-chart-types">
               {CHART_STYLES.map((option) => {
                 const selected = selectedChartStyle === option.value;
                 return (
@@ -315,12 +324,12 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
                   </button>
                 );
               })}
-            </div>
+            </StudioChartPopover>
           )}
         </div>
         <div className="zk-menu-host">
           <ToolButton title="Indicators" active={indicatorMenu} onClick={() => { setIndicatorMenu((open) => !open); setTimeMenu(false); setChartStyleMenu(false); }}><Icon name="indicator"/><span className="zk-tool-label">Indicators</span></ToolButton>
-          {indicatorMenu && <div className="zk-popover zk-indicators">{INDICATORS.map(([key, label]) => <button key={key} type="button" className={props.activeIndicators.has(key) ? 'is-selected' : undefined} onClick={() => toggleIndicator(key)}><span className="zk-check">{props.activeIndicators.has(key) ? '✓' : ''}</span>{label}</button>)}</div>}
+          {indicatorMenu && <StudioChartPopover title="Indicators" onClose={()=>setIndicatorMenu(false)} className="zk-popover zk-indicators">{INDICATORS.map(([key, label]) => <button key={key} type="button" aria-pressed={props.activeIndicators.has(key)} className={props.activeIndicators.has(key) ? 'is-selected' : undefined} onClick={() => toggleIndicator(key)}><span className="zk-check">{props.activeIndicators.has(key) ? '✓' : ''}</span>{label}</button>)}</StudioChartPopover>}
         </div>
         <ToolButton title="Chart layout" className="zk-optional" onClick={changeLayout}><Icon name="layout"/><span className="zk-tool-label">{layout}</span></ToolButton>
         <ToolButton title="Drawing tools" className="zk-optional" onClick={() => setAdvancedOpen((open) => !open)}><Icon name="draw"/></ToolButton>
@@ -328,10 +337,20 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
         <ToolButton title="Redo" className="zk-optional" onClick={() => clickLegacy('redo')}><Icon name="redo"/></ToolButton>
         <div className="zk-toolbar-spacer"/>
         <ToolButton title="Save template" className="zk-optional" onClick={() => clickLegacy('template')}><Icon name="save"/></ToolButton>
-        <ToolButton title="Toggle theme" active={effectiveDark} onClick={toggleDark}><Icon name="theme"/></ToolButton>
+        <ToolButton className="zk-theme-control" title="Toggle theme" active={effectiveDark} onClick={toggleDark}><Icon name="theme"/></ToolButton>
         <ToolButton title="Chart settings" onClick={() => clickLegacy('chart settings', 'settings')}><Icon name="settings"/></ToolButton>
         <ToolButton title="Screenshot" className="zk-optional-small" onClick={() => clickLegacy('png', 'screenshot', 'export')}><Icon name="camera"/></ToolButton>
-        <ToolButton title="More chart controls" active={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}><Icon name="more"/></ToolButton>
+        <ToolButton title="More chart controls" active={studio?moreMenu:advancedOpen} onClick={() => studio?setMoreMenu(open=>!open):setAdvancedOpen((open) => !open)}><Icon name="more"/></ToolButton>
+        {studio&&moreMenu&&<StudioChartPopover title="Chart controls" onClose={()=>setMoreMenu(false)} className="zk-popover">
+         <button type="button" onClick={()=>fromMore(()=>{clickLegacy('indicators');})}>Indicator settings</button>
+         <button type="button" onClick={()=>fromMore(()=>{clickLegacy('template');})}>Chart templates</button>
+         <button type="button" onClick={()=>fromMore(()=>{clickLegacy('go to date','replay');})}>Go to date / Bar Replay</button>
+         <button type="button" onClick={()=>fromMore(()=>{setChartStyleMenu(true);})}>Chart type</button>
+         <button type="button" onClick={()=>fromMore(()=>{changeLayout();})}>Chart layout</button>
+         <button type="button" onClick={()=>fromMore(()=>{setAdvancedOpen(open=>!open);})}>Drawing tools</button>
+         <button type="button" onClick={()=>fromMore(()=>{toggleDark();})}>Toggle theme</button>
+         <button type="button" onClick={()=>fromMore(()=>{clickLegacy('png','screenshot','export');})}>Save chart image</button>
+        </StudioChartPopover>}
       </div>
 
       <div className="sterling-zerodha-chart__legacy">

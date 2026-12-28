@@ -101,7 +101,7 @@ export function Section({
         }}>›</span>
 
         <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', color: k.text, fontSize: 12, fontWeight: 700, lineHeight: 1.25 }}>
+          <span className="sk-section-title" style={{ display: 'block', color: k.text, fontSize: 12, fontWeight: 700, lineHeight: 1.25 }}>
             {title}
           </span>
           {description ? (
@@ -176,6 +176,10 @@ export function Field({ label, hint, badge, children, wide = false }: {
   /** Control full-width under the label (choice strips, long option rows). */
   wide?: boolean;
 }) {
+  const control=React.isValidElement<{ 'aria-label'?:string;'aria-labelledby'?:string }>(children)
+    && typeof children.type==='string' && ['input','select','textarea'].includes(children.type)
+    && !children.props['aria-label'] && !children.props['aria-labelledby']
+    ? React.cloneElement(children,{'aria-label':label}) : children;
   const hintStyle: React.CSSProperties = {
     color: k.dim,
     fontSize: 10.5,
@@ -200,7 +204,7 @@ export function Field({ label, hint, badge, children, wide = false }: {
           <span style={{ color: k.text, fontSize: 12, fontWeight: 600 }}>{label}</span>
           {badge}
         </div>
-        <div style={{ width: '100%' }}>{children}</div>
+        <div style={{ width: '100%' }}>{control}</div>
         {hint != null && hint !== '' ? <div style={hintStyle}>{hint}</div> : null}
       </div>
     );
@@ -224,7 +228,7 @@ export function Field({ label, hint, badge, children, wide = false }: {
         {badge}
       </div>
       <div style={{ justifySelf: 'end', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-        {children}
+        {control}
       </div>
       {hint != null && hint !== '' ? (
         <div style={{ gridColumn: '1 / -1', ...hintStyle }}>{hint}</div>
@@ -240,6 +244,7 @@ export function ChoiceRow<T extends string>({ value, options, onChange }: {
 }) {
   return (
     <div
+      className="sk-choice-row"
       role="group"
       style={{
         display: 'flex',
@@ -297,6 +302,7 @@ export function Switch({ checked, label, onChange, disabled = false }: {
   return (
     <button
       type="button"
+      className="sk-switch"
       role="switch"
       aria-checked={checked}
       aria-label={label}

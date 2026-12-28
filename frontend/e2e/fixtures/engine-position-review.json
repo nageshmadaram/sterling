@@ -1,0 +1,20 @@
+{
+  "symbol": "NIFTY26OCT24000CE",
+  "exchange": "NFO",
+  "token": 9001,
+  "qty": 150,
+  "lot_size": 75,
+  "entry_premium": 100,
+  "fill_price": 101,
+  "stop_premium": 118,
+  "initial_stop_premium": 90,
+  "status": "open",
+  "direction": "long",
+  "vehicle": "otm_options",
+  "underlying": "NIFTY 50",
+  "exit_reason": "",
+  "order_id": "OID1",
+  "exit_mode": "one_red",
+  "current_red_count": 0,
+  "exit_threshold": 1
+}

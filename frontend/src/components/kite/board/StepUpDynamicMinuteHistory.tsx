@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
+import {useEditionStore} from '../../../studio/editionStore';
 import './StepUpQualifiedPane.css';
 
 type Candidate={signal_id:string;key:string;symbol:string;watch_side:'CE'|'PE';qualified_at:string;ltp:number;entry:number;stop:number;target:number;outcome:string;context_state:string;context_reason:string;rank:number|null;actionable:false;live_execution:false};
@@ -29,6 +30,7 @@ async function runDay(account:string,day:string,initial:Result|undefined,signal:
 }
 
 export function StepUpDynamicMinuteHistory({account,day,connected}:{account:string;day:string;connected:boolean}){
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const client=useQueryClient();
   const q=useQuery<Result>({queryKey:cacheKey(account,day),queryFn:({signal})=>read(account,day,signal),enabled:!!account,retry:false,staleTime:5*60_000,gcTime:30*60_000,refetchOnWindowFocus:false,refetchOnReconnect:false});
   const r=valid(q.data,day)?q.data:undefined;
@@ -65,17 +67,18 @@ export function StepUpDynamicMinuteHistory({account,day,connected}:{account:stri
     {r&&Object.keys(r.errors??{}).length>0&&<details><summary>Missing candle grids</summary>{Object.entries(r.errors??{}).map(([k,v])=><div key={k}>{k} · {v}</div>)}</details>}
     {r&&Object.keys(r.unsupported??{}).length>0&&<details><summary>Unsupported ladder policies</summary>{Object.entries(r.unsupported??{}).map(([k,v])=><div key={k}>{k} · {v}</div>)}</details>}
     {report&&<>
-      <div className="stepup-qualified-levels"><span>Candidate coverage <strong>{report.candidate_covered}/{r?.supported_count}</strong></span><span>Market references <strong>{report.reference_covered}/{r?.reference_count}</strong></span><span>Underlying candidates <strong>{report.row_count}</strong></span><span>Context proxy passed <strong>{report.context_counts.QUALIFIED_PROXY??0}</strong></span></div>
+      <div className="stepup-qualified-levels"><span>Candidate coverage <strong>{report.candidate_covered}/{r?.supported_count??'—'}</strong></span><span>Market references <strong>{report.reference_covered}/{r?.reference_count??'—'}</strong></span><span>Underlying candidates <strong>{report.row_count}</strong></span><span>Context proxy passed <strong>{report.context_counts.QUALIFIED_PROXY??0}</strong></span></div>
       {report.row_cap_reached&&<p role="status">Row display cap reached. Aggregate counts include all reconstructed candidates.</p>}
       {!!Object.keys(report.replay_errors??{}).length&&<details><summary>Incomplete ladder replay · {Object.keys(report.replay_errors??{}).length} instruments</summary>{Object.entries(report.replay_errors??{}).map(([k,v])=><div key={k}>{k} · {v}</div>)}</details>}
-      <div className="stepup-controls">
+      <div className="stepup-controls su-stepup-history-controls" data-context="dynamic">
         <input className="stepup-input" type="search" aria-label="Search dynamic historical candidates" placeholder="Search symbol" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
         <select className="stepup-input" aria-label="Context outcome" value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setPage(0);}}>
           <option value="ALL">All candidates</option><option value="QUALIFIED_PROXY">Context proxy passed</option><option value="REJECTED_PROXY">Context proxy rejected</option><option value="CONTEXT_UNAVAILABLE">Context unavailable</option>
         </select>
-        {(['ALL','CE','PE'] as const).map(v=><button key={v} type="button" className="stepup-btn" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
+        {studio&&<select className="stepup-input su-stepup-history-side" aria-label="Dynamic historical side" value={side} onChange={e=>{setSide(e.target.value as typeof side);setPage(0);}}><option value="ALL">All sides</option><option value="CE">CE</option><option value="PE">PE</option></select>}
+        {(['ALL','CE','PE'] as const).map(v=><button key={v} type="button" className="stepup-btn su-stepup-history-side-button" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
       </div>
-      <div className="stepup-table-wrap"><table className="stepup-table" aria-label="Dynamic candle research candidates"><thead><tr><th>Symbol</th><th>Side/time</th><th>Close</th><th>Entry</th><th>SL</th><th>Target</th><th>Context proxy</th><th>Underlying outcome</th></tr></thead><tbody>
+      <div className="stepup-table-wrap" role="region" aria-label="Dynamic candle research table" tabIndex={0}><table className="stepup-table" aria-label="Dynamic candle research candidates"><thead><tr><th>Symbol</th><th>Side/time</th><th>Close</th><th>Entry</th><th>SL</th><th>Target</th><th>Context proxy</th><th>Underlying outcome</th></tr></thead><tbody>
         {rows.slice(current*20,(current+1)*20).map(x=><tr key={x.signal_id}><td>{x.symbol}<span className="stepup-sub">{x.key}</span></td><td className="stepup-watch-side" data-side={x.watch_side}>{x.watch_side}<span className="stepup-sub">{x.qualified_at.slice(11,19)} IST</span></td><td>{price(x.ltp)}</td><td>{price(x.entry)}</td><td>{price(x.stop)}</td><td>{price(x.target)}</td><td>{x.context_state}<span className="stepup-sub">{x.rank!=null?'#'+x.rank+' · ':''}{x.context_reason}</span></td><td>{x.outcome}</td></tr>)}
       </tbody></table></div>
       {rows.length===0&&<p className="stepup-empty">No matching candidates in the retained candle coverage; not evidence of zero live signals.</p>}

@@ -57,12 +57,12 @@ function PositionsAnalytics({ positions }: { positions: any[] }) {
       </div>
       <h4 style={{ fontSize: 13, fontWeight: 500, color: 'var(--k-text)', marginBottom: 12 }}>Per-symbol breakdown</h4>
       {positions.filter((p) => num(p.pnl) !== 0).map((p, i) => (
-        <div key={`${p.tradingsymbol}-${i}`} style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-          <div style={{ width: 160, fontSize: 12, color: 'var(--k-text)', textAlign: 'right', paddingRight: 12 }}>{p.tradingsymbol}</div>
-          <div style={{ flex: 1, background: 'var(--k-surface-hover)', height: 8 }}>
+        <div className="su-analytics-row" key={`${p.tradingsymbol}-${i}`} style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
+          <div className="su-analytics-label" style={{ width: 160, fontSize: 12, color: 'var(--k-text)', textAlign: 'right', paddingRight: 12 }}>{p.tradingsymbol}</div>
+          <div className="su-analytics-bar" aria-hidden="true" style={{ flex: 1, background: 'var(--k-surface-hover)', height: 8 }}>
             <div style={{ height: 8, background: pnlColor(num(p.pnl)), width: `${(Math.abs(num(p.pnl)) / maxAbs) * 100}%` }} />
           </div>
-          <div style={{ width: 100, fontSize: 12, color: pnlColor(num(p.pnl)), textAlign: 'right', paddingLeft: 12 }}>{inr(num(p.pnl))}</div>
+          <div className="su-analytics-value" style={{ width: 100, fontSize: 12, color: pnlColor(num(p.pnl)), textAlign: 'right', paddingLeft: 12 }}>{inr(num(p.pnl))}</div>
         </div>
       ))}
       {positions.every((p) => num(p.pnl) === 0) && <div style={{ color: 'var(--k-dim)', fontSize: 13 }}>No P&L to break down yet.</div>}

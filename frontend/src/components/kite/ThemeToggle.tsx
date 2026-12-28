@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { useTheme, useSetTheme } from '../../store/useStore';
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useAppearance} from '../../appearance/store';
 import {THEME_PRESETS} from '../../appearance/catalog';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';

@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
 import {api} from '../../utils/api';
 import {PcrBatch} from './PcrBatch';
 import {PcrFrozenStudy} from './PcrFrozenStudy';
@@ -26,6 +27,7 @@ export function PcrReplay({scope}:{scope:ReplayScope}){
   const [batchMode,setBatchMode]=useState(false);
   const [studyMode,setStudyMode]=useState(false);
   const [comparisonMode,setComparisonMode]=useState(false);
+  useArcPageTitle('pcr',studyMode?'Frozen PCR studies':comparisonMode?'Strike comparison':batchMode?'PCR batch comparison':'PCR replay');
   const [index,setIndex]=useState<Index|null>(null);
   const [start,setStart]=useState(''),[end,setEnd]=useState('');
   const [side,setSide]=useState<'call'|'put'|'dual'>('call');

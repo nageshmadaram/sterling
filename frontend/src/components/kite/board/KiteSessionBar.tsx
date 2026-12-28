@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../../studio/StudioPortal';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 /** Compact session truth; the full explanation is available on explicit opening. */

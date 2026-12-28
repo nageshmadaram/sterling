@@ -2,7 +2,7 @@ import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {toLayoutPx,layoutViewport} from '../../styles/applyViewportScale';
 import React from 'react';
 import { stamp, barCloseMs, isDayExpandedByDefault, sessionDayKey, shiftSessionDay, underlyingQuoteKey, parseTimestampMs, formatSessionDay } from './board/boardTypes';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import { k, tint } from '../../styles/kiteUI';
 import { EngineToolbar, ToolbarButton } from './board/EngineToolbar';
 import { ColumnsMenu, FilterToggle, ModeFilter } from './board/BoardFilters';
@@ -1103,7 +1103,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
                     background: k.bg, fontFamily: k.fontFamily }}>
         {/* minimal header — same chrome as the live pane */}
-        <div style={{ padding: '12px 16px 8px', borderBottom: `1px solid ${k.border}` }}>
+        <div className="su-engine-off-heading" style={{ padding: '12px 16px 8px', borderBottom: `1px solid ${k.border}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <EngineMark />
             <span style={{ fontSize: 14, color: k.text }}>SterlingHQ Kite Engine</span>
@@ -1112,7 +1112,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
           </div>
         </div>
         {/* off-state body */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center',
+        <div className="su-engine-off" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center',
                       justifyContent: 'center', gap: 20, padding: 32 }}>
           <div style={{ width: 52, height: 52, borderRadius: 26, background: k.border,
                         display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 /**
  * Display scale, in Experience settings.
  *
@@ -51,6 +52,7 @@ function useViewportReadout() {
 }
 
 export function DisplayScaleSettings() {
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const density = useDensity();
   const setDensity = useSetDensity();
   const autoFit = useAutoFitDensity();
@@ -72,6 +74,7 @@ export function DisplayScaleSettings() {
 
   return (
     <Section
+      defaultOpen={studio}
       title="Display scale"
       description="Keeps the app the same size and shape on every monitor, whatever scale factor the display reports."
       summary={summary}

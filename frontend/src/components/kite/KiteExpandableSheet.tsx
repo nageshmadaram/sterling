@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {measureSheetHeaderClearance} from '../navigation/MobileSheetPanel';
 import { Glyph } from '../../art/glyphs/Glyph';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 
 /** Keep footer and broker sheet ceilings synchronized with the actual app header.
  * The value is inherited from the backdrop for generic Kite sheets; broker
@@ -19,7 +20,7 @@ export function useKiteSheetClearance<T extends HTMLElement>(
     window.visualViewport?.addEventListener('scroll',update,{passive:true});
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(update);
     document.querySelectorAll<HTMLElement>(
-      '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
+      '.st-app-header .st-command-header,.sterling-header-row,.workspace-header,.stellar-app[data-studio-preview="v1"]>header'
     ).forEach(node=>observer?.observe(node));
     return ()=>{
       observer?.disconnect();
@@ -85,9 +86,10 @@ export const KiteSheetFrame=React.forwardRef<HTMLElement,{
   title:string; label:string; height:number; onHeightChange:(height:number)=>void;
   onClose:()=>void; closeLabel:string; actions?:React.ReactNode; children:React.ReactNode;
 }>(function KiteSheetFrame({title,label,height,onHeightChange,onClose,closeLabel,actions,children},ref){
+  const surface=useStudioSurface();
   const backdropRef=useRef<HTMLDivElement>(null);
   useKiteSheetClearance(backdropRef);
-  return <div ref={backdropRef} className="sdl-scrim sdl-scrim--drawer kite-sheet-backdrop" onMouseDown={event=>{
+  return <div {...surface} ref={backdropRef} className="sdl-scrim sdl-scrim--drawer kite-sheet-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();
   }}>
     <section ref={ref} className="sdl-surface sdl-surface--drawer kite-sheet-panel" role="dialog" aria-modal="true"

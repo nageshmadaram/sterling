@@ -25,12 +25,12 @@ export function EmaTrendTicket({ signal: initialSignal, readOnly = false }: { si
   const canReduce = !historical && !campaign.isError && Boolean(meta?.campaignId) && !meta?.pending && (signal.sizing.quantity || 0) > 0 && meta?.campaignState !== 'CLOSED';
   // Pending entry/exit orders must not disable a full close request.
   const canClose = !historical && !campaign.isError && Boolean(meta?.campaignId) && meta?.stateRevision != null && (meta?.campaignState !== 'CLOSED' || meta?.pending) && !meta?.flattenRequested;
-  return <div style={{ padding: '10px 12px', fontSize: 12, lineHeight: 1.6 }}>
+  return <div className="su-ema-ticket" style={{ padding: '10px 12px', fontSize: 12, lineHeight: 1.6 }}>
     <div><strong>PAPER · {signal.instrument.kind === 'equity' ? 'CASH EQUITY' : signal.instrument.kind === 'future' ? 'FUTURE' : 'LONG OPTION'}</strong> · {signal.instrument.exchange}:{signal.instrument.symbol}</div>
     <div>{signal.instrument.kind === 'equity' ? 'Shares' : 'Units'}: {signal.sizing.quantity ?? 'Sized by server'} · Entry: {fmtPx(signal.levels.entry)} · Stop: {fmtPx(signal.levels.trail ?? signal.levels.stop)} · Capital: {fmtMoney(signal.sizing.deployedInr)}</div>
     {signal.instrument.kind !== 'equity' && <p>Lot size: {signal.instrument.lotSize} · Expiry: {signal.instrument.expiry || 'Unavailable'} · Quantity and risk are verified by the server.</p>}
     <p style={{ margin: '5px 0' }}>{historical ? 'Historical evidence is read-only.' : signal.reason}</p>
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <div className="su-ema-ticket-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       {meta?.signalId && <button type="button" className="sb-tool" disabled={!canEnter || busy}
         onClick={() => { if (canEnter) execute.mutate({ signalId: meta.signalId!, configRevision: meta.configRevision }); }}>
         {execute.isPending ? 'Publishing paper plan…' : 'Execute paper plan'}
@@ -50,7 +50,7 @@ export function EmaTrendTicket({ signal: initialSignal, readOnly = false }: { si
           }}>{evidenceBusy ? 'Reading execution evidence…' : 'Export execution evidence'}</button>
         <button type="button" className="sb-tool" disabled={!canReduce || busy}
           onClick={() => { if (canReduce) action.mutate({ campaignId: meta.campaignId!, revision: meta.stateRevision!, action: 'reduce', percent: 25 }); }}>Reduce 25% paper</button>
-        <button type="button" className="sb-tool" disabled={!canClose || busy}
+        <button type="button" className="sb-tool su-ema-ticket-close" disabled={!canClose || busy}
           onClick={() => { if (canClose) action.mutate({ campaignId: meta.campaignId!, revision: meta.stateRevision!, action: 'close' }); }}>Close paper campaign</button>
       </>}
     </div>

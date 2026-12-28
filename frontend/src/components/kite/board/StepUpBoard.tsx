@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import {useEditionStore} from '../../../studio/editionStore';
+import {StudioOverflow} from '../../../studio/StudioOverflow';
 import { useQueryClient } from '@tanstack/react-query';
 import { Glyph } from '../../../art/glyphs/Glyph';
 import { useKiteStatus } from '../../../hooks/useKite';
@@ -73,7 +75,7 @@ function StepUpSideTable({
         <span className="stepup-panel-count">{countText}</span>
       </div>
       <div className="stepup-table-wrap">
-        <table className="stepup-table" aria-label={title}>
+        <table className="stepup-table" data-studio-records="stepup" aria-label={title}>
           <thead>
             <tr>
               <th scope="col">Indices</th>
@@ -99,7 +101,7 @@ function StepUpSideTable({
                 const sameNote = ohlSameLabel(row.open, row.high, row.low);
                 return (
                   <tr key={`${row.side_table}-${row.symbol}`}>
-                    <td>
+                    <td data-label="Instrument">
                       <button
                         type="button"
                         className="stepup-sym-btn"
@@ -112,7 +114,7 @@ function StepUpSideTable({
                         <span className="stepup-abstain" title={row.unavailable_reason}>ABSTAINED</span>
                       )}
                     </td>
-                    <td className="stepup-num">
+                    <td data-label="LTP" className="stepup-num">
                       <strong className={moveCls}>{fmtPx(row.ltp)}</strong>
                       {row.settlement_observation && (
                         <span className="stepup-sub" title="Post-close broker observation; not a signal trigger">
@@ -123,28 +125,28 @@ function StepUpSideTable({
                         {fmtPx(row.chg)} {fmtPct(row.pct_chg)}
                       </span>
                     </td>
-                    <td className={cellCls} title={row.signal_time_note ?? undefined}>
+                    <td data-label="Signal" className={cellCls} title={row.signal_time_note ?? undefined}>
                       <strong>{row.direction ?? '—'}</strong>
                       <span className="stepup-sub">{row.signal_time ?? '—'}</span>
                     </td>
-                    <td className={`${cellCls} stepup-num`}>
+                    <td data-label="Entry" className={`${cellCls} stepup-num`}>
                       <strong>{fmtPx(row.entry)}</strong>
                       <span className="stepup-sub">({fmtLevel(row.entry_level)})</span>
                     </td>
-                    <td className={`${cellCls} stepup-num`}>
+                    <td data-label="Exit" className={`${cellCls} stepup-num`}>
                       <strong>{fmtPx(row.exit)}</strong>
                       <span className="stepup-sub">({fmtLevel(row.exit_level)})</span>
                     </td>
-                    <td className="stepup-num">
+                    <td data-label="Stop" className="stepup-num">
                       <strong>{fmtPx(row.stoploss)}</strong>
                     </td>
-                    <td className="stepup-num">
+                    <td data-label="OHLC" className="stepup-num">
                       <span>O:{fmtPx(row.open)}</span>
                       <span className="stepup-sub">H:{fmtPx(row.high)}</span>
                       <span className="stepup-sub">L:{fmtPx(row.low)}</span>
                       {sameNote && <span className="stepup-sub">{sameNote}</span>}
                     </td>
-                    <td>{row.last_signal ?? '—'}</td>
+                    <td data-label="Last signal">{row.last_signal ?? '—'}</td>
                   </tr>
                 );
               })
@@ -158,6 +160,7 @@ function StepUpSideTable({
 
 /** Read-only StepUp V4 open-anchored ladder board matching ymad5new.php. */
 export function StepUpBoard({ onOpenChart }: Props) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const qc = useQueryClient();
   const isSim = useIsSimulation();
   const broker = useKiteStatus();
@@ -218,12 +221,44 @@ export function StepUpBoard({ onOpenChart }: Props) {
         ? (REASON_MESSAGES[data.reason] ?? data.reason)
         : null;
 
+  const secondaryControls=<>
+          <button
+            type="button"
+            className="stepup-btn"
+            aria-pressed={phpTheme}
+            title="Switch between SterlingHQ theme and Classic PHP high-contrast colors"
+            onClick={togglePhpTheme}
+          >
+            <Glyph name="contrast" size={12} />
+            {phpTheme ? 'Classic PHP' : 'Sterling Theme'}
+          </button>
+          <button
+            type="button"
+            className="stepup-btn"
+            disabled={!brokerConnected || isSim || resyncPending}
+            title="Re-hydrate 09:15 IST 1m Kite candles and refresh quotes"
+            onClick={() => { void handleResync(); }}
+          >
+            <Glyph name="refresh" size={12} />
+            {resyncPending ? 'Syncing…' : 'Resync 09:15'}
+          </button>
+          <a
+            href="/stepup-signals.html"
+            className="stepup-btn"
+            title="Open standalone StepUp HTML signal page in this tab (preserves session login)"
+          >
+            <Glyph name="external" size={12} />
+            HTML View
+          </a>
+  </>;
+
   return (
     <section
       className="stepup-board"
       aria-label="StepUp ladder signals"
       data-php-theme={version==='classic' && phpTheme ? 'true' : 'false'}
     >
+      {studio&&<label className="su-stepup-version"><span>Version</span><select aria-label="StepUp version" value={version} onChange={e=>setVersion(e.currentTarget.value as typeof version)}><option value="classic">StepUp PHP</option><option value="next">StepUp Next</option><option value="hybrid">PHP + Maddy-style exits</option></select></label>}
       <div className="stepup-version-tabs" role="tablist" aria-label="StepUp versions">
         <button type="button" role="tab" id="stepup-classic-tab" aria-selected={version === 'classic'}
           aria-controls="stepup-classic-panel" onClick={() => setVersion('classic')}>StepUp PHP</button>
@@ -262,11 +297,13 @@ export function StepUpBoard({ onOpenChart }: Props) {
             type="search"
             name="stepup-symbol-search"
             className="stepup-input"
-            placeholder="Filter symbol..."
+            placeholder={studio?'Symbol':'Filter symbol...'}
             aria-label="Filter StepUp symbols"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          {studio&&<select className="su-stepup-side" aria-label="StepUp side" value={sideFilter} onChange={e=>setSideFilter(e.currentTarget.value as typeof sideFilter)}><option value="ALL">All ({(data?.buy_count??0)+(data?.sell_count??0)+(data?.pending_rows?.length??0)})</option><option value="BUY">Buy ({data?.buy_count??0})</option><option value="SELL">Sell ({data?.sell_count??0})</option></select>}
+          <span className="su-stepup-side-buttons" style={{display:'contents'}}>
           <button
             type="button"
             className="stepup-btn"
@@ -291,34 +328,8 @@ export function StepUpBoard({ onOpenChart }: Props) {
           >
             SELL ({data?.sell_count ?? 0})
           </button>
-          <button
-            type="button"
-            className="stepup-btn"
-            aria-pressed={phpTheme}
-            title="Switch between SterlingHQ theme and Classic PHP high-contrast colors"
-            onClick={togglePhpTheme}
-          >
-            <Glyph name="contrast" size={12} />
-            {phpTheme ? 'Classic PHP' : 'Sterling Theme'}
-          </button>
-          <button
-            type="button"
-            className="stepup-btn"
-            disabled={!brokerConnected || isSim || resyncPending}
-            title="Re-hydrate 09:15 IST 1m Kite candles and refresh quotes"
-            onClick={() => { void handleResync(); }}
-          >
-            <Glyph name="refresh" size={12} />
-            {resyncPending ? 'Syncing…' : 'Resync 09:15'}
-          </button>
-          <a
-            href="/stepup-signals.html"
-            className="stepup-btn"
-            title="Open standalone StepUp HTML signal page in this tab (preserves session login)"
-          >
-            <Glyph name="external" size={12} />
-            HTML View
-          </a>
+          </span>
+          {studio?<StudioOverflow label="StepUp actions">{secondaryControls}</StudioOverflow>:secondaryControls}
         </div>
       </div>
 

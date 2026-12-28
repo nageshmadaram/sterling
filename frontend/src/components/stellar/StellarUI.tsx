@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import {type ReactNode} from 'react';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {Skeleton, Tooltip} from '../../sdl/components';
@@ -7,7 +8,8 @@ export function StellarBadge({children, tone = 'neutral', dot = false}: {childre
   return <span className="st-badge" data-tone={tone}>{dot && <i aria-hidden="true"/>}{children}</span>;
 }
 export function StellarCard({index, title, caption, action, className = '', children}: {index?: string; title: string; caption?: string; action?: ReactNode; className?: string; children: ReactNode}) {
-  return <section className={`st-card ${className}`} aria-label={title}>
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  return <section className={`st-card ${className}${studio?' card':''}`} aria-label={title}>
     <header className="st-card-head"><div>{index && <span className="st-index">{index}</span>}<div><h2>{title}</h2>{caption && <p>{caption}</p>}</div></div>{action}</header>
     {children}
   </section>;

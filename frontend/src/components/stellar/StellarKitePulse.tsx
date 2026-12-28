@@ -6,12 +6,14 @@ import {reconnectLiveFeed} from '../../hooks/useKiteLiveTicks';
 import {useEngineActivity} from '../../hooks/useSterlingKiteEngine';
 import {useLiveStatus} from '../../hooks/useLiveStatus';
 import {useView} from '../../store/useViewStore';
+import {useEditionStore} from '../../studio/editionStore';
 import {isObservationFresh, STELLAR_ACCOUNT_MAX_AGE_MS, STELLAR_CONTROL_MAX_AGE_MS} from './useObservationFreshness';
 
 /** Uses the active book's existing queries; never polls an account outside KITE. */
 export function StellarKitePulse() {
   const [host, setHost] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {setHost(document.getElementById('stellar-pulse-slot'));}, []);
+  const studio = useEditionStore(s => s.pref.edition === 'studio');
+  useLayoutEffect(() => {setHost(document.getElementById(studio ? 'studio-pulse-slot' : 'stellar-pulse-slot'));}, [studio]);
   const status = useKiteStatus();
   const activity = useEngineActivity();
   const safety = useLiveStatus();

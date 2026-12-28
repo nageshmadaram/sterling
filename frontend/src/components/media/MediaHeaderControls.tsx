@@ -5,6 +5,8 @@ import type { MediaSuggestion } from './mediaSuggestions';
 import { useMediaSuggestions } from './useMediaSuggestions';
 import { Glyph } from '../../art/glyphs/Glyph';
 import './MediaHeaderControls.css';
+import {useEditionStore} from '../../studio/editionStore';
+import {useStudioSurface} from '../../studio/useStudioSurface';
 
 export type { MediaTheme } from './mediaBridge';
 
@@ -20,11 +22,15 @@ type Props = {
 
 /** Same compact, touch-accessible controls for video and audio workspaces. */
 export function MediaHeaderControls({ kind, query, onQuery, onEnter, onFeatures, settingsInAccountMenu = false }: Props) {
+  const surface=useStudioSurface();
   // Desktop search is an immediately visible text field; phones keep the compact icon.
-  const [desktopSearch,setDesktopSearch]=useState(()=>Boolean(window.matchMedia?.('(min-width: 1024px)').matches));
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const [desktopViewport,setDesktopSearch]=useState(()=>Boolean(window.matchMedia?.('(min-width: 1024px)').matches));
+  const desktopSearch=desktopViewport&&!studio;
   useEffect(()=>{const media=window.matchMedia?.('(min-width: 1024px)');if(!media)return;const update=()=>setDesktopSearch(media.matches);media.addEventListener?.('change',update);return()=>media.removeEventListener?.('change',update);},[]);
   const [searchOpen, setSearchOpen] = useState(() => typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(min-width: 1024px)').matches));
+    !studio&&Boolean(window.matchMedia?.('(min-width: 1024px)').matches));
+  useEffect(()=>{if(studio)setSearchOpen(false);},[studio]);
   const [activeSuggestion,setActiveSuggestion]=useState(-1);
   const suggestionId=useId();
   const [draft, setDraft] = useState(query);
@@ -133,7 +139,7 @@ export function MediaHeaderControls({ kind, query, onQuery, onEnter, onFeatures,
         <div className="sterling-media-suggestions"><p>{draft.trim()?'Suggestions':'Recently played & picks'}</p><div role="listbox" aria-busy={pending} id={suggestionId} aria-label="Search suggestions">{suggestions.map((item,index)=><button type="button" tabIndex={-1} role="option" aria-selected={activeSuggestion===index} id={`${suggestionId}-${index}`} key={item.id} onMouseDown={event=>event.preventDefault()} onClick={()=>selectSuggestion(item)}>{item.artwork?<img src={item.artwork} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.style.visibility='hidden';}}/>:<span className="sterling-suggestion-art" aria-hidden="true">{item.label.slice(0,1)}</span>}<span><strong>{item.label}</strong><small>{item.subtitle}</small></span><span aria-hidden="true">↗</span></button>)}</div>{!suggestions.length&&<small role="status">{composing?'Finish typing to search.':pending?'Finding channels and stations…':suggestionError?'Suggestions are taking longer. You can retry without changing your search.':query?'No matches. Try a name, language or category.':'Choose a station or channel to get started.'}</small>}{suggestionError&&<button type="button" className="sterling-media-suggestions-retry" onClick={()=>{retrySuggestions();searchInput.current?.focus();}}>Retry suggestions</button>}</div>
       </form> : null;
   return (
-    <div ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setSettingsOpen(false);}} className="sterling-media-quick-actions" data-media-kind={kind} data-media-theme="library">
+    <div {...surface} ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setSettingsOpen(false);}} className="sterling-media-quick-actions" data-media-kind={kind} data-media-theme="library">
       <button type="button" className="sterling-media-icon-button" aria-label={kind==='tv'?'Explore TV map':'Explore radio map'} title="Explore" onClick={()=>{window.clearTimeout(queryTimer.current);composingRef.current=false;setComposing(false);setDraft('');commitQuery('');setSearchOpen(false);setSettingsOpen(false);window.dispatchEvent(new CustomEvent(`sterling-${kind}-command`,{detail:{action:'explore'}}));}}><Glyph name="globe" size={21}/></button>
       <button type="button" ref={searchToggle} className="sterling-media-icon-button" aria-label={searchOpen ? 'Close search' : `Search ${kind === 'tv' ? 'TV channels' : 'radio stations'}`} aria-expanded={searchOpen}
         onClick={toggleSearch}>
@@ -164,7 +170,7 @@ export function MediaHeaderControls({ kind, query, onQuery, onEnter, onFeatures,
         {onFeatures && <><div className="sterling-media-popover-divider" /><button type="button" role="menuitem" onClick={() => { setSettingsOpen(false); onFeatures(); }}>Player tools and preferences <span aria-hidden="true">›</span></button></>}
       </div>}
       {searchForm && (desktopSearch ? searchForm : createPortal(
-        <div className="sterling-mobile-search-overlay sterling-media-quick-actions" data-media-kind={kind} data-media-theme="library">
+        <div {...surface} className="sterling-mobile-search-overlay sterling-media-quick-actions" data-media-kind={kind} data-media-theme="library">
           {searchForm}
         </div>,document.body))}
 
