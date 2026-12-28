@@ -553,7 +553,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                 {historyOpen && <div className="day-history-content">The table already includes open and closed intraday legs returned by Kite, including realised P&amp;L rows with zero quantity.</div>}
               </div>
               <PositionBreakdown positions={positions} />
-              <details className="engine-details" open={engineOpen} onToggle={(event) => setEngineOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>Engine Positions <span style={{ color: COLORS.muted }}>{engineOpen ? '⌃' : '⌄'}</span></summary><EnginePositionsPane /></details>
+              <details className="engine-details su-engine-protection-disclosure" open={engineOpen} onToggle={(event) => setEngineOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>Engine Positions <span style={{ color: COLORS.muted }}>{engineOpen ? '⌃' : '⌄'}</span></summary><EnginePositionsPane /></details>
             </>
           )}
         </section>
