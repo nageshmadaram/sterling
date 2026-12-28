@@ -16,6 +16,8 @@ if(existsSync(path.join(templates,'tv.html'))) {
 
 mkdirSync(output,{recursive:true});
 for(const file of ['studio.css','studio-edition.js','release-activity.js','keyboard.js','stream-health.js','experience.css','artwork.js','comfort.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','radio-home.js','library-shell.js','extras.js','nav-stack.js','sheet-swipe.js','radio-tv-layout.js','radio-tv-layout.css','ios-safari.css','discovery-data.js','discovery.js','discovery.css','tv-discovery.js'])copyFileSync(path.join(root,'media',file),path.join(output,file));
+// The app and private player documents share one edition palette and type scale.
+writeFileSync(path.join(output,'studio.css'),readFileSync(path.join(root,'src/studio/tokens.css'),'utf8')+'\n'+readFileSync(path.join(root,'media/studio.css'),'utf8'));
 // Refuse to publish a broken recovery controller even when CI runners are unavailable.
 execFileSync(process.execPath,['--check',path.join(root,'media','stream-health.js')],{cwd:root,stdio:'inherit'});
 for(const file of ['discovery-data.js','discovery.js','tv-discovery.js'])execFileSync(process.execPath,['--check',path.join(root,'media',file)],{cwd:root,stdio:'inherit'});

@@ -37,7 +37,7 @@ export function SpectrumSettings() {
     [order[current], order[next]] = [order[next], order[current]];
     update({ spectrumOrder: order });
   };
-  return <section className="appearance-settings" aria-label="Spectrum navigation settings">
+  return <section className="appearance-settings su-spectrum-settings" aria-label="Spectrum navigation settings">
     <h3>Sterling Spectrum</h3>
     <p>Set the landing workspace, Home destination and how Spectrum navigation appears. These settings never change trading permissions or execution.</p>
     <label style={{ display:'block', margin:'14px 0' }}>

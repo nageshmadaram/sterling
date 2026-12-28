@@ -1,3 +1,5 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
+import {StudioSettingsSection,ARC_PREFERENCE_VIEWS,type ArcPreferenceView} from '../../studio/arc/StudioSettingsSection';
 import {useEditionStore} from '../../studio/editionStore';
 import {EditionPicker} from '../../studio/EditionPicker';
 import {useStellarTheme} from '../stellar/useStellarTheme';
@@ -1266,10 +1268,13 @@ export function ConnectPane() {
   const connected = apiConnected;
   const liveTools = connected;
   const [section, setSection] = useState<ConnectSection>(readInitialSection);
+  const [experienceView,setExperienceView]=useState<ArcPreferenceView>('appearance');
   useEffect(() => {
     if (['truedata','github'].includes(section) && !integrationSettings) setSection('account');
   }, [section, integrationSettings]);
   const page = SECTION_DEFS.find((s) => s.id === section) ?? SECTION_DEFS[0];
+  const displayPageLabel=studio&&section==='experience'?(ARC_PREFERENCE_VIEWS.find(view=>view.id===experienceView)?.title||'Appearance'):page.label;
+  useArcPageTitle('connect',studio&&section==='experience'?displayPageLabel:({gammaMove:'Gamma Unwind settings',snapback:'Snapback settings',emaTrend:'EMA Trend settings',engine:'SuperTrend settings',apex:'APEX settings',stepup:'StepUp settings',mode:'Trading config',manualRules:'Manual rules',autoRules:'Algorithm rules'} as Record<string,string>)[section]||page.label);
   const mainRef = React.useRef<HTMLDivElement>(null);
 
   const select = (next: ConnectSection) => {
@@ -1338,11 +1343,11 @@ export function ConnectPane() {
       padding: 0, background: 'var(--k-bg)', display: 'flex', flexDirection: 'column',
       overflow: 'hidden',
     }}>
-      <header className="settings-page-header">{stellar ? <div><p className="st-eyebrow">{page.group}</p><h2>{page.label}</h2><p>{page.pageDescription}</p></div> : <h1>{page.label}</h1>}</header>
+      {!studio && <header className="settings-page-header">{stellar ? <div><p className="st-eyebrow">{page.group}</p><h2>{page.label}</h2><p>{page.pageDescription}</p></div> : <h1>{page.label}</h1>}</header>}
 
-      <label className="mobile-settings-picker">Settings section
-        <select aria-label="Settings section" value={section} onChange={event => select(event.target.value as ConnectSection)}>
-          {visibleSections.map(item => <option key={item.id} value={item.id}>{item.group} · {item.label}</option>)}
+      <label className="mobile-settings-picker"><span className="su-section-select-label">Settings section</span>
+        <select aria-label="Settings section" value={studio&&section==='experience'?`experience:${experienceView}`:section} onChange={event => {const next=event.target.value;if(studio&&next.startsWith('experience:')){select('experience');setExperienceView(next.slice(11) as ArcPreferenceView);}else {if(next==='experience')setExperienceView('appearance');select(next as ConnectSection);}}}>
+          {visibleSections.map(item => <React.Fragment key={item.id}><option value={item.id}>{item.group} · {item.label}</option>{studio&&item.id==='experience'&&ARC_PREFERENCE_VIEWS.map(view=><option key={view.id} value={`experience:${view.id}`}>{view.title}</option>)}</React.Fragment>)}
         </select>
       </label>
       <div className="kite-settings-layout" style={{
@@ -1385,16 +1390,17 @@ export function ConnectPane() {
 
                   </span>
                 </button>
+                {studio&&item.id==='experience'&&selected&&<div className="su-preference-navigation" role="group" aria-label="Presentation settings">{ARC_PREFERENCE_VIEWS.map(view=><button type="button" key={view.id} aria-current={experienceView===view.id?'page':undefined} onClick={()=>setExperienceView(view.id)}>{view.title}</button>)}</div>}
               </React.Fragment>
             );
           })}
         </nav>
 
-        <main className="st-settings-editor" ref={mainRef} style={{
+        <div role="region" aria-label={`${displayPageLabel} settings`} className="st-settings-editor" ref={mainRef} style={{
           minWidth: 0, minHeight: 0, overflowY: 'auto',
           padding: '24px 32px 116px', background: 'var(--k-bg)',
         }}>
-          <div className="kite-settings-content-wrapper settings-editor" data-section={section} style={{ maxWidth: 1000, width: '100%', margin: '0 auto', paddingBottom: 24 }}>
+          <div className="kite-settings-content-wrapper settings-editor" data-section={section} data-experience-view={studio&&section==='experience'?experienceView:undefined} style={{ maxWidth: 1000, width: '100%', margin: '0 auto', paddingBottom: 24 }}>
             {section === 'account' && sim && (
               <SimDeniedNote what="Broker login, logout and accounts" why="The simulation has its own virtual account and never signs in to Zerodha. Manage the real account from the LIVE view." />
             )}
@@ -1514,28 +1520,28 @@ export function ConnectPane() {
             {section === 'featureVersions' && <FeatureVersionSettings />}
             {section === 'experience' && (
               <>
-                <section aria-label="Settings storage" style={{...S.card, padding:12}}><strong>Settings storage</strong><p role="status">{preferenceSync.state === 'saved' ? 'Saved to your account database.' : preferenceSync.state === 'error' ? preferenceSync.error : 'Saving your selections…'}</p>{preferenceSync.state === 'error' && <button onClick={() => void flushPreferences()}>Retry save</button>}</section>
-                <SpectrumSettings />
-                <AppearanceSettings />
-                <NavigationSettings />
-                <DefaultSectionSettings />
-                <SignalEngineOrderSettings />
-                <DisplayScaleSettings />
-                <MotionStyleSettings />
-                <TickerStripSettings />
-                <section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}>
+                <section className="su-settings-storage" aria-label="Settings storage" style={{...S.card, padding:12}}><strong>Settings storage</strong><p role="status">{preferenceSync.state === 'saved' ? (studio?'Saved':'Saved to your account database.') : preferenceSync.state === 'error' ? preferenceSync.error : 'Saving your selections…'}</p>{preferenceSync.state === 'error' && <button onClick={() => void flushPreferences()}>Retry save</button>}</section>
+                <StudioSettingsSection active={experienceView==='navigation'}><SpectrumSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='appearance'||experienceView==='typography'||experienceView==='start-screen'}><AppearanceSettings focusSection={studio?(experienceView==='typography'?'typography':experienceView==='start-screen'?'start-screen':'all'):'all'}/></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='navigation'}><NavigationSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='start-screen'}><DefaultSectionSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='strategy-order'}><SignalEngineOrderSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='density'}><DisplayScaleSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='motion'}><MotionStyleSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='ticker'}><TickerStripSettings /></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='icons'}><section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}>
                   <BrandIconPicker />
-                </section>
-                <div style={{ ...S.card, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                </section></StudioSettingsSection>
+                <StudioSettingsSection active={experienceView==='navigation'}><div style={{ ...S.card, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                   <span aria-hidden style={{ color: 'var(--k-ink-5)', fontSize: 16 }}>ⓘ</span>
                   <div style={{ color: 'var(--k-ink-5)', fontSize: 11, lineHeight: 1.55 }}>
                     Signal-table layout and columns are set from the settings button in the signal table.
                   </div>
-                </div>
+                </div></StudioSettingsSection>
               </>
             )}
           </div>
-        </main>
+        </div>
       </div>
 
       <style>{`

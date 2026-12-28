@@ -152,5 +152,5 @@ export function MiniGridPane({ paneIndex, baseCandles, activeIndicators, params,
     if (chart && chrome) applyChartChrome(chart, chrome);
   }, [chrome, chartsRef, paneIndex]);
 
-  return <div ref={elRef} style={{ position: 'absolute', inset: 0 }} />;
+  return <div data-arc-surface="chart-pane" ref={elRef} style={{ position: 'absolute', inset: 0 }} />;
 }

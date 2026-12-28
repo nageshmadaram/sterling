@@ -465,7 +465,7 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
   if(studio&&(isArchivedStrategyIdentity(source)||isArchivedStrategyIdentity(data?.source)))return <section aria-label="Excluded Studio strategy detail"><h2>This strategy detail is excluded from Studio</h2><p>Your saved record is available in Current. Existing positions remain accessible in Positions.</p><button type="button" onClick={onClose}>Back</button><EditionPicker/></section>;
 
   return (
-    <div className="signal-detail-page" ref={scrollRef} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily, overflow: 'auto', scrollbarGutter: 'stable' }}>
+    <div data-arc-surface="signal-detail" className="signal-detail-page" ref={scrollRef} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily, overflow: 'auto', scrollbarGutter: 'stable' }}>
       <style>{`
         .sd-leg-row {
           position: relative;

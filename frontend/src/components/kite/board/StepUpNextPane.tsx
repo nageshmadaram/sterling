@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import {useEditionStore} from '../../../studio/editionStore';
 import { StepUpPaperPane } from './StepUpPaperPane';
 import { StepUpUniversePane } from './StepUpUniversePane';
 import { StepUpQualifiedPane, StepUpRuntimeSettings } from './StepUpQualifiedPane';
@@ -164,6 +165,7 @@ function StepUpSessionDate({value,min,max,today,label,onChange}:{value:string;mi
 }
 
 export function StepUpNextPane(){
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const [mode,setMode]=useState<'unified'|'sector'>('unified');
   const [wallClock,setWallClock]=useState(Date.now);
   useEffect(()=>{const timer=window.setInterval(()=>setWallClock(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
@@ -181,12 +183,20 @@ export function StepUpNextPane(){
   const [to,setTo]=useState(today);
   const rangeValid=from>=min&&from<=to&&to<=today;
   const historyMode=mode==='sector'?'sectoral':'unified';
+  const recentFrom=new Date(Date.parse(today+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
+  const recentTo=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+  const period=selection==='range'&&from===recentFrom&&to===recentTo?'recent':selection;
+  const choosePeriod=(value:'live'|'single'|'range'|'recent')=>{
+    if(value==='recent'){setFrom(recentFrom);setTo(recentTo);setSelection('range');}
+    else setSelection(value);
+  };
   return <section className="stepup-scroll stepup-next stepup-signal-workspace" aria-label="StepUp Next signals">
     <div className="stepup-version-tabs" role="tablist" aria-label="StepUp Next modes">
       <button type="button" role="tab" id="stepup-mode-unified" aria-controls="stepup-mode-content" aria-selected={mode==='unified'} onClick={()=>setMode('unified')}>Unified</button>
       <button type="button" role="tab" id="stepup-mode-sector" aria-controls="stepup-mode-content" aria-selected={mode==='sector'} onClick={()=>setMode('sector')}>Sectoral</button>
     </div>
-    <div className="stepup-signal-toolbar">
+    {studio&&<label className="su-stepup-period"><span>Period</span><select aria-label="StepUp period" value={period} onChange={e=>choosePeriod(e.currentTarget.value as Parameters<typeof choosePeriod>[0])}><option value="live">{regularWindow?'Today · Live':'Today · Recorded'}</option><option value="single">Single date</option><option value="range">Date range</option><option value="recent">Recent sessions</option></select></label>}
+    <div className="stepup-signal-toolbar su-stepup-period-buttons">
       <button type="button" className="stepup-btn" aria-pressed={selection==='live'} onClick={()=>setSelection('live')}>{regularWindow?'Today · Live':'Today · Recorded'}</button>
       <button type="button" className="stepup-btn" aria-pressed={selection==='single'} onClick={()=>setSelection('single')}>Single date</button>
       <button type="button" className="stepup-btn" aria-pressed={selection==='range'} onClick={()=>setSelection('range')}>Date range</button>

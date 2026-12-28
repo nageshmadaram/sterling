@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:'studio-apex-research.spec.ts',workers:1,timeout:180000,outputDir:'test-results/arc-apex-browser',use:{baseURL:'http://stellar.test',launchOptions:{executablePath:'/usr/bin/google-chrome'},screenshot:'only-on-failure',trace:'retain-on-failure'},reporter:[['list'],['json',{outputFile:'test-results/arc-apex-results.json'}]]});

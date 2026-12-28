@@ -1,0 +1,127 @@
+/* Native research owners keep their state, data contracts and transaction handlers. */
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .st-module-canvas:has(.pcr-analysis),:scope[data-edition="studio"][data-tone] .st-module-canvas:has(.pcr-signal-workspace){height:auto!important;min-height:0!important}
+ :scope[data-edition="studio"][data-tone] .st-module-body:has(.pcr-analysis),:scope[data-edition="studio"][data-tone] .st-module-body:has(.pcr-signal-workspace){height:auto!important;min-height:0!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace){padding-bottom:24px!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) :is(h3,h4){font:500 18px/1.4 var(--su-font)!important;letter-spacing:-.3px!important;text-transform:none!important;margin:0 0 12px!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) :is(p,li){font:400 13px/1.6 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) :is(strong,b){font-weight:500!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) summary{min-height:44px;font:500 13px/1.5 var(--su-font)!important;padding:12px 0;cursor:pointer}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) label{font:400 13px/1.5 var(--su-font)!important;min-width:0}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select){min-height:48px!important;border:0!important;border-radius:12px!important;background:var(--su-well)!important;color:var(--su-ink)!important;padding:12px 14px!important;font:400 15px/1.5 var(--su-font)!important;max-width:100%;min-width:0;box-sizing:border-box}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis-scope>button[type=submit]{background:var(--su-lime)!important;color:var(--su-on-tint)!important}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) button{font:400 13px/1.5 var(--su-font)!important;border:0!important;border-radius:12px!important;min-height:44px!important}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll{max-height:440px;overflow:auto;overscroll-behavior:contain;border-radius:12px;scroll-padding:12px}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll:focus-visible{outline:2px solid var(--su-info);outline-offset:4px}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage th{font:400 13px/1.5 var(--su-font)!important;text-transform:none!important;letter-spacing:normal!important}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage :is(th,td){padding:14px 12px!important}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage thead th{position:sticky;top:0;background:var(--su-paper);z-index:1}
+ :scope[data-edition="studio"][data-tone] .su-pcr-storage{background:var(--su-paper);border:0!important;border-radius:20px;padding:0 24px;margin:0 0 24px}
+ @media(max-width:700px){
+  :scope[data-edition="studio"][data-tone] :is(.pcr-analysis,.pcr-signal-workspace) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select){font-size:16px!important}
+  :scope[data-edition="studio"][data-tone] .su-pcr-storage{padding:0 20px;margin-bottom:20px}
+  :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll{max-height:360px}
+ }
+}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll>table{table-layout:fixed;min-width:760px;width:100%}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll>table th:nth-child(1){width:24%}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll>table thead th:nth-child(2){width:16%}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll>table thead th:nth-child(3){width:18%}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage-scroll>table thead th:nth-child(4){width:42%}
+ :scope[data-edition="studio"][data-tone] .pcr-version-selector .pcr-version-row select{min-height:48px!important;height:48px!important;border:0!important;border-radius:12px!important;padding:12px 14px!important;background:var(--su-well)!important;color:var(--su-ink)!important;font:400 15px/1.5 var(--su-font)!important}
+ @media(max-width:700px){:scope[data-edition="studio"][data-tone] .pcr-version-selector .pcr-version-row select{font-size:16px!important}}
+}
+@scope (.sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .kw-pane:has(.pcr-analysis),:scope[data-edition="studio"][data-tone] .kw-pane:has(.pcr-signal-workspace){height:auto!important;min-height:0!important}
+ :scope[data-edition="studio"][data-tone] .kw-pane-body:has(.pcr-analysis),:scope[data-edition="studio"][data-tone] .kw-pane-body:has(.pcr-signal-workspace){height:auto!important;min-height:0!important;overflow:visible!important}
+}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ /* Keep coverage state mounted while the user works with recording controls. */
+ :scope[data-edition="studio"][data-tone] .pcr-research-tools:has(>.su-pcr-storage[open])>.pcr-coverage{display:none!important}
+}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .pcr-analysis .pcr-coverage td{font:400 13px/1.5 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .su-pcr-storage .pcr-coverage>table{min-width:0!important;width:100%;table-layout:fixed}
+ :scope[data-edition="studio"][data-tone] .su-pcr-storage .pcr-coverage>table th{overflow-wrap:anywhere}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis textarea{min-height:120px;max-width:100%;width:100%;box-sizing:border-box;resize:vertical;border:0!important;border-radius:12px!important;padding:12px 14px;background:var(--su-well);color:var(--su-ink);font:400 14px/1.6 var(--su-mono)}
+}
+.stellar-app[data-edition="studio"]:has(.pcr-analysis,.pcr-signal-workspace){scroll-padding-block-end:128px}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .pcr-analysis :is(button,input,select,textarea,summary){scroll-margin-block:96px}
+}
+
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .su-pcr-tool[hidden]{display:none!important}
+ :scope[data-edition="studio"][data-tone] .su-pcr-tool-picker{display:grid;gap:8px;margin:0 0 20px;padding:0}
+ :scope[data-edition="studio"][data-tone] .su-pcr-tool>.pcr-coverage{background:var(--su-well);border:0!important;border-radius:16px;padding:20px;margin-bottom:20px;gap:16px}
+ :scope[data-edition="studio"][data-tone] .su-pcr-tool>.pcr-coverage>h4{display:none}
+ :scope[data-edition="studio"][data-tone] .su-pcr-tool>.pcr-coverage>button{background:var(--su-paper)!important}
+ :scope[data-edition="studio"][data-tone] .pcr-analysis:has(.su-pcr-storage[open])>:is(.pcr-analysis-scope,.pcr-feed-controls){display:none!important}
+}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] :is(section,div):has(>.pcr-analysis .su-pcr-storage[open])>.pcr-workspace-header{display:none!important}
+ :scope[data-edition="studio"][data-tone] .pcr-research-tools:has(>.su-pcr-storage[open])>nav{display:none!important}
+}
+
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .apex-board :is(.apx-disclosure,.apx-signal-details){border:0!important}
+ :scope[data-edition="studio"][data-tone] .apex-board :is(.apx-disclosure,.apx-signal-details)>summary{font:400 14px/1.5 var(--su-font)!important;min-height:48px;border:0!important;padding:12px 0!important}
+ :scope[data-edition="studio"][data-tone] .apex-board .apx-mode-note{font:400 13px/1.6 var(--su-font)!important;color:var(--su-muted)!important}
+ :scope[data-edition="studio"][data-tone] .su-apex-research-date{display:grid;gap:8px;max-width:360px;font:400 13px/1.5 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .su-apex-research-date>input{width:100%;box-sizing:border-box;min-height:48px!important;border:0!important;border-radius:12px!important;padding:12px 14px!important;background:var(--su-well)!important;color:var(--su-ink)!important;font:400 15px/1.5 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .apex-board[aria-label="Apex engine settings"] :is(button,summary){scroll-margin-block:112px}
+ :scope[data-edition="studio"][data-tone] .apex-board[aria-label="Apex engine settings"] :is(dl,dt,dd){font:400 13px/1.6 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .su-apex-paper-actions{gap:12px!important}
+ @media(max-width:700px){
+  :scope[data-edition="studio"][data-tone] .su-apex-research-date{max-width:none}
+  :scope[data-edition="studio"][data-tone] .su-apex-research-date>input{font-size:16px!important}
+  :scope[data-edition="studio"][data-tone] :is(.su-apex-scanner-actions,.su-apex-paper-actions){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px!important}
+  :scope[data-edition="studio"][data-tone] :is(.su-apex-scanner-actions,.su-apex-paper-actions)>button{height:auto!important;min-height:48px!important;white-space:normal;text-align:center;overflow-wrap:anywhere}
+ }
+}
+
+.su-stepup-history-side{display:none}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .stepup-signal-content :is(.stepup-audit-heading strong,.stepup-watch-side){font-weight:500!important}
+ :scope[data-edition="studio"][data-tone] .stepup-signal-content :is(.stepup-sub,.stepup-next-message,.stepup-empty){font:400 13px/1.6 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .stepup-signal-content details{border:0!important}
+ :scope[data-edition="studio"][data-tone] .stepup-signal-content summary{font:400 14px/1.5 var(--su-font)!important;min-height:48px;padding:12px 0}
+ :scope[data-edition="studio"][data-tone] .stepup-table-wrap[role=region]{max-height:440px;overflow:auto;scroll-padding:16px;border:0!important;border-radius:12px}
+ :scope[data-edition="studio"][data-tone] .stepup-table-wrap[role=region]:focus-visible{outline:2px solid var(--su-focus);outline-offset:3px}
+ :scope[data-edition="studio"][data-tone] .stepup-table-wrap[role=region]>table{min-width:760px;font:400 13px/1.5 var(--su-font)!important}
+ @media(max-width:700px){
+  :scope[data-edition="studio"][data-tone] .stepup-board .su-stepup-history-controls{grid-template-columns:minmax(0,1fr) 112px!important;gap:12px!important}
+  :scope[data-edition="studio"][data-tone] .su-stepup-history-controls[data-context=dynamic]>input{grid-column:1/-1}
+  :scope[data-edition="studio"][data-tone] .su-stepup-history-controls>.su-stepup-history-side{display:block!important}
+  :scope[data-edition="studio"][data-tone] .su-stepup-history-controls>.su-stepup-history-side-button{display:none!important}
+  :scope[data-edition="studio"][data-tone] .stepup-table-wrap[role=region]{max-height:360px}
+ }
+}
+
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] .stepup-board .stepup-version-panel{border:0!important;background:transparent!important;padding:0!important}
+ :scope[data-edition="studio"][data-tone] .su-stepup-unified-history{display:grid;gap:20px;padding:0!important;border:0!important;background:transparent!important}
+ :scope[data-edition="studio"][data-tone] :is(.su-stepup-unified-history>section,.su-stepup-unified-history>details,.su-stepup-sectoral-history){padding:24px!important;background:var(--su-paper)!important;border:0!important;border-radius:20px;min-width:0}
+ :scope[data-edition="studio"][data-tone] .su-stepup-unified-history .stepup-qualified-levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ :scope[data-edition="studio"][data-tone] .su-stepup-unified-history .stepup-qualified-levels>span{font:400 12px/1.5 var(--su-font)!important;text-align:left!important}
+ :scope[data-edition="studio"][data-tone] .su-stepup-unified-history .stepup-qualified-levels strong{font:400 18px/1.4 var(--su-font)!important}
+ :scope[data-edition="studio"][data-tone] .stepup-table-wrap[role=region]>table :is(th,td){border-inline:0!important;border-block-color:var(--su-edge)!important}
+ @media(max-width:700px){
+  :scope[data-edition="studio"][data-tone] .st-workbench[data-studio-history]>.st-primary-region{display:none!important}
+  :scope[data-edition="studio"][data-tone] :is(.su-stepup-unified-history>section,.su-stepup-unified-history>details,.su-stepup-sectoral-history){padding:20px!important}
+ }
+}
+
+/* The status line shares the page's scroll surface and stays below the sticky header. */
+.stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-pulse:not([hidden]){z-index:0!important}
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+ :scope[data-edition="studio"][data-tone] :is(.su-stepup-unified-history>section,.su-stepup-unified-history>details,.su-stepup-sectoral-history){box-shadow:none!important;scroll-margin-block-start:96px}
+ :scope[data-edition="studio"][data-tone] .su-stepup-unified-history>section[aria-label]{border:0!important;border-radius:20px!important}
+}
+
+@scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"])) {
+ /* Let long native history use the page scroll instead of a clipped 620px pane. */
+ :scope[data-edition="studio"][data-tone] .st-research-region[data-focused=true]:has(.stepup-next){height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;border:0!important;background:transparent!important}
+ :scope[data-edition="studio"][data-tone] .st-research-region[data-focused=true]:has(.stepup-next) :is(.st-research-body,.st-region-signals,.st-region-content,.st-region-content>div){height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+}

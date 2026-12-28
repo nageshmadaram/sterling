@@ -1,3 +1,6 @@
+import {StudioDisclosure} from '../../studio/StudioDisclosure';
+import {ArcReadState} from '../../studio/arc/ArcReadState';
+import {useEditionStore} from '../../studio/editionStore';
 import { StrategyModeInfo } from './board/StrategyModeInfo';
 import React from 'react';
 import {
@@ -22,7 +25,8 @@ import { notifyOrder } from '../../store/useKiteNotifications';
  * draft bar → power → chart → instruments → contracts → expiry → engine-specific.
  */
 export function SuperTrendEnginePanel() {
-  const { data: serverCfg, isLoading } = useEngineConfig();
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const { data: serverCfg, isLoading, isError, refetch, isFetching, error } = useEngineConfig();
   const setCfg = useSetEngineConfig();
   const resetCfg = useResetEngineConfig();
   const runScan = useRunScan();
@@ -39,6 +43,8 @@ export function SuperTrendEnginePanel() {
     if (!dirty) setDraft(serverCfg);
   }, [serverCfg, dirty]);
 
+  if(studio&&isLoading)return <ArcReadState label="SuperTrend settings" pending/>;
+  if(studio&&(isError||(!serverCfg)))return <ArcReadState label="SuperTrend settings" retry={refetch} busy={isFetching} error={error}/>;
   if (isLoading || !draft) {
     return <div style={{ padding: 18, color: DIM, fontSize: 12 }}>Loading SuperTrend settings…</div>;
   }
@@ -56,7 +62,7 @@ export function SuperTrendEnginePanel() {
     setCfg.mutate(draft, {
       onSuccess: () => {
         setDirty(false);
-        notifyOrder({ kind: 'info', title: 'Settings updated', message: 'SuperTrend settings applied.' });
+        notifyOrder({context:'settings', kind: 'info', title: 'Settings updated', message: 'SuperTrend settings applied.' });
         runScan.mutate();
       },
       // Without this a failed save was completely silent: the draft stayed dirty
@@ -64,7 +70,7 @@ export function SuperTrendEnginePanel() {
       // still-showing "Unsaved changes" as their own unfinished edit rather than a
       // rejected one — and walks away believing the engine took the new settings.
       onError: (err) => {
-        notifyOrder({
+        notifyOrder({context:'settings',
           kind: 'error',
           title: 'Settings NOT saved',
           message: `SuperTrend settings were not applied: ${String(
@@ -122,7 +128,7 @@ export function SuperTrendEnginePanel() {
         offNote="Scanning is off. Open trades keep their stops and exits."
       />
 
-      <StrategyModeInfo engine="supertrend" st={cfg} />
+      <StudioDisclosure label="Strategy notes"><StrategyModeInfo engine="supertrend" st={cfg} /></StudioDisclosure>
       <PanelCard>
         <Section title="Trading horizon" summary={cfg.horizon_mode ?? 'swing'} description="Candle size and hold time. Close open trades before changing." defaultOpen persistKey="st-horizon">
           <Field label="Mode" hint="Intraday exits by 15:20. Overnight holds up to 3 days, never over weekends.">

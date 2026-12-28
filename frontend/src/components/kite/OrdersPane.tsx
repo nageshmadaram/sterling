@@ -1,3 +1,4 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {StellarSectionTabs, StellarSummary, StellarSnapshot, StellarToolbar} from '../stellar/StellarWorkspaceUI';
 import {StellarEmpty, StellarSegmented} from '../stellar/StellarUI';
@@ -289,6 +290,8 @@ export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
   const tabLabels: Record<string, string> = {
     orders: 'Orders', gtt: 'GTT', baskets: 'Baskets', sip: 'SIP', alerts: 'Alerts'
   };
+
+  useArcPageTitle('orders',tabLabels[tab]);
 
   return (
     <div className={`orders-page${stellar ? ' st-section-page' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>

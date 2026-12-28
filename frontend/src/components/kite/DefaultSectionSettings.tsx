@@ -46,7 +46,7 @@ export function DefaultSectionSettings() {
     if (draft) {
       setDefaultSection(draft);
       const opt = OPTIONS.find((o) => o.value === draft);
-      notifyOrder({
+      notifyOrder({context:'settings',
         kind: 'info',
         title: 'Default section saved',
         message: `Default page load section set to ${opt?.label ?? draft}.`,
@@ -66,7 +66,7 @@ export function DefaultSectionSettings() {
     }
     setResetConfirm(false);
     setDefaultSection('dashboard');
-    notifyOrder({
+    notifyOrder({context:'settings',
       kind: 'info',
       title: 'Default section reset',
       message: 'Default page load section reset to Dashboard.',

@@ -1,4 +1,6 @@
 @import "../arc/ledgers.css";
+@import "../arc/nativeTools.css";
+@import "../mobile.css";
 .studio-layout-owner{display:contents}
 /* Stable application stage: the reference chrome changes around it, never its owners. */
 .stellar-app[data-studio-preview="v1"]{display:block!important;height:100dvh!important;overflow:auto!important;background:#f4f6f2!important;font:15px/1.45 Inter,Arial,sans-serif!important;container-type:inline-size}

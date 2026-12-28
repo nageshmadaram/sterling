@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach,afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 
@@ -14,6 +14,8 @@ vi.mock('../../../hooks/useKiteOptionChain', () => ({
 }));
 
 import { OIView } from '../OIView';
+import {useEditionStore} from '../../../studio/editionStore';
+afterEach(()=>useEditionStore.getState().clear());
 
 // Mirror of OIView.istDateKey so we can build the exact localStorage key.
 function istDateKey(): string {
@@ -79,4 +81,17 @@ describe('OIView', () => {
     // 24000 call built up +18.00; footer Call ΔOI total also +18.00.
     expect(screen.getAllByText('+18.00').length).toBeGreaterThan(0);
   });
+});
+
+describe('Studio broker-data presentation',()=>{
+ beforeEach(()=>localStorage.clear());
+ it('uses an empty state instead of the legacy sample chain',()=>{
+  mockData=null;useEditionStore.setState(state=>({pref:{...state.pref,edition:'studio',tone:'light'}}));render(<OIView symbol="NSE:NIFTY" mode="total"/>);expect(screen.getByRole('status')).toHaveTextContent('No records');expect(screen.queryByText('sample',{exact:true})).toBeNull();expect(screen.queryByText('23,949.35')).toBeNull();
+ });
+ it('retains the source totals when a broker chain is available',()=>{
+  mockData=chain();useEditionStore.setState(state=>({pref:{...state.pref,edition:'studio',tone:'light'}}));render(<OIView symbol="NSE:NIFTY" mode="total"/>);expect(screen.getByText('42.00')).toBeVisible();expect(screen.getByText('25.00')).toBeVisible();expect(screen.getByText('0.60')).toBeVisible();
+ });
+ it('does not present a missing leg as zero open interest',()=>{
+  mockData=chain();mockData.chain[EXP][0].put=null;useEditionStore.setState(state=>({pref:{...state.pref,edition:'studio',tone:'light'}}));render(<OIView symbol="NSE:NIFTY" mode="total"/>);expect(screen.getByRole('status')).toHaveTextContent('Some option-chain fields are unavailable.');expect(screen.queryByText('0.00')).toBeNull();expect(localStorage.getItem(`kiteOiBaseline:NIFTY:${EXP}:${istDateKey()}`)).toBeNull();
+ });
 });

@@ -20,7 +20,7 @@
   --su-sticky:10; --su-rail:20; --su-dock:30; --su-pop:40; --su-mask:50;
   --su-modal:60; --su-tip:70; --su-toast:80; --su-block:90;
   --su-enter:cubic-bezier(.2,.8,.2,1); --su-leave:cubic-bezier(.4,0,1,1);
-  color:var(--su-ink); background:var(--su-canvas); font:400 1rem/1.5 var(--su-font);
+  color:var(--su-ink); background:var(--su-canvas); font:400 15px/1.45 var(--su-font);
   font-synthesis:none; isolation:isolate;
 }
 [data-edition="studio"][data-tone="dark"] {

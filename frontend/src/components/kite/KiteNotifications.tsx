@@ -1,6 +1,7 @@
 import { formatInstrumentText } from '../../lib/instrument';
-import { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect,useLayoutEffect } from 'react';
+import {useStudioSurface} from '../../studio/useStudioSurface';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import { useKiteOrderUpdates, useKiteStatus } from '../../hooks/useKite';
 import { useKiteNotifications, notifyOrder, type KiteNotif, type NotifKind } from '../../store/useKiteNotifications';
 import { Button, Toast, ToastStack, type ToastTone } from '../../sdl/components';
@@ -48,6 +49,8 @@ function OrderUpdateBridge() {
 
 function OrderToast({ n }: { n: KiteNotif }) {
   const dismiss = useKiteNotifications((s) => s.dismiss);
+  const surface=useStudioSurface();
+  const settings=!!surface['data-edition']&&n.context==='settings';
   const needsReview = n.kind === 'rejected' || n.kind === 'error';
   useEffect(() => {
     // Failed or uncertain orders require acknowledgement, not a vanishing toast.
@@ -61,21 +64,37 @@ function OrderToast({ n }: { n: KiteNotif }) {
       title={n.title} onDismiss={() => dismiss(n.id)} dismissLabel={`Dismiss ${n.title} notification`}
       meta={n.orderId ? `${time} · Order ${n.orderId}` : time}
       actions={<Button variant="tertiary" size="compact"
-        onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'orders' }))}>Open Orders</Button>}>
+        onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: settings?'connect':'orders' }))}>{settings?'Open settings':'Open Orders'}</Button>}>
       {formatInstrumentText(n.message)}
-      {needsReview && <><br />Check the order status before placing another: a failed request does not prove no order was placed.</>}
+      {needsReview && <><br />{settings?'Settings were not confirmed saved.':'Check the order status before placing another: a failed request does not prove no order was placed.'}</>}
     </Toast>
   );
 }
 
 // Stack of order toasts: bottom-right on desktop, above the tab bar on phones.
 export function KiteNotifications() {
+  const surface=useStudioSurface();
+  useLayoutEffect(()=>{
+    if(!surface['data-edition'])return;
+    const stack=document.querySelector<HTMLElement>('.kite-notification-stack[data-edition="studio"]');if(!stack)return;
+    const original=stack.style.bottom;let observed:Element|null=null;
+    const size=typeof ResizeObserver==='undefined'?null:new ResizeObserver(()=>update());
+    function update(){
+      const bar=document.querySelector<HTMLElement>('#settings-draft-bar[data-edition="studio"]');
+      if(bar!==observed){size?.disconnect();observed=bar;if(bar)size?.observe(bar);}
+      const clearance=bar?Math.max(16,innerHeight-bar.getBoundingClientRect().top+16):null;
+      stack!.style.bottom=clearance===null?original:`${clearance}px`;
+      if(clearance===null)stack!.style.removeProperty('--su-toast-clearance');else stack!.style.setProperty('--su-toast-clearance',`${clearance}px`);
+    }
+    const roots=new MutationObserver(update);roots.observe(document.body,{childList:true});window.addEventListener('resize',update);update();
+    return()=>{roots.disconnect();size?.disconnect();window.removeEventListener('resize',update);stack.style.bottom=original;stack.style.removeProperty('--su-toast-clearance');};
+  },[surface['data-edition']]);
   const items = useKiteNotifications((s) => s.items);
   return (
     <>
       <OrderUpdateBridge />
       {createPortal(
-        <ToastStack className="kite-notification-stack" label="Kite order notifications" tabIndex={items.length ? 0 : -1}>
+        <ToastStack {...surface} data-studio-portal={surface['data-edition']?'true':undefined} className="kite-notification-stack" label="Kite order notifications" tabIndex={items.length ? 0 : -1}>
           {items.map((n) => <OrderToast key={n.id} n={n} />)}
         </ToastStack>,
         document.body,

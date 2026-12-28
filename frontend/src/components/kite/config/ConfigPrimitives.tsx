@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../../studio/StudioPortal';
 import {
   BORDER, DIM, MUTED, ORANGE, SOFT, TEXT,
 } from '../kiteSettingsPrimitives';
@@ -47,7 +47,7 @@ const SCOPE_OPTIONS: Array<{ value: Scope; label: string; hint: string }> = [
 
 export function ScopeFilter({ value, onChange }: { value: Scope; onChange: (next: Scope) => void }) {
   return (
-    <div role="group" aria-label="Filter by order origin" style={{
+    <div className="sk-scope-filter" role="group" aria-label="Filter by order origin" style={{
       display: 'inline-flex', gap: 2, padding: 3, borderRadius: 8,
       background: SOFT, border: `1px solid ${BORDER}`,
     }}>
@@ -156,7 +156,7 @@ export function PanelSectionHeading({ title, description }: {
   description?: string;
 }) {
   return (
-    <div style={{ padding: '16px 18px 8px' }}>
+    <div className="sk-panel-heading" style={{ padding: '16px 18px 8px' }}>
       <h3 style={{ margin: 0, color: TEXT, fontSize: 13, fontWeight: 800 }}>{title}</h3>
       {description && (
         <p style={{ margin: '5px 0 0', color: MUTED, fontSize: 11.5, lineHeight: 1.5, maxWidth: 620 }}>

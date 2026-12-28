@@ -3,6 +3,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
+import {useEditionStore} from '../../../studio/editionStore';
 import type {StepUpHistoryResponse,StepUpHistoricalWatch} from '../../../hooks/useStepUp';
 import './StepUpQualifiedPane.css';
 import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit';
@@ -27,7 +28,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
   const [showDetails,setShowDetails]=useState(false);
   const rows=(result?.rows??[]).filter(r=>r.mode===mode&&r.actionable===false&&r.outcome==='NOT_TRACKED').sort((a,b)=>b.qualified_at.localeCompare(a.qualified_at)||(a.rank??Infinity)-(b.rank??Infinity)||a.key.localeCompare(b.key));
   if(mode==='sectoral') {
-  return <div className="stepup-signal-content">
+  return <div className="stepup-signal-content su-stepup-sectoral-history">
     <p className="stepup-next-message">{day===dateIst()?'Today':day} · Recorded observations, not actual broker fills. Retention: up to 90 days.</p>
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">Recorded history unavailable.</p>:q.isFetching&&!result?<p role="status">Loading recorded qualifications…</p>:null}
     {result?.capacity_reached&&<p role="status">History storage cap reached; later observations may be absent.</p>}
@@ -43,7 +44,7 @@ export function StepUpObservedHistory({day,mode}:{day:string;mode:'unified'|'sec
     <StepUpQualificationAudit key={day+mode} rows={result?.audit?.length?result.audit:undefined} mode={mode} historical capacity={result?.audit_capacity_reached}/>
   </div>;
   }
-  return <div className="stepup-signal-content">
+  return <div className="stepup-signal-content su-stepup-unified-history">
     {!enabled?<p role="status">Select an account and valid session.</p>:q.isError?<p role="status">History unavailable.</p>:q.isFetching&&!result?<p role="status">Loading signals…</p>:null}
     {result&&<HistorySignals key={account+':'+day+':'+mode} day={day} mode={mode} result={result} rows={rows}/>}
     {mode==='unified'&&day<dateIst()&&enabled&&result&&<StepUpDynamicMinuteHistory key={account+':dynamic:'+day} account={account} day={day} connected={broker.data?.connected===true}/>}
@@ -150,6 +151,7 @@ function uniqueSignals(rows:DisplaySignal[]){
   return rows.filter(r=>{if(seen.has(r.id))return false;seen.add(r.id);return true;});
 }
 function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'sectoral';result:History;rows:Row[]}){
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const [layout,setLayout]=useState<'list'|'cards'>('list');
   const [chosen,setChosen]=useState<HistorySource|null>(null);
   const [search,setSearch]=useState('');
@@ -183,9 +185,10 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">{layout==='list'?<><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></>:<><path d="M1 3h14M1 8h14M1 13h14"/></>}</svg>
       </button>
     </div>
-    <div className="stepup-controls">
+    <div className="stepup-controls su-stepup-history-controls">
       <input className="stepup-input" type="search" aria-label="Search historical signals" placeholder="Search symbol" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
-      {(['ALL','CE','PE'] as const).map(v=><button type="button" key={v} className="stepup-btn" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
+      {studio&&<select className="stepup-input su-stepup-history-side" aria-label="Historical signal side" value={side} onChange={e=>{setSide(e.target.value as typeof side);setPage(0);}}><option value="ALL">All sides</option><option value="CE">CE</option><option value="PE">PE</option></select>}
+      {(['ALL','CE','PE'] as const).map(v=><button type="button" key={v} className="stepup-btn su-stepup-history-side-button" aria-pressed={side===v} onClick={()=>{setSide(v);setPage(0);}}>{v}</button>)}
     </div>
     {(result.capacity_reached||(source==='options'&&result.adopted_history?.capacity_reached)||(source==='reconstructed'&&capture?.capacity_reached))&&<span className="stepup-sub">Partial archive</span>}
     {source==='reconstructed'&&capture&&<span className="stepup-sub">{capture.candidate_count} eligible candidates · Opening ticker coverage {capture.ticker_seeded}/{capture.ticker_supported} · {capture.frames} captured frames · Replayed Unified qualification, not recorded live signals or fills{capture.capacity_reached||capture.capture_issues.length?' · Partial evidence':''}</span>}
@@ -194,7 +197,7 @@ function HistorySignals({day,mode,result,rows}:{day:string;mode:'unified'|'secto
     {source==='qualified'&&!rows.length&&!reconstructedAvailable&&<p className="stepup-sub">Recovery requires a date-specific Unified capture with original ticker and market/sector context. Dynamic-universe minute-close research is available below as a separate approximation, not a genuine Unified qualification.</p>}
     {source==='reconstructed'&&!all.length&&<p className="stepup-empty">No qualifications recovered from the retained capture. Coverage limitations may apply.</p>}
     {all.length>0&&!filtered.length&&<p className="stepup-empty">No matching signals.</p>}
-    {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap"><table className="stepup-table" aria-label="Historical signal list">
+    {visible.length>0&&(layout==='list'?<div className="stepup-table-wrap" role="region" aria-label="Historical signal table" tabIndex={0}><table className="stepup-table" aria-label="Historical signal list">
       <thead><tr><th>Symbol</th><th>LTP</th><th>Signal</th><th>Entry</th><th>Target</th><th>SL</th><th>Outcome</th></tr></thead>
       <tbody>{visible.map(r=><tr key={r.id}><td><strong>{r.symbol}</strong>{r.contract&&<span className="stepup-sub">{r.contract}</span>}</td><td>{displayPrice(r.ltp)}</td><td className="stepup-watch-side" data-side={r.side??undefined}>{r.side??'—'}<span className="stepup-sub">{r.time}</span></td><td>{displayPrice(r.entry)}</td><td>{displayPrice(r.target)}</td><td>{displayPrice(r.stop)}</td><td>{r.outcome}{r.detail&&<span className="stepup-sub">{r.detail}</span>}</td></tr>)}</tbody>
     </table></div>:<div className="stepup-qualified-grid" aria-label="Historical signal cards">{visible.map(r=><article className="stepup-qualified-card" key={r.id}>

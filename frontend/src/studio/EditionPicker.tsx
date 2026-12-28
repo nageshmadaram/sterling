@@ -21,13 +21,13 @@ export function EditionPicker(){
       requestAnimationFrame(()=>selection.current?.focus({preventScroll:true}));
     }
   };
-  return <section className={styles.picker} aria-label="UI version settings" data-edition="studio" data-tone={pref.tone==='dark'?'dark':'light'}>
+  return <section className={styles.picker} aria-label="UI version settings" data-studio-control="edition-picker" data-edition="studio" data-tone={pref.tone==='dark'?'dark':'light'}>
     <fieldset disabled={transition} className={styles.versionField}>
       <legend>UI version</legend>
-      <div className={styles.versions}>{(['current','studio'] as const).map(edition=><label key={edition} className={styles.version} data-selected={selected===edition}>
+      <div className={styles.versions}>{(['current','studio'] as const).map(edition=><label key={edition} className={styles.version} data-version-option data-selected={selected===edition}>
         <span aria-hidden="true" className={styles.miniature} data-preview={edition}><i/><i/><i/></span>
         <strong>{edition==='studio'?'Studio':'Current'}</strong>
-        <span>{edition==='studio'?'Focused workspaces, designed around your task.':'Your saved interface, theme and layout.'}</span>
+        <span>{edition==='studio'?(pref.edition==='studio'?'Minimal workspace design':'Focused workspaces, designed around your task.'):(pref.edition==='studio'?'Your saved interface':'Your saved interface, theme and layout.')}</span>
         <input ref={selected===edition?selection:undefined} type="radio" name={`edition-${group}`} value={edition} checked={selected===edition} onChange={()=>setSelected(edition)}/>
       </label>)}</div>
     </fieldset>

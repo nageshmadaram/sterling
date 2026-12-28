@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {StellarSummary, StellarToolbar, StellarQueryState} from '../stellar/StellarWorkspaceUI';
 import {StellarEmpty, StellarSegmented} from '../stellar/StellarUI';
@@ -22,13 +23,15 @@ const S: Record<string, React.CSSProperties> = {
 };
 
 function Pill({ type, children }: { type: 'disabled' | 'enabled' | 'simple' | 'ato'; children: React.ReactNode }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const label=studio&&typeof children==='string'&&['SIMPLE','ENABLED','DISABLED','UNKNOWN'].includes(children)?children[0]+children.slice(1).toLowerCase():children;
   const styles = {
     disabled: { color: 'var(--k-red-strong)', background: 'rgba(229, 57, 53, 0.1)' },
     enabled: { color: 'var(--k-green)', background: 'rgba(76, 175, 80, 0.1)' },
     simple: { color: 'var(--k-purple)', background: 'rgba(156, 39, 176, 0.1)' },
     ato: { color: 'var(--k-amber-2)', background: 'rgba(255, 152, 0, 0.1)' },
   };
-  return <span style={{ ...S.pill, ...styles[type] }}>{children}</span>;
+  return <span data-alert-chip style={{ ...S.pill, ...styles[type] }}>{label}</span>;
 }
 
 function TriggeredCount({ uuid }: { uuid: string }) {
@@ -37,6 +40,7 @@ function TriggeredCount({ uuid }: { uuid: string }) {
 }
 
 export function AlertsPane() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const stellar = useStellarTheme();
   const { data: allAlerts, error, refetch, isFetching } = useKiteAlerts(true);
   const [status, setStatus] = useState('all');
@@ -69,17 +73,17 @@ export function AlertsPane() {
         <input name="alert-search" type="search" className="st-search-field" aria-label="Search alerts" placeholder="Search alert names" value={query} onChange={event => setQuery(event.target.value)}/>
         <button type="button" className="st-button st-button-primary" onClick={() => setCreateOpen(true)}><Glyph name="plus" size={14}/>New alert</button>
       </StellarToolbar>
-      <div className="st-ledger-filters"><StellarSegmented label="Alert status" value={status} onChange={setStatus} options={[{id:'all',label:'All'},{id:'enabled',label:'Enabled'},{id:'disabled',label:'Disabled'}]}/><span>{shown.length} shown</span></div>
+      <div className="st-ledger-filters"><StellarSegmented label="Alert status" value={status} onChange={setStatus} options={[{id:'all',label:'All'},{id:'enabled',label:'Enabled'},{id:'disabled',label:'Disabled'}]}/>{(!studio||query.trim()||status!=='all')&&<span>{shown.length} shown</span>}</div>
       <StellarQueryState label="Alerts" hasData={allAlerts != null} error={error} fetching={isFetching} retry={refetch}/>
-      {allAlerts != null && (!error || allAlerts.length > 0) && <div className="st-ledger-scroll"><table className="st-ledger-table"><thead><tr><th scope="col">Name / condition</th><th scope="col">Status</th><th scope="col">Type</th><th scope="col">Triggered</th><th scope="col">Created</th></tr></thead><tbody>
+      {allAlerts != null && (!error || allAlerts.length > 0) && <div className="st-ledger-scroll"><table className="st-ledger-table su-alert-table"><thead><tr><th scope="col">Name / condition</th><th scope="col">Status</th><th scope="col">Type</th><th scope="col">Triggered</th><th scope="col">Created</th></tr></thead><tbody>
         {!shown.length && <tr><td colSpan={5}><StellarEmpty icon="bell" title={query.trim() || status !== 'all' ? 'No matching alerts' : 'No price alerts'} detail={query.trim() || status !== 'all' ? 'Adjust the search or status filter to see other rules.' : 'Create a rule to track a price condition on an instrument.'} action={query.trim() || status !== 'all' ? <button type="button" className="st-button" onClick={() => {setQuery('');setStatus('all');}}>Clear filters</button> : undefined}/></td></tr>}
         {shown.map(alert => {
           const date = alert.created_at ? new Date(alert.created_at as string) : null;
-          return <tr key={alert.uuid}><td><button type="button" className="st-text-action" onClick={() => setEditingAlert(alert)}>{alert.name}</button><small className="st-cell-detail">{[alert.lhs_tradingsymbol,alert.lhs_attribute,alert.operator,alert.rhs_constant].join(' ')}</small></td>
-            <td><Pill type={(alert.status || '').toLowerCase() === 'enabled' ? 'enabled' : 'disabled'}>{alert.status?.toUpperCase() || 'UNKNOWN'}</Pill></td>
-            <td><Pill type={(alert as any).alert_type === 'ato' ? 'ato' : 'simple'}>{(alert as any).alert_type === 'ato' ? 'ATO' : 'SIMPLE'}</Pill></td>
-            <td>{expandedId === alert.uuid ? <TriggeredCount uuid={alert.uuid}/> : <button type="button" className="st-text-action" onClick={() => setExpandedId(alert.uuid)}>Show</button>}</td>
-            <td>{date && Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : '—'}</td></tr>;
+          return <tr key={alert.uuid}><td data-label="Condition" data-field="name"><button type="button" className="st-text-action" onClick={() => setEditingAlert(alert)}>{alert.name}</button><small className="st-cell-detail">{[alert.lhs_tradingsymbol,studio&&alert.lhs_attribute==='LastTradedPrice'?'last price':alert.lhs_attribute,alert.operator,alert.rhs_constant].join(' ')}</small></td>
+            <td data-label="Status"><Pill type={(alert.status || '').toLowerCase() === 'enabled' ? 'enabled' : 'disabled'}>{alert.status?.toUpperCase() || 'UNKNOWN'}</Pill></td>
+            <td data-label="Type"><Pill type={(alert as any).alert_type === 'ato' ? 'ato' : 'simple'}>{(alert as any).alert_type === 'ato' ? 'ATO' : 'SIMPLE'}</Pill></td>
+            <td data-label="Triggered">{expandedId === alert.uuid ? <TriggeredCount uuid={alert.uuid}/> : <button type="button" className="st-text-action" onClick={() => setExpandedId(alert.uuid)}>Show</button>}</td>
+            <td data-label="Created">{date && Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : '—'}</td></tr>;
         })}
       </tbody></table></div>}
       {createOpen && <CreateAlertModal onClose={() => setCreateOpen(false)}/>}{editingAlert && <EditAlertModal alert={editingAlert} onClose={() => setEditingAlert(null)}/>}

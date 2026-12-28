@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import { Icons } from '../../styles/kiteUI';
 import {
   affectedText, blockedText, useAcknowledgeAlerts, useAlertList, useAlertStream,

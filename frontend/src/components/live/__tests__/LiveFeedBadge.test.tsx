@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import {useEditionStore} from '../../../studio/editionStore';
 import { LiveFeedBadge } from '../LiveFeedBadge';
 import { CONNECTING_GRACE_MS, PAUSED_AFTER_MS, useStreamHealthStore } from '../../../store/useStreamHealthStore';
 
@@ -10,6 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   useStreamHealthStore.getState().reset();
+  useEditionStore.getState().clear();
   vi.useRealTimers();
 });
 
@@ -104,4 +106,14 @@ it('dismisses by swipe without changing feed health and returns for a new outage
   fireEvent.click(screen.getByRole('button',{name:'Dismiss live feed warning'}));
   expect(screen.queryByTestId('live-feed-badge')).toBeNull();
   vi.unstubAllGlobals();
+});
+
+it('follows the selected Studio palette without replacing a dismissed or live-status owner',()=>{
+  render(<LiveFeedBadge/>);
+  act(()=>{useStreamHealthStore.getState().setTransport('open');useStreamHealthStore.getState().setTransport('closed');vi.advanceTimersByTime(CONNECTING_GRACE_MS+1000);});
+  const notice=screen.getByTestId('live-feed-badge'),region=screen.getByRole('region',{name:'Live data status'});
+  act(()=>useEditionStore.setState(state=>({pref:{...state.pref,edition:'studio',tone:'dark'}})));
+  expect(region).toHaveAttribute('data-edition','studio');expect(region).toHaveAttribute('data-tone','dark');expect(screen.getByTestId('live-feed-badge')).toBe(notice);expect(useStreamHealthStore.getState().transport).toBe('closed');
+  fireEvent.click(screen.getByRole('button',{name:'Dismiss live feed warning'}));expect(screen.queryByTestId('live-feed-badge')).toBeNull();
+  act(()=>useEditionStore.getState().clear());expect(screen.queryByTestId('live-feed-badge')).toBeNull();
 });

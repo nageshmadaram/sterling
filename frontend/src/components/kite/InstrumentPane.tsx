@@ -1,5 +1,8 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
+import {useEditionStore} from '../../studio/editionStore';
+import {ArcReadState} from '../../studio/arc/ArcReadState';
 import { MobileBuyLabel } from './KiteActionButtons';
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useId } from 'react';
 import { useTheme } from '../../store/useStore';
 import { useAppearance } from '../../appearance/store';
 import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
@@ -103,22 +106,29 @@ const TABS: { id: InstrumentTab; label: string; badge?: string }[] = [
 
 export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, trailTarget, signalData, onClose }: InstrumentPaneProps) {
   const [tab, setTab] = useState<InstrumentTab>(initialTab);
+  const tabsId=useId();
+  useArcPageTitle('instrument',`${formatInstrument(symbol)} · ${TABS.find(item=>item.id===tab)?.label||'Instrument'}`);
 
   useEffect(() => {
     setTab(initialTab);
   }, [symbol, initialTab]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.surface, border: `1px solid ${k.border}`, borderRadius: 'var(--sdl-radius-sm)', overflow: 'hidden', fontFamily: k.fontFamily }}>
+    <div className="su-instrument-pane" data-instrument-tab={tab} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.surface, border: `1px solid ${k.border}`, borderRadius: 'var(--sdl-radius-sm)', overflow: 'hidden', fontFamily: k.fontFamily }}>
       {onClose && <div className="instrument-close-bar"><span title={symbol}>{formatInstrument(symbol)}</span><button type="button" aria-label="Close instrument view" onClick={onClose}>✕</button></div>}
       {/* ── Tabs ── */}
-      <div style={{ display: 'flex', borderBottom: `1px solid ${k.border}`, background: k.bg }}>
-        {TABS.map((tItem) => (
-          <div
+      <div className="su-instrument-tabs" role="tablist" aria-label="Instrument views" style={{ display: 'flex', borderBottom: `1px solid ${k.border}`, background: k.bg }}>
+        {TABS.map((tItem,index) => (
+          <button type="button" role="tab" aria-selected={tab===tItem.id} id={`${tabsId}-${tItem.id}`} aria-controls={`${tabsId}-${tItem.id}-panel`} tabIndex={tab===tItem.id?0:-1}
+            onKeyDown={event=>{
+              if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+              event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?TABS.length-1:(index+(event.key==='ArrowRight'?1:-1)+TABS.length)%TABS.length;
+              setTab(TABS[next].id);event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+            }}
             key={tItem.id}
             onClick={() => setTab(tItem.id)}
             style={{
-              padding: '12px 20px',
+              padding: '12px 20px',border:0,background:'transparent',fontFamily:'inherit',
               cursor: 'pointer',
               fontSize: 13,
               fontWeight: tab === tItem.id ? 500 : 400,
@@ -137,12 +147,12 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
                 {tItem.badge}
               </span>
             )}
-          </div>
+          </button>
         ))}
       </div>
 
       {/* ── Content ── */}
-      <div style={{ flex: 1, overflow: 'hidden' }}>
+      <div role="tabpanel" id={`${tabsId}-${tab}-panel`} aria-labelledby={`${tabsId}-${tab}`} style={{ flex: 1, overflow: 'hidden' }}>
         {tab === 'chart' && (signalData?.strategy === 'ema_trend' ? <EmaTrendChart symbol={symbol} mode={signalData.emaTrendMode || 'swing'} signalId={signalData.emaTrendSignalId} configRevision={signalData.emaTrendConfigRevision} /> : <ChartView symbol={symbol} onSymbolChange={onSymbolChange} trailTarget={trailTarget} signalData={signalData} />)}
         {tab === 'option-chain' && <OptionChainView symbol={symbol} />}
         {tab === 'oi-change' && <OIView symbol={symbol} mode="change" />}
@@ -930,13 +940,15 @@ const SettingsIcon = () => <Glyph name="sliders" size={14} weight={2} />;
 const PopoutIcon = () => <Glyph name="external" size={14} weight={2} />;
 
 function OptionChainView({ symbol }: { symbol: string }) {
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
+  const Pick=studio?'button':'span';
   const [viewMode, setViewMode] = useState<ViewMode>('oi');
   const [expiry, setExpiry] = useState(0);
   const [hoverRow, setHoverRow] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState<{ strike: number; side: 'call' | 'put'; top: number; left: number } | null>(null);
 
   const openOrderWindow = useOrderWindowStore(s => s.openOrderWindow);
-  const { data: live } = useKiteOptionChain(symbol);
+  const { data: live,isLoading,isError,refetch,isFetching,error } = useKiteOptionChain(symbol);
 
   const handleAction = (e: React.MouseEvent, type: 'call' | 'put', side: 'BUY' | 'SELL', row: any) => {
     e.stopPropagation();
@@ -986,14 +998,15 @@ function OptionChainView({ symbol }: { symbol: string }) {
 
   type RLeg = { ltp: string; oi: string; iv: string; delta: string; theta: string; vega: string; gamma: string; ltpChg: number | null; oiChg: number | null };
   type RRow = { strike: number; isAtm: boolean; call: RLeg; put: RLeg };
-  const EMPTY_LEG: RLeg = { ltp: '–', oi: '0', iv: '–', delta: '–', theta: '–', vega: '–', gamma: '–', ltpChg: null, oiChg: null };
+  const EMPTY_LEG: RLeg = { ltp: '–', oi: studio?'–':'0', iv: '–', delta: '–', theta: '–', vega: '–', gamma: '–', ltpChg: null, oiChg: null };
+  const print=(value:unknown,precision:number)=>studio&&(value==null||!Number.isFinite(Number(value)))?'–':Number(value).toFixed(precision);
   const normLeg = (l: any): RLeg => {
     if (!l) return EMPTY_LEG;
-    if (typeof l.ltp === 'string') return l as RLeg;   // placeholder rows already in shape
+    if (!studio && typeof l.ltp === 'string') return l as RLeg;   // placeholder rows already in shape
     return {
-      ltp: Number(l.ltp).toFixed(2), oi: Number(l.oi).toFixed(2), iv: Number(l.iv).toFixed(2),
-      delta: Number(l.delta).toFixed(2), theta: Number(l.theta).toFixed(2),
-      vega: Number(l.vega).toFixed(2), gamma: Number(l.gamma).toFixed(4),
+      ltp: print(l.ltp,2), oi: print(l.oi,2), iv: print(l.iv,2),
+      delta: print(l.delta,2), theta: print(l.theta,2),
+      vega: print(l.vega,2), gamma: print(l.gamma,4),
       ltpChg: null, oiChg: null,
     };
   };
@@ -1038,8 +1051,15 @@ function OptionChainView({ symbol }: { symbol: string }) {
     ];
   }
 
+  const incompleteOi=rawRows.some(row=>[row.call?.oi,row.put?.oi].some(value=>value==null||!Number.isFinite(Number(value))));
+  if(studio&&incompleteOi)footer=footer.map(stat=>['PCR','Max Pain'].includes(stat.label)?{...stat,value:'–'}:stat);
+
+  if(studio&&(!isLive||!rows.length))return <ArcReadState label="Option chain" empty={!isLoading&&!isError} pending={isLoading} retry={refetch} busy={isFetching} error={error}/>;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', position: 'relative', fontFamily: k.fontFamily, background: k.bg }}>
+    <div className="su-option-chain" style={{ display: 'flex', flexDirection: 'column', height: '100%', position: 'relative', fontFamily: k.fontFamily, background: k.bg }}>
+      {studio&&isError&&<p role="status" className="su-instrument-read-note">Data update failed. <button type="button" disabled={isFetching} onClick={()=>void refetch()}>Retry</button></p>}
+      {studio&&incompleteOi&&<p role="status" className="su-instrument-read-note">Some option-chain fields are unavailable.</p>}
       {/* Instrument header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px 6px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
@@ -1053,33 +1073,33 @@ function OptionChainView({ symbol }: { symbol: string }) {
             </span>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: k.dim, cursor: 'pointer' }}>
+        <div className="su-chain-inert-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: k.dim, cursor: 'pointer' }}>
           <span style={{ width: 16, height: 16, background: k.orange, borderRadius: 'var(--sdl-radius-sm)', color: 'var(--k-on-orange)', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>S</span>
           View on Sensibull
         </div>
       </div>
 
       {/* Toolbar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 16px 12px', gap: 12 }}>
+      <div className="su-chain-toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 16px 12px', gap: 12 }}>
         {/* Expiries + OI/Greeks */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div role={studio?'group':undefined} aria-label={studio?'Option chain views':undefined} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {expiryPills.map((e, idx) => (
-            <span
+            <Pick type={studio?'button':undefined} aria-pressed={studio?selIdx===idx:undefined}
               key={e.text}
               onClick={() => setExpiry(idx)}
               style={{
-                fontSize: 12.5, cursor: 'pointer', padding: '5px 11px', borderRadius: 'var(--sdl-radius-md)', whiteSpace: 'nowrap',
+                border:0,fontFamily:'inherit',fontSize: 12.5, cursor: 'pointer', padding: '5px 11px', borderRadius: 'var(--sdl-radius-md)', whiteSpace: 'nowrap',
                 background: selIdx === idx ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent',
                 color: selIdx === idx ? k.blue : k.text,
                 fontWeight: selIdx === idx ? 500 : 400,
               }}
             >
               {e.text}{e.weekly && <sup style={{ fontSize: 8, color: k.dim, marginLeft: 1 }}>w</sup>}
-            </span>
+            </Pick>
           ))}
           {dropdownItems.length > 0 && (
           <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-            <select
+            <select aria-label="Option expiry"
               value={selIdx >= pillCount ? selIdx - pillCount : -1}
               onChange={(ev) => setExpiry(pillCount + Number(ev.target.value))}
               style={{ appearance: 'none', background: k.bg, color: selIdx >= pillCount ? k.blue : k.text, border: `1px solid ${k.border}`, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 26px 5px 11px', fontSize: 12.5, outline: 'none', cursor: 'pointer', fontFamily: k.fontFamily }}
@@ -1091,12 +1111,12 @@ function OptionChainView({ symbol }: { symbol: string }) {
           </div>
           )}
           <div style={{ width: 1, height: 18, background: k.border, margin: '0 8px' }} />
-          <span onClick={() => setViewMode('oi')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 14px', borderRadius: 'var(--sdl-radius-md)', background: viewMode === 'oi' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'oi' ? k.blue : k.text, fontWeight: viewMode === 'oi' ? 500 : 400 }}>OI</span>
-          <span onClick={() => setViewMode('greeks')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 12px', borderRadius: 'var(--sdl-radius-md)', background: viewMode === 'greeks' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'greeks' ? k.blue : k.dim, fontWeight: viewMode === 'greeks' ? 500 : 400 }}>Greeks</span>
+          <Pick type={studio?'button':undefined} aria-pressed={studio?viewMode==='oi':undefined} onClick={() => setViewMode('oi')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 14px', borderRadius: 'var(--sdl-radius-md)', background: viewMode === 'oi' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'oi' ? k.blue : k.text, fontWeight: viewMode === 'oi' ? 500 : 400 }}>OI</Pick>
+          <Pick type={studio?'button':undefined} aria-pressed={studio?viewMode==='greeks':undefined} onClick={() => setViewMode('greeks')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 12px', borderRadius: 'var(--sdl-radius-md)', background: viewMode === 'greeks' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'greeks' ? k.blue : k.dim, fontWeight: viewMode === 'greeks' ? 500 : 400 }}>Greeks</Pick>
         </div>
 
         {/* Right actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, color: k.blue, fontSize: 12.5 }}>
+        <div className="su-chain-inert-actions" style={{ display: 'flex', alignItems: 'center', gap: 18, color: k.blue, fontSize: 12.5 }}>
           <span style={linkStyle}><Icons.Search /> Search</span>
           <span style={linkStyle}><SettingsIcon /> Settings</span>
           <span style={linkStyle}><PopoutIcon /> Popout</span>
@@ -1108,8 +1128,9 @@ function OptionChainView({ symbol }: { symbol: string }) {
         </div>
       </div>
 
+      <div className="su-chain-table-scroll" data-view-mode={viewMode} role={studio?'region':undefined} aria-label={studio?'Option chain table':undefined} tabIndex={studio?0:undefined} style={{display:'contents'}}>
       {/* Table Header */}
-      <div style={{ display: 'grid', gridTemplateColumns: viewMode === 'oi' ? OI_GRID : GREEKS_GRID, padding: '9px 16px', borderTop: `1px solid ${k.border}`, borderBottom: `1px solid ${k.border}`, fontSize: 11.5, color: k.dim, textAlign: 'center', background: k.bg }}>
+      <div className="su-chain-table-header" style={{ display: 'grid', gridTemplateColumns: viewMode === 'oi' ? OI_GRID : GREEKS_GRID, padding: '9px 16px', borderTop: `1px solid ${k.border}`, borderBottom: `1px solid ${k.border}`, fontSize: 11.5, color: k.dim, textAlign: 'center', background: k.bg }}>
         {viewMode === 'oi' ? (
           <>
             <div style={{ textAlign: 'right', paddingRight: 12 }}>OI (in lakhs)</div>
@@ -1138,7 +1159,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
       </div>
 
       {/* Table Body */}
-      <div style={{ flex: 1, overflowY: 'auto', background: k.bg }}>
+      <div className="su-chain-table-body" style={{ flex: 1, overflowY: 'auto', background: k.bg }}>
         {rows.length === 0 && (
           <div style={{ padding: 32, textAlign: 'center', color: k.dim, fontSize: 13 }}>
             No option chain available. Connect a Kite account with an active session to load live data.
@@ -1148,11 +1169,15 @@ function OptionChainView({ symbol }: { symbol: string }) {
           const isHover = hoverRow === row.strike;
           const itmCall = row.strike < spot;   // calls below spot are ITM (shade left)
           const itmPut = row.strike > spot;    // puts above spot are ITM (shade right)
-          const callBar = Math.min(46, (Number(row.call.oi) / MAX_OI) * 46);
-          const putBar = Math.min(46, (Number(row.put.oi) / MAX_OI) * 46);
+          const callBar = Math.min(46, ((Number(row.call.oi)||0) / MAX_OI) * 46);
+          const putBar = Math.min(46, ((Number(row.put.oi)||0) / MAX_OI) * 46);
           return (
               <div
               key={row.strike}
+              className="su-chain-row"
+              tabIndex={studio?0:undefined} aria-label={studio?`Strike ${row.strike}`:undefined}
+              onFocus={studio?()=>setHoverRow(row.strike):undefined}
+              onBlur={studio?event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setHoverRow(null);}:undefined}
               onMouseEnter={() => setHoverRow(row.strike)}
               onMouseLeave={() => setHoverRow(null)}
               style={{
@@ -1190,10 +1215,10 @@ function OptionChainView({ symbol }: { symbol: string }) {
                     <Val>{row.call.ltp}</Val>
                     {isHover && (
                       <div style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 'var(--sdl-radius-sm)', alignItems: 'center', zIndex: 3, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 4px rgba(0,0,0,0.12))' }}>
-                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
+                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} aria-label={`Call actions at ${row.strike}`} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
-                        <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button aria-label={`Sell call at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.call.ltp))||row.call.ltp==='–')} onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
+                        <button className="kite-buy-action" aria-label={`Buy call at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.call.ltp))||row.call.ltp==='–')} onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
@@ -1209,10 +1234,10 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 14, paddingLeft: 14, position: 'relative', zIndex: 2 }}>
                     {isHover && (
                       <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 'var(--sdl-radius-sm)', alignItems: 'center', zIndex: 3, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 4px rgba(0,0,0,0.12))' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
-                        <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
+                        <button className="kite-buy-action" aria-label={`Buy put at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.put.ltp))||row.put.ltp==='–')} onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button aria-label={`Sell put at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.put.ltp))||row.put.ltp==='–')} onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
-                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
+                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} aria-label={`Put actions at ${row.strike}`} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
                       </div>
                     )}
                     <Val>{row.put.ltp}</Val>
@@ -1236,10 +1261,10 @@ function OptionChainView({ symbol }: { symbol: string }) {
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.call.ltp}</span>
                     {isHover && (
                       <div style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 'var(--sdl-radius-sm)', alignItems: 'center' }}>
-                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
+                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} aria-label={`Call actions at ${row.strike}`} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
-                        <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button aria-label={`Sell call at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.call.ltp))||row.call.ltp==='–')} onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
+                        <button className="kite-buy-action" aria-label={`Buy call at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.call.ltp))||row.call.ltp==='–')} onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
@@ -1249,10 +1274,10 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 10, paddingLeft: 16, fontWeight: 500, position: 'relative' }}>
                     {isHover && (
                       <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 'var(--sdl-radius-sm)', alignItems: 'center' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
-                        <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
+                        <button className="kite-buy-action" aria-label={`Buy put at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.put.ltp))||row.put.ltp==='–')} onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button aria-label={`Sell put at ${row.strike}`} disabled={studio&&(!Number.isFinite(Number(row.put.ltp))||row.put.ltp==='–')} onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-on-orange)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
-                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
+                        <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} aria-label={`Put actions at ${row.strike}`} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
                       </div>
                     )}
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.put.ltp}</span>
@@ -1270,6 +1295,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
         })}
       </div>
 
+      </div>
       {/* Footer stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', borderTop: `1px solid ${k.border}`, background: k.bg, padding: '10px 16px' }}>
         {footer.map((s) => (

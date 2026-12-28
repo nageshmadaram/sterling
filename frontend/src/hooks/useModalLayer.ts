@@ -104,7 +104,13 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
         restoreRoots = [];
         document.body.style.overflow = overflow;
       }
-      const target = removed.previous;
+      let target = removed.previous;
+      // An action menu may fold while its dialog is open. Return to its visible summary.
+      let folded=target?.closest<HTMLDetailsElement>('details:not([open])');
+      while(folded){
+        target=folded.querySelector<HTMLElement>(':scope > summary')||target;
+        folded=folded.parentElement?.closest<HTMLDetailsElement>('details:not([open])');
+      }
       if (target?.isConnected && target !== document.body && !target.closest('[inert],[hidden]') &&
           !target.matches(':disabled') && visible(target) && (!top || top.panel?.contains(target))) {
         target.focus();

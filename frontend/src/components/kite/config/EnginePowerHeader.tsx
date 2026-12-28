@@ -1,4 +1,5 @@
 import React from 'react';
+import {StudioDisclosure} from '../../../studio/StudioDisclosure';
 import { BORDER, MUTED, SOFT, Switch, TEXT, settingsCardStyle } from '../kiteSettingsPrimitives';
 
 /**
@@ -42,7 +43,7 @@ export function EnginePowerHeader({
   const pending = live !== on;
 
   return (
-    <section style={{
+    <section className="sk-engine-power" style={{
       ...settingsCardStyle,
       borderLeft: `3px solid ${live ? 'var(--k-brand)' : '#c9c9c9'}`,
     }}>
@@ -67,10 +68,10 @@ export function EnginePowerHeader({
               </span>
             )}
           </div>
-          <div style={{ color: MUTED, fontSize: 11.5, lineHeight: 1.5, marginTop: 4 }}>{tagline}</div>
+          <StudioDisclosure label="Engine details"><div style={{ color: MUTED, fontSize: 11.5, lineHeight: 1.5, marginTop: 4 }}>{tagline}</div>
           <div style={{ color: MUTED, fontSize: 11, lineHeight: 1.5, marginTop: 6 }}>
             {live ? runningNote : offNote}
-          </div>
+          </div></StudioDisclosure>
           {pending && (
             <div style={{ color: '#b06a13', fontSize: 11, lineHeight: 1.5, marginTop: 6, fontWeight: 600 }}>
               {on

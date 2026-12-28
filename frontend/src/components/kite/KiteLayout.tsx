@@ -1,3 +1,7 @@
+import {useArcPageTitles} from '../../studio/arc/pageTitles';
+import {useInlineInspector} from '../../studio/arc/useInlineInspector';
+import {StudioOverflow} from '../../studio/StudioOverflow';
+import {moduleLabel} from '../stellar/stellarNavigation';
 import {useApplicationSidebarHost} from '../../hooks/useApplicationSidebarHost';
 import {useStudioSurface} from '../../studio/useStudioSurface';
 import {useWorkbench,readWorkbench} from '../../studio/workbench';
@@ -67,6 +71,7 @@ export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'p
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 export interface KiteLayoutProps {
+  onCloseDetail?: () => void;
   activeNav: NavItem;
   mainViewTitle?: string;
   onNavClick: (nav: NavItem) => boolean | void;
@@ -198,6 +203,8 @@ function ControlIcon({ kind }: { kind: 'minimize' | 'half' | 'maximize' | 'fulls
 }
 
 interface PaneWindowProps {
+  inspector?: boolean;
+  onCloseDetail?: () => void;
   pane: PaneDefinition;
   slot: WorkspaceSlotId;
   locked: boolean;
@@ -215,9 +222,10 @@ function PaneWindow(props: PaneWindowProps) {
   return <RefreshScope id={props.pane.id}><PaneFrame {...props} /></RefreshScope>;
 }
 
-function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onFocus, onRestoreFocus, onDragStart, onDragEnd }: PaneWindowProps) {
+function PaneFrame({ inspector=false,onCloseDetail,pane, slot, locked, focus, compact = false, onMinimize, onFocus, onRestoreFocus, onDragStart, onDragEnd }: PaneWindowProps) {
   const studio=useEditionStore(s=>s.pref.edition==='studio');
   const sectionRef = useRef<HTMLElement>(null);
+  const mobileInspector=useInlineInspector(studio&&inspector,sectionRef,()=>onCloseDetail?.());
   const bodyRef = useRef<HTMLDivElement>(null);
   usePaneRefreshKey(sectionRef);
   const focusedHere = focus?.pane === pane.id;
@@ -242,13 +250,18 @@ function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onF
   );
 
   return (
+    <>
+    {mobileInspector&&<div className="su-inspector-mask" onClick={()=>onCloseDetail?.()} aria-hidden="true"/>}
     <section
+      data-studio-mobile-inspector={mobileInspector||undefined}
+      role={mobileInspector?'dialog':undefined} aria-modal={mobileInspector?true:undefined} tabIndex={mobileInspector?-1:undefined}
       ref={sectionRef}
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
       style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: 'none', boxShadow: 'none' }}
     >
+      {mobileInspector&&<header className="su-inspector-heading"><h2>{pane.title}</h2><button type="button" data-inspector-close aria-label="Close instrument inspector" onClick={()=>onCloseDetail?.()}><Glyph name="close" size={20}/></button></header>}
       <div
         className="kw-pane-header"
         draggable={canDrag}
@@ -285,6 +298,7 @@ function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onF
         {pane.content}
       </div>
     </section>
+    </>
   );
 }
 
@@ -311,10 +325,13 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
   );
 }
 
-export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0,onCloseDetail }: KiteLayoutProps) {
   const surface=useStudioSurface();const studio=surface['data-edition']==='studio';
   const studioPreferences=useWorkbench();
   const studioView=studioPreferences.view;
+  const selectedStudioTitle=useArcPageTitles(s=>s.entries[studioView==='signals'?'signals':activeNav]?.title);
+  const instrumentTitle=useArcPageTitles(state=>state.entries.instrument?.title);
+  const displayDetailTitle=studio&&mainViewTitle?instrumentTitle||mainViewTitle:mainViewTitle;
   const studioHistory=studio&&!mainViewTitle&&activeNav==='dashboard'&&studioView==='signals';
   const studioInspector=studioHistory||studio&&!!mainViewTitle&&(studioView==='signals'||studioView==='watchlist');
   useEffect(()=>{
@@ -364,7 +381,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
     }
   }, [mainViewTitle, setMobilePane]);
   const useReplayOpenValue = useReplayOpen();
-  useEffect(()=>{window.dispatchEvent(new CustomEvent('kite-mobile-pane-title',{detail:mobilePane==='dashboard' ? mainViewTitle : mobilePane==='signals'?'Signals':mobilePane==='watchlist'?'Watchlist':'Terminal'}));},[mobilePane,mainViewTitle]);
+  useEffect(()=>{window.dispatchEvent(new CustomEvent('kite-mobile-pane-title',{detail:mobilePane==='dashboard' ? displayDetailTitle : mobilePane==='signals'?'Signals':mobilePane==='watchlist'?'Watchlist':'Terminal'}));},[mobilePane,mainViewTitle,displayDetailTitle]);
   useEffect(() => {
     const resize = () => setPhone(window.innerWidth <= 900);
     window.addEventListener('resize', resize);
@@ -549,7 +566,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const panes = useMemo<Record<WorkspacePaneId, PaneDefinition>>(() => ({
     watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: 'var(--k-blue)', content: sidebar },
     dashboard: {
-      id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Main dock', accent: 'var(--k-brand)',
+      id: 'dashboard', title: displayDetailTitle || titleCase(activeNav), shortTitle: 'Main dock', accent: 'var(--k-brand)',
       content: (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
           {centerTopBar && !isSimFullHeight && <div style={{ flexShrink: 0 }}>{centerTopBar}</div>}
@@ -569,7 +586,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
     },
     signals: { id: 'signals', title: 'Signals', shortTitle: 'Signals', accent: 'var(--k-green)', content: rightSidebar },
     terminal: { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', accent: 'var(--k-violet)', content: bottomBar },
-  }), [activeNav, mainViewTitle, sidebar, rightSidebar, bottomBar, centerTopBar, content, isSimFullHeight]);
+  }), [activeNav, mainViewTitle, displayDetailTitle, sidebar, rightSidebar, bottomBar, centerTopBar, content, isSimFullHeight]);
 
   const available = useMemo(() => WORKSPACE_PANES.filter((id) => panes[id].content != null), [panes]);
   useEffect(()=>{const pending=pendingMobilePane.current;if(pending&&available.includes(pending)){pendingMobilePane.current=null;setMobilePane(pending);}else if(!available.includes(mobilePane))setMobilePane('dashboard');},[available,mobilePane,setMobilePane]);
@@ -834,6 +851,8 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
     <PaneWindow
       key={paneId}
       pane={panes[paneId]}
+      inspector={paneId==='dashboard'&&!!mainViewTitle&&studioInspector}
+      onCloseDetail={onCloseDetail}
       slot={paneSlot(layout, paneId)}
       locked={layout.locked}
       focus={focus}
@@ -930,7 +949,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
     <TodaySignalPriorityProvider>
     <div {...surface} className="sterling-workspace-shell" data-studio-inspector={studioInspector||undefined} data-studio-history={studioHistory||undefined} data-studio-view={studio?studioView:undefined} data-studio-home={studio&&activeNav==='dashboard'&&!mainViewTitle||undefined} data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
       {studio&&<StellarKitePulse/>}
-      <header className="su-classic-page-heading" hidden={!studio||studioView==='overview'}><h1>{studioView==='signals'?'Signals':studioView==='watchlist'?'Watchlist':studioView==='terminal'?'Terminal':'Replay'}</h1></header>
+      <header className="su-classic-page-heading" hidden={!studio}><h1>{studioView==='overview'?displayDetailTitle||selectedStudioTitle||moduleLabel(activeNav):studioView==='signals'?selectedStudioTitle||'Signals':studioView==='watchlist'?'Watchlist':studioView==='terminal'?'Terminal':'Replay'}</h1>{studio&&<StudioOverflow label="Page options"><NotificationBell/><button type="button" className="st-button" onClick={onBasketClick}>Basket {basketCount}</button></StudioOverflow>}</header>
       <style>{WORKSPACE_CSS}</style>
 
       {applicationSidebar&&createPortal(<KiteSidebarNavigation activeNav={activeNav}

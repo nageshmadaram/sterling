@@ -91,3 +91,12 @@ it('uses the selected radio as the group tab stop when opening and wrapping', ()
   fireEvent.keyDown(done, {key: 'Tab'});
   expect(selected).toHaveFocus();
 });
+
+function FoldedMenuDialog(){
+ const [open,setOpen]=useState(false),panel=useRef<HTMLDivElement>(null),menu=useRef<HTMLDetailsElement>(null);
+ useModalLayer(open,panel,()=>setOpen(false));
+ return <><details open ref={menu}><summary>Page actions</summary><button onClick={()=>setOpen(true)}>Edit from menu</button></details>{open&&<div role="dialog" ref={panel}><button onClick={()=>{menu.current!.open=false;}}>Fold menu</button></div>}</>;
+}
+it('returns to the visible menu summary if the action menu folded while its dialog was open',()=>{
+ render(<FoldedMenuDialog/>);const opener=screen.getByRole('button',{name:'Edit from menu'});opener.focus();fireEvent.click(opener);fireEvent.click(screen.getByRole('button',{name:'Fold menu'}));fireEvent.keyDown(document,{key:'Escape'});expect(screen.getByText('Page actions')).toHaveFocus();
+});

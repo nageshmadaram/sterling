@@ -40,6 +40,7 @@ const money = (v: number) => fmtPnl(v);
 const color = (v: number) => v > 0 ? C.green : v < 0 ? C.red : C.muted;
 
 function ProductPill({ product }: { product: string }) {
+  if(!product)return null;
   const style = product === 'NRML'
     ? { background: 'var(--kite-europe-product-nrml-bg, rgba(200,86,162,.10))', color: 'var(--kite-europe-product-nrml-ink, #c856a2)' }
     : product === 'MIS'

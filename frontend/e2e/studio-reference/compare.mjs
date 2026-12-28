@@ -69,3 +69,23 @@ export async function compareStudio(page,navigate,{workspace='ARC',width=1440,he
     if(before)await page.setViewportSize(before)
   }
 }
+
+/** Atlas reviews compare native viewports without equating different source data.
+ * Original strict preview comparison above remains available unchanged. */
+export async function compareDesignView(page,{referenceURL,width,height,dest,referencePage:sharedReference}){
+  const referencePage=sharedReference||await page.context().newPage()
+  await mkdir(dest,{recursive:true})
+  try{
+    await page.setViewportSize({width,height})
+    await referencePage.setViewportSize({width,height})
+    await referencePage.goto(referenceURL)
+    await referencePage.locator('h1').first().waitFor()
+    await Promise.all([page.evaluate(()=>document.fonts.ready.then(()=>undefined)),referencePage.evaluate(()=>document.fonts.ready.then(()=>undefined))])
+    for(const [name,target] of [['actual',page],['design',referencePage]])await target.screenshot({path:resolve(dest,name+'.png'),animations:'disabled'})
+    const inspect=target=>target.locator('h1:visible').first().evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {text:el.textContent,fontFamily:s.fontFamily,fontSize:s.fontSize,fontWeight:s.fontWeight,letterSpacing:s.letterSpacing,x:r.x,y:r.y,documentOverflow:document.documentElement.scrollWidth-innerWidth}})
+    const actual=await inspect(page),design=await inspect(referencePage)
+    const report={width,height,referenceURL,actual,design,limits:'Illustrative reference values and intercepted application reads differ. Geometry and visual review are not pixel parity or runtime acceptance.'}
+    await writeFile(resolve(dest,'comparison.json'),JSON.stringify(report,null,2))
+    return report
+  }finally{if(!sharedReference)await referencePage.close()}
+}

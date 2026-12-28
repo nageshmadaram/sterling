@@ -1,3 +1,4 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
 import {WORKSPACE_NAMES} from '../workspaces/workspaceCatalog';
 import {isControlPreset} from '../../styles/controlTheme';
 import {readControlPage,canonicalResearchDestination} from '../../control/navigation';
@@ -98,6 +99,7 @@ const MORE_TABS: { id: MoreTab; label: string }[] = [
 function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; onTabChange: (t: MoreTab) => void }) {
   const stellar = useStellarTheme();
   const activeTab = MORE_TABS.some(tab => tab.id === savedTab) ? savedTab : 'bids';
+  useArcPageTitle('more',MORE_TABS.find(tab=>tab.id===activeTab)?.label||'Markets');
   return (
     <div className={stellar ? 'st-section-page st-markets-page' : undefined} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {stellar ? <StellarSectionTabs label="Additional account sections" value={activeTab} options={MORE_TABS} onChange={onTabChange} panelId="stellar-markets-panel"/> : <div className="more-tabs" role="tablist" aria-label="Additional account sections" style={{ display: 'flex', borderBottom: `1px solid ${k.border}`, background: k.bg, flexShrink: 0 }}>
@@ -408,6 +410,7 @@ export function KiteTab() {
         <Layout
           activeNav={nav}
           mainViewTitle={mainViewTitle}
+          onCloseDetail={() => {closeChartView();setSetupView(null);setDetailView(null);setBoardDetail(null);}}
           onNavClick={handleNavClick}
           onOpenChart={(symbol: string) => handleOpenInstrument(symbol, 'chart')}
           sidebar={

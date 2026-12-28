@@ -4,7 +4,7 @@ import type {Page} from '@playwright/test';
 
 /** Serve the real production build through browser interception, without a server socket. */
 export async function serveStellarBuild(page: Page) {
-  const root=path.resolve(import.meta.dirname,'../../dist');
+  const root=process.env.ARC_REVIEW_DIST?path.resolve(process.env.ARC_REVIEW_DIST):path.resolve(import.meta.dirname,'../../dist');
   const types:Record<string,string>={'.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.html':'text/html'};
   await page.route('http://stellar.test/**',async route=>{
     const pathname=decodeURIComponent(new URL(route.request().url()).pathname);

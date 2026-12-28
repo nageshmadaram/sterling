@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import React, { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { forecastDay, forecastMonth, liveBoard, liveNow } from '../../lib/astro/engine';
 import { useCandles } from '../../hooks/useCandles';
@@ -683,6 +684,7 @@ function GradeMark({ grade, loading }: { grade: SlotGrade | undefined; loading: 
 }
 
 export function AstroPane() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const [iso, setIso] = useState(sessionIso);
   const [underlying, setUnderlying] = useState<Underlying>("NIFTY");
   const [tab, setTab] = useState<Tab>("session");
@@ -914,6 +916,7 @@ export function AstroPane() {
               Month
             </button>
           </div>
+          {studio&&<label className="su-astro-underlying"><span className="st-sr-only">Underlying</span><select aria-label="Astrology underlying" value={underlying} onChange={event=>setUnderlying(event.target.value as Underlying)}>{UNDER_SHORT.map(u=><option key={u.id} value={u.id}>{u.short}</option>)}</select></label>}
           <div className="ko-ins" role="tablist" aria-label="Underlying">
             {UNDER_SHORT.map((u) => {
               const play = chipPlay(u.id);

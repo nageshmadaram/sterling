@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../../studio/StudioPortal';
 import { useReplayStore } from '../../../hooks/useReplayStore';
 import { useFocusTrap, useScrollLock } from './primitives/useFocusTrap';
 import * as Icons from './ReplayIcons';

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {NAV_OPTIONS,orderedNavigation} from '../../store/useExperienceOptions';
 import {AccountMenu} from '../AccountMenu';

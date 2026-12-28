@@ -1,3 +1,5 @@
+import {useArcPageTitle} from '../../studio/arc/pageTitles';
+import {ENGINE_LABEL} from './board/boardTypes';
 import {useEditionStore} from '../../studio/editionStore';
 import {EditionPicker} from '../../studio/EditionPicker';
 import {openWorkspaceInformation} from './WorkspaceInformationWindow';
@@ -81,6 +83,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   const preferredEngine = useKiteSettings((st) => st.defaultSignalEngine);
   const engineOrder = useKiteSettings((st) => st.engineOrder);
   const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'gti_approx' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
+  useArcPageTitle('signals',({stepup:'StepUp',gti_approx:'GTI-Approx',price_rules:'Price rules',apex:'APEX'} as Record<string,string>)[engine]||(ENGINE_LABEL as Record<string,string>)[engine]||'Signals');
   // Direct browser notifications open the originating strategy rather than
   // the last visited tab. Treat the route as read-only UI state, never admission.
   const notificationEngineHandled = React.useRef(false);
@@ -286,7 +289,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
               <StateDot running={stepupReady} live={stepupCount} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{stellar ? 'StepUp' : 'STEPUP'}</span>
               {stepupReady && stepupCount > 0 && (
-                <span style={{
+                <span className="su-engine-tab-count" style={{
                   fontSize: 8.5, fontWeight: 700, color: k.green, background: tint(k.green, 14),
                   border: `1px solid ${tint(k.green, 35)}`, borderRadius: 8, padding: '0 4px', minWidth: 14, textAlign: 'center',
                 }}>

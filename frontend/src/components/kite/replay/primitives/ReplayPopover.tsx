@@ -1,5 +1,6 @@
+import {useEditionStore} from '../../../../studio/editionStore';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {createStudioPortal as createPortal} from '../../../../studio/StudioPortal';
 import { useFocusTrap } from './useFocusTrap';
 
 /**
@@ -27,6 +28,7 @@ export function ReplayPopover({
   width?: number;
   children: React.ReactNode;
 }) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -39,16 +41,16 @@ export function ReplayPopover({
     if (!anchor || !node) return;
     const a = anchor.getBoundingClientRect();
     const n = node.getBoundingClientRect();
-    const gap = 6;
+    const gap = 6,inset=studio?20:8;
 
     let top = a.bottom + gap;
-    if (top + n.height > window.innerHeight - 8) {
-      top = Math.max(8, a.top - n.height - gap);
+    if (top + n.height > window.innerHeight - inset) {
+      top = Math.max(inset, a.top - n.height - gap);
     }
     let left = align === 'end' ? a.right - n.width : a.left;
-    left = Math.max(8, Math.min(window.innerWidth - n.width - 8, left));
+    left = Math.max(inset, Math.min(window.innerWidth - n.width - inset, left));
     setPos({ top, left });
-  }, [align, anchorRef]);
+  }, [align, anchorRef,studio]);
 
   // Measure after paint so the popover's real size is known, then flip if it
   // would leave the viewport.

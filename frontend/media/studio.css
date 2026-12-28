@@ -1,45 +1,8 @@
-[data-edition="studio"] {
-  --su-canvas:#F5F6F2; --su-paper:#FFFFFF; --su-well:#EDF0EB;
-  --su-ink:#161A18; --su-secondary:#47524E; --su-muted:#5C6863;
-  --su-edge:#DBE1DB; --su-control:#77847E; --su-action:#171B19; --su-on-action:#FFFFFF;
-  --su-lime:#D7F877; --su-sky:#BDD9FF; --su-peach:#FFCAA1; --su-lilac:#DED4FF;
-  --su-on-tint:#17201C; --su-link:#174EC9; --su-focus:#164DCA;
-  --su-up:#007451; --su-down:#B52640; --su-warn:#8E5100; --su-info:#1A53AB;
-  --su-up-bg:#DDF7EC; --su-down-bg:#FFE5E9; --su-warn-bg:#FFF0D1; --su-info-bg:#E3EFFF;
-  --su-scrim:rgb(8 13 17 / .48); --su-grid:rgb(35 51 49 / .095);
-  --su-hover:rgb(25 39 35 / .055); --su-press:rgb(25 39 35 / .105);
-  --su-card:0 2px 5px rgb(17 27 22 / .045);
-  --su-float:0 8px 28px rgb(17 27 22 / .14),0 1px 4px rgb(17 27 22 / .06);
-  --su-dialog:0 24px 72px rgb(5 12 17 / .23);
-  --su-font:Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;
-  --su-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
-  --su-s1:4px; --su-s2:8px; --su-s3:12px; --su-s4:16px; --su-s5:20px;
-  --su-s6:24px; --su-s8:32px; --su-s10:40px; --su-s12:48px; --su-s16:64px;
-  --su-r1:8px; --su-r2:12px; --su-r3:18px; --su-r4:24px; --su-r5:32px; --su-pill:999px;
-  --su-glass:blur(18px) saturate(130%); --su-backdrop:blur(6px);
-  --su-sticky:10; --su-rail:20; --su-dock:30; --su-pop:40; --su-mask:50;
-  --su-modal:60; --su-tip:70; --su-toast:80; --su-block:90;
-  --su-enter:cubic-bezier(.2,.8,.2,1); --su-leave:cubic-bezier(.4,0,1,1);
-  color:var(--su-ink); background:var(--su-canvas); font:400 1rem/1.5 var(--su-font);
-  font-synthesis:none; isolation:isolate;
-}
-[data-edition="studio"][data-tone="dark"] {
-  --su-canvas:#101416; --su-paper:#191F22; --su-well:#232B2E;
-  --su-ink:#F5F8F6; --su-secondary:#CAD3CF; --su-muted:#A7B6B0;
-  --su-edge:#343E41; --su-control:#879892; --su-action:#F4F7F5; --su-on-action:#111815;
-  --su-link:#94BDFF; --su-focus:#9BC5FF; --su-up:#6CE0B2; --su-down:#FF94A6;
-  --su-warn:#FFCE7B; --su-info:#9AC6FF; --su-up-bg:#103E33; --su-down-bg:#4C2530;
-  --su-warn-bg:#462F14; --su-info-bg:#19375E; --su-grid:rgb(225 242 240 / .11);
-  --su-hover:rgb(255 255 255 / .075); --su-press:rgb(255 255 255 / .13);
-  --su-scrim:rgb(0 0 0 / .66);
-}
-
-.su-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-
+/* Palette and type come from src/studio/tokens.css at build time. */
 /* Real player nodes retain their IDs, engine ownership and original handlers. */
-body[data-edition="studio"] {background:var(--su-canvas)!important;color:var(--su-ink)!important;font:400 1rem/1.5 var(--su-font);--radio-bg:var(--su-canvas);--radio-surface:var(--su-paper);--radio-text:var(--su-ink);--radio-muted:var(--su-muted);--radio-chip:var(--su-well);--tv-bg:var(--su-canvas);--tv-surface:var(--su-paper);--tv-text:var(--su-ink);--tv-muted:var(--su-muted);}
-body[data-edition="studio"][data-tone="dark"][data-studio-workspace="tv"] {--su-canvas:#101418;--su-paper:#1d232a;--su-selection:#BDD9FF;}
-body[data-edition="studio"][data-tone="dark"][data-studio-workspace="radio"] {--su-canvas:#101418;--su-paper:#1d232a;--su-selection:#D7F877;}
+body[data-edition="studio"] {background:var(--su-canvas)!important;color:var(--su-ink)!important;font:400 15px/1.45 var(--su-font);--radio-bg:var(--su-canvas);--radio-surface:var(--su-paper);--radio-text:var(--su-ink);--radio-muted:var(--su-muted);--radio-chip:var(--su-well);--tv-bg:var(--su-canvas);--tv-surface:var(--su-paper);--tv-text:var(--su-ink);--tv-muted:var(--su-muted);}
+body[data-edition="studio"][data-studio-workspace="tv"] {--su-selection:var(--su-sky);}
+body[data-edition="studio"][data-studio-workspace="radio"] {--su-selection:var(--su-lime);}
 body[data-edition="studio"] :focus-visible {outline:3px solid var(--su-focus)!important;outline-offset:3px;}
 body[data-edition="studio"] :is(button,[role=button]) {min-height:44px;touch-action:manipulation;}
 body[data-edition="studio"] :is(input:not([type=range]):not([type=checkbox]),select) {min-height:46px;font-size:1rem;background:var(--su-paper)!important;color:var(--su-ink)!important;border:1px solid var(--su-control)!important;border-radius:12px!important;}
@@ -87,8 +50,6 @@ body[data-edition="studio"][data-motion="off"] :is(.sps-root,.rh-card,#mobile-pl
 @media(max-width:767px){body[data-edition="studio"] :is(#main-scroll,#library-app main){padding:16px!important;padding-bottom:calc(160px + env(safe-area-inset-bottom))!important}body[data-edition="studio"] #sp-top-compact-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body[data-edition="studio"] :is(.rh-card,#library-app .snap-card){width:136px!important;min-width:136px!important}body[data-edition="studio"] :is(.rh-card img,.rh-mosaic,#library-app .snap-card>div:first-child){width:136px!important;height:136px!important}body[data-edition="studio"] #catalog-section{padding:16px!important}body[data-edition="studio"] #platform-viewport{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}body[data-edition="studio"] .solid-sp-miniplayer{min-height:64px!important;border-radius:18px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important;left:12px!important;right:12px!important;background:var(--su-paper)!important}body[data-edition="studio"] .solid-sp-mob-nav{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;height:64px!important;border-radius:32px!important;background:var(--su-paper)!important;box-shadow:var(--su-float)}}
 @media(prefers-reduced-motion:reduce){body[data-edition="studio"] :is(.sps-root,.rh-card,#mobile-player-sheet,#video-surface-card){animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-body[data-edition="studio"] {--su-canvas:#f4f6f2;--su-paper:#fff;--su-ink:#161a18;--su-muted:#606a66;--su-edge:#e1e6df;font:15px/1.45 Inter,Arial,sans-serif!important}
-body[data-edition="studio"][data-tone="dark"] {--su-canvas:#101418;--su-paper:#1d232a;--su-ink:#fafafa;--su-muted:#b8c0c9;--su-edge:#343b46}
 body[data-edition="studio"] #catalog-section{border-radius:24px!important;padding:22px!important}
 body[data-edition="studio"] #video-surface-card{border-radius:26px!important}
 body[data-edition="studio"] #sp-top-compact-grid{gap:18px!important}
@@ -222,3 +183,24 @@ html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover
 html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover>img,
 html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-card.cover>.rh-mosaic{width:100%!important;height:auto!important;aspect-ratio:1;border-radius:18px!important}
 html.radio-hosted body[data-edition="studio"] #radio-home-shelves .rh-mosaic>img{width:100%!important;height:100%!important;aspect-ratio:1;border-radius:0!important}
+
+/* Match the quieter app controls in both protected workspaces. */
+body[data-edition="studio"] :is(button,[role=button]){font-weight:500}
+body[data-edition="studio"] :is(strong,b){font-weight:600}
+body[data-edition="studio"] :is(dialog,.sps-menu,#catalog-section,#watch-up-next-rail){border-color:transparent!important}
+body[data-edition="studio"] :is(input:not([type=range]):not([type=checkbox]),select){border-color:transparent!important;background:var(--su-well)!important}
+/* Phone discovery prioritizes artwork and listening/watching over explanatory copy. */
+html body[data-edition="studio"] #su-echo-feature button>span>small{display:none}
+html body[data-edition="studio"] #su-echo-feature strong{font-weight:600}
+@media(max-width:700px){
+ html body[data-edition="studio"][data-studio-size="phone"] #su-echo-feature{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:28px}
+ html body[data-edition="studio"][data-studio-size="phone"] #su-echo-feature button{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px;border-radius:20px}
+ html body[data-edition="studio"][data-studio-size="phone"] #su-echo-feature img{width:72px;height:72px;border-radius:14px}
+ html body[data-edition="studio"][data-studio-size="phone"] #su-echo-feature strong{font:500 15px/1.4 var(--su-font);letter-spacing:normal}
+ html body[data-edition="studio"][data-studio-size="phone"] #su-echo-feature button>span>span{display:block;margin-top:4px;font:400 12px/1.4 var(--su-font)}
+ html body[data-edition="studio"] #su-echo-quick-heading{font:600 19px/1.4 var(--su-font)!important;letter-spacing:-.3px;margin:24px 0 16px!important}
+ html body[data-edition="studio"] .su-tv-feature h2{font:600 30px/1.2 var(--su-font);letter-spacing:-.8px}
+ html body[data-edition="studio"] #tv-mobile-home .su-tv-feature{min-height:260px;margin-bottom:28px}
+ html body[data-edition="studio"] :is(.tm-shelf-title,.rh-row h2){font-weight:600!important}
+ html body[data-edition="studio"] :is(.radio-header-chips button,.tm-home-chips button){border:0!important;box-shadow:none!important}
+}

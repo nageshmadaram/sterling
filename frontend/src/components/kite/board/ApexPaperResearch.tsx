@@ -42,7 +42,7 @@ export function ApexPaperResearch({scope,scannerPaused}:{scope:string;scannerPau
             {(s.start_blockers??[]).map(reason=><p key={reason} role="status">{words(reason)}</p>)}
           </>}
           {!scannerPaused&&<ConfigNote>Pause the quote-only scanner for this session before starting a paper experiment. Both use the same capture resource.</ConfigNote>}
-          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <div className="su-apex-paper-actions" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
             <button type="button" disabled={!canStart} onClick={()=>action.mutate('start')}>Start paper experiment</button>
             <button type="button" disabled={!canStop} onClick={()=>action.mutate('stop')}>Stop paper experiment</button>
             <button type="button" disabled={!canValidate} onClick={()=>action.mutate('validation')}>Run research validation</button>

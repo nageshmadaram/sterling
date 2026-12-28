@@ -1,4 +1,4 @@
-import {useLayoutEffect,useMemo,useState,type RefObject} from 'react';
+import {useCallback,useLayoutEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import type {ChartChrome} from '../../components/charts/chartChrome';
 import {applyChartChrome} from '../../components/charts/chartChrome';
 import type {IChartApi} from 'lightweight-charts';
@@ -26,10 +26,24 @@ export function resolveStudioChrome(host:HTMLElement,fallback:ChartChrome):Chart
 export function useStudioChartChrome(host:RefObject<HTMLElement|null>,fallback:ChartChrome):ChartChrome {
  const studio=useEditionStore(s=>s.pref.edition==='studio');const tone=useStudioTone();const font=useAppearance(s=>s.settings.font);
  const [resolved,setResolved]=useState<ChartChrome|null>(null);
+ const latest=useRef({studio,fallback});latest.current={studio,fallback};
+ const previous=useRef<{studio:boolean;tone:string;font:string;fallback:ChartChrome;node:HTMLElement|null}|null>(null);
+ const resolve=useCallback(()=>{
+  if(!latest.current.studio||!host.current)return;
+  const next=resolveStudioChrome(host.current,latest.current.fallback);
+  setResolved(value=>JSON.stringify(value)===JSON.stringify(next)?value:next);
+ },[host]);
+ // The chart host can appear after a query resolves, or change with the grid layout.
  useLayoutEffect(()=>{
-  if(!studio||!host.current)return;
-  const next=resolveStudioChrome(host.current,fallback);
-  setResolved(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);
- },[studio,tone,font,fallback,host]);
+  const next={studio,tone,font,fallback,node:host.current},last=previous.current;
+  if(!last||last.studio!==studio||last.tone!==tone||last.font!==font||last.fallback!==fallback||last.node!==host.current)resolve();
+  previous.current=next;
+ });
+ // Appearance applies CSS tokens in its own layout effect; repaint after that hand-off.
+ useLayoutEffect(()=>{
+  if(!studio)return;
+  const root=document.documentElement;root.addEventListener('sterling-appearance-change',resolve);
+  return()=>root.removeEventListener('sterling-appearance-change',resolve);
+ },[studio,resolve]);
  return useMemo(()=>studio&&resolved?resolved:fallback,[studio,resolved,fallback]);
 }

@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../../studio/editionStore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useReplayCaps,
@@ -23,6 +24,7 @@ const LOT_PRESETS = [1, 2, 5, 10, 25];
 /* ── 1. Session / Date Dropdown (Source/Exit style) ─────────────────────── */
 
 export function ReplaySessionDropdown() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const draft = useReplayStore((s) => s.draft);
   const setDraft = useReplayStore((s) => s.setDraft);
   const state = useReplayState();
@@ -69,7 +71,7 @@ export function ReplaySessionDropdown() {
         onClick={() => setOpen((o) => !o)}
         data-testid="replay-session-trigger"
       >
-        <span className="rd-inline-drop-label">SESSION</span>
+        <span className="rd-inline-drop-label">{studio?'Session':'SESSION'}</span>
         <span className="rd-inline-drop-value">{displayLabel}</span>
         <Icons.ChevronDown size={10} className="rd-inline-drop-caret" />
       </button>
@@ -267,6 +269,7 @@ export function ReplaySessionDropdown() {
 /* ── 2. Market Hours Dropdown (Source/Exit style) ───────────────────────── */
 
 export function ReplayHoursDropdown() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const draft = useReplayStore((s) => s.draft);
   const setDraft = useReplayStore((s) => s.setDraft);
   const state = useReplayState();
@@ -306,7 +309,7 @@ export function ReplayHoursDropdown() {
         onClick={() => setOpen((o) => !o)}
         data-testid="replay-hours-trigger"
       >
-        <span className="rd-inline-drop-label">HOURS</span>
+        <span className="rd-inline-drop-label">{studio?'Hours':'HOURS'}</span>
         <span className="rd-inline-drop-value" style={invalidHours ? { color: 'var(--k-red-brick)' } : undefined}>
           {displayLabel}
         </span>
@@ -383,6 +386,7 @@ export function ReplayHoursDropdown() {
 /* ── 3. Strategy Dropdown (Source/Exit style) ───────────────────────────── */
 
 export function ReplayStrategyDropdown() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const draft = useReplayStore((s) => s.draft);
   const toggleStrategy = useReplayStore((s) => s.toggleStrategy);
   const setDraft = useReplayStore((s) => s.setDraft);
@@ -418,7 +422,7 @@ export function ReplayStrategyDropdown() {
         onClick={() => setOpen((o) => !o)}
         data-testid="replay-strategy-trigger"
       >
-        <span className="rd-inline-drop-label">STRATEGY</span>
+        <span className="rd-inline-drop-label">{studio?'Strategy':'STRATEGY'}</span>
         <span className="rd-inline-drop-value">{displayLabel}</span>
         <Icons.ChevronDown size={10} className="rd-inline-drop-caret" />
       </button>
@@ -431,7 +435,7 @@ export function ReplayStrategyDropdown() {
         width={280}
         align="start"
       >
-        <div className="rd-drop-menu" role="dialog" aria-label="Strategy selection">
+        <div className="rd-drop-menu" role={studio?undefined:'dialog'} aria-label={studio?undefined:'Strategy selection'}>
           <div className="rd-drop-header">
             <span>Strategies</span>
             <button
@@ -495,6 +499,7 @@ export function ReplayStrategyDropdown() {
 /* ── 4. Position Sizing Dropdown (Source/Exit style) ────────────────────── */
 
 export function ReplaySizingDropdown() {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const draft = useReplayStore((s) => s.draft);
   const setDraft = useReplayStore((s) => s.setDraft);
   const state = useReplayState();
@@ -521,7 +526,7 @@ export function ReplaySizingDropdown() {
         onClick={() => setOpen((o) => !o)}
         data-testid="replay-sizing-trigger"
       >
-        <span className="rd-inline-drop-label">SIZING</span>
+        <span className="rd-inline-drop-label">{studio?'Sizing':'SIZING'}</span>
         <span className="rd-inline-drop-value">{displayLabel}</span>
         <Icons.ChevronDown size={10} className="rd-inline-drop-caret" />
       </button>
@@ -534,7 +539,7 @@ export function ReplaySizingDropdown() {
         width={260}
         align="start"
       >
-        <div className="rd-drop-menu" role="dialog" aria-label="Position sizing">
+        <div className="rd-drop-menu" role={studio?undefined:'dialog'} aria-label={studio?undefined:'Position sizing'}>
           <div className="rd-drop-header">
             <span>Strike Selection</span>
             <button

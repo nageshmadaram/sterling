@@ -1,6 +1,7 @@
 import React from 'react';
+import {useEditionStore} from '../../../../studio/editionStore';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act,cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StepUpBoard } from '../StepUpBoard';
 import { StepUpObservedHistory } from '../StepUpObservedHistory';
@@ -136,6 +137,7 @@ function renderBoard(onOpenChart = vi.fn()) {
 }
 
 beforeEach(() => {
+  useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}}));
   localStorage.clear();
   currentSim = false;
   mockResync.mockReset().mockResolvedValue(sampleResponse);
@@ -361,4 +363,34 @@ it('preserves distinct exchange-qualified underlying identities in both layouts'
   expect(container.querySelectorAll('article.stepup-qualified-card')).toHaveLength(2);
   expect(screen.getByText(/NSE:TEST/)).toBeTruthy();
   expect(screen.getByText(/BSE:TEST/)).toBeTruthy();
+});
+
+it('shares Studio version and period selectors with Current controls without losing date selection',()=>{
+ vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-12-09T16:50:00+05:30'));
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));renderBoard();
+ fireEvent.change(screen.getByRole('combobox',{name:'StepUp version'}),{target:{value:'next'}});
+ fireEvent.change(screen.getByRole('combobox',{name:'StepUp period'}),{target:{value:'recent'}});
+ expect(screen.getByLabelText('From date')).toHaveValue('2026-12-02');expect(screen.getByLabelText('To date')).toHaveValue('2026-12-08');
+ fireEvent.change(screen.getByLabelText('From date'),{target:{value:'2026-12-05'}});
+ expect(screen.getByRole('combobox',{name:'StepUp period'})).toHaveValue('range');
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+ expect(screen.queryByRole('combobox',{name:'StepUp version'})).not.toBeInTheDocument();
+ expect(screen.getByRole('tab',{name:/StepUp Next New/})).toHaveAttribute('aria-selected','true');
+ expect(screen.getByRole('button',{name:'Date range'})).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByLabelText('From date')).toHaveValue('2026-12-05');
+ fireEvent.click(screen.getByRole('button',{name:'Recent sessions'}));
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+ expect(screen.getByRole('combobox',{name:'StepUp version'})).toHaveValue('next');expect(screen.getByRole('combobox',{name:'StepUp period'})).toHaveValue('recent');
+ expect(screen.getByLabelText('From date')).toHaveValue('2026-12-02');expect(screen.getByLabelText('To date')).toHaveValue('2026-12-08');expect(mockResync).not.toHaveBeenCalled();
+});
+
+it('keeps the Studio side selector and Current side buttons on the same source filter',()=>{
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));renderBoard();
+ fireEvent.change(screen.getByRole('combobox',{name:'StepUp side'}),{target:{value:'BUY'}});
+ expect(screen.getByRole('button',{name:/^BUY \(/})).toHaveAttribute('aria-pressed','true');
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));
+ expect(screen.queryByRole('combobox',{name:'StepUp side'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/^SELL \(/}));
+ act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+ expect(screen.getByRole('combobox',{name:'StepUp side'})).toHaveValue('SELL');expect(mockResync).not.toHaveBeenCalled();
 });

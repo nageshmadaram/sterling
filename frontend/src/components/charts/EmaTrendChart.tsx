@@ -51,7 +51,7 @@ export function EmaTrendChart({ symbol, mode, signalId, configRevision }: { symb
     chart.timeScale().fitContent();
     return () => {chartRef.current=null;chart.remove();};
   }, [data, replay, mode]);
-  return <section aria-label="EMA Trend evidence chart" style={{ padding: 12, height: '100%', overflow: 'auto' }}>
+  return <section data-arc-surface="ema-chart" aria-label="EMA Trend evidence chart" style={{ padding: 12, height: '100%', overflow: 'auto' }}>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
       <strong>{symbol} · {EMA_TREND_MODE_LABEL[mode]} · PAPER</strong>
       <span style={{ color: '#f39424' }}>EMA10</span><span style={{ color: '#27a65c' }}>EMA21</span>

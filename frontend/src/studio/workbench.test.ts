@@ -1,0 +1,30 @@
+import {beforeEach,afterEach,expect,it,vi} from 'vitest';
+import {useEditionStore} from './editionStore';
+import {useStudioWorkbench} from './workbench';
+import {useStellarPreferences} from '../components/stellar/stellarPreferences';
+import {applyEdition} from './editionTransition';
+import {usePreferenceSync} from '../appearance/preferences';
+import {resetDraftGuard,setDraftDirty} from '../components/kite/config/unsavedDraftGuard';
+beforeEach(()=>{localStorage.clear();resetDraftGuard();usePreferenceSync.setState({state:'saved'});useEditionStore.getState().clear();useEditionStore.getState().bind({tenant:'density',user:'one'});vi.stubGlobal('requestAnimationFrame',(fn:FrameRequestCallback)=>{fn(0);return 1;});});
+afterEach(()=>{resetDraftGuard();vi.unstubAllGlobals();});
+it('keeps both Studio density controls and Undo on one preference without changing Current',()=>{
+ const current=useStellarPreferences.getState().density;
+ applyEdition({...useEditionStore.getState().pref,edition:'studio',density:'compact'});
+ expect(useStudioWorkbench.getState().density).toBe('compact');
+ useStudioWorkbench.getState().update({density:'comfortable'});
+ expect(useEditionStore.getState().pref.density).toBe('comfortable');
+ applyEdition(useEditionStore.getState().undo!);
+ expect(useStudioWorkbench.getState().density).toBe('compact');
+ expect(useStellarPreferences.getState().density).toBe(current);
+ useEditionStore.getState().bind({tenant:'density',user:'two'});
+ expect(useStudioWorkbench.getState().density).toBe('comfortable');
+ useEditionStore.getState().bind({tenant:'density',user:'one'});
+ expect(useStudioWorkbench.getState().density).toBe('compact');
+});
+it('retains the previous layout and density when a draft blocks the change',()=>{
+ applyEdition({...useEditionStore.getState().pref,edition:'studio'});
+ setDraftDirty('density-test',true);const before=useStudioWorkbench.getState();
+ useStudioWorkbench.getState().update({density:'compact',research:!before.research});
+ expect(useEditionStore.getState().pref.density).toBe('comfortable');
+ expect(useStudioWorkbench.getState()).toBe(before);
+});

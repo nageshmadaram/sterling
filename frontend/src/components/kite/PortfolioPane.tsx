@@ -1,3 +1,4 @@
+import {StudioOverflow} from '../../studio/StudioOverflow';
 import {observedNumber,financialFigure} from '../../control/format';
 import {useEditionStore} from '../../studio/editionStore';
 import {useStellarTheme} from '../stellar/useStellarTheme';
@@ -570,9 +571,11 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
             <h2 className="portfolio-title">Holdings <span>({holdings == null || holdingsError ? '—' : holdings.length})</span></h2>
             <div className="portfolio-tools">
               <div className="portfolio-search"><SearchIcon /><input aria-label="Search holdings" placeholder="Search" value={holdQuery} onChange={(event) => setHoldQuery(event.target.value)} /></div>
-              <ToolbarLink disabled={holdings == null || !!holdingsError} onClick={() => setAnalyticsView('holdings')}>◉ Analyze</ToolbarLink>
+              {studio?<StudioOverflow label="Holdings actions">              <ToolbarLink disabled={holdings == null || !!holdingsError} onClick={() => setAnalyticsView('holdings')}>◉ Analyze</ToolbarLink>
               <ToolbarLink disabled={holdings == null || !!holdingsError} onClick={downloadHoldings}>⇩ Download</ToolbarLink>
-              <AuthoriseHoldingsButton />
+              <AuthoriseHoldingsButton /><div className="su-holdings-sort"><label>Sort<select aria-label="Sort holdings" value={holdSort.key} onChange={event=>setHoldSort({key:event.target.value,dir:holdSort.dir||'asc'})}><option value="">Default</option>{[['tradingsymbol','Instrument'],['quantity','Quantity'],['average_price','Average cost'],['last_price','Last price'],['curVal','Value'],['pnl','P&L'],['netChg','Net change'],['dayChg','Day change']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button type="button" onClick={()=>setHoldSort(current=>({...current,dir:current.dir==='desc'?'asc':'desc'}))} disabled={!holdSort.key}>{holdSort.dir==='desc'?'Descending':'Ascending'}</button></div></StudioOverflow>:<>              <ToolbarLink disabled={holdings == null || !!holdingsError} onClick={() => setAnalyticsView('holdings')}>◉ Analyze</ToolbarLink>
+              <ToolbarLink disabled={holdings == null || !!holdingsError} onClick={downloadHoldings}>⇩ Download</ToolbarLink>
+              <AuthoriseHoldingsButton /></>}
             </div>
           </div>
           <BrokerReadStatus label="holdings" error={holdingsError} hasData={holdings != null} retry={retryHoldings} isFetching={fetchingHoldings} />
@@ -608,7 +611,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   );
                 })}</tbody>
               </table>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, padding: '13px 12px', borderTop: `1px solid ${COLORS.border}`, fontSize: 'var(--sdl-type-footnote-size)' }}>
+              <div className="portfolio-totals" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, padding: '13px 12px', borderTop: `1px solid ${COLORS.border}`, fontSize: 'var(--sdl-type-footnote-size)' }}>
                 <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Total investment</span>{holdingsMoney(totalHoldingsInvestment,['quantity','average_price'],false)}</span>
                 <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Current value</span>{holdingsMoney(totalHoldingsVal,['quantity','last_price'],false)}</span>
                 <span style={{ color: pnlColor(totalHoldingsDayPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Day&apos;s P&amp;L</span>{holdingsMoney(totalHoldingsDayPnl,['quantity','day_change'])}</span>

@@ -1,6 +1,6 @@
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {StellarSectionTabs} from '../stellar/StellarWorkspaceUI';
-import React, { useState } from 'react';
+import React, { useId,useState } from 'react';
 import { useKiteInstrumentSearch, useKiteQuote, useKiteOhlc, useKiteHistorical, useKiteWatchlist } from '../../hooks/useKite';
 import { useDebounced } from '../../hooks/useDebounced';
 
@@ -159,6 +159,7 @@ function OhlcCard({ symbols }: { symbols: string[] }) {
 }
 
 function HistoricalCard() {
+  const id=useId();
   const [token, setToken] = useState('');
   const [interval, setInterval] = useState('day');
   const [from, setFrom] = useState('');
@@ -174,32 +175,32 @@ function HistoricalCard() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+      <div className="su-market-history-fields" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
         <div>
-          <label style={S.label}>Token</label>
-          <input style={{ ...S.input, width: 130 }} value={token} onChange={(e) => setToken(e.target.value)} placeholder="e.g. 408065" />
+          <label htmlFor={id+'-token'} style={S.label}>Token</label>
+          <input id={id+'-token'} style={{ ...S.input, width: 130 }} value={token} onChange={(e) => setToken(e.target.value)} placeholder="e.g. 408065" />
         </div>
         <div>
-          <label style={S.label}>Interval</label>
-          <select style={S.input} value={interval} onChange={(e) => setInterval(e.target.value)}>
+          <label htmlFor={id+'-interval'} style={S.label}>Interval</label>
+          <select id={id+'-interval'} style={S.input} value={interval} onChange={(e) => setInterval(e.target.value)}>
             {INTERVALS.map((iv) => <option key={iv} value={iv}>{iv}</option>)}
           </select>
         </div>
         <div>
-          <label style={S.label}>From</label>
-          <input style={{ ...S.input, width: 160 }} value={from} onChange={(e) => setFrom(e.target.value)} placeholder="YYYY-MM-DD HH:mm:ss" />
+          <label htmlFor={id+'-from'} style={S.label}>From</label>
+          <input id={id+'-from'} style={{ ...S.input, width: 160 }} value={from} onChange={(e) => setFrom(e.target.value)} placeholder="YYYY-MM-DD HH:mm:ss" />
         </div>
         <div>
-          <label style={S.label}>To</label>
-          <input style={{ ...S.input, width: 160 }} value={to} onChange={(e) => setTo(e.target.value)} placeholder="YYYY-MM-DD HH:mm:ss" />
+          <label htmlFor={id+'-to'} style={S.label}>To</label>
+          <input id={id+'-to'} style={{ ...S.input, width: 160 }} value={to} onChange={(e) => setTo(e.target.value)} placeholder="YYYY-MM-DD HH:mm:ss" />
         </div>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', fontSize: 11, color: 'var(--k-dim)' }}>
+        <label className="su-market-history-toggle" style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', fontSize: 11, color: 'var(--k-dim)' }}>
           <input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} /> Continuous
         </label>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', fontSize: 11, color: 'var(--k-dim)' }}>
+        <label className="su-market-history-toggle" style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', fontSize: 11, color: 'var(--k-dim)' }}>
           <input type="checkbox" checked={oi} onChange={(e) => setOi(e.target.checked)} /> OI
         </label>
-        <button style={S.btn} disabled={!token || !from || !to} onClick={() => setReq({ token: Number(token), interval, from, to, continuous, oi })}>Fetch</button>
+        <button className="su-market-history-fetch" style={S.btn} disabled={!token || !from || !to} onClick={() => setReq({ token: Number(token), interval, from, to, continuous, oi })}>Fetch</button>
       </div>
       {isLoading && <div style={S.hint}>Loading historical data…</div>}
       {error && <div style={{ color: 'var(--k-red-strong)', fontSize: 11 }}>✗ {(error as Error).message}</div>}
@@ -280,8 +281,8 @@ export function MarketDataPane() {
                     <span style={{ ...S.hint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name} · {i.exchange} · token {i.instrument_token}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-                    {!inWatch && <span style={{ ...S.hint, fontSize: 10, cursor: 'pointer' }} onClick={() => add({ symbol: sym, token: i.instrument_token, name: i.name || i.tradingsymbol, sub: `${i.exchange}`, expiry: i.expiry })}>+watch</span>}
-                    <span onClick={() => toggleSymbol(sym)} style={{ color: sel ? 'var(--k-blue-kite)' : 'var(--k-dim)', fontSize: 18, lineHeight: 1 }}>{sel ? '◉' : '○'}</span>
+                    {!inWatch && <button type="button" aria-label={`Add ${sym} to watchlist`} style={{ ...S.hint, fontSize: 10, cursor: 'pointer',border:0,padding:0,background:'none' }} onClick={() => add({ symbol: sym, token: i.instrument_token, name: i.name || i.tradingsymbol, sub: `${i.exchange}`, expiry: i.expiry })}>+watch</button>}
+                    <button type="button" aria-label={`${sel?'Deselect':'Select'} ${sym}`} aria-pressed={sel} onClick={() => toggleSymbol(sym)} style={{ border:0,padding:0,background:'none',cursor:'pointer', color: sel ? 'var(--k-blue-kite)' : 'var(--k-dim)', fontSize: 18, lineHeight: 1 }}>{sel ? '◉' : '○'}</button>
                   </div>
                 </div>
               );

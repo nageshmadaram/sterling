@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import {StudioDisclosure} from '../../studio/StudioDisclosure';
 import { useEngineBacktest } from '../../hooks/useSterlingKiteEngine';
 import type {
   BacktestDataMode, BacktestHorizon, BacktestRequest, BacktestRun, BacktestStats, ExitMode,
@@ -56,10 +57,11 @@ const HORIZONS: Record<BacktestHorizon, { label: string; intervals: number[]; de
 function Num({ label, value, onChange, step = 1, min }: {
   label: string; value: number; onChange: (v: number) => void; step?: number; min?: number;
 }) {
+  const id=useId();
   return (
     <div>
-      <label style={S.label}>{label}</label>
-      <input type="number" style={S.input} value={value} step={step} min={min}
+      <label htmlFor={id} style={S.label}>{label}</label>
+      <input id={id} type="number" style={S.input} value={value} step={step} min={min}
         onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   );
@@ -176,13 +178,14 @@ export function BacktestPane() {
 
   return (
     <div className="backtest-page" style={S.wrap}>
-      <div style={S.h1}>Options Backtest</div>
-      <div style={S.sub}>
+      <div className="su-research-run-title" style={S.h1}>Options Backtest</div>
+      <StudioDisclosure label="Research scope"><div style={S.sub}>
         Replays the SuperTrend signal with F&amp;O costs (STT, brokerage, GST, slippage). Pick how
         option prices are sourced. Policy-constrained signal research, not a complete live-lane replay. Holding limits and per-instrument entry caps use the signal candle grid; execution-timeframe fills and portfolio risk are not enforced.
       </div>
 
-      <div style={S.card}>
+      </StudioDisclosure>
+      <div className="su-research-run-card" style={S.card}>
         {/* Data mode selector */}
         <label style={S.label}>Data source</label>
         <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
@@ -199,7 +202,7 @@ export function BacktestPane() {
             : "  ·  Enter the exact currently-listed option tradingsymbol."}
         </div>
 
-        <div style={S.grid}>
+        <div className="su-research-fields" style={S.grid}>
           <div style={{ gridColumn: '1 / -1', maxWidth: 360 }}>
             <label style={S.label}>{mode === 'real' ? 'Option symbol' : 'Underlying'}</label>
             <input style={S.input} value={symbol} onChange={(e) => setSymbol(e.target.value)} />
