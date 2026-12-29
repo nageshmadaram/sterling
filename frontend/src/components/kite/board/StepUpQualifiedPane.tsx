@@ -5,6 +5,7 @@ import {useIsSimulation} from '../../../store/useViewStore';
 import {api} from '../../../utils/api';
 import './StepUpQualifiedPane.css';
 import {StepUpQualificationAudit,type AuditRow} from './StepUpQualificationAudit';
+import {useEditionStore} from '../../../studio/editionStore';
 
 type Mode='unified'|'sector';
 type Preview={status:string;reason:string;contract:{key:string;expiry:string;strike:number;lot_size:number}|null;bid?:number;ask?:number;quote_time?:string;one_lot_cash_inr?:number;round_trip_friction_inr?:number};
@@ -18,6 +19,7 @@ type RuntimeEvidence={universe_evidence?:UniverseEvidence|null;subscription_issu
 const px=(v:number|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
 
 export function StepUpQualifiedPane({mode}:{mode:Mode}){
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const broker=useKiteStatus();
   const sim=useIsSimulation();
   const account=(broker.data as {account_id?:string|null}|undefined)?.account_id??'';
@@ -42,7 +44,7 @@ export function StepUpQualifiedPane({mode}:{mode:Mode}){
   const adopted=mode==='unified'&&data?.adopted_unified?.schema==='stepup-unified-manual-signals-v1'&&data.adopted_unified.live_execution===false?data.adopted_unified:undefined;
   const adoptedFresh=adopted?.state==='OBSERVED'&&!!adopted.received_at&&now-Date.parse(adopted.received_at)>=0&&now-Date.parse(adopted.received_at)<=30000;
   const audit=data?.market_open&&data.evaluated_at&&data.evaluated_at.slice(11,16)<'15:00'?data.unified?.audit:undefined;
-  const message=!enabled?'Connect a real Kite account.':q.isError?'Scanner unavailable; no cached watches are shown.':!data?'Waiting for fresh broker observations.':!data.market_open?'Market closed. The backend prepares the scanner before the next regular session.':coverage?.feed_blocked?'Ticker evidence incomplete. No qualified watches.':coverage?.opening_missing===coverage?.supported&&!!coverage?.supported?'Opening evidence missing. A complete new session is required.':data.reason??(!watches.length?'No currently qualified watches.':'');
+  const message=!enabled?'Connect a real Kite account.':q.isError?'Scanner unavailable; no cached watches are shown.':!data?'Waiting for fresh broker observations.':!data.market_open?'Market closed. The backend prepares the scanner before the next regular session.':studio&&!coverage?'Ticker evidence unavailable; no cached watches are shown.':coverage?.feed_blocked?'Ticker evidence incomplete. No qualified watches.':coverage?.opening_missing===coverage?.supported&&!!coverage?.supported?'Opening evidence missing. A complete new session is required.':data.reason??(!watches.length?'No currently qualified watches.':'');
   return <div className="stepup-signal-content">
     <div className="stepup-controls" aria-label="StepUp Next qualification">
       {(['ALL','CE','PE'] as const).map(s=><button key={s} type="button" className="stepup-btn" aria-pressed={side===s} onClick={()=>setSide(s)}>{s}</button>)}

@@ -1,0 +1,18 @@
+/* Approved atlas medium layout: 160px rail and 28px page gutters. */
+@media(min-width:701px) and (max-width:1050px){
+ @scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout{grid-template-columns:160px minmax(0,1fr)!important}
+  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>header .brand{flex-basis:116px!important}
+  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside{padding-inline:12px!important;min-width:0}
+  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-kite{padding-inline:28px!important}
+ }
+ .sterling-workspace-shell[data-edition="studio"][data-tone]{padding-inline:28px!important}
+ .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-pulse{padding-inline:28px!important}
+}
+@media(min-width:701px) and (max-width:1100px){
+ @scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
+  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .kite-settings-layout{grid-template-columns:160px minmax(0,1fr)!important}
+  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-settings-navigation{display:block!important}
+  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .mobile-settings-picker{display:none!important}
+ }
+}
