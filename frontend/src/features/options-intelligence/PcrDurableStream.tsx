@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrJobMetadata} from './PcrJobMetadata';
@@ -21,6 +22,7 @@ export function validStreamCycle(x:Reply,account:string){
  }catch{return false;}
 }
 export function PcrDurableStream({account,onSaved,canStart=true,canRepeat=true,autoReconnect=false}:{account:string;onSaved:()=>void;canStart?:boolean;canRepeat?:boolean;autoReconnect?:boolean}){
+ const studio=useEditionStore(s=>s.pref.edition==='studio');
  const [busy,setBusy]=useState(false),[reply,setReply]=useState<Reply|null>(null),[error,setError]=useState('');
  const lock=useRef(false);
  async function run(){
@@ -35,8 +37,8 @@ export function PcrDurableStream({account,onSaved,canStart=true,canRepeat=true,a
  }
  return <section className="pcr-coverage" aria-label="Durable stock stream research">
   <h4>Record and evaluate approved stock streams</h4>
-  <p>One bounded capture of up to 32 approved contracts already present on the existing ticker. Requires reviewed retention, storage and publication authority. Results are historical sampled research, not fills or qualified entries. No retry or new subscriptions.</p>
-  <button type="button" disabled={busy||!canStart} onClick={()=>void run()}>{busy?'Recording and evaluating…':'Run approved durable stream cycle'}</button>
+  {studio?<details><summary>Capture rules</summary><p>One bounded capture of up to 32 approved contracts already present on the existing ticker. Requires reviewed retention, storage and publication authority. Results are historical sampled research, not fills or qualified entries. No retry or new subscriptions.</p></details>:<p>One bounded capture of up to 32 approved contracts already present on the existing ticker. Requires reviewed retention, storage and publication authority. Results are historical sampled research, not fills or qualified entries. No retry or new subscriptions.</p>}
+  <button type="button" disabled={busy||!canStart} onClick={()=>void run()}>{busy?'Recording and evaluating…':studio?'Record approved stream':'Run approved durable stream cycle'}</button>
   {error&&<p role="alert">{error}</p>}
   {reply&&<><p role="status">{reply.saved}/{reply.enrolled} saved research results · {reply.results.filter(r=>r.status==='candidate').length} candidates · 0 qualified</p>
    <p>Capture {reply.capture_id.slice(0,12)} · Saved historical opportunities contains the candidate and WAIT cards.</p></>}
@@ -58,6 +60,7 @@ export function validStreamJob(x:StreamJob,account:string){
  x.automatic_restart===false&&x.status_retention==='process_local';}catch{return false;}
 }
 function PcrStreamRepeat({account,onSaved,canStart,autoReconnect}:{account:string;onSaved:()=>void;canStart:boolean;autoReconnect:boolean}){
+ const studio=useEditionStore(s=>s.pref.edition==='studio');
  const [job,setJob]=useState<StreamJob|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),alive=useRef(true),seen=useRef(new Set<string>());
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -96,7 +99,7 @@ function PcrStreamRepeat({account,onSaved,canStart,autoReconnect}:{account:strin
  return <div>
   <h5>Bounded server-side stream repeat</h5>
   <PcrJobMetadata key={account} account={account} kind="stream_repeat"/>
-  <p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; this workspace can reconnect to saved job status. Saved cards survive process restarts; job progress does not.</p>
+  {studio?<details><summary>Repeat rules</summary><p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; this workspace can reconnect to saved job status. Saved cards survive process restarts; job progress does not.</p></details>:<p>Requires an explicit repeat grant. Runs up to 32 cycles, with at least 35 seconds between completed captures. Closing this panel does not stop an active job. No automatic restart; this workspace can reconnect to saved job status. Saved cards survive process restarts; job progress does not.</p>}
   <button type="button" disabled={!canStart||busy||job?.state==='running'} onClick={()=>void act('start')}>Start approved stream repeat</button>
   <button type="button" disabled={busy} onClick={()=>void act('refresh')}>Refresh stream repeat</button>
   <button type="button" disabled={busy||job?.state!=='running'||job.stop_requested} onClick={()=>void act('stop')}>Stop after current capture</button>

@@ -64,9 +64,9 @@ export function usePaneRefreshKey(ref: RefObject<HTMLElement | null>) {
   }, [ref, refresh]);
 }
 
-/** True when every scrollable element from `target` up to `root` is at its top. */
-function atTop(target: EventTarget | null, root: HTMLElement) {
-  for (let el = target instanceof HTMLElement ? target : null; el && el !== root.parentElement; el = el.parentElement) {
+/** Respect the outer page as well as the pane when Studio owns scrolling. */
+function atTop(target: EventTarget | null) {
+  for (let el = target instanceof HTMLElement ? target : null; el; el = el.parentElement) {
     if (el.scrollTop > 0) return false;
   }
   return true;
@@ -82,7 +82,7 @@ export function PullToRefresh({ target }: { target: RefObject<HTMLElement | null
   const now = useNow(5_000);
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
-  const gesture = useRef<{ y: number; active: boolean } | null>(null);
+  const gesture = useRef<{ x:number; y: number; active: boolean } | null>(null);
   const pulled = useRef(0);
   const refresh = pane?.refresh;
 
@@ -97,13 +97,15 @@ export function PullToRefresh({ target }: { target: RefObject<HTMLElement | null
     const start = (event: TouchEvent) => {
       cancel();
       if (event.touches.length !== 1 || busy) return;
-      gesture.current = atTop(event.target, node) ? { y: event.touches[0].clientY, active: false } : null;
+      if((event.target as HTMLElement).closest?.('input,textarea,select,button,summary,a,[contenteditable=true],canvas,[role=dialog]'))return;
+      gesture.current = atTop(event.target) ? { x:event.touches[0].clientX,y: event.touches[0].clientY, active: false } : null;
     };
     const move = (event: TouchEvent) => {
       if (event.touches.length !== 1) { cancel(); return; }
       const g = gesture.current;
       if (!g) return;
       const dy = event.touches[0].clientY - g.y;
+      if(Math.abs(event.touches[0].clientX-g.x)>Math.max(24,Math.abs(dy))){cancel();return;}
       if (dy <= 0) { if (g.active) { pulled.current = 0; setPull(0); } gesture.current = g.active ? g : null; return; }
       g.active = true;
       if (event.cancelable) event.preventDefault(); // this pull belongs to the section, not the page

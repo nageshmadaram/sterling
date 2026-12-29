@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:['studio-mobile-blockers.spec.ts','studio-interaction-recovery.spec.ts','studio-scroll-recovery.spec.ts','studio-stepup-review.spec.ts'],workers:1,timeout:90000,outputDir:'test-results/arc-mobile-blockers-browser',use:{baseURL:'http://stellar.test',launchOptions:{executablePath:'/usr/bin/google-chrome'},screenshot:'only-on-failure',trace:'retain-on-failure'},reporter:[['list']]});

@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import React from 'react';
 import { k, Icons } from '../../styles/kiteUI';
 
@@ -41,6 +42,7 @@ interface KiteActionButtonsProps {
 }
 
 export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, onMore, onAdd, onBasket, onTicker, tickerPinned = false, className, variant = 'short', buyLabel, buyAriaLabel, sellLabel, buyDisabled, sellDisabled, disabledHint, style }: KiteActionButtonsProps) {
+  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const btnAction: React.CSSProperties = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     width: 24, height: 24, borderRadius: 3, cursor: 'pointer',
@@ -56,7 +58,7 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
       }
     : { 
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        width: 22, height: 22, minWidth: 22, borderRadius: 3, padding: 0, cursor: 'pointer',
+        width: studio?'auto':22, height: 22, minWidth: studio?44:22, borderRadius: 3, padding: studio?'0 10px':0, cursor: 'pointer',
         fontSize: 11, fontWeight: 700, border: 'none', color: '#ffffff'
       };
 
@@ -97,7 +99,7 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
           disabled={buyDisabled}
           onClick={buyDisabled ? undefined : onBuy}
         >
-          {buyLabel || (variant === 'long' ? 'BUY' : <MobileBuyLabel />)}
+          {buyLabel || (studio?'Buy':variant === 'long' ? 'BUY' : <MobileBuyLabel />)}
         </button>
       )}
       {onSell && (
@@ -108,7 +110,7 @@ export function KiteActionButtons({ onBuy, onSell, onDepth, onChart, onDelete, o
           disabled={sellDisabled}
           onClick={sellDisabled ? undefined : onSell}
         >
-          {sellLabel || (variant === 'long' ? 'SELL' : 'S')}
+          {sellLabel || (studio?'Sell':variant === 'long' ? 'SELL' : 'S')}
         </button>
       )}
       {onChart && (

@@ -1,3 +1,11 @@
+import {KiteEngineStatus} from '../kite/KiteEngineStatus';
+import {WorkspaceInformationWindow,openWorkspaceInformation} from '../kite/WorkspaceInformationWindow';
+import {TodaySignalPriorityProvider} from '../kite/board/TodaySignalPriority';
+import {InstrumentSearchDialog} from '../kite/InstrumentSearchDialog';
+import {createPortal} from 'react-dom';
+import {useStudioStatusHost} from '../../studio/arc/StudioStatus';
+import {KiteFooterStatus} from '../kite/KiteFooterStatus';
+import {toggleKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {useArcPageTitles} from '../../studio/arc/pageTitles';
 import {useInlineInspector} from '../../studio/arc/useInlineInspector';
 import {StudioOverflow} from '../../studio/StudioOverflow';
@@ -9,7 +17,7 @@ import {WORKSPACE_NAMES} from '../workspaces/workspaceCatalog';
 import {PageHeader} from '../../control/PageTemplate';
 import {isControlPreset} from '../../styles/controlTheme';
 import {useAppearance} from '../../appearance/store';
-import {useEffect,useRef} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView, useViewStore} from '../../store/useViewStore';
@@ -46,21 +54,29 @@ function WorkRegion({id, title, index, children}: {id: string; title: string; in
   </section></RefreshScope>;
 }
 /** Receives domain-owned elements and callbacks. No legacy terminal/dock shell mounts. */
-export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, content, onBasketClick, basketCount = 0,onCloseDetail}: KiteLayoutProps) {
+export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0,onCloseDetail}: KiteLayoutProps) {
   const control=useAppearance(s=>isControlPreset(s.settings.preset));
   const preferredHome=useKiteSettings(state=>state.defaultSection);
   const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,useExperienceOptions.getState().options)
     && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
   const preferences = useWorkbench();
   const studio=useEditionStore(s=>s.pref.edition==='studio');
+  const statusHost=useStudioStatusHost(studio);
+  const [instrumentSearchOpen,setInstrumentSearchOpen]=useState(false);
+  useEffect(()=>{
+    const open=()=>setInstrumentSearchOpen(true),close=()=>setInstrumentSearchOpen(false);
+    window.addEventListener('kite-open-watchlist-search',open);
+    const events=['kite-focus-main-pane','sterling-order-window-open','sterling-home'];events.forEach(event=>window.addEventListener(event,close));
+    return()=>{window.removeEventListener('kite-open-watchlist-search',open);events.forEach(event=>window.removeEventListener(event,close));};
+  },[]);
+
   const studioTone=useStudioTone();
   const queryClient = useQueryClient();
   const book = useView();
   const simulation = useSimStatus();
   const replayOpen = useReplayStore(state => state.open);
   const view = mainViewTitle&&!studio ? 'overview' : preferences.view;
-  const showStrategyHistory=studio&&!mainViewTitle&&activeNav==='dashboard'&&view==='signals';
-  const showInspector=showStrategyHistory||studio&&!!mainViewTitle&&(view==='signals'||view==='watchlist');
+  const showInspector=studio&&!!mainViewTitle&&(view==='signals'||view==='watchlist');
   const inspectorRef=useRef<HTMLDivElement>(null);
   const mobileInspector=useInlineInspector(studio&&!!mainViewTitle&&showInspector,inspectorRef,()=>onCloseDetail?.());
   // A workbench tab is a nested view, not a workspace exit. Android/browser
@@ -150,8 +166,12 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
   const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
   const workspaceTools=(<details className="su-workspace-tools" open={studio?undefined:true}><summary hidden={!studio}>View</summary><div className="st-workspace-controls"><label className="st-view-select"><span className="st-sr-only">Workspace view</span><select className="st-inline-select" aria-label="Workspace view" value={view} onChange={event => selectWorkspaceView(event.currentTarget.value)}>{views.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label><details className="st-view-options"><summary><Glyph name="settings" size={15}/>View options</summary><div><label>Data density<select className="st-inline-select" value={preferences.density} onChange={event => preferences.update({density:event.currentTarget.value === 'compact' ? 'compact' : 'comfortable'})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label><label><input type="checkbox" checked={preferences.research} onChange={event => preferences.update({research:event.target.checked})}/>Research panel</label><label><input type="checkbox" checked={preferences.terminal} onChange={event => preferences.update({terminal:event.target.checked})}/>Activity panel</label><button type="button" className="st-button" onClick={() => preferences.update({research:false,terminal:false,density:'comfortable',view:'overview'})}>Reset view</button><button type="button" className="st-button" onClick={() => window.dispatchEvent(new Event('stellar-refresh-workspace'))}>Refresh</button></div></details></div>
     </details>);
-  return <main data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
+  return <TodaySignalPriorityProvider><main data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
     <StellarKitePulse/>
+    <WorkspaceInformationWindow/>
+    <InstrumentSearchDialog open={instrumentSearchOpen} onClose={()=>setInstrumentSearchOpen(false)}>{sidebar}</InstrumentSearchDialog>
+    {studio&&view==='overview'&&!['backtest','astro','more','data'].includes(activeNav)&&centerTopBar&&<div className="su-workspace-ticker">{centerTopBar}</div>}
+    {statusHost&&createPortal(<div className="su-status-actions">{onBasketClick&&<button type="button" aria-label="Open basket" onClick={onBasketClick}><Glyph name="layers" size={16}/></button>}<button type="button" aria-label="Data and strategy information" onClick={()=>openWorkspaceInformation({section:'today'})}><Glyph name="info" size={16}/></button><KiteFooterStatus onOpenSession={()=>toggleKiteStatusCard()}/><button type="button" aria-label="Open replay dock" onClick={()=>window.dispatchEvent(new Event('kite-toggle-replay-dock'))}><Glyph name="replay" size={16}/>Replay</button><NotificationBell/><KiteEngineStatus/></div>,statusHost)}
     <SimBanner/>
     {control || studio ? <PageHeader title={view==='overview'||studio&&view==='signals'?title:views.find(option=>option.id===view)?.label||title}
       description={studio?undefined:mainViewTitle?'Instrument research and signal context':view==='overview'?module?.description||'Account and workspace context':view==='terminal'?'Engine events and diagnostics.':'Your saved instruments, signals and replay controls.'}
@@ -159,7 +179,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
       actions={studio?<StudioOverflow label="Page options" compact><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}{workspaceTools}</StudioOverflow>:<><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}</>}/> : (<header className="st-page-heading"><div><h1>{view === 'overview' ? title : views.find(option => option.id === view)?.label}</h1></div><div className="st-page-actions"><NotificationBell/><button type="button" className="st-button" aria-label={studio?`Open basket ${basketCount}`:'Open basket'} onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket{studio?' ':null}{studio?<span aria-hidden="true"><StellarBadge>{basketCount}</StellarBadge></span>:<StellarBadge>{basketCount}</StellarBadge>}</button>{accountBookSelect}</div></header>)}
 
     {!studio&&workspaceTools}
-    <div className="st-workbench" data-studio-overview={studioOverview||undefined} data-studio-inspector={showInspector||undefined} data-studio-history={showStrategyHistory||undefined} data-research={showResearch}>
+    <div className="st-workbench" data-studio-overview={studioOverview||undefined} data-studio-inspector={showInspector||undefined} data-research={showResearch}>
       {mobileInspector&&<div className="su-inspector-mask" onClick={()=>onCloseDetail?.()} aria-hidden="true"/>}
       <div ref={inspectorRef} className="st-primary-region" data-studio-mobile-inspector={mobileInspector||undefined} role={mobileInspector?'dialog':undefined} aria-modal={mobileInspector?true:undefined} aria-label={mobileInspector?title:undefined} tabIndex={mobileInspector?-1:undefined} hidden={view !== 'overview'&&!showInspector}>{mobileInspector&&<header className="su-inspector-heading"><h2>{displayDetailTitle}</h2><button type="button" data-inspector-close aria-label="Close instrument inspector" onClick={()=>onCloseDetail?.()}><Glyph name="close" size={20}/></button></header>}<RefreshScope id={`stellar-module-${activeNav}`}><section className="st-module-canvas" data-module={mainViewTitle ? 'instrument' : activeNav} aria-label={title}><div className="st-module-body">{content}</div></section></RefreshScope></div>
       {/* Elements stay mounted when changing focus, retaining searches, drafts and scroll. */}
@@ -171,5 +191,5 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
       <div className="st-terminal-region" hidden={view !== 'terminal' && !(preferences.terminal && view === 'overview')} data-focused={view === 'terminal'}><WorkRegion id="terminal" title="Engine activity" index="04">{bottomBar}</WorkRegion></div>
       <div className="st-replay-region" hidden={view !== 'replay'}><ReplayDock embedded/></div>
     </div>
-  </main>;
+  </main></TodaySignalPriorityProvider>;
 }

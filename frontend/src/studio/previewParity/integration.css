@@ -100,7 +100,7 @@
 .stellar-app[data-studio-preview="v1"] .stellar-media-studio:after{display:none!important}
 .stellar-app[data-studio-preview="v1"] .stellar-media-studio .st-eyebrow{font:750 11px/1.45 Inter,Arial,sans-serif;letter-spacing:1.4px;color:var(--su-muted)}
 .stellar-app[data-studio-preview="v1"] .sterling-watchlist .mw-item{min-height:70px;padding:10px 0!important;column-gap:12px;border-color:var(--su-edge)}
-.stellar-app[data-studio-preview="v1"] .su-watch-instrument{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:var(--su-ink);padding:0;min-height:44px;min-width:0;text-align:left;flex:1;font:600 14px/1.45 Inter,Arial,sans-serif}
+[data-edition="studio"] .su-watch-instrument{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:var(--su-ink);padding:0;min-height:44px;min-width:0;text-align:left;flex:1;font:600 14px/1.45 Inter,Arial,sans-serif}
 .su-watch-instrument>span:last-child{min-width:0;overflow-wrap:anywhere}.su-watch-instrument strong{display:block}.su-watch-instrument small{display:block;font:450 13px/1.45 Inter,Arial,sans-serif;color:var(--su-muted);margin-top:3px}.su-watch-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:16px;background:var(--su-sky);color:#17201c}.mw-list>div:nth-child(3n+2) .su-watch-icon{background:var(--su-peach)}.mw-list>div:nth-child(3n) .su-watch-icon{background:var(--su-lime)}
 .stellar-app[data-studio-preview="v1"] .sterling-watchlist .mw-drag-handle{display:none}
 /* Classic keeps its mounted pane owners and saved arrangement underneath Studio. */
@@ -130,7 +130,7 @@
 @container(max-width:920px){[data-edition="studio"].sterling-workspace-shell :is(.kw-grid-owner,.mobile-pane-host){grid-template-columns:100%!important}[data-edition="studio"].sterling-workspace-shell :is([data-workspace-slot],.mobile-pane-host>[role="tabpanel"]){grid-column:1!important}}
 @container(max-width:700px){[data-edition="studio"].sterling-workspace-shell{padding:21px 14px 176px}[data-edition="studio"].sterling-workspace-shell .kw-pane{padding:16px;border-radius:20px}[data-edition="studio"] .kd-greeting{font-size:27px!important}}
 
-[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer{display:flex!important;position:static!important;height:auto!important;padding:12px 0!important;margin-top:18px;background:transparent!important;border:0!important;z-index:auto!important}
+[data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer{position:static!important;height:auto!important;padding:12px 0!important;margin-top:18px;background:transparent!important;border:0!important;z-index:auto!important}
 [data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer{flex-wrap:wrap!important;gap:12px!important}
 [data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer>div{display:flex!important;max-width:100%!important;flex-wrap:wrap!important}
 [data-edition="studio"].sterling-workspace-shell .sterling-workspace-footer>div[aria-label="Workspace and engine status"]>div:first-child{display:none!important}
@@ -172,12 +172,6 @@
 [data-edition="studio"] .sterling-signal-board [data-kite-action="chart"]{border:1px solid var(--su-control)!important}
 
 /* The existing overview history becomes the initial strategy context; its owner stays mounted. */
-.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-history] .st-module-canvas{padding:0!important;background:transparent!important;min-height:0!important;height:auto}
-.st-workbench[data-studio-history] .st-dashboard>:not(.st-dashboard-primary):not(.st-connection-notice),.st-workbench[data-studio-history] .st-dashboard-primary>:not(.st-dashboard-history){display:none!important}
-.stellar-app[data-studio-preview="v1"] .st-workbench[data-studio-history] .st-dashboard-primary{display:block!important;margin:0}
-[data-edition="studio"].sterling-workspace-shell[data-studio-history] [data-workspace-pane="dashboard"] .kd-shell>:not(.kd-bottom),[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-bottom>:not(.kd-market){display:none!important}
-[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-bottom{display:block;padding:0}
-[data-edition="studio"].sterling-workspace-shell[data-studio-history] .kd-market{padding:0;margin:0}
 /* Native fixed transports span the phone viewport; discovery keeps its 14px gutters. */
 @container(max-width:700px){.stellar-app[data-studio-preview="v1"] .workspace-media>:is([data-testid="sterling-tv-workspace"],[data-testid="sterling-radio-workspace"]){margin-inline:-14px;width:calc(100% + 28px)!important;max-width:none}}
 .stellar-app[data-studio-preview="v1"] .stellar-media-studio>p{display:block!important;margin:6px 0 0!important;font:450 13px/1.45 Inter,Arial,sans-serif!important;color:var(--su-muted)!important}

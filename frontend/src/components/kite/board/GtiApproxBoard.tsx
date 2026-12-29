@@ -52,7 +52,7 @@ export function GtiApproxBoard(){
   const research=enabled&&costsValid&&!options.isError&&!options.isFetching?options.data?.option_research:undefined;
   const data=enabled&&!query.isError?query.data:undefined;
   const s=data?.session;
-  return <section aria-label="GTI-Approx research signals" style={{height:'100%',overflow:'auto',padding:12,display:'flex',flexDirection:'column',gap:12}}>
+  return <section className="gti-approx-board" aria-label="GTI-Approx research signals" style={{height:'100%',overflow:'auto',padding:12,display:'flex',flexDirection:'column',gap:12}}>
     <header><strong>GTI-Approx</strong> <small>Unofficial · research only</small></header>
     <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
       <label>Date <input type="date" value={date} max={today()} onChange={e=>setDate(e.target.value)}/></label>
