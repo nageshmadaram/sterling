@@ -10,7 +10,7 @@
 # /api/v1/datalake endpoints work without adding polars/duckdb to the backend.
 # polars and duckdb are needed only by reader.py and catalog.py (the analysis layer).
 
-pyarrow==26.0.1        # parquet + arrow tables (core)
+pyarrow==27.0.0        # parquet + arrow tables (core)
 httpx==0.28.1          # async HTTP to the Kite API (core)
 kiteconnect            # login flow + WebSocket tick recording (auth/ticks only)
 polars==2.1.0         # fast reads, resampling (analysis layer)
