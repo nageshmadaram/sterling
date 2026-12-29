@@ -1,12 +1,13 @@
 import {StudioBoundary} from './studio/StudioBoundary';
 import {StartupCurtain, StartupPending} from './components/StartupCurtain';
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { Suspense, useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublishedReleaseWatcher } from './components/PublishedReleaseWatcher';
 import { useTheme } from './store/useStore';
 import { useViewportScale } from './hooks/useViewportScale';
 import { LoginGate } from './components/auth/LoginGate';
+import { lazyNamedWithPreloadRecovery } from './utils/chunkRecovery';
 import { appQueryDefaults } from './utils/queryDefaults';
 import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
@@ -20,14 +21,15 @@ import {useAppearance,applyAppearance,useInterfaceGuidelines} from './appearance
 import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
 
-const SterlingInformationPage = lazy(async () => ({
-  default: (await import('./pages/SterlingInformationPage')).SterlingInformationPage,
-}));
+const SterlingInformationPage = lazyNamedWithPreloadRecovery(
+  () => import('./pages/SterlingInformationPage'),
+  'SterlingInformationPage',
+);
 
-const WorkspaceRouter = lazy(async () => {
-  const module = await import('./pages/WorkspaceRouter');
-  return { default: module.WorkspaceRouter };
-});
+const WorkspaceRouter = lazyNamedWithPreloadRecovery(
+  () => import('./pages/WorkspaceRouter'),
+  'WorkspaceRouter',
+);
 
 function ThemedApp() {
   const theme = useTheme();

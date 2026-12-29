@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import React, { Suspense } from 'react';
-import { isChunkOrPreloadError, lazyWithPreloadRecovery, recoverFromPreloadError } from '../chunkRecovery';
+import { isChunkOrPreloadError, lazyNamedWithPreloadRecovery, lazyWithPreloadRecovery, recoverFromPreloadError, reloadAppWithFreshSession } from '../chunkRecovery';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { ensureFreshNavigationSession, getAccessTokenExpiryMs, setAuthTokens, clearAuthTokens } from '../auth';
 
 function encodeJwt(expSec: number): string {
@@ -18,6 +19,7 @@ describe('chunkRecovery & proactive nav keepalive', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     document.head.querySelectorAll('link[rel="stylesheet"]').forEach((el) => el.remove());
   });
 
@@ -83,5 +85,83 @@ describe('chunkRecovery & proactive nav keepalive', () => {
     const evt = new Event('vite:preloadError', { cancelable: true });
     expect(recoverFromPreloadError(evt, () => true)).toBe(false);
     expect(evt.defaultPrevented).toBe(false);
+  });
+
+  it('keeps defaultPrevented false on preload errors and bounds refresh timeout before reloading', async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, reload },
+    });
+    let rejectFetch!: (err: Error) => void;
+    try {
+      setAuthTokens({ access_token: encodeJwt(Math.floor(Date.now() / 1000) + 10), refresh_token: 'ref-1' });
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((_res, rej) => { rejectFetch = rej; })));
+
+      const evt = new Event('vite:preloadError', { cancelable: true });
+      expect(recoverFromPreloadError(evt, () => false)).toBe(true);
+      expect(evt.defaultPrevented).toBe(false);
+
+      // Cooldown prevents duplicate reload within 15s
+      expect(recoverFromPreloadError(evt, () => false)).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2_600);
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      reload.mockClear();
+      reloadAppWithFreshSession();
+      await vi.advanceTimersByTimeAsync(2_600);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      rejectFetch?.(new Error('cleanup'));
+      await vi.advanceTimersByTimeAsync(0);
+      vi.useRealTimers();
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    }
+  });
+
+  it('recovers when lazyNamedWithPreloadRecovery initially gets undefined and shows APP UPDATE AVAILABLE on persistent failure', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      access_token: encodeJwt(Math.floor(Date.now() / 1000) + 600),
+      refresh_token: 'ref-2',
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    setAuthTokens({ access_token: encodeJwt(Math.floor(Date.now() / 1000) + 10), refresh_token: 'ref-1' });
+
+    let attempts = 0;
+    const RecoveringRouter = lazyNamedWithPreloadRecovery(async () => {
+      attempts += 1;
+      if (attempts === 1) return undefined as unknown as { WorkspaceRouter: () => React.JSX.Element };
+      return { WorkspaceRouter: () => <div>Workspace ready</div> };
+    }, 'WorkspaceRouter');
+
+    const { unmount } = render(
+      <ErrorBoundary>
+        <Suspense fallback={<div>Loading</div>}>
+          <RecoveringRouter />
+        </Suspense>
+      </ErrorBoundary>,
+    );
+    await waitFor(() => expect(screen.getByText('Workspace ready')).toBeInTheDocument());
+    expect(attempts).toBe(2);
+    unmount();
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const BrokenRouter = lazyNamedWithPreloadRecovery(async () => {
+      return undefined as unknown as { WorkspaceRouter: () => React.JSX.Element };
+    }, 'WorkspaceRouter');
+
+    render(
+      <ErrorBoundary>
+        <Suspense fallback={<div>Loading</div>}>
+          <BrokenRouter />
+        </Suspense>
+      </ErrorBoundary>,
+    );
+    await waitFor(() => expect(screen.getByText('APP UPDATE AVAILABLE')).toBeInTheDocument());
+    expect(screen.queryByText('RUNTIME ERROR')).toBeNull();
+    errorSpy.mockRestore();
   });
 });
