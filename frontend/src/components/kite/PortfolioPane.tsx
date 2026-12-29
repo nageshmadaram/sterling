@@ -1,4 +1,5 @@
 import {StudioOverflow} from '../../studio/StudioOverflow';
+import {BrokerRecordsState,brokerRecords} from '../../studio/arc/BrokerRecordsState';
 import {observedNumber,financialFigure} from '../../control/format';
 import {useEditionStore} from '../../studio/editionStore';
 import {useStellarTheme} from '../stellar/useStellarTheme';
@@ -158,8 +159,25 @@ function AuthoriseHoldingsButton() {
   );
 }
 
-function AuctionsSection() {
-  const { data: auctions } = useKiteAuctions(true);
+export function AuctionsSection() {
+  const read = useKiteAuctions(true);
+  const {data:auctions}=read;
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
+  const {records}=brokerRecords(read);
+  if(studio)return <section className="su-broker-records su-auctions" aria-label="Auctions">
+    <div className="su-broker-record-head"><h2>Auctions</h2>{records&&<span>{records.length}</span>}</div>
+    <BrokerRecordsState read={read} label="Auctions" emptyText="No auctions."/>
+    {!!records?.length&&<div className="su-broker-record-scroll" tabIndex={0} role="region" aria-label="Auction records">
+      <table role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Instrument</th><th scope="col" role="columnheader">Auction</th><th scope="col" role="columnheader">Quantity</th><th scope="col" role="columnheader">Last price</th></tr></thead>
+        <tbody role="rowgroup">{records.map((auction:any,index:number)=><tr role="row" key={`${auction.tradingsymbol}-${index}`}>
+          <td role="cell" data-label="Instrument" data-field="instrument">{auction.tradingsymbol||'—'} <span className="su-record-meta">{auction.exchange}</span></td>
+          <td role="cell" data-label="Auction">{auction.auction_number??'—'}</td>
+          <td role="cell" data-label="Quantity">{observedNumber(auction.quantity)?.toLocaleString('en-IN',{maximumFractionDigits:20})??'—'}</td>
+          <td role="cell" data-label="Last price">{financialFigure(auction.last_price)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+  </section>;
   if (!auctions?.length) return null;
   return (
     <section style={{ marginTop: 36 }}>

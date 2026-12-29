@@ -9,6 +9,8 @@ import '../../studio/arc/workspaces.css';
 import '../../studio/arc/research.css';
 import '../../studio/arc/data.css';
 import '../../studio/arc/accountTools.css';
+import '../../studio/arc/brokerRecords.css';
+import '../../studio/arc/marketDepth.css';
 import {isControlPreset} from '../../styles/controlTheme';
 import {ControlNavigation} from '../../control/ControlNavigation';
 import {controlDestinations,type ControlDestination,readControlPage} from '../../control/navigation';

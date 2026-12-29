@@ -108,6 +108,7 @@ export function ConfirmDialog({
             {confirmLabel}
           </button>
         </div>
+        {surface['data-edition']==='studio'&&<button type="button" className="su-confirm-close" aria-label="Close confirmation" onClick={onCancel}><Glyph name="close" size={18}/></button>}
       </div>
     </div>,
     document.body,

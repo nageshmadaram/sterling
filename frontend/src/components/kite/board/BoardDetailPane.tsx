@@ -124,7 +124,7 @@ export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onCl
       <Header signal={signal} onClose={onClose} />
       {stellar && <StellarSignalLevels entry={signal.levels.entry} stop={signal.levels.stop} target={signal.levels.target} trail={signal.levels.trail}/>}
 
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="su-signal-detail-content" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <EntryDecisionNote decision={signal.entryDecision} />
         {signal.reason && (
           <p style={{

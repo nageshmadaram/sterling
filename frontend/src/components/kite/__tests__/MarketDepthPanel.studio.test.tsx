@@ -1,0 +1,13 @@
+import React from 'react';
+import {beforeEach,afterEach,expect,it} from 'vitest';
+import {cleanup,render,screen,within} from '@testing-library/react';
+import {DepthLadder,QuoteStats} from '../MarketDepthPanel';
+import {useEditionStore} from '../../../studio/editionStore';
+beforeEach(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
+afterEach(cleanup);
+it('keeps an unavailable book distinct from observed zero depth',()=>{const view=render(<DepthLadder/>);expect(screen.getByRole('status')).toHaveTextContent('Depth unavailable');view.rerender(<DepthLadder quote={{depth:{buy:[{price:0,orders:0,quantity:0}],sell:[]}}}/>);expect(screen.queryByRole('status')).not.toBeInTheDocument();expect(screen.getByRole('region')).toHaveAttribute('tabindex','0');expect(screen.getByRole('region')).toHaveTextContent('0.00');});
+it('aligns broker totals with quantity columns without replacing missing totals with zero',()=>{const {container}=render(<DepthLadder quote={{depth:{buy:[{price:0,quantity:0}]},buy_quantity:0}}/>);const totals=container.querySelector('.su-depth-totals')!;expect([...totals.children].map(x=>x.textContent)).toEqual(['Total bid','','0','Total offer','','—']);});
+it('retains all source quote statistics, including an unshortened extra field',()=>{render(<QuoteStats quote={{ohlc:{open:0},volume:0,last_trade_time:'2026-07-11T09:15:03'}} extra={[{label:'Expiry',value:'2026-07-30'}]}/>);expect(screen.getByText('0.00')).toBeInTheDocument();expect(screen.getByText('0')).toBeInTheDocument();expect(screen.getByText('2026-07-11 09:15:03')).toBeInTheDocument();expect(screen.getByText('2026-07-30')).toBeInTheDocument();expect(screen.getByText('Lower circuit')).toBeInTheDocument();});
+it('preserves Current total rendering',()=>{useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}}));const {container}=render(<DepthLadder quote={{depth:{buy:[{price:0}]}}}/>);expect(container.querySelector('.su-depth-totals')).not.toBeInTheDocument();expect(screen.getAllByText('Total')).toHaveLength(2);});
+
+it('offers distinct native bid/offer tables for the phone layout without dropping orders or quantities',()=>{render(<DepthLadder quote={{depth:{buy:[{price:0,orders:0,quantity:0}],sell:[{}]},buy_quantity:0}}/>);const bid=screen.getByRole('table',{name:'Bid depth'}),offer=screen.getByRole('table',{name:'Offer depth'});expect(within(bid).getAllByRole('columnheader').map(x=>x.textContent)).toEqual(['Price','Orders','Quantity']);expect(within(bid).getAllByRole('row')[1]).toHaveTextContent('0.0000');expect(within(offer).getAllByRole('row')[1]).toHaveTextContent('———');expect(within(offer).getAllByRole('row').at(-1)).toHaveTextContent('Total quantity—');});
