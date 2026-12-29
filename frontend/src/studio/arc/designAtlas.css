@@ -49,6 +49,7 @@
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero{min-height:196px;border-radius:20px!important;padding:24px!important;font-weight:400!important;box-shadow:none!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero .big{font-size:32px!important;font-weight:400!important;letter-spacing:-1px}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero.sky,:scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero.peach{background:var(--su-paper)!important;color:var(--su-ink)!important}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero small{color:var(--su-secondary)!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .hero .inset{background:var(--su-well)!important;color:var(--su-ink)!important;border-radius:14px!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-chart-line{stroke:var(--su-up)!important;stroke-width:2}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-history-plot{min-height:260px}
