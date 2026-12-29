@@ -126,3 +126,49 @@
 }
 
 .stellar-app[data-edition="studio"]>header .switch button{font-weight:400!important;border-radius:10px!important}
+
+/* Strategy controls use one drawer, with status flowing naturally beside its trigger. */
+[data-edition="studio"][data-tone] .sb-strategy-notes{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px!important;padding:0!important;max-width:100%;white-space:normal!important;overflow:visible!important}
+[data-edition="studio"] .sb-strategy-options-trigger{flex:none;min-height:36px;padding:6px 12px!important;background:var(--su-well)!important;border:0!important;border-radius:8px!important;font:400 12px/1.5 var(--su-font)!important}
+[data-edition="studio"] .sb-strategy-status-copy{flex:1 1 260px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;overflow-wrap:anywhere;font:400 12px/1.6 var(--su-font);color:var(--su-secondary)}
+[data-edition="studio"] .sb-strategy-status-copy> :is(p,div,ul){flex-basis:100%;padding:0!important;margin:0!important;border:0!important;background:transparent!important}
+[data-edition="studio"] .sb-strategy-status-copy strong{font-weight:500!important}
+[data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog]{display:flex;flex-direction:column;padding:24px!important;min-height:0;overflow:hidden}
+[data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog]>header{display:flex;align-items:center;padding-bottom:16px!important}
+[data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog] .strategy-options-body{flex:1;overscroll-behavior:contain;overflow-x:hidden;overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+[data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog] :is(button,input:not([type=checkbox]),select){min-height:36px!important;padding:7px 10px!important;border-radius:8px!important;font:400 13px/1.5 var(--su-font)!important;box-sizing:border-box;max-width:100%;box-shadow:none!important}
+[data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog] header button{min-width:36px!important;width:36px;flex:none;font-size:20px!important}
+[data-edition="studio"] .strategy-option-controls{margin:0 0 16px!important;gap:12px!important}
+[data-edition="studio"] .strategy-option-controls>div{padding:0!important;border:0!important;gap:10px!important;min-width:0;max-width:100%}
+[data-edition="studio"] .strategy-option-controls label{max-width:100%;min-width:0;flex-wrap:wrap}
+[data-edition="studio"] .strategy-option-controls :is(select,input){min-width:0;background:var(--su-well)!important;color:var(--su-ink)!important}
+[data-edition="studio"] .strategy-options-body :is(p,li){font:400 12px/1.6 var(--su-font)!important}
+[data-edition="studio"] .strategy-options-body> :is(p,div,ul){padding:8px 0!important;margin:0!important;border:0!important;background:transparent!important}
+[data-edition="studio"] .strategy-options-body .sb-strategy-reset{margin-top:20px;background:transparent!important;color:var(--su-secondary)!important}
+[data-edition="studio"] .snapback-scan-modes>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font:400 13px/1.5 var(--su-font)}
+[data-edition="studio"] .snapback-scan-modes [role=group]{display:grid;gap:8px;padding:8px 0}
+[data-edition="studio"] .snapback-scan-modes label{display:flex;align-items:center;gap:10px;min-height:36px;font:400 13px/1.5 var(--su-font)}
+@media(max-width:900px){
+ [data-edition="studio"] .sb-strategy-options-trigger{min-height:44px!important}
+ [data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog]{padding:16px!important;border-radius:16px 16px 0 0!important;max-height:92dvh!important;min-height:0!important}
+ [data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog] :is(button,input:not([type=checkbox]),select){min-height:44px!important}
+ [data-edition="studio"][data-tone].strategy-options-backdrop>.strategy-options-panel[role=dialog] :is(input:not([type=checkbox]),select){font-size:16px!important}
+ [data-edition="studio"] .snapback-scan-modes label{min-height:44px}
+}
+
+/* Keep display filters separate from strategy status; legacy one-line rules clipped both. */
+body [data-edition="studio"][data-tone] .signal-mobile-controls.strategy-inline-controls{position:static!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding:0 0 12px!important;gap:6px!important;margin:0 0 12px!important;background:transparent!important}
+body [data-edition="studio"][data-tone] .signal-mobile-controls.strategy-inline-controls .sb-tool{height:auto!important;min-height:36px!important;padding:6px 10px!important;font:400 12px/1.5 var(--su-font)!important}
+body [data-edition="studio"][data-tone] .sb-strategy-notes{margin:0 0 16px!important;border:0!important;flex-shrink:0;width:100%;box-sizing:border-box;background:transparent!important}
+[data-edition="studio"] .strategy-option-controls>div{align-items:flex-start!important}
+[data-edition="studio"] .strategy-option-controls .snapback-scan-modes{flex-basis:100%;order:2}
+[data-edition="studio"] .snapback-scan-modes>summary{width:fit-content;border:0!important;border-radius:8px!important;background:var(--su-well);padding:6px 10px!important;box-sizing:border-box}
+[data-edition="studio"] .snapback-scan-modes [role=group]{position:static;min-width:0;border:0!important;background:transparent!important;padding:4px 0!important;gap:0!important;margin:0!important}
+[data-edition="studio"] .snapback-scan-modes label{padding:0!important;box-sizing:border-box;line-height:1.5!important}
+@media(max-width:900px){
+ body [data-edition="studio"][data-tone] .signal-mobile-controls.strategy-inline-controls .sb-tool{min-height:44px!important}
+ body [data-edition="studio"][data-tone] .signal-mobile-controls.strategy-inline-controls .view-filter-items.is-open{display:flex!important;flex-basis:100%!important;min-width:0!important;flex-wrap:wrap!important;gap:4px!important}
+}
+/* Warning ink follows the Studio palette, including portalled strategy drawers. */
+[data-edition="studio"][data-tone] .sb-strategy-layout,
+[data-edition="studio"][data-tone].strategy-options-backdrop{--k-warn-ink:var(--su-warn)}
