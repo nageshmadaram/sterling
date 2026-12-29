@@ -1,5 +1,7 @@
 import {createStudioPortal as createPortal} from '../../studio/StudioPortal';
 import {useModalLayer} from '../../hooks/useModalLayer';
+import {useEditionStore} from '../../studio/editionStore';
+import {StudioCommandHeader} from '../../studio/arc/StudioNavigationDialog';
 import {NavigationIcon} from './NavigationIcon';
 import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
@@ -46,6 +48,7 @@ export function KiteCommandPalette({
   onOpenChart,
   onToggleDock,
 }: KiteCommandPaletteProps) {
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -75,6 +78,7 @@ export function KiteCommandPalette({
   const resultsRef = useRef<HTMLDivElement>(null);
   const modalRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,modalRef,onClose);
+  useEffect(()=>{if(open&&studio)modalRef.current?.querySelector<HTMLInputElement>('input')?.focus();},[open,studio]);
   if (!open) return null;
 
   const commands: CommandItem[] = [
@@ -136,7 +140,7 @@ export function KiteCommandPalette({
 
   return createPortal(
     <div
-      ref={modalRef} tabIndex={-1} aria-modal="true" className="product-modal-layer"
+      ref={modalRef} data-studio-navigation={studio?'arc':undefined} tabIndex={-1} aria-modal="true" className="product-modal-layer"
       role="dialog"
       aria-label="Global Command Palette"
       style={{
@@ -169,6 +173,7 @@ export function KiteCommandPalette({
           maxHeight: '75vh',
         }}
       >
+        {studio&&<StudioCommandHeader title="Search ARC" onClose={onClose}/>}
         {/* Search Header */}
         <div
           className="sterling-command-search"
@@ -205,7 +210,7 @@ export function KiteCommandPalette({
                 handleSelect(filtered[activeIndex]);
               }
             }}
-            placeholder="Type a symbol, dock name or command... (e.g. NIFTY, Positions, Customize Layout)"
+            placeholder={studio?'Search ARC':'Type a symbol, dock name or command... (e.g. NIFTY, Positions, Customize Layout)'}
             style={{
               flex: 1,
               border: 0,
@@ -216,7 +221,7 @@ export function KiteCommandPalette({
               fontFamily: 'inherit',
             }}
           />
-          <button type="button" aria-label="Close command palette" onClick={onClose}
+          {!studio&&<button type="button" aria-label="Close command palette" onClick={onClose}
             style={{minWidth:36,minHeight:36,cursor:'pointer',
               fontSize: 10,
               fontWeight: 700,
@@ -228,7 +233,7 @@ export function KiteCommandPalette({
             }}
           >
             ESC
-          </button>
+          </button>}
         </div>
 
         {/* Results List */}

@@ -299,7 +299,7 @@ export function WorkspaceRouter() {
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={`workspace-policy:${session.user_id}`} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
-        <WorkspaceEntryChooser key={`${session.user_id}:${destination}`} startup={destination === 'home' && !session.administrator} open={chooserOpen}
+        <WorkspaceEntryChooser studioArc={current==='kite'} key={`${session.user_id}:${destination}`} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
@@ -345,8 +345,8 @@ export function WorkspaceRouter() {
 
 /** Mount only after this user's preferences are restored. Direct workspace and
  * /hub links stay direct; closing the entry chooser reveals the overview. */
-function WorkspaceEntryChooser({startup, open, onClose, children}: {
-  startup: boolean; open: boolean; onClose: () => void; children: React.ReactNode;
+function WorkspaceEntryChooser({startup, open, onClose, children,studioArc=false}: {
+  startup: boolean; open: boolean; onClose: () => void; children: React.ReactNode;studioArc?:boolean;
 }) {
   const startScreen = useAppearance(state => state.settings.startScreen);
   // Meridian's own home is already a workspace list/cards (meridianHome), so a
@@ -355,7 +355,7 @@ function WorkspaceEntryChooser({startup, open, onClose, children}: {
   const [freshLoginEntry] = useState(isFreshLoginWorkspaceChooser);
   const [offerEntry] = useState(() => startup && !accountSectionFromLocation());
   const [dismissed, setDismissed] = useState(false);
-  return <WorkspaceDialog open={open || (!dismissed && (freshLoginEntry ||
+  return <WorkspaceDialog studioArc={studioArc} open={open || (!dismissed && (freshLoginEntry ||
       (offerEntry && !meridian && startScreen === 'chooser')))}
     onClose={() => {
       consumeFreshLoginWorkspaceChooser();

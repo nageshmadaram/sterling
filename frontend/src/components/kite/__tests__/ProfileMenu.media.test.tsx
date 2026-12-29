@@ -8,7 +8,7 @@ import {api} from '../../../utils/api';
 import {DEFAULT_ICONS8_OPTIONS,useIcons8Experience} from '../../../store/useIcons8Experience';
 import {MOOSE_STUDIO_AVATARS} from '../../icons8/icons8Assets';
 
-vi.mock('../../../utils/api',()=>({api:{get:vi.fn(async()=>({username:'operator',display_name:'Operator',photo:'',role:'operator',user_id:'1'})),patch:vi.fn()}}));
+vi.mock('../../../utils/api',async importOriginal=>({...await importOriginal<typeof import('../../../utils/api')>(),api:{get:vi.fn(async()=>({username:'operator',display_name:'Operator',photo:'',role:'operator',user_id:'1'})),patch:vi.fn()}}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
@@ -25,6 +25,7 @@ function stubCanvas2d(){
 beforeAll(async()=>{await import('../../icons8/Icons8ProfileSection');});
 
 beforeEach(()=>{
+  window.history.replaceState({},'','/radio');
   useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:''}});
   useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
   vi.mocked(api.patch).mockReset();

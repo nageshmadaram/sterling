@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../studio/useStudioSurface';
 import {useInterfaceGuidelines} from '../appearance/store';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {MobileSheetPanel} from './navigation/MobileSheetPanel';
@@ -64,11 +65,12 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
   features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void; onHome?: () => void;
   dialogMode?: boolean; currentWorkspace?: Workspace; currentDestination?:string; showHeading?: boolean; githubAllowed?:boolean;onGitHub?:()=>void;
 }) {
+  const studioArc=useStudioSurface()['data-edition']==='studio'&&dialogMode&&currentWorkspace==='kite';
   return (
     <div className={`workspace-chooser${dialogMode ? ' workspace-chooser-reference' : ''}`}>
       {showHeading && <div className="chooser-intro">
         <span className="chooser-badge">WORKSPACE HUB</span>
-        <h1>Choose your workspace</h1>
+        <h1>{studioArc?'Choose workspace':'Choose your workspace'}</h1>
       </div>}
       <div className="chooser-options">
         {options.filter(option => (option.id !== 'kite' || !!features.kite) && visibility?.[option.id] !== false).map(option => {
@@ -149,7 +151,8 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
     </div>
   );
 }
-export function WorkspaceDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+export function WorkspaceDialog({ open, onClose, children, studioArc=false }: { open: boolean; onClose: () => void; children: React.ReactNode;studioArc?:boolean }) {
+  const surface=useStudioSurface();
   const dialog = useRef<HTMLDialogElement>(null);
   const sheetPanelRef=useRef<HTMLDivElement>(null);
   const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches??false);
@@ -173,7 +176,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
   const contents=<><button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>
       <Glyph name="close" size={18} />
     </button>{children}</>;
-  return createPortal(<dialog className={`workspace-dialog workspace-dialog-reference${mobileSheet?' sterling-workspace-sheet-modal':''}`} ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
+  return createPortal(<dialog {...(studioArc?surface:{})} data-studio-navigation={studioArc&&surface['data-edition']==='studio'?'arc':undefined} data-studio-portal={studioArc&&surface['data-edition']==='studio'?'true':undefined} className={`workspace-dialog workspace-dialog-reference${mobileSheet?' sterling-workspace-sheet-modal':''}`} ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
     {mobileSheet ? <MobileSheetPanel panelRef={sheetPanelRef} mobile
       label="workspace chooser" initialSnap="expanded" onDismiss={onClose}
