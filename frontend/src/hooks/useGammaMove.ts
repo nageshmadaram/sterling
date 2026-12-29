@@ -420,13 +420,13 @@ export function useLoadGammaMoveHistoricalDay() {
       qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
       qc.invalidateQueries({ queryKey: HISTORY_KEY });
       notifyOrder({
-        kind: 'info',
+        context: 'history', kind: 'info',
         title: 'Gamma day rebuilt',
         message: `${snapshot.day}: ${snapshot.candidates.length} watch/signal row(s) loaded.`,
       });
     },
     onError: (err: any) => notifyOrder({
-      kind: 'error',
+      context: 'history', kind: 'error',
       title: 'Historical Gamma load failed',
       message: err?.message || 'Could not reconstruct the selected Gamma-Unwind day.',
     }),
@@ -455,7 +455,7 @@ export function useBackfillGammaMoveHistory() {
       qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
       qc.invalidateQueries({ queryKey: HISTORY_KEY });
       notifyOrder({
-        kind: 'info',
+        context: 'history', kind: 'info',
         title: 'Gamma history loaded',
         message: failed.length
           ? `Rebuilt ${completed.length}; ${failed.length} session(s) could not be reconstructed.`
@@ -463,7 +463,7 @@ export function useBackfillGammaMoveHistory() {
       });
     },
     onError: (err: any) => notifyOrder({
-      kind: 'error',
+      context: 'history', kind: 'error',
       title: 'Gamma history load failed',
       message: err?.message || 'Could not load recent Gamma historical sessions.',
     }),

@@ -13,7 +13,7 @@ export interface KiteNotif {
   message: string;
   orderId?: string;
   /** Presentation context only; acknowledgement and retention stay unchanged. */
-  context?: 'settings';
+  context?: 'settings' | 'history';
   ts: number;
 }
 

@@ -270,12 +270,13 @@ export function BoardFilters({ view, columns, columnLabels, children, hideSearch
   /** Trading modes exist only for SuperTrend and Snapback; other strategies run their original settings. */
   showModes?: boolean;
 }) {
+  const studio = useStudioSurface()['data-edition'] === 'studio';
   React.useEffect(() => { if (hideSearch && view.query) view.setQuery(''); }, [hideSearch, view.query, view.setQuery]);
   const { counts } = view;
   const simNowMs = useSimNowMs();
   const isHistoricalSim = simNowMs != null && sessionDayKey(simNowMs) !== sessionDayKey(Date.now());
   return (
-    <div className="signal-mobile-controls strategy-inline-controls" style={{
+    <><div className="signal-mobile-controls strategy-inline-controls" style={{
       display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px',
       borderBottom: `1px solid ${k.border}`, background: k.bg, flexWrap: 'wrap',
     }}>
@@ -325,7 +326,7 @@ export function BoardFilters({ view, columns, columnLabels, children, hideSearch
       )}
 
       </ViewFiltersDisclosure>
-      {children}
+      {!studio && children}
 
       {counts.shown !== counts.total && (
         <span className="board-filter-hidden-count" style={{
@@ -343,6 +344,6 @@ export function BoardFilters({ view, columns, columnLabels, children, hideSearch
             }}>Show all</button>
         </span>
       )}
-    </div>
+    </div>{studio && children}</>
   );
 }

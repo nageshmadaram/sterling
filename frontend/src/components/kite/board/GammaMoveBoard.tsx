@@ -422,9 +422,9 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   const view = useBoardView(signals, { endedByDefault: true, storageKey: 'gamma_move', nowMs });
   const [openId, setOpenId] = React.useState<string | null>(null);
 
-  if (snapshot.isLoading && !data) return <p style={note}>Loading Gamma Unwind…</p>;
+  if (snapshot.isLoading && !data) return <p role="status" style={note}>Loading Gamma Unwind…</p>;
   if (snapshot.error) {
-    return <p style={{ ...note, color: k.red }}>
+    return <p role="alert" className="sb-read-error" style={{ ...note, color: k.red }}>
       Unavailable: {(snapshot.error as Error).message}
     </p>;
   }
@@ -782,7 +782,9 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
                 : data?.is_trading_day === false
                   ? `${data.day} is not a trading day.`
                   : `Historical signals for ${selectedDay || data?.day || 'this session'} are still loading.`
-          : 'No signals right now. Press Scan now to refresh.'}
+          : data?.scan?.issue
+            ? 'Signals unavailable. Review scan coverage in History & options.'
+            : 'No signals right now. Open History & options to review coverage or scan.'}
       />
       </div>
 

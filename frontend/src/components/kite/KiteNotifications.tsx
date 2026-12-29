@@ -51,6 +51,7 @@ function OrderToast({ n }: { n: KiteNotif }) {
   const dismiss = useKiteNotifications((s) => s.dismiss);
   const surface=useStudioSurface();
   const settings=!!surface['data-edition']&&n.context==='settings';
+  const history = n.context === 'history';
   const needsReview = n.kind === 'rejected' || n.kind === 'error';
   useEffect(() => {
     // Failed or uncertain orders require acknowledgement, not a vanishing toast.
@@ -63,10 +64,10 @@ function OrderToast({ n }: { n: KiteNotif }) {
     <Toast className="kite-notice kite-notification-toast" data-kind={n.kind} tone={TONE[n.kind] ?? 'info'}
       title={n.title} onDismiss={() => dismiss(n.id)} dismissLabel={`Dismiss ${n.title} notification`}
       meta={n.orderId ? `${time} · Order ${n.orderId}` : time}
-      actions={<Button variant="tertiary" size="compact"
+      actions={history ? undefined : <Button variant="tertiary" size="compact"
         onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: settings?'connect':'orders' }))}>{settings?'Open settings':'Open Orders'}</Button>}>
       {formatInstrumentText(n.message)}
-      {needsReview && <><br />{settings?'Settings were not confirmed saved.':'Check the order status before placing another: a failed request does not prove no order was placed.'}</>}
+      {needsReview && !history && <><br />{settings?'Settings were not confirmed saved.':'Check the order status before placing another: a failed request does not prove no order was placed.'}</>}
     </Toast>
   );
 }
