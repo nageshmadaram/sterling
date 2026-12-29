@@ -11,12 +11,14 @@ export function MobilePullToRefresh({onRefresh=reloadPage}:{onRefresh?:()=>void}
   const start=(event:TouchEvent)=>{
    reset();if(event.touches.length!==1)return;
    const target=event.target as HTMLElement;
-   if(target.closest('input,textarea,select,button,[role="dialog"],canvas,[aria-label$="chart workspace"]'))return;
+   if(target.closest('input,textarea,select,button,summary,a,[contenteditable=true],[role="dialog"],canvas,[aria-label$="chart workspace"]'))return;
    let node:HTMLElement|null=target;
-   while(node && node!==host){if(node.scrollTop>0)return;node=node.parentElement;}
+   while(node){if(node.scrollTop>0)return;node=node.parentElement;}
    startY=event.touches[0].clientY;startX=event.touches[0].clientX;setNote('');
   };
   const move=(event:TouchEvent)=>{
+   // A pane may already own this pull. Never reload the whole page as well.
+   if(event.defaultPrevented){reset();return;}
    if(startY===null || event.touches.length!==1)return;
    const touch=event.touches[0];const dy=touch.clientY-startY;
    if(Math.abs(touch.clientX-startX)>Math.max(24,Math.abs(dy))){reset();return;}

@@ -1,3 +1,4 @@
+import {useEditionStore} from '../../studio/editionStore';
 import {useEffect,useState,useRef} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
@@ -33,6 +34,7 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
  </PcrCompactSignalCard>;
 }
 export function PcrSignalWorkspace({account}:{account:string}){
+ const studio=useEditionStore(s=>s.pref.edition==='studio');
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
  const [archiveRevision,setArchiveRevision]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false),alive=useRef(true);
@@ -99,7 +101,7 @@ export function PcrSignalWorkspace({account}:{account:string}){
   {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
    <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
   {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
-  {status.data&&!status.isError&&horizon!=='Scalp'&&<p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p>}
+  {status.data&&!status.isError&&horizon!=='Scalp'&&(studio?<details className="pcr-history-note"><summary>Saved history</summary><p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p></details>:<p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p>)}
   <PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} autoLoad historyDays={15} refreshRevision={archiveRevision}/>
   {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
 </>}</details>}

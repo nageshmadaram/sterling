@@ -1,0 +1,13 @@
+import {test,expect} from '@playwright/test';
+import {openStudio,nav} from './fixtures/arcNativeReview';
+for(const layout of ['classic','new'] as const)for(const width of [390,1440])test(`real scroll recovery ${layout} ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:844});await openStudio(page,'light','ready',layout);await nav(page,'pcr');await page.waitForTimeout(400);const owner=page.locator('.stellar-app');expect(await owner.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(500);
+ await owner.evaluate(el=>el.scrollTop=0);await page.mouse.move(width/2,500);await page.mouse.wheel(0,400);await expect.poll(()=>owner.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+ await owner.evaluate(el=>el.scrollTop=0);await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();});await page.keyboard.press('PageDown');await expect.poll(()=>owner.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'Signals',exact:true}).click();await expect.poll(()=>owner.evaluate(el=>el.scrollTop)).toBe(0);await nav(page,'pcr');await page.waitForTimeout(100);
+ if(width<900){
+  await owner.evaluate(el=>el.scrollTop=600);const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:width/2,y:300}]});await page.waitForTimeout(60);await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:width/2,y:400}]});await page.waitForTimeout(60);await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:width/2,y:500}]});await page.waitForTimeout(60);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect.poll(()=>owner.evaluate(el=>el.scrollTop)).toBeLessThan(600);await cdp.detach();
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}})));const panel=page.locator('.sterling-profile-modal .profile-panel-redesign');await expect(panel).toBeVisible();await expect(panel).toHaveCSS('overflow-y','auto');await panel.evaluate(el=>el.scrollTop=0);await panel.hover({position:{x:40,y:200}});await page.mouse.wheel(0,500);await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);await page.getByRole('button',{name:'Close profile',exact:true}).click();await expect(panel).not.toBeVisible();
+ }
+ await page.getByRole('button',{name:'Search',exact:true}).click();await page.keyboard.press('Escape');await expect(owner).not.toHaveAttribute('inert','');
+});

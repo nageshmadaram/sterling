@@ -72,4 +72,13 @@ describe('mobile pull to refresh',()=>{
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Save or discard your changes before refreshing.');
   });
+  it('leaves a downward swipe to the outer Studio scroll owner',()=>{
+    const refresh=vi.fn();render(<div data-testid="page"><div data-testid="pane"><MobilePullToRefresh onRefresh={refresh}/><p>Rows</p></div></div>);
+    screen.getByTestId('page').scrollTop=200;const pane=screen.getByTestId('pane');touch(pane,'touchstart',0);touch(pane,'touchmove',180);fireEvent.touchEnd(pane);expect(refresh).not.toHaveBeenCalled();
+  });
+  it('does not reload when a section already consumed the gesture',()=>{
+    const refresh=vi.fn();render(<div data-testid="pane"><MobilePullToRefresh onRefresh={refresh}/></div>);const pane=screen.getByTestId('pane');touch(pane,'touchstart',0);
+    const event=new Event('touchmove',{bubbles:true,cancelable:true});Object.defineProperty(event,'touches',{value:[{clientX:0,clientY:180}]});event.preventDefault();fireEvent(pane,event);fireEvent.touchEnd(pane);expect(refresh).not.toHaveBeenCalled();
+  });
+
 });

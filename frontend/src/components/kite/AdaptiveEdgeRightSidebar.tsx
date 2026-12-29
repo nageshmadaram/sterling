@@ -1,7 +1,5 @@
 import {useArcPageTitle} from '../../studio/arc/pageTitles';
 import {ENGINE_LABEL} from './board/boardTypes';
-import {useEditionStore} from '../../studio/editionStore';
-import {EditionPicker} from '../../studio/EditionPicker';
 import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import {useSavedSelection} from '../../hooks/useSavedSelection';
 import { Glyph } from '../../art/glyphs/Glyph';
@@ -75,7 +73,6 @@ const NAV_TARGET: Record<string, EngineId> = {
 };
 
 export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBoardDetail }: Props) {
-  const studio=useEditionStore(s=>s.pref.edition==='studio');
   const stellar = useStellarTheme();
   // The operator's choice, not a hardcoded 'supertrend'. Corrected below once
   // the tab list is known: an engine that is switched off renders no tab, and
@@ -311,7 +308,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex signals strategy" title="Apex quote-derived stock-option signals"
           onClick={() => { touched.current = true; setEngine('apex'); }}
           className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>{stellar ? 'Apex' : 'APEX'}</button>
-        {!studio&&<button type="button" role="tab" aria-selected={engine === 'vector'} aria-label="Open Vector signals strategy" title="Vector stock and index option signals"
+        {<button type="button" role="tab" aria-selected={engine === 'vector'} aria-label="Open Vector signals strategy" title="Vector stock and index option signals"
           onClick={() => { touched.current = true; setEngine('vector'); }}
           className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'vector' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>{stellar ? 'Vector' : 'VECTOR'}</button>}</>} />
 
@@ -384,7 +381,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         )}
         {engine === 'price_rules' && priceRulesOn && <PriceRulesBoard />}
         {engine === 'apex' && <ApexBoard />}
-        {engine === 'vector' && (studio?<section><h2>This strategy is excluded from Studio</h2><p>Switch to Current to retain your existing selection.</p><EditionPicker/></section>:<VectorBoard />)}
+        {engine === 'vector' && <VectorBoard />}
         {engine === 'ema_trend' && <EmaTrendBoard onOpenDetail={onOpenBoardDetail} onOpenChart={(key, mode, signal) => onOpenChart?.(key, 'chart', undefined, { strategy: 'ema_trend', emaTrendMode: mode, emaTrendSignalId: signal.emaTrend?.signalId, emaTrendCampaignId: signal.emaTrend?.campaignId, emaTrendConfigRevision: signal.emaTrend?.configRevision, timestamp_ms: signal.atMs || 0, direction: 'long', regime: 'BULL' })} />}
         {engine === 'snapback' && (
           <SnapbackBoard onOpenChart={openChartFor} onOpenDetail={onOpenBoardDetail} />

@@ -1,3 +1,5 @@
+import {InstrumentSearchDialog} from './InstrumentSearchDialog';
+import {useStudioStatusHost} from '../../studio/arc/StudioStatus';
 import {useArcPageTitles} from '../../studio/arc/pageTitles';
 import {useInlineInspector} from '../../studio/arc/useInlineInspector';
 import {StudioOverflow} from '../../studio/StudioOverflow';
@@ -9,7 +11,6 @@ import {StellarKitePulse} from '../stellar/StellarKitePulse';
 import {useEditionStore} from '../../studio/editionStore';
 import {KiteSidebarNavigation} from './KiteSidebarNavigation';
 import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
-import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import {MobilePullToRefresh} from './MobilePullToRefresh';
@@ -332,8 +333,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const selectedStudioTitle=useArcPageTitles(s=>s.entries[studioView==='signals'?'signals':activeNav]?.title);
   const instrumentTitle=useArcPageTitles(state=>state.entries.instrument?.title);
   const displayDetailTitle=studio&&mainViewTitle?instrumentTitle||mainViewTitle:mainViewTitle;
-  const studioHistory=studio&&!mainViewTitle&&activeNav==='dashboard'&&studioView==='signals';
-  const studioInspector=studioHistory||studio&&!!mainViewTitle&&(studioView==='signals'||studioView==='watchlist');
+  const studioInspector=studio&&!!mainViewTitle&&(studioView==='signals'||studioView==='watchlist');
   useEffect(()=>{
     const change=(event:Event)=>{const next=(event as CustomEvent).detail;if(studio&&['overview','watchlist','signals','terminal','replay'].includes(next))readWorkbench().update({view:next});};
     window.addEventListener('stellar-workbench-view',change);return()=>window.removeEventListener('stellar-workbench-view',change);
@@ -346,6 +346,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
   const [footerExpanded,setFooterExpanded]=useState(false);
+  const statusHost=useStudioStatusHost(studio);
   const mobileNavOptions=useExperienceOptions(state=>state.options);
   const preferredHome=useKiteSettings(state=>state.defaultSection);
   const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,mobileNavOptions)
@@ -439,8 +440,6 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const [commandBarVisible, setCommandBarVisible] = useState(true);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [instrumentSearchOpen, setInstrumentSearchOpen] = useState(false);
-  const searchBounds = useWorkspaceOverlayBounds();
-  useMobileBackLayer(instrumentSearchOpen,()=>setInstrumentSearchOpen(false),'instrument-search');
   useEffect(() => { if(instrumentSearchOpen) requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[aria-label="Search instruments"] input')?.focus()); }, [instrumentSearchOpen]);
   const [customizeLayoutOpen, setCustomizeLayoutOpen] = useState(false);
   useMobileBackLayer(commandPaletteOpen,()=>setCommandPaletteOpen(false),'command-palette');
@@ -945,132 +944,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const autoScan = !!activity?.auto_scan;
   const marketClosed = autoScan && activity?.market_open === false;
 
-  return (
-    <TodaySignalPriorityProvider>
-    <div {...surface} className="sterling-workspace-shell" data-studio-inspector={studioInspector||undefined} data-studio-history={studioHistory||undefined} data-studio-view={studio?studioView:undefined} data-studio-home={studio&&activeNav==='dashboard'&&!mainViewTitle||undefined} data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
-      {studio&&<StellarKitePulse/>}
-      <header className="su-classic-page-heading" hidden={!studio}><h1>{studioView==='overview'?displayDetailTitle||selectedStudioTitle||moduleLabel(activeNav):studioView==='signals'?selectedStudioTitle||'Signals':studioView==='watchlist'?'Watchlist':studioView==='terminal'?'Terminal':'Replay'}</h1>{studio&&<StudioOverflow label="Page options"><NotificationBell/><button type="button" className="st-button" onClick={onBasketClick}>Basket {basketCount}</button></StudioOverflow>}</header>
-      <style>{WORKSPACE_CSS}</style>
-
-      {applicationSidebar&&createPortal(<KiteSidebarNavigation activeNav={activeNav}
-        onNavigate={onNavClick} onOpenSearch={()=>setCommandPaletteOpen(true)}
-        onOpenLayout={()=>setCustomizeLayoutOpen(true)}/>,applicationSidebar)}
-      {/* Standalone and classic workspaces retain their compact navigation. */}
-      {!applicationSidebar && activityRailVisible && !mobile && (
-        <KiteActivityRail
-          activeNav={activeNav}
-          onNavClick={onNavClick}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          onOpenCustomizeLayout={() => setCustomizeLayoutOpen(true)}
-        />
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
-        <WorkspaceInformationWindow />
-        <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
-          {deliveryPage ? <div className="delivery-page-host" style={{height:'100%',width:'100%',minWidth:0,minHeight:0,overflow:'hidden'}}>{content}</div> : mobile ? <>
-            <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
-              data-pnl-enabled={mobileNavOptions.mobilePnlVisible}>
-              <div className="mobile-pane-shortcuts" data-scrollable={visibleMobileBar.length>5}>
-              <div role="tablist" aria-label="Workspace panes"
-                style={{display:'contents'}} onKeyDown={event=>{
-                  if(!enhanced||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-                  const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-                  const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
-                  if(index<0)return;
-                  event.preventDefault();
-                  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
-                  tabs[next]?.focus();tabs[next]?.click();
-                }}>
-                {visibleMobileBar.filter(id=>id!=='replay').map(id=>{
-                  const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
-                  const active=id==='dashboard'
-                    ? mobilePane==='dashboard'&&activeNav===homeModule
-                    : isPane?mobilePane===id:activeNav===id&&mobilePane==='dashboard';
-                  const label=id==='dashboard'?'Home':id.charAt(0).toUpperCase()+id.slice(1);
-                  const displayLabel=id==='pcr'?'PCR':label;
-                  return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
-                    role="tab"
-                    tabIndex={enhanced?(active?0:-1):undefined}
-                    aria-selected={active}
-                    aria-controls={isPane?`mobile-pane-${id}`:'mobile-pane-dashboard'}
-                    onClick={()=>{
-                      if(isPane){
-                        const pane=id as WorkspacePaneId;
-                        if(!available.includes(pane)){
-                          pendingMobilePane.current=pane;
-                          onNavClick('dashboard');
-                          return;
-                        }
-                        if(pane==='dashboard'){
-                          if(onNavClick(homeModule)===false)return;
-                          setMobilePane('dashboard');
-                          window.dispatchEvent(new Event('sterling-open-kite'));
-                        }else{
-                          if(pane==='terminal')window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'}));
-                          setMobilePane(pane);
-                        }
-                      }else{
-                        setMobilePane('dashboard');
-                        onNavClick(id as NavItem);
-                      }
-                    }} style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf(id)}}>
-                    {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:<NavigationIcon id={id} size={20}/>}
-                    <span>{displayLabel}</span>
-                  </button>;
-                })}
-              </div>
-              {visibleMobileBar.includes('replay')&&<button id="mobile-pane-tab-replay" type="button" aria-label="Open replay"
-                aria-pressed={useReplayOpenValue} onClick={()=>useReplayStore.getState().setOpen(!useReplayStore.getState().open)}
-                style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf('replay')}}>
-                <NavigationIcon id="replay" size={20}/><span>Replay</span>
-              </button>}
-              <MobileFooterToggle expanded={footerExpanded} order={mobileBarWithFooter.indexOf('footer')}
-                onToggle={()=>setFooterExpanded(open=>!open)}/>
-              </div>
-              {mobileNavOptions.mobilePnlVisible && <div className="mobile-pnl-dock"
-                role="group" aria-label="Mobile Live P&L" data-testid="mobile-pnl-dock">
-                <KiteFooterPnl compact onOpenPositions={()=>{
-                  setMobilePane('dashboard');
-                  onNavClick('positions');
-                }}/>
-              </div>}
-            </div>
-            <div className="mobile-pane-host"><MobilePullToRefresh/>
-              {available.map(id => <div id={`mobile-pane-${id}`} key={id} role="tabpanel"
-                aria-labelledby={enhanced ? `mobile-pane-tab-${id}` : undefined} aria-label={enhanced ? undefined : panes[id].title} hidden={mobilePane !== id} style={{height:'100%', minWidth:0, minHeight:0}}>
-                {renderPane(id, true)}
-              </div>)}
-            </div>
-          </> : <>{!focus && standardWorkspace}{focusedWorkspace}</>}
-
-          {!deliveryPage && !mobile && !layout.locked && !focus && leftVisible && centerColumnOccupied && (
-            <div className="kw-resizer" data-active={resizing === 'left'} aria-label="Resize left dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.left} onKeyDown={(event) => resizeWithKeyboard('left', event)} onPointerDown={(event) => startResize('left', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, left: layout.sizes.left - 4, width: 8, cursor: 'col-resize' }} />
-          )}
-          {!deliveryPage && !mobile && !layout.locked && !focus && rightVisible && (centerColumnOccupied || leftVisible) && (
-            <div className="kw-resizer" data-active={resizing === 'right'} aria-label="Resize right dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.right} onKeyDown={(event) => resizeWithKeyboard('right', event)} onPointerDown={(event) => startResize('right', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, right: layout.sizes.right - 4, width: 8, cursor: 'col-resize' }} />
-          )}
-          {!deliveryPage && !mobile && !layout.locked && !focus && centerVisible && bottomVisible && (
-            <div className="kw-resizer" data-active={resizing === 'bottom'} aria-label="Resize bottom dock" role="separator" tabIndex={0} aria-orientation="horizontal" aria-valuenow={layout.sizes.bottom} onKeyDown={(event) => resizeWithKeyboard('bottom', event)} onPointerDown={(event) => startResize('bottom', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ left: leftVisible ? layout.sizes.left : 0, right: rightVisible ? layout.sizes.right : 0, bottom: layout.sizes.bottom - 4, height: 8, cursor: 'row-resize' }} />
-          )}
-
-          {!mobile && draggingPane && (
-            <div aria-label="Pane drop targets" style={{ position: 'absolute', inset: 8, zIndex: 200, display: 'grid', gridTemplateColumns: '24% 1fr 24%', gridTemplateRows: '1fr 24%', gap: 8, pointerEvents: 'none' }}>
-              {WORKSPACE_SLOTS.map((slot) => {
-                const area: React.CSSProperties = slot === 'left' ? { gridColumn: 1, gridRow: '1 / 3' } : slot === 'right' ? { gridColumn: 3, gridRow: '1 / 3' } : slot === 'center' ? { gridColumn: 2, gridRow: 1 } : { gridColumn: 2, gridRow: 2 };
-                return (
-                  <button key={slot} type="button" className="kw-drop-zone" data-active={dropSlot === slot} style={{ ...area, pointerEvents: 'auto', borderRadius: 9 }} onDragEnter={(event) => { event.preventDefault(); setDropSlot(slot); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={(event) => onDrop(slot, event)}>
-                    {SLOT_LABEL[slot]}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <footer id="sterling-mobile-footer" className="sterling-workspace-footer" style={{
+  const workspaceFooter = (<footer id="sterling-mobile-footer" className="sterling-workspace-footer" style={{
           position:'relative',height:mobile?'auto':FOOTER_HEIGHT,
-          display:mobile&&!footerExpanded?'none':'flex',flexWrap:'nowrap',
+          display:!studio&&mobile&&!footerExpanded?'none':'flex',flexWrap:'nowrap',
           flexShrink:0,alignItems:'center',padding:'0 10px',gap:8,
           borderTop:'1px solid var(--k-border-strong-4)',background:'var(--k-bg)',zIndex:150,minWidth:0,
         }}>
@@ -1190,17 +1066,136 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
             {!mobile && <KiteFooterPnl onOpenPositions={() => onNavClick('positions')} />}
             </div>
           </div>
-        </footer>
+        </footer>);
+  return (
+    <TodaySignalPriorityProvider>
+    <div {...surface} className="sterling-workspace-shell" data-studio-inspector={studioInspector||undefined} data-studio-view={studio?studioView:undefined} data-studio-home={studio&&activeNav==='dashboard'&&!mainViewTitle||undefined} data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
+      {studio&&<StellarKitePulse/>}
+      <header className="su-classic-page-heading" hidden={!studio}><h1>{studioView==='overview'?displayDetailTitle||selectedStudioTitle||moduleLabel(activeNav):studioView==='signals'?selectedStudioTitle||'Signals':studioView==='watchlist'?'Watchlist':studioView==='terminal'?'Terminal':'Replay'}</h1>{studio&&<StudioOverflow label="Page options" compact><NotificationBell/><button type="button" className="st-button" onClick={onBasketClick}>Basket {basketCount}</button></StudioOverflow>}</header>
+      <style>{WORKSPACE_CSS}</style>
+
+      {applicationSidebar&&createPortal(<KiteSidebarNavigation activeNav={activeNav}
+        onNavigate={onNavClick} onOpenSearch={()=>setCommandPaletteOpen(true)}
+        onOpenLayout={()=>setCustomizeLayoutOpen(true)}/>,applicationSidebar)}
+      {/* Standalone and classic workspaces retain their compact navigation. */}
+      {!applicationSidebar && activityRailVisible && !mobile && (
+        <KiteActivityRail
+          activeNav={activeNav}
+          onNavClick={onNavClick}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenCustomizeLayout={() => setCustomizeLayoutOpen(true)}
+        />
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+        <WorkspaceInformationWindow />
+        <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+          {deliveryPage ? <div className="delivery-page-host" style={{height:'100%',width:'100%',minWidth:0,minHeight:0,overflow:'hidden'}}>{content}</div> : mobile ? <>
+            <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
+              data-pnl-enabled={mobileNavOptions.mobilePnlVisible}>
+              <div className="mobile-pane-shortcuts" data-scrollable={visibleMobileBar.length>5}>
+              <div role="tablist" aria-label="Workspace panes"
+                style={{display:'contents'}} onKeyDown={event=>{
+                  if(!enhanced||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+                  const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+                  const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
+                  if(index<0)return;
+                  event.preventDefault();
+                  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+                  tabs[next]?.focus();tabs[next]?.click();
+                }}>
+                {visibleMobileBar.filter(id=>id!=='replay').map(id=>{
+                  const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
+                  const active=id==='dashboard'
+                    ? mobilePane==='dashboard'&&activeNav===homeModule
+                    : isPane?mobilePane===id:activeNav===id&&mobilePane==='dashboard';
+                  const label=id==='dashboard'?'Home':id.charAt(0).toUpperCase()+id.slice(1);
+                  const displayLabel=id==='pcr'?'PCR':label;
+                  return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
+                    role="tab"
+                    tabIndex={enhanced?(active?0:-1):undefined}
+                    aria-selected={active}
+                    aria-controls={isPane?`mobile-pane-${id}`:'mobile-pane-dashboard'}
+                    onClick={()=>{
+                      if(isPane){
+                        const pane=id as WorkspacePaneId;
+                        if(!available.includes(pane)){
+                          pendingMobilePane.current=pane;
+                          onNavClick('dashboard');
+                          return;
+                        }
+                        if(pane==='dashboard'){
+                          if(onNavClick(homeModule)===false)return;
+                          setMobilePane('dashboard');
+                          window.dispatchEvent(new Event('sterling-open-kite'));
+                        }else{
+                          if(pane==='terminal')window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'}));
+                          setMobilePane(pane);
+                        }
+                      }else{
+                        setMobilePane('dashboard');
+                        onNavClick(id as NavItem);
+                      }
+                    }} style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf(id)}}>
+                    {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:<NavigationIcon id={id} size={20}/>}
+                    <span>{displayLabel}</span>
+                  </button>;
+                })}
+              </div>
+              {visibleMobileBar.includes('replay')&&<button id="mobile-pane-tab-replay" type="button" aria-label="Open replay"
+                aria-pressed={useReplayOpenValue} onClick={()=>useReplayStore.getState().setOpen(!useReplayStore.getState().open)}
+                style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf('replay')}}>
+                <NavigationIcon id="replay" size={20}/><span>Replay</span>
+              </button>}
+              <MobileFooterToggle expanded={footerExpanded} order={mobileBarWithFooter.indexOf('footer')}
+                onToggle={()=>setFooterExpanded(open=>!open)}/>
+              </div>
+              {mobileNavOptions.mobilePnlVisible && <div className="mobile-pnl-dock"
+                role="group" aria-label="Mobile Live P&L" data-testid="mobile-pnl-dock">
+                <KiteFooterPnl compact onOpenPositions={()=>{
+                  setMobilePane('dashboard');
+                  onNavClick('positions');
+                }}/>
+              </div>}
+            </div>
+            <div className="mobile-pane-host"><MobilePullToRefresh/>
+              {available.map(id => <div id={`mobile-pane-${id}`} key={id} role="tabpanel"
+                aria-labelledby={enhanced ? `mobile-pane-tab-${id}` : undefined} aria-label={enhanced ? undefined : panes[id].title} hidden={studio ? studioView==='overview' ? id==='terminal'||(activeNav!=='dashboard'||!!mainViewTitle)&&id!=='dashboard' : studioView==='replay' ? id!=='dashboard' : id!==studioView&&!(id==='dashboard'&&studioInspector) : mobilePane!==id} style={{height:'100%', minWidth:0, minHeight:0}}>
+                {renderPane(id, true)}
+              </div>)}
+            </div>
+          </> : <>{!focus && standardWorkspace}{focusedWorkspace}</>}
+
+          {!deliveryPage && !mobile && !layout.locked && !focus && leftVisible && centerColumnOccupied && (
+            <div className="kw-resizer" data-active={resizing === 'left'} aria-label="Resize left dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.left} onKeyDown={(event) => resizeWithKeyboard('left', event)} onPointerDown={(event) => startResize('left', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, left: layout.sizes.left - 4, width: 8, cursor: 'col-resize' }} />
+          )}
+          {!deliveryPage && !mobile && !layout.locked && !focus && rightVisible && (centerColumnOccupied || leftVisible) && (
+            <div className="kw-resizer" data-active={resizing === 'right'} aria-label="Resize right dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.right} onKeyDown={(event) => resizeWithKeyboard('right', event)} onPointerDown={(event) => startResize('right', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, right: layout.sizes.right - 4, width: 8, cursor: 'col-resize' }} />
+          )}
+          {!deliveryPage && !mobile && !layout.locked && !focus && centerVisible && bottomVisible && (
+            <div className="kw-resizer" data-active={resizing === 'bottom'} aria-label="Resize bottom dock" role="separator" tabIndex={0} aria-orientation="horizontal" aria-valuenow={layout.sizes.bottom} onKeyDown={(event) => resizeWithKeyboard('bottom', event)} onPointerDown={(event) => startResize('bottom', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ left: leftVisible ? layout.sizes.left : 0, right: rightVisible ? layout.sizes.right : 0, bottom: layout.sizes.bottom - 4, height: 8, cursor: 'row-resize' }} />
+          )}
+
+          {!mobile && draggingPane && (
+            <div aria-label="Pane drop targets" style={{ position: 'absolute', inset: 8, zIndex: 200, display: 'grid', gridTemplateColumns: '24% 1fr 24%', gridTemplateRows: '1fr 24%', gap: 8, pointerEvents: 'none' }}>
+              {WORKSPACE_SLOTS.map((slot) => {
+                const area: React.CSSProperties = slot === 'left' ? { gridColumn: 1, gridRow: '1 / 3' } : slot === 'right' ? { gridColumn: 3, gridRow: '1 / 3' } : slot === 'center' ? { gridColumn: 2, gridRow: 1 } : { gridColumn: 2, gridRow: 2 };
+                return (
+                  <button key={slot} type="button" className="kw-drop-zone" data-active={dropSlot === slot} style={{ ...area, pointerEvents: 'auto', borderRadius: 9 }} onDragEnter={(event) => { event.preventDefault(); setDropSlot(slot); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={(event) => onDrop(slot, event)}>
+                    {SLOT_LABEL[slot]}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {statusHost?createPortal(workspaceFooter,statusHost):!studio&&workspaceFooter}
       </div>
 
       {fullscreenWorkspace}
 
-      {instrumentSearchOpen && <div className="instrument-search-backdrop" style={{'--search-mobile-top': `${searchBounds.top}px`, '--search-mobile-bottom': `${searchBounds.bottom}px`} as React.CSSProperties} onClick={e=>{if(e.target===e.currentTarget)setInstrumentSearchOpen(false);}}>
-        <section role="dialog" aria-modal="true" aria-label="Search instruments" className="instrument-search-dialog" onKeyDown={e=>{if(e.key==='Escape')setInstrumentSearchOpen(false);}}>
-          <header><strong>Search instruments</strong><button aria-label="Close search" onClick={()=>setInstrumentSearchOpen(false)}>✕</button></header>
-          {sidebar}
-        </section>
-      </div>}
+      <InstrumentSearchDialog open={instrumentSearchOpen} onClose={()=>setInstrumentSearchOpen(false)}>{sidebar}</InstrumentSearchDialog>
       {/* Command Palette Overlay */}
       <KiteCommandPalette
         open={commandPaletteOpen}

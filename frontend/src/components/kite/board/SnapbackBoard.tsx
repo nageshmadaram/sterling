@@ -169,9 +169,9 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
   });
   const [openId, setOpenId] = React.useState<string | null>(null);
 
-  if (snapshot.isLoading && !data) return <p style={note}>Loading Snapback…</p>;
+  if (snapshot.isLoading && !data) return <p role="status" style={note}>Loading Snapback…</p>;
   if (snapshot.error) {
-    return <p style={{ ...note, color: k.red }}>
+    return <p role="alert" className="sb-read-error" style={{ ...note, color: k.red }}>
       Unavailable: {(snapshot.error as Error).message}
     </p>;
   }
