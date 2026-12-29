@@ -7,6 +7,7 @@ const CHUNK_OR_PRELOAD_RE =
 
 const PRELOAD_RELOAD_KEY = 'sterling.preloadReloadAt';
 const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
+const RELOAD_REFRESH_TIMEOUT_MS = 2_500;
 
 export function isChunkOrPreloadError(errorOrMessage: unknown): boolean {
   const msg = errorOrMessage instanceof Error ? errorOrMessage.message : String(errorOrMessage ?? '');
@@ -14,11 +15,22 @@ export function isChunkOrPreloadError(errorOrMessage: unknown): boolean {
 }
 
 export function reloadAppWithFreshSession(): void {
+  if (typeof window === 'undefined') return;
+  let reloaded = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finish = () => {
+    if (reloaded) return;
+    reloaded = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    window.location.reload();
+  };
+  timer = setTimeout(finish, RELOAD_REFRESH_TIMEOUT_MS);
   void refreshSterlingAccess()
     .catch(() => false)
-    .finally(() => {
-      window.location.reload();
-    });
+    .finally(finish);
 }
 
 function removeFailedStylesheet(message: string): void {
@@ -53,7 +65,21 @@ export function lazyWithPreloadRecovery<T extends ComponentType<any>>(
   });
 }
 
-export function recoverFromPreloadError(event?: Event, hasUnsavedChanges?: () => boolean): boolean {
+export function lazyNamedWithPreloadRecovery<M, K extends keyof M>(
+  loader: () => Promise<M>,
+  exportName: K,
+): React.LazyExoticComponent<Extract<M[K], ComponentType<any>>> {
+  return lazyWithPreloadRecovery(async () => {
+    const module = await loader();
+    const Component = module?.[exportName];
+    if (!Component) {
+      throw new Error(`Failed to fetch dynamically imported module: ${String(exportName)}`);
+    }
+    return { default: Component as Extract<M[K], ComponentType<any>> };
+  });
+}
+
+export function recoverFromPreloadError(_event?: Event, hasUnsavedChanges?: () => boolean): boolean {
   if (typeof window === 'undefined' || hasPendingApiWrites() || hasUnsavedChanges?.()) return false;
   try {
     const last = Number(window.sessionStorage.getItem(PRELOAD_RELOAD_KEY) || 0);
@@ -65,7 +91,7 @@ export function recoverFromPreloadError(event?: Event, hasUnsavedChanges?: () =>
   } catch {
     // Proceed even when sessionStorage is blocked in embedded contexts.
   }
-  event?.preventDefault();
+  // Keep defaultPrevented=false so Vite rejects failed preloads instead of resolving them to undefined.
   reloadAppWithFreshSession();
   return true;
 }
