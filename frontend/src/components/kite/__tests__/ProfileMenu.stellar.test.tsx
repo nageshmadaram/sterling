@@ -8,7 +8,7 @@ import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
 
 const profile = {username:'operator', display_name:'Operator', photo:'', role:'operator', user_id:'1'};
-vi.mock('../../../utils/api', () => ({api:{get:vi.fn(), patch:vi.fn(), post:vi.fn()}}));
+vi.mock('../../../utils/api', async importOriginal => ({...await importOriginal<typeof import('../../../utils/api')>(),api:{get:vi.fn(), patch:vi.fn(), post:vi.fn()}}));
 vi.mock('../../../hooks/useMobileBackLayer', () => ({useMobileBackLayer:() => {}}));
 vi.mock('../PushSettings', () => ({disconnectPushDevice:vi.fn()}));
 vi.mock('../../icons8/Icons8ProfileSection', () => ({Icons8ProfileSection:() => <p>Icon options</p>}));

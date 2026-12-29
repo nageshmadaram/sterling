@@ -46,7 +46,7 @@ function PI({ name, size = 16 }: { name: string; size?: number }) {
 // ─── Section header row ───────────────────────────────────────────────────────
 function SectionHeader({ icon, label }: { icon: string; label: string }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 'var(--sdl-type-caption-size)', fontWeight: 750, color: 'var(--k-dim)', letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>
+    <div className="profile-section-caption" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 'var(--sdl-type-caption-size)', fontWeight: 750, color: 'var(--k-dim)', letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>
       <PI name={icon} size={13} />
       {label}
     </div>

@@ -257,7 +257,8 @@ it('uses the approved Studio task order while keeping the same domain owner',()=
   render(shell({session:{...policy,features:{kite:true,radio:true,tv:true},visibility:{kite:true,radio:true,tv:true}}}));
   const owner=screen.getByText('Domain content');
   act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));
-  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['ARC','Space','Echo']);
+  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['ARC']);
+  expect(within(screen.getByRole('group',{name:'Workspaces'})).getByRole('button',{name:'ARC, choose workspace'})).toBeInTheDocument();
   expect(within(screen.getByRole('complementary',{name:'Workspace navigation'})).getAllByRole('button').slice(0,6).map(e=>e.textContent)).toEqual(['Overview','Signals','Watchlist','Orders','Positions','Holdings']);
   expect(screen.getByText('Domain content')).toBe(owner);
   act(()=>useEditionStore.getState().clear());expect(screen.getByText('Domain content')).toBe(owner);
@@ -267,5 +268,26 @@ it('does not expose ARC or media actions in a restricted Studio workspace',()=>{
   render(shell({allowed:false,session:{...policy,features:{kite:false,radio:true,tv:false},visibility:{kite:false,radio:true,tv:false}}}));
   expect(within(screen.getByRole('complementary',{name:'Workspace navigation'})).queryAllByRole('button')).toHaveLength(0);
   expect(screen.queryByRole('navigation',{name:'Mobile navigation'})).toBeNull();
-  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['Echo']);
+  expect(within(screen.getByRole('group',{name:'Workspaces'})).getAllByRole('button').map(e=>e.textContent)).toEqual(['ARC']);
+  expect(screen.queryByRole('button',{name:'Open Echo'})).toBeNull();
+});
+it('routes the Classic Studio header search to its existing native command owner',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));const open=vi.fn();window.addEventListener('kite-open-command-palette',open);
+ try{render(shell({enabled:false}));fireEvent.click(screen.getByRole('button',{name:'Search'}));expect(open).toHaveBeenCalledOnce();expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();expect(screen.getByText('Domain content')).toBeInTheDocument();}finally{window.removeEventListener('kite-open-command-palette',open);}
+});
+it('opens Studio More in Classic and uses the original eligible route callback',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));const route=vi.fn();window.addEventListener('kite-nav-click',route);
+ try{render(shell({enabled:false}));const owner=screen.getByText('Domain content'),more=within(screen.getByRole('navigation',{name:'Mobile navigation'})).getByRole('button',{name:'More'});more.focus();fireEvent.click(more);const dialog=screen.getByRole('dialog',{name:'ARC navigation'});expect(within(dialog).getByRole('button',{name:'Close ARC navigation'})).toHaveFocus();expect(within(dialog).getByRole('button',{name:'Overview'})).toHaveAttribute('aria-current','page');fireEvent.click(within(dialog).getByRole('button',{name:'Positions'}));expect(route).toHaveBeenCalledOnce();expect(route.mock.calls[0][0].detail).toBe('positions');expect(screen.queryByRole('dialog',{name:'ARC navigation'})).toBeNull();expect(screen.getByText('Domain content')).toBe(owner);}finally{window.removeEventListener('kite-nav-click',route);}
+});
+it('dismisses Studio navigation with Escape and restores More focus',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));render(shell());const more=within(screen.getByRole('navigation',{name:'Mobile navigation'})).getByRole('button',{name:'More'});more.focus();fireEvent.click(more);const dialog=screen.getByRole('dialog',{name:'ARC navigation'});fireEvent.keyDown(document,{key:'Escape'});expect(dialog).not.toBeInTheDocument();expect(more).toHaveFocus();
+});
+it('closes Studio More across edition changes while retaining the domain owner',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));render(shell());const owner=screen.getByText('Domain content');fireEvent.click(within(screen.getByRole('navigation',{name:'Mobile navigation'})).getByRole('button',{name:'More'}));expect(screen.getByRole('dialog',{name:'ARC navigation'})).toBeInTheDocument();act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'current'}})));expect(screen.queryByRole('dialog',{name:'ARC navigation'})).toBeNull();act(()=>useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}})));expect(screen.queryByRole('dialog',{name:'ARC navigation'})).toBeNull();expect(screen.getByText('Domain content')).toBe(owner);
+});
+it('removes open Studio navigation when workspace admission is withdrawn',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));const view=render(shell());fireEvent.click(within(screen.getByRole('navigation',{name:'Mobile navigation'})).getByRole('button',{name:'More'}));expect(screen.getByRole('dialog',{name:'ARC navigation'})).toBeInTheDocument();view.rerender(shell({allowed:false,session:{...policy,features:{kite:false,radio:true,tv:false}}}));expect(screen.queryByRole('dialog',{name:'ARC navigation'})).toBeNull();expect(screen.queryByRole('navigation',{name:'Mobile navigation'})).toBeNull();
+});
+it('retains the existing Studio command presentation outside ARC',()=>{
+ useEditionStore.setState(s=>({pref:{...s.pref,edition:'studio'}}));render(shell({current:'github',githubAllowed:true}));fireEvent.click(screen.getByRole('button',{name:'Search'}));const dialog=screen.getByRole('dialog',{name:'SterlingHQ command palette'});expect(within(dialog).queryByRole('heading',{name:'Search ARC'})).toBeNull();expect(within(dialog).getByRole('combobox')).toHaveAttribute('placeholder','Search workspaces, tools and actions…');
 });
