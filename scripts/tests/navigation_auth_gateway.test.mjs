@@ -184,3 +184,49 @@ test('release SHA requires a scoped, fresh HMAC proof at the public host',{timeo
  const stale=await remote('/__sterling_web_health',signed('/__sterling_web_health',Math.floor(Date.now()/1000)-120));
  assert.equal((await stale.json()).release_commit,undefined);
 }));
+
+test('verifiedNavigation retries once on transient auth probe stall or 503 while failing closed on 401',{timeout:20000},async()=>{
+ const directory=await mkdtemp(path.join(tmpdir(),'sterling-nav-retry-'));
+ let child;let mode='stall_once';let authCalls=0;
+ const backend=http.createServer((req,res)=>{
+  if(req.method==='GET'&&req.url==='/api/v1/auth/me'){
+   authCalls++;
+   if(mode==='stall_once'&&authCalls===1){setTimeout(()=>{if(!res.destroyed){res.writeHead(200);res.end('{}');}},600);return;}
+   if(mode==='503_once'&&authCalls===1){res.writeHead(503);res.end('{}');return;}
+   if(mode==='revoked'){res.writeHead(401);res.end('{}');return;}
+   res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({user_id:'verified'}));return;
+  }
+  if(req.method==='POST'&&req.url==='/api/v1/auth/refresh'){
+   res.writeHead(200,{'content-type':'application/json'});
+   res.end(JSON.stringify({access_token:access,refresh_token:'refresh'}));return;
+  }
+  res.writeHead(401);res.end();
+ });
+ try{
+  await mkdir(path.join(directory,'assets'));
+  await writeFile(path.join(directory,'index.html'),'<html>PROTECTED DOCUMENT</html>');
+  await writeFile(path.join(directory,'login.html'),'<html>PUBLIC LOGIN ONLY</html>');
+  await writeFile(path.join(directory,'assets/app.js'),'console.log("ok");');
+  await writeFile(path.join(directory,'sterling-build.json'),JSON.stringify({sha:'a'.repeat(40)}));
+  const backendPort=await openPort();await new Promise(resolve=>backend.listen(backendPort,'127.0.0.1',resolve));
+  const gatewayPort=await openPort(),origin=`http://127.0.0.1:${gatewayPort}`;
+  child=spawn(process.execPath,[script],{cwd:root,env:{...process.env,
+    STERLING_STATIC_ROOT:directory,STERLING_WEB_PORT:String(gatewayPort),
+    STERLING_API_TARGET:`http://127.0.0.1:${backendPort}`,STERLING_CALLBACK_PORT:'0',
+    STERLING_NAV_PROBE_TIMEOUT_MS:'120',
+    STERLING_RELEASE_PROBE_KEY:path.join(directory,'probe.key')},stdio:'ignore'});
+  for(let i=0;i<80;i++){try{if((await fetch(origin+'/__sterling_web_health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,50));}
+  const cookie=(await fetch(origin+'/api/v1/auth/refresh',{method:'POST',body:'{}'})).headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(origin+'/assets/app.js',{headers:{cookie}})).status,200);
+  assert.equal(authCalls,2,'timeout once should retry and succeed');
+  mode='503_once';authCalls=0;
+  assert.equal((await fetch(origin+'/assets/app.js',{headers:{cookie}})).status,200);
+  assert.equal(authCalls,2,'503 once should retry and succeed');
+  mode='revoked';authCalls=0;
+  assert.equal((await fetch(origin+'/assets/app.js',{headers:{cookie}})).status,404);
+  assert.equal(authCalls,1,'401 revocation must fail immediately without retry');
+ }finally{
+  if(child&&child.exitCode===null){child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));}
+  await new Promise(resolve=>backend.close(resolve));await rm(directory,{recursive:true,force:true});
+ }
+});

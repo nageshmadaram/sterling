@@ -232,7 +232,7 @@ async def logout(user: UserContext = Depends(get_current_user)) -> dict:
 
 
 @router.get("/me", response_model=MeResponse)
-async def me(response: Response, user: UserContext = Depends(get_current_user)) -> MeResponse:
+def me(response: Response, user: UserContext = Depends(get_current_user)) -> MeResponse:
     from app.services.auth import account_policy, configuration_policy
     response.headers['Cache-Control'] = 'no-store, private'
     try:

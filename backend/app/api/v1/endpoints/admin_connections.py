@@ -392,27 +392,32 @@ async def assign_broker(account_id: str, body: BrokerAssignment, user: UserConte
 
 
 @router.get('/directory')
-async def directory(response: Response,user: UserContext=Depends(get_current_user)):
+def directory(response: Response,user: UserContext=Depends(get_current_user)):
     from app.services import db
     from app.services.auth import account_policy,configuration_policy,login_activity
     from app.services.notifications import kite_telegram_store
     _admin(user);response.headers['Cache-Control']='no-store, private'
     from app.api.v1.endpoints.sterling_users import public
     from app.api.v1.endpoints.kite_telegram import _to_out
+    raw_live = accounts.live_accounts()
+    live_brokers = [accounts.to_response(a) for a in raw_live]
+    brokers_by_user: dict[str, list] = {}
+    for raw_account, serialized in zip(raw_live, live_brokers):
+        brokers_by_user.setdefault(raw_account.user_id, []).append(serialized)
     result=[]
-    for target in user_store.all_users():
-        policy=account_policy.read(target.id)
-        with db._conn() as c:
+    with db._conn() as c:
+        for target in user_store.all_users():
+            policy=account_policy.read(target.id)
             activity=login_activity.for_user(c,target.id)
-        config = configuration_policy.read(target.id)
-        result.append({**public(target),'features':policy.features,'revision':policy.revision,
-            'account_type':account_policy.account_type(policy, config),
-            'configuration':config,'activity':activity,
-            'online':any(bool(row['online']) for row in activity),
-            'last_login_ms':max((row['last_login_ms'] or 0 for row in activity),default=0) or None,
-            'brokers':[accounts.to_response(a) for a in accounts.live_accounts() if a.user_id==target.id],
-            'telegram':[_to_out(t) for t in kite_telegram_store.list_targets(target.id)]})
-    return {'users':result,'current_user_id':user.user_id,'brokers':[accounts.to_response(a) for a in accounts.live_accounts()]}
+            config = configuration_policy.read(target.id)
+            result.append({**public(target),'features':policy.features,'revision':policy.revision,
+                'account_type':account_policy.account_type(policy, config),
+                'configuration':config,'activity':activity,
+                'online':any(bool(row['online']) for row in activity),
+                'last_login_ms':max((row['last_login_ms'] or 0 for row in activity),default=0) or None,
+                'brokers':brokers_by_user.get(target.id, []),
+                'telegram':[_to_out(t) for t in kite_telegram_store.list_targets(target.id)]})
+    return {'users':result,'current_user_id':user.user_id,'brokers':live_brokers}
 
 
 class BulkUser(BaseModel):

@@ -1,9 +1,11 @@
 """Successful logins and recent authenticated browser activity, never tokens."""
 import hashlib
 import ipaddress
+import threading
 import time
 from app.services import db
 
+_seen_lock = threading.Lock()
 _seen = {}
 
 def migrate(c):
@@ -37,16 +39,19 @@ def record(user_id, version, request, *, login=False, expires_ms=0):
     now=int(time.time()*1000)
     meta=metadata(request)
     key=(user_id,version,meta[0])
-    if not login and now-_seen.get(key,0)<60_000: return
+    with _seen_lock:
+        if not login and now-_seen.get(key,0)<60_000: return
     try:
-        with db._conn() as c:
+        # Routine heartbeat updates never stall auth/me waiting behind long trading writes.
+        with db._conn(diagnostic=not login) as c:
             c.execute('''INSERT INTO user_login_activity VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(user_id,fingerprint,token_version) DO UPDATE SET
                 last_seen_ms=excluded.last_seen_ms,access_expires_ms=excluded.access_expires_ms,
                 last_login_ms=COALESCE(excluded.last_login_ms,user_login_activity.last_login_ms)''',
                 (user_id,meta[0],version,*meta[1:],now,now,now if login else None,expires_ms))
-        if len(_seen)>4096: _seen.clear()
-        _seen[key]=now
+        with _seen_lock:
+            if len(_seen)>4096: _seen.clear()
+            _seen[key]=now
     except Exception:
         # Activity capture must never break an authenticated trading/exit request.
         pass

@@ -150,3 +150,51 @@ def test_me_returns_verified_tenant_id_for_live_and_simulation(client):
     assert sim_me.status_code == 200
     assert sim_me.json()['user_id'] == 'sim:studio-uid'
     assert sim_me.json()['tenant_id'] == 'simulation'
+
+
+def test_db_configure_runs_wal_pragma_once_per_database_file(tmp_path, monkeypatch):
+    db_path = str(tmp_path / "wal-once.db")
+    monkeypatch.setenv("STERLING_DB_PATH", db_path)
+    monkeypatch.setattr(db, "_DB_PATH", db_path)
+    with db._wal_lock:
+        db._wal_initialized_keys.clear()
+    db.init()
+    calls = []
+
+    class SpyConn:
+        def __init__(self, inner):
+            self._inner = inner
+        def execute(self, sql, *args):
+            calls.append(sql)
+            return self._inner.execute(sql, *args)
+
+    import sqlite3
+    with sqlite3.connect(db_path) as raw:
+        db._configure(SpyConn(raw))
+        db._configure(SpyConn(raw))
+    assert not any("journal_mode=WAL" in sql for sql in calls)
+    assert calls.count("PRAGMA busy_timeout=15000") == 2
+
+
+def test_login_activity_heartbeat_skips_slow_lock_without_blocking_auth(tmp_path, monkeypatch):
+    import sqlite3
+    from starlette.requests import Request
+    from app.services.auth import login_activity
+    db_path = str(tmp_path / "locked-activity.db")
+    monkeypatch.setenv("STERLING_DB_PATH", db_path)
+    monkeypatch.setattr(db, "_DB_PATH", db_path)
+    monkeypatch.setattr(db, "_available", True)
+    db.init()
+    login_activity._seen.clear()
+    holder = sqlite3.connect(db_path)
+    holder.execute("BEGIN EXCLUSIVE")
+    try:
+        req = Request({"type": "http", "method": "GET", "path": "/api/v1/auth/me", "headers": [], "client": ("127.0.0.1", 1234)})
+        # Non-login heartbeat uses diagnostic=True (0.1s) and swallows SQLite lock without 15s wait.
+        import time as _t
+        t0 = _t.monotonic()
+        login_activity.record("u1", 1, req, login=False, expires_ms=999999999)
+        assert _t.monotonic() - t0 < 2.0
+    finally:
+        holder.rollback()
+        holder.close()

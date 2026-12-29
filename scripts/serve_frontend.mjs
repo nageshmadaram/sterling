@@ -405,6 +405,10 @@ server.on('upgrade',(req,socket,head) => {
   upstream.on('error',()=>socket.destroy());socket.on('error',()=>upstream.destroy());socket.on('close',()=>upstream.destroy());
   });
 });
+// Keep idle sockets open longer than cloudflared's pool reuse window so Go's
+// HTTP client does not race Node's 5s default close and surface Cloudflare 520.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
 server.listen(port,'127.0.0.1',()=>console.log(`Sterling web ready on http://127.0.0.1:${port}`));
 // Existing Kite developer apps often retain the former Vite callback port.
 // Keep that loopback callback reachable without exposing another app/API origin.

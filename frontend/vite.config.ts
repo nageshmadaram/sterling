@@ -66,11 +66,12 @@ export default defineConfig({
       for(const chunk of Object.values(context.bundle)){
         if(chunk.type!=='chunk')continue;
         const module=chunk.facadeModuleId||'';
+        if(module.endsWith('/pages/WorkspaceRouter.tsx'))routes.__router='/'+chunk.fileName;
         if(module.endsWith('/pages/MediaWorkspace.tsx'))routes['/radio']=routes['/tv']='/'+chunk.fileName;
         if(module.endsWith('/pages/KiteRuntime.tsx'))routes['/kite']='/'+chunk.fileName;
         if(module.endsWith('/pages/Administration.tsx'))routes['/administration']='/'+chunk.fileName;
       }
-      if(Object.keys(routes).length!==4)throw new Error('Missing workspace preload chunks');
+      if(!['__router','/radio','/tv','/kite','/administration'].every(key=>key in routes))throw new Error('Missing workspace preload chunks');
       return html.replace('<script type="application/json" id="sterling-workspace-preloads">{}</script>',
         '<script type="application/json" id="sterling-workspace-preloads">'+JSON.stringify(routes)+'</script>');
     }},
