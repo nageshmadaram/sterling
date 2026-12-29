@@ -1,4 +1,6 @@
 import {useArcPageTitle} from '../../studio/arc/pageTitles';
+import {useEditionStore} from '../../studio/editionStore';
+import {BrokerRecordsState,brokerRecords} from '../../studio/arc/BrokerRecordsState';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {StellarSectionTabs, StellarSummary, StellarSnapshot, StellarToolbar} from '../stellar/StellarWorkspaceUI';
 import {StellarEmpty, StellarSegmented} from '../stellar/StellarUI';
@@ -19,6 +21,7 @@ import { AlertsPane } from './AlertsPane';
 import { InstrumentLabel } from './InstrumentLabel';
 import { ModifyOrderModal } from './ModifyOrderModal';
 import { OrderHistoryRow } from './OrderHistoryRow';
+import {ConfirmDialog} from './ConfirmDialog';
 import { Icons8Illustration } from '../icons8/Icons8Illustration';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 
@@ -49,6 +52,7 @@ const MODIFIABLE_STATUSES = new Set(['OPEN', 'TRIGGER PENDING']);
 
 function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
   const stellar = useStellarTheme();
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const { options: icons8 } = useIcons8Experience();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -56,6 +60,9 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
   const cancelOrder = useCancelKiteOrder();
   const [modifyOrder, setModifyOrder] = useState<any | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [cancelTarget,setCancelTarget]=useState<string|null>(null);
+  const cancelRecord=studio&&!error?orders?.find((o:any)=>o.order_id===cancelTarget&&MODIFIABLE_STATUSES.has(o.status)):null;
+  useEffect(()=>{if(cancelTarget&&!cancelRecord)setCancelTarget(null);},[cancelTarget,cancelRecord]);
 
   useEffect(() => {
     if (!modifyOrder || !orders) return;
@@ -162,6 +169,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (cancelOrder.isPending) return;
+                        if(studio){setCancelTarget(o.order_id);return;}
                         if (window.confirm(`Cancel this ${o.transaction_type} ${o.quantity} ${formatInstrument(o.tradingsymbol)} order?`)) {
                           cancelOrder.mutate({ id: o.order_id, variety: o.variety });
                         }
@@ -180,6 +188,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
         </tbody>
       </table></div>
       {modifyTarget && <ModifyOrderModal order={modifyTarget} onClose={() => setModifyOrder(null)} />}
+      <ConfirmDialog open={!!cancelRecord} title="Cancel order?" body={cancelRecord?`${cancelRecord.transaction_type} ${cancelRecord.quantity} ${formatInstrument(cancelRecord.tradingsymbol)}\n${cancelRecord.order_id}`:undefined} confirmLabel="Cancel order" cancelLabel="Keep order" danger onCancel={()=>setCancelTarget(null)} onConfirm={()=>{if(cancelRecord&&!cancelOrder.isPending){cancelOrder.mutate({id:cancelRecord.order_id,variety:cancelRecord.variety});setCancelTarget(null);}}}/>
     </div>
   );
 }
@@ -212,9 +221,34 @@ function BasketsPane({ onOpenBasket }: { onOpenBasket: () => void }) {
   );
 }
 
-function SipPane() {
-  const { data: sips = [], isLoading, error } = useKiteMfSips(true);
+export function SipPane() {
+  const read=useKiteMfSips(true);
+  const { data: sips = [], isLoading, error } = read;
   const cancelSip = useCancelKiteMfSip();
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
+  const {records}=brokerRecords(read);
+  const [cancelId,setCancelId]=useState<string|null>(null);
+  const cancelRecord=studio&&!error?records?.find((sip:any)=>String(sip.sip_id||sip.id||'')===cancelId):null;
+  useEffect(()=>{if(cancelId&&!cancelRecord)setCancelId(null);},[cancelId,cancelRecord]);
+
+  if(studio)return <section className="su-broker-records su-sips" aria-label="SIP plans">
+    <div className="su-broker-record-head"><h2>Mutual fund SIPs</h2>{records&&<span>{records.length}</span>}</div>
+    <p className="su-record-meta">Create or pause SIPs in Kite.</p>
+    {cancelSip.error&&<p role="alert">{cancelSip.error.message}</p>}
+    <BrokerRecordsState read={read} label="SIPs" emptyText="No SIPs."/>
+    {!!records?.length&&<div className="su-broker-record-scroll" tabIndex={0} role="region" aria-label="SIP records"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Fund</th><th role="columnheader" scope="col">Amount</th><th role="columnheader" scope="col">Frequency</th><th role="columnheader" scope="col">Instalments</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Actions</th></tr></thead>
+      <tbody role="rowgroup">{records.map((sip:any)=>{const id=String(sip.sip_id||sip.id||'');const count=Number(sip.instalments??sip.installments??-1);return <tr role="row" key={id||String(sip.tradingsymbol||'')}>
+        <td role="cell" data-label="Fund" data-field="instrument">{sip.fund||sip.name||sip.tradingsymbol||'—'}<span className="su-record-meta">{sip.tradingsymbol||id}</span></td>
+        <td role="cell" data-label="Amount">{sip.amount==null?'—':fmtMoney(sip.amount,0)}</td>
+        <td role="cell" data-label="Frequency">{sip.frequency||'—'}</td>
+        <td role="cell" data-label="Instalments">{count===-1?'Until cancelled':count}</td>
+        <td role="cell" data-label="Status">{sip.status||'unknown'}</td>
+        <td role="cell" data-label="Actions" data-field="actions">{id&&<button type="button" disabled={cancelSip.isPending} onClick={()=>setCancelId(id)}>Cancel</button>}</td>
+      </tr>;})}</tbody>
+    </table></div>}
+    <ConfirmDialog open={!!cancelRecord} title="Cancel SIP?" body={cancelRecord?`${cancelRecord.fund||cancelRecord.name||cancelRecord.tradingsymbol||'SIP'}\n${cancelId}`:undefined} confirmLabel="Cancel SIP" cancelLabel="Keep SIP" danger onCancel={()=>setCancelId(null)} onConfirm={()=>{if(cancelRecord&&!cancelSip.isPending&&cancelId){cancelSip.mutate(cancelId);setCancelId(null);}}}/>
+  </section>;
 
   return (
     <div style={{ padding: '0 8px' }}>
@@ -283,6 +317,7 @@ function SipPane() {
 
 export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
   const stellar = useStellarTheme();
+  const studio=useEditionStore(state=>state.pref.edition==='studio');
   const [savedTab, setTab] = useSavedSelection<string>('workspace.ordersTab','orders');
   const tabs = ['orders', 'gtt', 'baskets', 'sip', 'alerts'];
   const tab = tabs.includes(savedTab) ? savedTab : 'orders';
@@ -291,7 +326,7 @@ export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
     orders: 'Orders', gtt: 'GTT', baskets: 'Baskets', sip: 'SIP', alerts: 'Alerts'
   };
 
-  useArcPageTitle('orders',tabLabels[tab]);
+  useArcPageTitle('orders',studio&&tab==='sip'?'Mutual fund SIPs':tabLabels[tab]);
 
   return (
     <div className={`orders-page${stellar ? ' st-section-page' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>
