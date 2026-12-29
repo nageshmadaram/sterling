@@ -61,6 +61,7 @@ class RefreshRequest(BaseModel):
 
 
 class MeResponse(BaseModel):
+    tenant_id: str
     user_id: str
     username: str
     role: str
@@ -239,7 +240,7 @@ async def me(response: Response, user: UserContext = Depends(get_current_user)) 
         configuration = configuration_policy.read(user.user_id)
     except account_policy.PolicyUnavailable as exc:
         raise HTTPException(503, str(exc)) from None
-    return MeResponse(user_id=user.user_id, username=user.username, role=user.role,
+    return MeResponse(tenant_id=user.view or "live", user_id=user.user_id, username=user.username, role=user.role,
                       features=policy.features, visibility=policy.visibility, policy_revision=policy.revision,
                       administrator=policy.administrator,
                       account_type=account_policy.account_type(policy, configuration))

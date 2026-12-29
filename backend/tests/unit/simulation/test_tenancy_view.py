@@ -130,7 +130,9 @@ def test_the_view_scopes_http_routes_end_to_end(client, tenants):
     assert [a["id"] for a in client.get("/api/v1/kite/accounts").json()["accounts"]] == [live.id]
     status = client.get("/api/v1/kite/status", headers=VIEW).json()
     assert status["connected"] is True and status["account_id"] == SIM_ACCOUNT_ID and status["is_paper"] is True
-    assert client.get("/api/v1/auth/me", headers=VIEW).json()["user_id"] == SIM_UID
+    assert client.get("/api/v1/auth/me").json()["tenant_id"] == "live"
+    sim_me = client.get("/api/v1/auth/me", headers=VIEW).json()
+    assert sim_me["user_id"] == SIM_UID and sim_me["tenant_id"] == "simulation"
 
 
 # ── deny list: one test per route family, with the side effect checked ────────

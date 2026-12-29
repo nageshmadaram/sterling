@@ -380,3 +380,56 @@ it('restores and saves each account starting screen without leaking it to the ne
  get.mockResolvedValue({values:{},initialized:true});await startPreferenceSync('bob');
  expect(useAppearance.getState().settings.startScreen).toBe('chooser');
 });
+
+it('recognizes encoded Studio edition and layout preference keys safely',async()=>{
+ const {isPreferenceKey,fitsPreference}=await import('./preferenceKeys');
+ const keys=[
+  'sterling.ui.edition.v1:live:member',
+  'sterling.ui.edition.v1:simulation:sim%3Adefault',
+  'sterling.ui.edition.v1:tenant%2Fa:user%3Ab',
+  'sterling.ui.studio.layout.v1:live:user%40example.com',
+ ];
+ for(const key of keys){
+  expect(isPreferenceKey(key)).toBe(true);
+  expect(fitsPreference(key,JSON.stringify({schema:1,edition:'studio',tone:'dark',density:'compact',inspectorWidth:384,pinned:false,revision:1}))).toBe(true);
+ }
+ expect(isPreferenceKey('sterling.ui.edition.v1:live:bad space')).toBe(false);
+ expect(isPreferenceKey('sterling.ui.edition.v1:only-one-part')).toBe(false);
+});
+
+it('queues Studio edition changes and refreshes edition and layout stores on hydration',async()=>{
+ const {useEditionStore,storageKey}=await import('../studio/editionStore');
+ const {useStudioWorkbench}=await import('../studio/workbench');
+ try{
+  const identity={tenant:'live',user:'alice:1'};
+  const key=storageKey(identity)!;
+  const layoutKey=key.replace('edition.v1','studio.layout.v1');
+  expect(key).toBe('sterling.ui.edition.v1:live:alice%3A1');
+  get.mockResolvedValue({values:{},initialized:true});
+  await startPreferenceSync('alice:1');await flushPreferences();patch.mockClear();
+  useEditionStore.getState().clear();
+  useEditionStore.getState().bind(identity,false);
+  const applied=useEditionStore.getState().apply({...useEditionStore.getState().pref,edition:'studio',tone:'dark',density:'compact'},()=>true);
+  expect(applied).toBe('applied');
+  await flushPreferences();
+  expect(patch).toHaveBeenCalled();
+  const sentValues=patch.mock.calls.at(-1)?.[1].values;
+  expect(JSON.parse(sentValues[key])).toMatchObject({edition:'studio',tone:'dark',density:'compact'});
+
+  // Cold reload / empty localStorage hydrated from backend preferences:
+  localStorage.clear();
+  useEditionStore.getState().clear();
+  useEditionStore.getState().bind(identity,false);
+  expect(useEditionStore.getState().pref.edition).toBe('current');
+  get.mockResolvedValue({values:{
+   [key]:JSON.stringify({schema:1,edition:'studio',tone:'dark',density:'compact',inspectorWidth:384,pinned:false,revision:2}),
+   [layoutKey]:JSON.stringify({schema:1,density:'compact',expandedGroups:{Trading:false,Research:true,System:true}}),
+  },initialized:true});
+  await startPreferenceSync('alice:1');
+  expect(useEditionStore.getState().pref).toMatchObject({edition:'studio',tone:'dark',density:'compact',revision:2});
+  expect(useStudioWorkbench.getState().density).toBe('compact');
+  expect(useStudioWorkbench.getState().expandedGroups).toEqual({Trading:false,Research:true,System:true});
+ }finally{
+  useEditionStore.getState().clear();
+ }
+});

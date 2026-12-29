@@ -20,6 +20,13 @@ DISALLOWED_SUBSTRINGS = ('.auth', '.token', '.secret', '.credential', 'pending-p
 def limit(key: str) -> int:
     return 500_000 if key.startswith('sterling.tv.') else 200_000
 
+STUDIO_KEY_RE = re.compile(
+    r'sterling\.ui\.(?:edition|studio\.layout)\.v1:'
+    r'(?:[a-zA-Z0-9_.~!-]|%[0-9A-Fa-f]{2})+:'
+    r'(?:[a-zA-Z0-9_.~!-]|%[0-9A-Fa-f]{2})+'
+)
+
+
 def permitted(key: str) -> bool:
     if len(key) > 160:
         return False
@@ -29,6 +36,8 @@ def permitted(key: str) -> bool:
     if key in EXACT:
         return True
     if any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES):
+        return True
+    if STUDIO_KEY_RE.fullmatch(key):
         return True
     # Forward compatibility: accept well-formed sterling.* namespaced UI keys
     # while strictly rejecting credentials or malformed keys.

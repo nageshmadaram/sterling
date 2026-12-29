@@ -135,3 +135,18 @@ def test_remember_does_not_extend_mfa_session(client):
     assert client.post('/api/v1/auth/refresh',json={'refresh_token':response.json()['refresh_token']}).status_code==200
     assert client.post('/api/v1/auth/logout',headers={'Authorization':f'Bearer {access}'}).status_code==200
     assert client.post('/api/v1/auth/refresh',json={'refresh_token':response.json()['refresh_token']}).status_code==401
+
+
+def test_me_returns_verified_tenant_id_for_live_and_simulation(client):
+    user = user_store.add('studio-user', 'correct horse battery staple', role='user', user_id='studio-uid')
+    access = tokens.mint_access(user.id, user.username, user.role, user.token_version)
+    headers = {'Authorization': f'Bearer {access}'}
+    live_me = client.get('/api/v1/auth/me', headers=headers)
+    assert live_me.status_code == 200
+    assert live_me.json()['user_id'] == 'studio-uid'
+    assert live_me.json()['tenant_id'] == 'live'
+
+    sim_me = client.get('/api/v1/auth/me', headers={**headers, 'X-Sterling-View': 'simulation'})
+    assert sim_me.status_code == 200
+    assert sim_me.json()['user_id'] == 'sim:studio-uid'
+    assert sim_me.json()['tenant_id'] == 'simulation'
