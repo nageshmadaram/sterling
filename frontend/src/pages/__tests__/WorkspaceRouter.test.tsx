@@ -6,7 +6,7 @@ import { setDraftDirty, resetDraftGuard } from '../../components/kite/config/uns
 import { WorkspaceRouter, type SessionPolicy } from '../WorkspaceRouter';
 import { useStore } from '../../store/useStore';
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('../../utils/api', () => ({ api }));
+vi.mock('../../utils/api', () => ({ api, hasPendingApiWrites: () => false }));
 vi.mock('../KiteRuntime', () => ({ default: () => <div>Kite runtime mounted</div> }));
 vi.mock('../MediaWorkspace', () => ({ default: ({ feature }: { feature: string }) => <div>{feature} runtime mounted</div> }));
 vi.mock('../GitHubWorkspace',()=>({default:()=> <div>Independent GitHub workspace mounted</div>}));
@@ -600,3 +600,48 @@ for(const [route,label,other] of [['tv','Space','Echo'],['radio','Echo','Space']
     expect(screen.queryByRole('dialog',{name:'Workspace navigation'})).toBeNull();
   });
 }
+
+ it('persists applied Studio UI version and palette across WorkspaceRouter reload without cross-user leakage',async()=>{
+ const {useEditionStore,storageKey}=await import('../../studio/editionStore');
+ const {applyEdition}=await import('../../studio/editionTransition');
+ const {usePreferenceSync}=await import('../../appearance/preferences');
+ const previousSync=usePreferenceSync.getState();
+ try{
+  localStorage.clear();
+  usePreferenceSync.setState({state:'saved',error:''});
+  useEditionStore.getState().clear();
+  window.history.replaceState({},'','/kite');
+  const policy:SessionPolicy={...base,user_id:'member:1',tenant_id:'live',features:{kite:true,tv:false,radio:false}};
+  show(policy);
+  await screen.findByText('Kite runtime mounted');
+  expect(useEditionStore.getState().identity).toEqual({user:'member:1',tenant:'live'});
+  const key=storageKey({user:'member:1',tenant:'live'})!;
+  expect(key).toBe('sterling.ui.edition.v1:live:member%3A1');
+  let result='';
+  act(()=>{result=applyEdition({...useEditionStore.getState().pref,edition:'studio',tone:'dark',density:'compact'});});
+  expect(result).toBe('applied');
+  expect(useEditionStore.getState().notice).toBe('Studio applied');
+  expect(JSON.parse(localStorage.getItem(key)||'null')).toMatchObject({edition:'studio',tone:'dark',density:'compact'});
+
+  // Simulate full browser reload with empty in-memory Zustand state:
+  cleanup();
+  useEditionStore.getState().clear();
+  expect(useEditionStore.getState().pref.edition).toBe('current');
+  window.history.replaceState({},'','/kite');
+  show(policy);
+  await screen.findByText('Kite runtime mounted');
+  expect(useEditionStore.getState().pref).toMatchObject({edition:'studio',tone:'dark',density:'compact'});
+
+  // Another user on the same browser stays isolated on Current:
+  cleanup();
+  useEditionStore.getState().clear();
+  window.history.replaceState({},'','/kite');
+  show({...policy,user_id:'other:2'});
+  await screen.findByText('Kite runtime mounted');
+  expect(useEditionStore.getState().pref.edition).toBe('current');
+ }finally{
+  useEditionStore.getState().clear();
+  usePreferenceSync.setState(previousSync);
+  localStorage.clear();
+ }
+});

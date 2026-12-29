@@ -4,8 +4,9 @@ const CONFIG_KEYS = new Set(['sterling.experience.options.v1','sterling.icons8.o
 // Keep this prefix grammar identical to the backend preference API.
 // Previously a bad board-filter key could poison every queued save in a batch.
 const BOARD_KEY = /^(?:sterling\.board\.hidden\.v2\.|sterling\.board\.filters\.v1\.)[a-zA-Z0-9_.:-]+$/;
+const STUDIO_KEY = /^sterling\.ui\.(?:edition|studio\.layout)\.v1:(?:[a-zA-Z0-9_.~!-]|%[0-9A-Fa-f]{2})+:(?:[a-zA-Z0-9_.~!-]|%[0-9A-Fa-f]{2})+$/;
 export function isPreferenceKey(key:string):boolean{
- return key.length<=160 && (CONFIG_KEYS.has(key)||MEDIA_PREFERENCE_KEYS.has(key)||BOARD_KEY.test(key));
+ return key.length<=160 && (CONFIG_KEYS.has(key)||MEDIA_PREFERENCE_KEYS.has(key)||BOARD_KEY.test(key)||STUDIO_KEY.test(key));
 }
 /** Same per-value byte limit as the backend. An oversized value stays on this
  * device instead of being queued, where it would fail every save batch. */

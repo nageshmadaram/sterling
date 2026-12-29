@@ -10,11 +10,23 @@ export function validatePref(raw:unknown):Pref|null {
 }
 export const identityKey=(id:Identity|null)=>id?JSON.stringify([id.tenant,id.user]):'';
 export const storageKey=(id:Identity|null)=>id?.tenant&&id.user?`sterling.ui.edition.v1:${encodeURIComponent(id.tenant)}:${encodeURIComponent(id.user)}`:null;
+const readStored=(key:string):Pref|null=>{
+  try{return validatePref(JSON.parse(localStorage.getItem(key)||'null'));}catch{/* Invalid/denied storage is never rewritten on read. */return null;}
+};
+const samePref=(a:Pref,b:Pref)=>a.schema===b.schema&&a.edition===b.edition&&a.tone===b.tone&&a.density===b.density&&a.inspectorWidth===b.inspectorWidth&&a.pinned===b.pinned&&a.revision===b.revision;
 const read=(id:Identity|null,dark:boolean):Pref=>{
   const key=storageKey(id);
-  if(key)try{return validatePref(JSON.parse(localStorage.getItem(key)||'null'))||defaultPref(dark);}catch{/* Invalid/denied storage is never rewritten on read. */}
-  return defaultPref(dark);
+  return (key&&readStored(key))||defaultPref(dark);
 };
+export const refreshEdition=():void=>{
+  const {identity,pref:current}=useEditionStore.getState();
+  const key=storageKey(identity);
+  if(!key)return;
+  const next=readStored(key);
+  if(!next||samePref(next,current))return;
+  useEditionStore.setState({pref:next,lastGood:next,remote:null,undo:null,undoPaused:false,notice:'',error:'',transition:false});
+};
+if(typeof window!=='undefined')window.addEventListener('sterling-preferences-hydrated',()=>refreshEdition());
 type Store={identity:Identity|null;owner:string;pref:Pref;lastGood:Pref;remote:Pref|null;undo:Pref|null;undoPaused:boolean;notice:string;error:string;transition:boolean;
   bind:(id:Identity|null,dark?:boolean)=>void;apply:(next:Pref,guard:()=>boolean)=>ApplyResult;offer:(raw:unknown)=>void;rollback:()=>void;clear:()=>void};
 export const useEditionStore=create<Store>((set,get)=>({

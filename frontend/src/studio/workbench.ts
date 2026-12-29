@@ -14,14 +14,21 @@ export const useStudioWorkbench=create<Layout&{update:(patch:Partial<Layout>)=>v
  const next={...get(),...patch,density:useEditionStore.getState().pref.density};set(next);const scoped=key();
  if(scoped)try{localStorage.setItem(scoped,JSON.stringify({schema:1,...normalizeWorkbenchPreferences(next)}));}catch{useEditionStore.setState({notice:'Saved for this session only'});}
 }}));
+const readSavedLayout=(scoped:string|null)=>{
+  if(!scoped)return null;
+  try{const raw=JSON.parse(localStorage.getItem(scoped)||'null');return raw?.schema===1?raw:null;}catch{/* Owner defaults on invalid/denied storage. */return null;}
+};
 useEditionStore.subscribe((state,previous)=>{
  if(state.owner===previous.owner){
   if(state.pref.density!==previous.pref.density)useStudioWorkbench.setState({density:state.pref.density});
   return;
  }
- let saved:unknown=null;const scoped=key();
- if(scoped)try{const raw=JSON.parse(localStorage.getItem(scoped)||'null');if(raw?.schema===1)saved=raw;}catch{/* Owner defaults on invalid/denied storage. */}
+ const saved=readSavedLayout(key());
  useStudioWorkbench.setState({...(saved?{...normalizeWorkbenchPreferences(saved),view:'overview' as const}:defaults()),density:state.pref.density});
+});
+if(typeof window!=='undefined')window.addEventListener('sterling-preferences-hydrated',()=>{
+  const saved=readSavedLayout(key());
+  if(saved)useStudioWorkbench.setState({...normalizeWorkbenchPreferences(saved),density:useEditionStore.getState().pref.density});
 });
 export function readWorkbench(){return useEditionStore.getState().pref.edition==='studio'?useStudioWorkbench.getState():useStellarPreferences.getState();}
 export function useWorkbench(){const studio=useEditionStore(s=>s.pref.edition==='studio');const current=useStellarPreferences();const next=useStudioWorkbench();return studio?next:current;}
