@@ -784,13 +784,35 @@ def _create_tables(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+_wal_lock = threading.Lock()
+_wal_initialized_keys: set[tuple[str, int, int]] = set()
+
+
+def _db_wal_key(path: str) -> tuple[str, int, int] | None:
+    if not path or path == ":memory:" or path.startswith("file:"):
+        return None
+    try:
+        real = os.path.realpath(path)
+        st = os.stat(real)
+        return (real, st.st_dev, st.st_ino)
+    except OSError:
+        return None
+
+
 def _configure(conn: sqlite3.Connection) -> None:
     """Apply concurrency pragmas. WAL lets readers and a writer coexist (the
     server runs ~10 background loops against this DB); busy_timeout makes a
     blocked writer WAIT instead of failing instantly with 'database is locked'
     (the cause of dropped config/position/state writes on the 2.8GB store)."""
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
+        key = _db_wal_key(_DB_PATH)
+        with _wal_lock:
+            need_wal = key is None or key not in _wal_initialized_keys
+        if need_wal:
+            conn.execute("PRAGMA journal_mode=WAL")
+            if key is not None:
+                with _wal_lock:
+                    _wal_initialized_keys.add(key)
         conn.execute("PRAGMA busy_timeout=15000")
         conn.execute("PRAGMA synchronous=NORMAL")
     except Exception as _exc:
@@ -891,6 +913,8 @@ def _schedule_reopen(delay_s: float) -> None:
 def note_storage_failure(exc: BaseException) -> None:
     """Fail closed on a storage fault: SAFE_MODE + CRITICAL alert (once per fault) + backoff reopen."""
     global _storage_fault_epoch
+    with _wal_lock:
+        _wal_initialized_keys.clear()
     reason = f"{type(exc).__name__}: {exc}"
     with _storage_lock:
         first = not _storage_fault
@@ -1034,6 +1058,10 @@ def init() -> bool:
         conn = sqlite3.connect(_DB_PATH, timeout=30.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
+        key = _db_wal_key(_DB_PATH)
+        if key is not None:
+            with _wal_lock:
+                _wal_initialized_keys.add(key)
         # Wait for a concurrent writer instead of failing init with 'database is locked'.
         conn.execute("PRAGMA busy_timeout=30000")
         _create_tables(conn)

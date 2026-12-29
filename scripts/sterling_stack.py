@@ -1550,6 +1550,7 @@ class Stack:
 
     def launch_tunnel(self):
         self.stop_child('cloudflare');self.failures=0;self.published=False
+        self.status.pop('external_tunnel',None)
         # A newly spawned tunnel must not inherit the previous hostname's
         # errors, verification, URLs or broker callback guidance.
         self.status.update(
@@ -1629,8 +1630,13 @@ class Stack:
     def publish(self):
         origin=verified_origin(self.status)
         if not origin:return False
-        result=subprocess.run([str(self.python),str(ROOT/'scripts/publish_public_access.py'),origin,self.status['mode']],
-                               cwd=ROOT/'backend',env=clean_env(),capture_output=True,text=True,timeout=40)
+        self.last_publish=time.monotonic()
+        try:
+            result=subprocess.run([str(self.python),str(ROOT/'scripts/publish_public_access.py'),origin,self.status['mode']],
+                                   cwd=ROOT/'backend',env=clean_env(),capture_output=True,text=True,timeout=40)
+        except (OSError,subprocess.SubprocessError) as error:
+            print(f'Public access publication deferred ({type(error).__name__}); gateway unaffected.',flush=True)
+            return False
         try:data=json.loads(result.stdout.strip().splitlines()[-1])
         except (ValueError,IndexError):data={}
         if result.returncode or not data.get('published'):return False
@@ -1888,12 +1894,19 @@ class Stack:
                     if cloud_url:
                         cloud_rev=_served_frontend_revision(cloud_url,timeout=2.5)
                         local_rev=_served_frontend_revision(self.status.get('local_url',''))
-                        if cloud_rev and local_rev and cloud_rev!=local_rev:
+                        if cloud_rev and local_rev and cloud_rev!=local_rev and not self.status.get('external_tunnel'):
                             print(f'Cloudflare serving {cloud_rev[:12]}, gateway has {local_rev[:12]}; rotating tunnel.',flush=True)
                             self.launch_tunnel()
-            if self.args.provider!='local' and (self.rotate or (self.children.get('cloudflare') and self.children['cloudflare'].poll() is not None)):
-                self.rotate=False
-                if now>=retry_at:self.launch_tunnel();retry_at=now+15
+            cf=self.children.get('cloudflare')
+            if self.args.provider!='local' and (self.rotate or (cf and cf.poll() is not None)):
+                if not self.rotate and cf and cf.poll() is not None and self.args.hostname and not clean_env().get('STERLING_CLOUDFLARE_TUNNEL_TOKEN'):
+                    if self.status.get('public_ready',{}).get('cloudflare') or probe_public_endpoint(self.args.hostname)[0]:
+                        self.stop_child('cloudflare')
+                        self.status['external_tunnel']=True
+                        cf=None
+                if self.rotate or cf:
+                    self.rotate=False
+                    if now>=retry_at:self.launch_tunnel();retry_at=now+15
             if self.args.provider=='local':
                 # Local mode: no tunnels to probe. Keep web and dev alive.
                 self.status['children']={name:proc.pid for name,proc in self.children.items()}
@@ -1903,7 +1916,8 @@ class Stack:
             discovered=False
             while not self.urls.empty():
                 pid,url=self.urls.get()
-                if pid==self.children['cloudflare'].pid:
+                cf_child=self.children.get('cloudflare')
+                if cf_child and pid==cf_child.pid:
                     discovered|=(self.status.get('app_url')!=url)
                     self.status['app_url']=url
                     self.status['cloudflare_url']=url

@@ -1843,3 +1843,16 @@ def test_probe_companion_does_not_depend_on_scripts_package_resolution(monkeypat
  assert 'x-sterling-release-probe' in {k.lower() for k in requests[0].headers}
  stack.fetch('https://example.test/health')
  assert 'x-sterling-release-probe' not in {k.lower() for k in requests[1].headers}
+
+
+def test_publish_handles_subprocess_timeout_without_crashing_gateway(monkeypatch):
+ from types import SimpleNamespace
+ instance=stack.Stack(SimpleNamespace(provider='cloudflare',hostname='https://named.example.test',
+     port=5180,dev=False,dev_port=5174))
+ instance.python='python'
+ instance.status.update(app_url='https://named.example.test',public_ready={'cloudflare':True})
+ def timed_out(*args,**kwargs):
+  raise stack.subprocess.TimeoutExpired(cmd='publish_public_access.py',timeout=40)
+ monkeypatch.setattr(stack.subprocess,'run',timed_out)
+ assert instance.publish() is False
+ assert instance.last_publish>0

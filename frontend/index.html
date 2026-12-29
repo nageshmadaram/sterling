@@ -207,8 +207,9 @@
         function preload(route){var file=chunks[route];if(typeof file!=='string'||!file.startsWith('/assets/'))return;var link=document.createElement('link');link.rel='modulepreload';link.crossOrigin='anonymous';link.href=file;document.head.appendChild(link);}
         var token;try{token=sessionStorage.getItem('sterling.auth.access')||localStorage.getItem('sterling.auth.access');}catch(e){}
         if(!token)return;
+        preload('__router');
         preload(location.pathname);
-        var controller=new AbortController();var timeout=setTimeout(function(){controller.abort();},4000);
+        var controller=new AbortController();var timeout=setTimeout(function(){controller.abort();},9000);
         var batch={token:token,started:Date.now(),used:{}};
         function request(url,method){return fetch(url,{method:method||'GET',credentials:'same-origin',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:method==='POST'?'{}':undefined}).then(function(r){return r.ok?r.json():undefined;}).catch(function(){return undefined;});}
         batch.session=request('/api/v1/auth/me').then(function(me){
@@ -339,11 +340,30 @@
       // Also works when the main JS bundle fails to download. Do not force an
       // automatic reload while a session is being verified or a draft exists.
       (function () {
-        var timer = setTimeout(function () {
+        var revealSlow = function () {
           if (document.documentElement.dataset.startup !== 'loading') return;
           var slow = document.getElementById('sterling-startup-slow');
           if (slow) slow.hidden = false;
-        }, 8000);
+        };
+        var timer = setTimeout(revealSlow, 8000);
+        window.addEventListener('error', function (event) {
+          if (document.documentElement.dataset.startup !== 'loading') return;
+          var target = event && event.target;
+          if (!target || target.tagName !== 'SCRIPT') return;
+          var src = target.src || target.getAttribute('src') || '';
+          if (src.indexOf('/assets/') === -1) return;
+          try {
+            var now = Date.now();
+            var last = Number(sessionStorage.getItem('sterling.bootReloadAt') || 0);
+            if (!last || now - last > 15000) {
+              sessionStorage.setItem('sterling.bootReloadAt', String(now));
+              window.location.reload();
+              return;
+            }
+          } catch (e) {}
+          clearTimeout(timer);
+          revealSlow();
+        }, true);
         var button = document.getElementById('sterling-startup-retry');
         if (button) button.addEventListener('click', function () { window.location.reload(); });
         window.addEventListener('sterling-startup-ready', function () { clearTimeout(timer); }, { once: true });

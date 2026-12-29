@@ -44,6 +44,39 @@ export function clearedNavigationCookie(host) {
 }
 
 const pendingProbes = new WeakMap();
+const PROBE_TIMEOUT_MS = 8000;
+const TRANSIENT_RETRY_DELAY_MS = 150;
+
+function probeBackendAuth(token, backend, timeoutMs) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (ok, transient = false) => {
+      if (!settled) { settled = true; resolve({ok, transient}); }
+    };
+    const probe = http.request({
+      hostname: backend.hostname, port: backend.port || 80,
+      path: '/api/v1/auth/me', method: 'GET',
+      headers: {authorization: `Bearer ${token}`, accept: 'application/json',
+        'cache-control': 'no-store'},
+    }, response => {
+      response.resume();
+      response.on('end', () => {
+        const status = response.statusCode || 0;
+        if (status === 200) return finish(true, false);
+        // Never retry or delay authoritative revocation/auth refusals.
+        if (status === 401 || status === 403 || (status >= 400 && status < 500)) return finish(false, false);
+        return finish(false, true);
+      });
+      response.on('error', () => finish(false, true));
+    });
+    probe.setTimeout(timeoutMs, () => {
+      probe.destroy();
+      finish(false, true);
+    });
+    probe.on('error', () => finish(false, true));
+    probe.end();
+  });
+}
 
 export function verifiedNavigation(req, backend, allowHeader = false) {
   // Non-browser clients may authenticate a WebSocket with an explicit Bearer
@@ -59,23 +92,14 @@ export function verifiedNavigation(req, backend, allowHeader = false) {
     pendingProbes.set(backend, pending);
   }
   if (pending.has(token)) return pending.get(token);
-  const check = new Promise(resolve => {
-    let settled = false;
-    const finish = value => { if (!settled) { settled = true; resolve(value); } };
-    const probe = http.request({
-      hostname: backend.hostname, port: backend.port || 80,
-      path: '/api/v1/auth/me', method: 'GET',
-      headers: {authorization: `Bearer ${token}`, accept: 'application/json',
-        'cache-control': 'no-store'},
-    }, response => {
-      response.resume();
-      response.on('end', () => finish(response.statusCode === 200));
-      response.on('error', () => finish(false));
-    });
-    probe.setTimeout(3000, () => probe.destroy());
-    probe.on('error', () => finish(false));
-    probe.end();
-  }).finally(() => pending.delete(token));
+  const timeoutMs = Number(process.env.STERLING_NAV_PROBE_TIMEOUT_MS || PROBE_TIMEOUT_MS);
+  const check = (async () => {
+    const first = await probeBackendAuth(token, backend, timeoutMs);
+    if (first.ok) return true;
+    if (!first.transient) return false;
+    await new Promise(resolve => setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS));
+    return (await probeBackendAuth(token, backend, timeoutMs)).ok;
+  })().finally(() => pending.delete(token));
   pending.set(token, check);
   return check;
 }

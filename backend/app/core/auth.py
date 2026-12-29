@@ -8,6 +8,7 @@ but it is deliberately ignored in production.
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import os
 import re
@@ -356,6 +357,18 @@ def _context_from_access_token(token: str, *, require_mfa: bool = False) -> User
     return UserContext(user_id=user.id, username=user.username, role=user.role)
 
 
+_remember_tasks: set[asyncio.Task] = set()
+
+
+def _record_activity(ctx: UserContext, request: Request, token: str) -> None:
+    try:
+        from app.services.auth import login_activity
+        claims = tokens.decode(token, expected_typ='access')
+        login_activity.record(ctx.owner_uid or ctx.user_id, int(claims.get('ver', 0)), request, expires_ms=int(claims['exp']) * 1000)
+    except Exception:  # noqa: BLE001 - audit enrichment must never break auth
+        pass
+
+
 def _remember(request: Request, ctx: UserContext) -> UserContext:
     """Expose the resolved identity to the operator audit middleware."""
     try:
@@ -363,9 +376,14 @@ def _remember(request: Request, ctx: UserContext) -> UserContext:
         request.state.sterling_username = ctx.username
         token = _bearer(request)
         if token:
-            from app.services.auth import login_activity
-            claims = tokens.decode(token,expected_typ='access')
-            login_activity.record(ctx.owner_uid or ctx.user_id,int(claims.get('ver',0)),request,expires_ms=int(claims['exp'])*1000)
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                _record_activity(ctx, request, token)
+            else:
+                task = loop.create_task(asyncio.to_thread(_record_activity, ctx, request, token))
+                _remember_tasks.add(task)
+                task.add_done_callback(_remember_tasks.discard)
     except Exception:  # noqa: BLE001 - audit enrichment must never break auth
         pass
     return ctx
@@ -375,7 +393,7 @@ async def _authenticate(request: Request) -> UserContext:
     """Who is calling (always a REAL identity; the view is applied afterwards)."""
     token = _bearer(request)
     if token:
-        return _context_from_access_token(token, require_mfa=not _hermetic_auth_fixture())
+        return await asyncio.to_thread(_context_from_access_token, token, require_mfa=not _hermetic_auth_fixture())
 
     # A public tunnel or reverse proxy may appear as loopback to the backend,
     # even if the app was launched with ENVIRONMENT=development. No deployable

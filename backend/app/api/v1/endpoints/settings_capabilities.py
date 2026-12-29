@@ -37,7 +37,7 @@ class ConfigurationEdit(BaseModel):
 
 
 @router.get('/settings/capabilities', response_model=CapabilitiesResponse)
-async def capabilities(response: Response, user: UserContext = Depends(get_current_user)):
+def capabilities(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers['Cache-Control'] = 'no-store, private'
     if user.view or user.owner_uid:
         raise HTTPException(403, 'Configuration is unavailable in simulation.')

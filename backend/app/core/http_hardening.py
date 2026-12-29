@@ -19,6 +19,7 @@ add a task per request).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -202,7 +203,7 @@ class HttpHardeningMiddleware:
                         state["cid"] = (get_correlation_id() or "")[:64]
                     except Exception:  # noqa: BLE001
                         state["cid"] = ""
-                _write_audit({
+                await asyncio.to_thread(_write_audit, {
                     "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                     "method": method,
                     "path": path[:300],

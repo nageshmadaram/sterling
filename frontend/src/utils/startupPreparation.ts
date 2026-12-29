@@ -27,7 +27,7 @@ export function prepareVerifiedStartup(qc:QueryClient,session:SessionPolicy){
  if ((feature === 'radio' || feature === 'tv') && session.features[feature] && session.visibility?.[feature] !== false) {
   void prepareMediaAccess(feature).catch(() => {});
  }
- if(session.administrator && feature === 'administration'){
+ if(session.administrator && (feature === 'administration' || feature === '')){
   void import('../pages/Administration').catch(()=>{});
   void qc.prefetchQuery({queryKey:['sterling-configuration-capabilities'],queryFn:({signal})=>api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities',{signal}),staleTime:5000});
   void qc.prefetchQuery({queryKey:['admin-directory'],queryFn:({signal})=>api.get('/api/v1/admin/directory',{signal}),staleTime:5000});
