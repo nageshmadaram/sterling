@@ -463,3 +463,18 @@ def test_history_failures_are_not_successful_empty_responses(client, monkeypatch
     response = client.get("/config/gamma-move/history")
     assert response.status_code == 502
     assert "history failed" in response.json()["detail"]
+
+
+def test_background_history_start_returns_promptly_and_status_is_owner_scoped(client,monkeypatch):
+    from app.services import gamma_move_replay_jobs as jobs
+    seen=[]
+    def start(uid,day,cfg):
+        seen.append(uid);return {'job_id':'opaque-job','day':day.isoformat(),'state':'queued'}
+    def status(uid,day,job_id):
+        assert uid==seen[0] and job_id=='opaque-job'
+        return {'job_id':job_id,'day':day.isoformat(),'state':'partial','message':'Missing option data'}
+    monkeypatch.setattr(jobs,'start',start);monkeypatch.setattr(jobs,'status',status)
+    response=client.post('/config/gamma-move/history/replay',json={'day':'2026-10-01','background':True})
+    assert response.status_code==202 and response.json()['state']=='queued'
+    result=client.get('/config/gamma-move/history/replay/status?day=2026-10-01&job_id=opaque-job')
+    assert result.status_code==200 and result.json()['state']=='partial'

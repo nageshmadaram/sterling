@@ -172,3 +172,16 @@ body [data-edition="studio"][data-tone] .sb-strategy-notes{margin:0 0 16px!impor
 /* Warning ink follows the Studio palette, including portalled strategy drawers. */
 [data-edition="studio"][data-tone] .sb-strategy-layout,
 [data-edition="studio"][data-tone].strategy-options-backdrop{--k-warn-ink:var(--su-warn)}
+
+/* Coverage is explicit; detailed broker diagnostics stay a deliberate disclosure. */
+[data-edition="studio"][data-tone] .gamma-coverage-notice{color:var(--su-warn);font:400 12px/1.6 var(--su-font);padding:0!important;max-width:100%;overflow-wrap:anywhere}
+[data-edition="studio"][data-tone] .gamma-coverage-notice>span{display:block}
+[data-edition="studio"][data-tone] .gamma-coverage-notice summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:var(--su-secondary);font:400 12px/1.5 var(--su-font)}
+[data-edition="studio"][data-tone] .gamma-coverage-notice p{margin:0 0 8px!important;font:400 12px/1.6 var(--su-font)!important;max-width:72ch}
+[data-edition="studio"][data-tone] .gamma-history-retry{padding:8px 0!important}
+[data-edition="studio"][data-tone] .gamma-history-retry>p{margin:0 0 8px}
+@media(max-width:900px){[data-edition="studio"][data-tone] .gamma-coverage-notice summary{min-height:44px}}
+
+/* History feedback is already in the dialog. It must not cover retry/date controls.
+   Broker order errors retain their foreground warning and acknowledgement. */
+body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notification-stack[data-edition="studio"] .kite-notification-toast[data-context="history"]{display:none!important}

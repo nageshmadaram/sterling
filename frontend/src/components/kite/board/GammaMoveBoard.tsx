@@ -1,3 +1,4 @@
+import {useStudioSurface} from '../../../studio/useStudioSurface';
 import { useSavedSelection } from '../../../hooks/useSavedSelection';
 import { useSimNowMs } from '../../../hooks/useReplayStore';
 /**
@@ -274,6 +275,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   onOpenDetail?: (signal: BoardSignal) => void;
 }) {
   // Buy/Sell and the chart, built from the signal alone — same on every board.
+  const studio = useStudioSurface()['data-edition'] === 'studio';
   const replay = useSimNowMs() !== null;
   const priority = useTodaySignalPriority();
   const rowActions = useBoardRowActions({ onOpenChart });
@@ -416,6 +418,8 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   ]);
 
   const historicalView = replay || Boolean(selectedDay) || data?.historical === true;
+  const selectedDayError = !!selectedDay && historicalLoad.variables?.day === selectedDay && historicalLoad.error;
+  const partialHistory = data?.historical === true && data.source === 'historical_replay' && data.replay?.complete === false;
   const adapted = React.useMemo(() => selectedDay && data?.day !== selectedDay
     ? [] : gammaMoveToBoard(data), [data, selectedDay]);
   const signals = useSignalMarketData(adapted, historicalView);
@@ -534,7 +538,9 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
             {selectedDay
               && selectedDay !== data?.today
               && !(data?.history_days ?? []).some((row) => row.day === selectedDay)
-              && <option value={selectedDay}>{selectedDay} · unrecorded</option>}
+              && <option value={selectedDay}>{selectedDay} · {data?.historical && data.day === selectedDay
+                  ? data.recorded ? 'saved' : data.source === 'historical_replay' ? 'partial' : 'not loaded'
+                  : 'not loaded'}</option>}
             {(data?.history_days ?? [])
               .filter((row) => row.day !== data?.today)
               .map((row) => (
@@ -582,25 +588,29 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
       </div>
 
       {historicalView && <p role="status" style={note}>Historical · read-only · {selectedDay || data?.day || 'Session'}</p>}
-      {data?.scan?.issue && <p role="alert" data-testid="gamma-scan-issue" style={{ ...note, color: WARN_INK }}>
-        Scan could not read the market — {data.scan.issue}
+      {partialHistory && <p role="status" className="gamma-partial-history" style={{...note,color:WARN_INK}}>
+        Partial history. Some contract data is unavailable; saved rows remain read-only.
       </p>}
+      {data?.scan?.issue && (studio ?
+        <div role="alert" data-testid="gamma-scan-issue" className="gamma-coverage-notice">
+          <span>Historical data incomplete. Entry remains blocked.</span>
+          <details><summary>Coverage details</summary><p>{data.scan.issue}</p></details>
+        </div> : <p role="alert" data-testid="gamma-scan-issue" style={{ ...note, color: WARN_INK }}>
+          Scan could not read the market — {data.scan.issue}
+        </p>)}
       {scan.error && (
         <p style={{ ...note, color: k.red }}>Scan failed: {(scan.error as Error).message}</p>
       )}
-      {!replay && selectedDay && historicalLoad.variables?.day === selectedDay && historicalLoad.error && (
-        <p role="alert" style={{ ...note, color: k.red }}>
-          Historical load failed for {selectedDay}: {(historicalLoad.error as Error).message}
-          {' '}{data?.historical && data.day === selectedDay && data.replay_available && data.is_trading_day !== false && (
-            <button type="button" className="sb-tool" disabled={historicalLoad.isPending}
-              style={{ minHeight: 32, padding: '6px 8px', marginLeft: 6,
-                border: `1px solid ${k.border}`, borderRadius: 5,
-                background: k.bg, color: k.text, fontFamily: k.fontFamily, fontSize: 11 }}
-              onClick={() => historicalLoad.mutate({ day: selectedDay })}>
-              Retry historical day
-            </button>
-          )}
-        </p>
+      {!replay && selectedDay && (partialHistory || selectedDayError) && (
+        <div role={selectedDayError ? "alert" : undefined} className="gamma-history-retry" style={note}>
+          {selectedDayError && <p>
+            Historical load failed for {selectedDay}: {(historicalLoad.error as Error).message}
+          </p>}
+          <button type="button" className="sb-tool" disabled={historicalLoad.isPending}
+            onClick={() => historicalLoad.mutate({day:selectedDay})}>
+            {historicalLoad.isPending ? 'Loading history…' : 'Retry historical day'}
+          </button>
+        </div>
       )}
       {arm.data && !arm.data.ok && (
         <p style={{ ...note, color: WARN_INK }}>Not entered — {arm.data.message}</p>
@@ -775,6 +785,8 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         emptyLabel={historicalView
           ? selectedDay && data?.day !== selectedDay
             ? `Historical signals for ${selectedDay} are still loading.`
+            : partialHistory
+              ? 'Historical coverage is incomplete. Open History & options to review or retry.'
             : data?.source === 'historical_replay'
               ? `No Gamma-Unwind watch or E1 signals were found for ${data.day}.`
               : data?.source === 'live_recorded'

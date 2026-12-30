@@ -266,7 +266,7 @@ def record_replay(uid: str, result: dict[str, Any]) -> dict[str, Any]:
     existing = read_day(uid, day)
     if existing is not None and existing.get("source") == "live_recorded":
         return existing
-    row = existing or _empty(day)
+    row = dict(existing) if existing is not None else _empty(day)
     row.update({
         "source": "historical_replay",
         "watchlist": list(result.get("watchlist") or []),
@@ -279,6 +279,15 @@ def record_replay(uid: str, result: dict[str, Any]) -> dict[str, Any]:
             "complete": bool(result.get("complete")),
         },
     })
+    if existing is not None and existing.get("source") == "historical_replay" and any(
+        existing.get(key) != row.get(key)
+        for key in ("watchlist", "signals", "coverage", "issue", "replay")
+    ):
+        # A later partial reconstruction must not erase earlier observations.
+        # Retain the previous attempt separately before replacing the board's
+        # current view. Failure to preserve it prevents the replacement.
+        import uuid
+        _save_json(f"gamma_unwind_history_attempt:{uid}:{day}:{uuid.uuid4().hex}", existing)
     return _write(uid, row)
 
 

@@ -112,3 +112,48 @@ def test_incomplete_cache_envelope_is_a_miss(tmp_path):
     path = tmp_path / 'incomplete.json'
     path.write_text(json.dumps({'version': 2, 'rows': [], 'data_hash': 'incomplete'}))
     assert cache._read(path) is None
+
+@pytest.mark.asyncio
+async def test_older_session_is_not_deleted_after_fetch(tmp_path, monkeypatch):
+    from app.services import gamma_move_history_cache as cache
+    monkeypatch.setenv('STERLING_GAMMA_CACHE_DIR', str(tmp_path))
+    monkeypatch.setattr(cache, '_now', lambda: datetime(2026, 12, 29, 18, 0, tzinfo=IST))
+    rows = [['2026-12-01T09:15:00+0530', 10, 12, 9, 11, 100]]
+    client = SimpleNamespace(_account_id='owner', get_historical=AsyncMock(return_value=rows))
+    args = (123, '5minute', '2026-12-01 09:15:00', '2026-12-01 15:30:00', False)
+    pacer = SimpleNamespace(wait=AsyncMock())
+    await scanner._historical(client,pacer,*args)
+    assert list(tmp_path.rglob('*.json'))
+    assert await scanner._historical(client,pacer,*args) == rows
+    assert client.get_historical.await_count == 1
+
+@pytest.mark.asyncio
+async def test_identical_account_history_reads_are_coalesced(tmp_path,monkeypatch):
+    import asyncio
+    from app.services import gamma_move_history_cache as cache
+    monkeypatch.setenv('STERLING_GAMMA_CACHE_DIR',str(tmp_path))
+    monkeypatch.setattr(cache,'_now',lambda:datetime(2026,12,29,18,0,tzinfo=IST))
+    calls=[]
+    async def fetch(*args):
+        calls.append(args);await asyncio.sleep(.01)
+        return [['2026-12-01T09:15:00+0530',10,12,9,11,100]]
+    client=SimpleNamespace(_account_id='owner',get_historical=fetch)
+    pacer=SimpleNamespace(wait=AsyncMock())
+    args=(123,'5minute','2026-12-01 09:15:00','2026-12-01 15:30:00',False)
+    a,b=await asyncio.gather(scanner._historical(client,pacer,*args),scanner._historical(client,pacer,*args))
+    assert a==b and len(calls)==1
+
+@pytest.mark.asyncio
+async def test_completed_minute_recovery_tape_is_account_scoped_and_reused(tmp_path,monkeypatch):
+    from app.services import gamma_move_history_cache as cache
+    monkeypatch.setenv('STERLING_GAMMA_CACHE_DIR',str(tmp_path))
+    monkeypatch.setattr(cache,'_now',lambda:datetime(2026,12,29,18,0,tzinfo=IST))
+    rows=[['2026-12-01T09:19:00+0530',10,12,9,11,100,1000]]
+    client=SimpleNamespace(_account_id='minute-owner',get_historical=AsyncMock(return_value=rows))
+    args=(123,'minute','2026-12-01 09:15:00','2026-12-01 09:20:00',True)
+    pacer=SimpleNamespace(wait=AsyncMock())
+    assert await scanner._historical(client,pacer,*args)==rows
+    assert await scanner._historical(client,pacer,*args)==rows
+    assert client.get_historical.await_count==1
+    other=SimpleNamespace(_account_id='other-minute-owner',get_historical=AsyncMock(return_value=rows))
+    await scanner._historical(other,pacer,*args);other.get_historical.assert_awaited_once()

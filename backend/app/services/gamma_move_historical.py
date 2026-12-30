@@ -296,9 +296,27 @@ async def _historical_contract_quote(client, pacer: Pacer, row: dict,
     last = _last_closed(bars, at_ms, 5)
     expected_close = at_ms - at_ms % (5 * 60_000)
     if last is None or _bar_close_ms(last, 5) != expected_close:
-        if fetch_errors is not None:
-            fetch_errors.append(ValueError("HISTORICAL_OPTION_BUILD_OBSERVATION_UNAVAILABLE"))
-        return None
+        # The broker can omit an aggregate while retaining its minute tape.
+        # Recover only from all five real, closed minute candles at this exact
+        # boundary. Never carry an earlier OI/price forward or infer a missing
+        # trade/zero. This changes data recovery, not HOI selection or gates.
+        try:
+            start_ms = expected_close - 5 * 60_000
+            start = datetime.fromtimestamp(start_ms / 1000, IST).strftime("%Y-%m-%d %H:%M:%S")
+            raw_minutes = await _historical(client, pacer, token, "minute", start, to, True)
+            minutes = [b for b in _historical_option_bars(raw_minutes, 1, expected_close)
+                       if start_ms <= b.ts_ms < expected_close]
+            _require_clock_coverage(minutes, start_ms, expected_close, 1, "OPTION_BUILD_MINUTE")
+            last = Candle(ts_ms=start_ms, open=minutes[0].open,
+                          high=max(b.high for b in minutes), low=min(b.low for b in minutes),
+                          close=minutes[-1].close, volume=sum(b.volume for b in minutes),
+                          oi=minutes[-1].oi)
+        except Exception as exc:
+            if fetch_errors is not None:
+                fetch_errors.append(ValueError(
+                    f"HISTORICAL_OPTION_BUILD_OBSERVATION_UNAVAILABLE: {exc}"
+                ))
+            return None
     if last.oi == 0:
         return None
     item = dict(row)
