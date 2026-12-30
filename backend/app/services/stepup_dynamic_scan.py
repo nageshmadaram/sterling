@@ -1,4 +1,5 @@
 """Account-scoped equity breadth research scanner, no order execution."""
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 from collections import Counter
 import logging
@@ -648,7 +649,7 @@ def active_accounts(now):
 async def supervise():
     """Read-only pre-open enrollment and shared context refresh without a browser."""
     from types import SimpleNamespace
-    while True:
+    async def scan_pass():
         active=set()
         try:
             now=datetime.now(IST)
@@ -682,19 +683,23 @@ async def supervise():
             raise
         except Exception as exc:
             _log.warning("StepUp Next supervision failed: %s",type(exc).__name__)
-        await asyncio.sleep(5 if active else 15)
+        return 5 if active else 15
+
+    await scan_scheduler.periodic("stepup.context", scan_pass)
 
 
 async def drain_supervise():
     """Drain passive tick ingress even while a REST context request is in flight."""
-    while True:
+    async def scan_pass():
         try:
             ticker_book.drain_active(datetime.now(IST))
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             _log.warning("StepUp Next ticker drain failed: %s",type(exc).__name__)
-        await asyncio.sleep(1)
+        return 1
+
+    await scan_scheduler.periodic("stepup.drain", scan_pass)
 
 
 async def stop():

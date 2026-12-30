@@ -880,7 +880,9 @@ async def test_original_scheduler_ignores_retired_config_and_signals(monkeypatch
     for mode in modes:
         repo.put('alice', 'signal', mode, {'mode': mode, 'status': 'armed', 'config_revision': 1}, 0)
     scans, plans = [], []
-    monkeypatch.setattr(scanner, 'start_scan', lambda uid, selected, revision: scans.append(selected))
+    async def record_scan(uid, selected, revision):
+        scans.append(selected)
+    monkeypatch.setattr(scanner, 'start_scan', record_scan)
     monkeypatch.setattr(state, 'get_config', lambda uid: SimpleNamespace(auto_execute=True))
     async def plan(uid, ident, revision):
         plans.append(ident)

@@ -7,6 +7,7 @@ places gated option BUYs through the Kite order path. No other-engine imports.
 """
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 import dataclasses
 import math
@@ -3395,44 +3396,53 @@ async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
     session; on a closed market only one post-close refresh runs (or a seed scan
     when no board was persisted since the last close), see
     :func:`_closed_market_scan_due`."""
-    global _auto_running
-    _auto_running = True
-    deadline_task = asyncio.create_task(_mode_deadline_loop(), name='supertrend-mode-deadlines')
-    log.info("kite-engine auto-scan loop started (every %ss)", interval_s)
+    deadline_task = None
+
+    async def startup():
+        global _auto_running
+        nonlocal deadline_task
+        _auto_running = True
+        deadline_task = asyncio.create_task(_mode_deadline_loop(), name='supertrend-mode-deadlines')
+        log.info("kite-engine auto-scan loop started (every %ss)", interval_s)
+
+    async def scan_pass():
+        try:
+            if not is_management_session() and not _closed_market_scan_due():
+                return 30  # closed market poll
+            pass_started = time.monotonic()
+            await _scan_all_connected_once()
+            log.info("kite-engine auto-scan pass took %.1fs",
+                     time.monotonic() - pass_started)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("kite-engine auto-scan iteration error: %s", exc)
+        cadence = interval_s
+        try:
+            from app.core.mode_execution import timeframe_minutes
+            from app.services.exchanges.kite import accounts as kite_accounts
+            lane_minutes = set()
+            for account in kite_accounts._load_from_db():
+                if account.connected and account.is_active:
+                    cfg = state.get_effective_config(account.user_id)
+                    lane_minutes.add(timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes))
+            now = datetime.now(_IST)
+            for minutes in lane_minutes:
+                cadence = min(cadence, next_bar_close_delay_s(now, minutes))
+        except Exception:
+            pass
+        return max(0.5, cadence)
+
+    async def shutdown():
+        global _auto_running
+        if deadline_task is not None:
+            deadline_task.cancel()
+            await asyncio.gather(deadline_task, return_exceptions=True)
+        _auto_running = False
+
     try:
-        while True:
-            try:
-                if not is_management_session() and not _closed_market_scan_due():
-                    await asyncio.sleep(30)  # check market hours every 30s when closed
-                    continue
-                pass_started = time.monotonic()
-                await _scan_all_connected_once()
-                log.info("kite-engine auto-scan pass took %.1fs",
-                         time.monotonic() - pass_started)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("kite-engine auto-scan iteration error: %s", exc)
-            cadence = interval_s
-            try:
-                from app.core.mode_execution import timeframe_minutes
-                from app.services.exchanges.kite import accounts as kite_accounts
-                lane_minutes = set()
-                for account in kite_accounts._load_from_db():
-                    if account.connected and account.is_active:
-                        cfg = state.get_effective_config(account.user_id)
-                        lane_minutes.add(timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes))
-                now = datetime.now(_IST)
-                for minutes in lane_minutes:
-                    cadence = min(cadence, next_bar_close_delay_s(now, minutes))
-            except Exception:
-                pass
-            await asyncio.sleep(max(0.5, cadence))
+        await scan_scheduler.periodic("supertrend", scan_pass, startup=startup, shutdown=shutdown)
     except asyncio.CancelledError:
         log.info("kite-engine auto-scan loop stopped")
         raise
-    finally:
-        deadline_task.cancel()
-        await asyncio.gather(deadline_task, return_exceptions=True)
-        _auto_running = False
 
 
 def _lot_ceiling_diagnostic(rows, mode, max_lots, hard_halt, now_ms):

@@ -9,6 +9,7 @@ host that slept through market hours still shows current rows.
 """
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 import logging
 
@@ -37,12 +38,14 @@ async def refresh_all_once() -> None:
 async def auto_scan_loop(interval: float = 900) -> None:
     log.info("snapback board auto-refresh loop started (every %ss)", interval)
     try:
-        while True:
+        async def scan_pass():
             try:
                 await refresh_all_once()
             except Exception as exc:  # noqa: BLE001
                 log.warning("snapback board refresh iteration error: %s", exc)
-            await asyncio.sleep(interval)
+            return interval
+
+        await scan_scheduler.periodic("snapback.board", scan_pass)
     except asyncio.CancelledError:
         log.info("snapback board auto-refresh loop stopped")
         raise

@@ -9,6 +9,7 @@ broker order execution methods (place_order, modify_order, cancel_order).
 """
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 from app.core.async_work import run_blocking
 
 import asyncio
@@ -299,7 +300,7 @@ async def tick(uid: str = "default") -> Dict[str, Any]:
 async def run_forever() -> None:
     """Continuous background loop running tick every 30 seconds."""
     log.info("Snapback prospective unattended runner loop started")
-    while True:
+    async def scan_pass():
         try:
             await tick()
         except asyncio.CancelledError:
@@ -307,7 +308,9 @@ async def run_forever() -> None:
             raise
         except Exception as exc:
             log.exception("Snapback prospective runner tick unhandled exception: %s", exc)
-        await asyncio.sleep(_INTERVAL_SECONDS)
+        return _INTERVAL_SECONDS
+
+    await scan_scheduler.periodic("snapback.prospective", scan_pass)
 
 
 def start() -> asyncio.Task:
