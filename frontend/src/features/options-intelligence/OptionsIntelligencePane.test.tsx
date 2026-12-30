@@ -67,3 +67,37 @@ it('universe discovery reads only enabled account-bound masters',async()=>{
  const requests=state.get.mock.calls.filter(([path])=>path.includes('/research-futures?'));
  expect(requests).toHaveLength(1);expect(requests[0][0]).toContain('account_id=broker-a');expect(requests[0][0]).toContain('exchange=NFO');
 });
+
+function saved(day:string,account=state.account){
+ const signal={id:1,exchange:'NFO',strike:100,expiry:'2027-01-28',entry_reference:5,max_entry:6,
+  signal_ms:Date.parse(day+'T10:30:00+05:30'),side:'call'};
+ return {account_id:account,day,provider:'kite',qualified:false,live_entry_authorized:false,page_size:40,
+  index:{rows:[{...signal,underlying:'NIFTY',symbol:'NIFTY100CE'}],total:1,page:0},
+  stock:{rows:[{...signal,id:2,underlying:'XYZ',symbol:'XYZ100CE'}],total:1,page:0}};
+}
+it('places the day’s index and stock signals above the closed board and loads older IST days',async()=>{
+ state.get.mockImplementation(async(path:string)=>{
+  if(path.includes('/signal-status?'))return {account_id:state.account,market:'closed',connected:true,board_history:true,board_configured:true,board_auto:true,scanner_configured:true,live_entry_authorized:false};
+  if(path.includes('/board-history?'))return saved(new URLSearchParams(path.split('?')[1]).get('day')!);
+  if(path.includes('/automatic-scan?'))return {account_id:state.account,job:null};
+  throw Error('No other history');
+ });
+ mount();
+ await screen.findByText('NIFTY · 100 CE');
+ expect(screen.getByText('XYZ · 100 CE')).toBeTruthy();
+ expect(screen.getAllByText('10:30:00')).toHaveLength(2);
+ fireEvent.change(screen.getByLabelText('Signal date in India'),{target:{value:'2026-11-13'}});
+ await screen.findByText('NIFTY · 100 CE');
+ expect(state.get.mock.calls.some(([url])=>url.includes('day=2026-11-13'))).toBe(true);
+ expect(state.get.mock.calls.every(([url])=>!url.includes('/market-schedule'))).toBe(true);
+});
+it('allows history while the broker is disconnected and rejects foreign data',async()=>{
+ state.connected=false;
+ state.get.mockImplementation(async(path:string)=>saved(new URLSearchParams(path.split('?')[1]).get('day')!));
+ mount();
+ await screen.findByText('NIFTY · 100 CE');
+ state.get.mockImplementation(async(path:string)=>saved(new URLSearchParams(path.split('?')[1]).get('day')!,'someone-else'));
+ fireEvent.change(screen.getByLabelText('Search saved signals'),{target:{value:'ABC'}});
+ await screen.findByText(/Unable to load saved signals/);
+ expect(screen.queryByText('NIFTY · 100 CE')).toBeNull();
+});

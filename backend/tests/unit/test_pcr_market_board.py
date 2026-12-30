@@ -133,7 +133,7 @@ async def test_bulk_quote_batches_keep_each_pair_with_its_spot(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_classes(monkeypatch):
+async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_classes(monkeypatch,tmp_path):
     import asyncio
     import json
     from unittest.mock import AsyncMock
@@ -147,6 +147,11 @@ async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_cl
             max_spread_points=2.,annual_rate=0.,scenario_seconds=60,max_skew_ms=2000,
             up_bps=4000.,down_bps=-4000.,iv_shift_pp=0.,min_spot_bps=10.,
             min_imbalance=.1,forward_method='parity'))
+    from app.services import db, pcr_board_history
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"history.db"))
+    monkeypatch.setattr(db,"_available",True)
+    cfg['board_history']=dict(retention_allowed=True,publish_allowed=True,storage_root=str(tmp_path),
+                              min_free_bytes=1024**3,max_db_bytes=4*1024**3)
     scheduler=scan_scheduler.ScanScheduler()
     monkeypatch.setattr(scan_scheduler,'scheduler',scheduler)
     monkeypatch.setattr(api,'_board_pauses',{})
@@ -155,6 +160,7 @@ async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_cl
     monkeypatch.setattr(api.accounts,'get_active',lambda owner:SimpleNamespace(id='a'))
     monkeypatch.setattr(api.accounts,'_client_identity',lambda active:'same')
     session=AsyncMock(session_version=1,session_expires_ms=T+300000)
+    session.write_guard=lambda conn:None
     monkeypatch.setattr(api,'_background_research_check',lambda *args:session)
     monkeypatch.setattr(monitor,'_sessions',{})
     monkeypatch.setattr(monitor,'MIN_INTERVAL_MS',0)
@@ -194,6 +200,9 @@ async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_cl
         body.action='watch'
         result=await api.pcr_market_schedule(body,None,user)
         assert result['progress']==3 and result['completed']==1
+        assert result['latest']['history_saved']==2
+        saved=pcr_board_history.read('o','a',datetime.fromtimestamp(T/1000,api.store.IST).date())
+        assert saved['stock']['total']==saved['index']['total']==1
         assert result['live_entry_authorized'] is False
         assert [(r['instrument_class'],r['state']) for r in result['latest']['rows']]==[
             ('stock','candidate'),('index','candidate')]

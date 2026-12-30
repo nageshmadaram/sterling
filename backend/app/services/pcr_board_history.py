@@ -1,0 +1,103 @@
+"""Account-scoped Extended PCR decisions. Never store chains, quotes or broker payloads."""
+from datetime import datetime
+import sqlite3
+
+from app.services import db, pcr_market_board as board, research_workspace as store
+from app.services.pcr_durable_recorder import _storage
+from app.services.pcr_scan_history import positive, stamp, valid_policy
+
+PAGE = 40
+ACCOUNT_LIMIT = 150_000
+TOTAL_LIMIT = 600_000
+
+
+def _schema(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS pcr_board_signals (
+        id INTEGER PRIMARY KEY, owner TEXT NOT NULL, account TEXT NOT NULL,
+        day TEXT NOT NULL, instrument_class TEXT NOT NULL, underlying TEXT NOT NULL,
+        exchange TEXT NOT NULL, expiry TEXT NOT NULL, symbol TEXT NOT NULL,
+        side TEXT NOT NULL, strike REAL NOT NULL, signal_ms INTEGER NOT NULL,
+        entry_reference REAL NOT NULL, max_entry REAL NOT NULL,
+        UNIQUE(owner,account,exchange,symbol,signal_ms))""")
+    conn.execute("""CREATE INDEX IF NOT EXISTS pcr_board_day ON pcr_board_signals
+        (owner,account,day,instrument_class,signal_ms DESC,id DESC)""")
+
+
+def _decision(row):
+    c = row["card"]
+    if (row["instrument_class"] not in ("index","stock") or row["exchange"] not in ("NFO","BFO")
+            or row["mode"] != "continuation" or c["side"] not in ("call","put")
+            or any(row[k] != c[k] for k in ("underlying","exchange","expiry","mode"))
+            or not all(isinstance(c[k],str) and 0 < len(c[k]) <= 128
+                       for k in ("underlying","symbol","expiry"))
+            or not all(positive(c[k]) for k in ("strike","entry_reference","max_entry"))
+            or c["entry_reference"] > c["max_entry"]
+            or not all(stamp(t) for t in (c["quote_ms"],c["signal_ms"],row["evaluated_ms"]))
+            or not c["quote_ms"] <= c["signal_ms"] <= row["evaluated_ms"]
+            or row["evaluated_ms"] - c["quote_ms"] > 30000):
+        raise ValueError("Invalid board signal")
+    day = datetime.fromtimestamp(c["signal_ms"]/1000,store.IST).date().isoformat()
+    return (day,row["instrument_class"],c["underlying"],c["exchange"],c["expiry"],
+            c["symbol"],c["side"],c["strike"],c["signal_ms"],c["entry_reference"],c["max_entry"])
+
+
+def save(owner, account, grant, guard, rows):
+    policy = grant.get("board_history")
+    if not valid_policy(policy) or not callable(guard):
+        raise store.ResearchError("Board history permission required")
+    try:
+        decisions = [_decision(r) for r in rows if r["state"] == "candidate"]
+    except (ValueError,TypeError,KeyError) as exc:
+        raise store.ResearchError("Board signal could not be verified") from exc
+    if not decisions:
+        return 0
+    if len(decisions) > 1024:
+        raise store.ResearchError("Invalid board history sweep size")
+    store.require_storage_headroom(len(decisions)*2048)
+    with store.connection() as conn:
+        guard(conn)
+        if board.permission(owner,account) != grant:
+            raise store.ResearchError("Board history authorization changed")
+        _storage(conn,policy)
+        _schema(conn)
+        before = conn.total_changes
+        conn.executemany("""INSERT INTO pcr_board_signals
+            (owner,account,day,instrument_class,underlying,exchange,expiry,symbol,side,
+             strike,signal_ms,entry_reference,max_entry) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(owner,account,exchange,symbol,signal_ms) DO NOTHING""",
+            ((owner,account,*values) for values in decisions))
+        if (conn.execute("SELECT COUNT(*) FROM pcr_board_signals WHERE owner=? AND account=?",
+                         (owner,account)).fetchone()[0] > ACCOUNT_LIMIT
+                or conn.execute("SELECT COUNT(*) FROM pcr_board_signals").fetchone()[0] > TOTAL_LIMIT):
+            raise store.ResearchError("Board history quota exceeded")
+        guard(conn)
+        return conn.total_changes-before
+
+
+def read(owner,account,day,*,symbol="",index_page=0,stock_page=0):
+    if not db.is_available():
+        raise store.ResearchUnavailable("Board history storage unavailable")
+    reply = dict(account_id=account,day=day.isoformat(),provider="kite",qualified=False,
+                 live_entry_authorized=False)
+    try:
+        with db.connection() as conn:
+            conn.execute("PRAGMA busy_timeout=1500")
+            conn.execute("BEGIN")
+            exists = conn.execute("""SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='pcr_board_signals'""").fetchone()
+            for asset,page in (("index",index_page),("stock",stock_page)):
+                part = reply[asset] = dict(total=0,rows=[],page=page)
+                if not exists:
+                    continue
+                clause = " WHERE owner=? AND account=? AND day=? AND instrument_class=?"
+                args = (owner,account,reply["day"],asset)
+                if symbol.strip():
+                    clause += " AND (instr(upper(underlying),?) OR instr(upper(symbol),?))"
+                    args += (symbol.strip().upper(),)*2
+                part["total"] = conn.execute("SELECT COUNT(*) FROM pcr_board_signals"+clause,args).fetchone()[0]
+                part["rows"] = [dict(r) for r in conn.execute("""SELECT id,underlying,exchange,
+                    expiry,symbol,side,strike,signal_ms,entry_reference,max_entry FROM pcr_board_signals"""
+                    +clause+" ORDER BY signal_ms DESC,id DESC LIMIT ? OFFSET ?",(*args,PAGE,page*PAGE))]
+        return {**reply,"page_size":PAGE}
+    except sqlite3.Error:
+        raise store.ResearchUnavailable("Board history temporarily unavailable") from None
