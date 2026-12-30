@@ -87,7 +87,18 @@ export function validForeground(x:Response,scope:ReplayScope,expiry:string,previ
     now-c.quote_ms<=30000&&c.bid<=c.ask&&c.entry_reference<=c.max_entry&&c.full_loss_reference>=c.debit&&validPlanning(c.planning,c.entry_reference,c.quantity,mode);
  }catch{return false;}
 }
-export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{scope:ReplayScope;expiry:string;initialMode?:Mode}){
+function GateReport({decision}:{decision:unknown}){
+ if(!decision||typeof decision!=='object')return null;
+ const d=decision as Record<string,unknown>;
+ if(d.version!=='pcr-continuation-ablation-v1'||typeof d.baseline_candidate!=='boolean')return null;
+ const checks=d.checks as Record<string,unknown>|undefined;
+ const rows=[['Momentum',d.baseline_candidate],['OI additions',checks?.net_additions],
+  ['OI reductions',checks?.net_reductions],['PCR direction',checks?.pcr_change],['Premium',checks?.premium_confirmation]] as const;
+ return <ul className="kite-pcr-gates" aria-label="Continuation checks">{rows.map(([label,value])=>
+   <li key={label}>{label} <strong>{value===true?'Pass':value===false?'Fail':'Skipped'}</strong></li>)}</ul>;
+}
+
+export function PcrForegroundScan({scope,expiry,initialMode='continuation',guided=false}:{scope:ReplayScope;expiry:string;initialMode?:Mode;guided?:boolean}){
  const [values,setValues]=useState<Record<string,string>>({}),[cutoff,setCutoff]=useState(''),[active,setActive]=useState(false),
  [busy,setBusy]=useState(false),[reply,setReply]=useState<Response|null>(null),[error,setError]=useState(''),[clock,setClock]=useState(Date.now);
  const [method,setMethod]=useState<'futures'|'parity'>('futures');
@@ -102,6 +113,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  const entryMs=istInstant(entryCutoff),exitStartMs=istInstant(exitStart),exitCutoffMs=istInstant(exitCutoff);
  const [secondary,setSecondary]=useState(''),[secondaryVenue,setSecondaryVenue]=useState<'NFO'|'BFO'>('NFO'),
  [secondaryCutoff,setSecondaryCutoff]=useState('');
+ const [events,setEvents]=useState<{time:number;description:string}[]>([]);
  const [coverage,setCoverage]=useState<Response[]>([]);
  const secondaryExpiryMs=istInstant(secondaryCutoff),secondaryExpiry=secondaryCutoff.slice(0,10);
  const secondarySymbol=secondary.trim().toUpperCase();
@@ -136,7 +148,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
    if(mode==='btst')req.btst={...btstParams,entry_start_ms:entryStartMs,entry_cutoff_ms:entryMs,exit_start_ms:exitStartMs,exit_cutoff_ms:exitCutoffMs,allow_nonconsecutive_dates:nonconsecutive};
    if(expiryMode(mode))Object.assign(req,{expiry_entry_cutoff_ms:entryMs,expiry_exit_start_ms:exitStartMs,expiry_exit_cutoff_ms:exitCutoffMs});
    let cycle=0;
-   const run=++generation.current;setActive(true);setError('');setReply(null);setCoverage([]);
+   const run=++generation.current;setEvents([]);setActive(true);setError('');setReply(null);setCoverage([]);
    async function step(){
      if(run!==generation.current)return;
      inflight.current=true;setBusy(true);
@@ -153,6 +165,12 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
          throw new Error('Current research response could not be verified');
        }
        cycle++;
+       if(guided){
+         const card=x.result.card;
+         const description=x.underlying+' · '+x.expiry+' · '+modeLabels[mode]+' · '+
+           (card?card.symbol+' · research candidate':x.result.reason??'Waiting');
+         setEvents(prev=>[...prev,{time:x.evaluated_ms,description}].slice(-6));
+       }
        session.current=x.remaining?x.monitor_id:null;setClock(now);setReply(x);
        setCoverage(old=>[...old.filter(v=>v.underlying!==x.underlying||v.exchange!==x.exchange||v.expiry!==x.expiry),x]);
        if(x.remaining)timer.current=setTimeout(()=>void step(),35000);
@@ -170,6 +188,17 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
  return <section className="pcr-coverage" aria-label="Current PCR research monitor">
   <h4>Current-market option research</h4>
   <p>Scan one or two explicitly enrolled underlying/expiry scopes in rotation. At most six acquisitions total, no saved quote history or orders. Choose exact-expiry futures or conditional option-parity valuation. Not qualified trading signals.</p>
+  {guided&&<>
+    <p>First decision after three observations, about 70 seconds for one symbol. Changing the symbol or leaving this view stops the monitor.</p>
+    {!active&&<button type="button" disabled={busy} onClick={()=>{
+      setMode('continuation');setTrack(false);setSecondary('');setCutoff(expiry+'T15:30');setMethod('parity');
+      setValues({lots:'1',cost_rupees:'100',target_rupees:'500',loss_budget:'25000',max_spread_points:'2',
+       annual_rate:'0.06',max_skew_ms:'15000',up_bps:'50',down_bps:'-50',iv_shift_pp:'0',
+       min_spot_bps:'1',min_imbalance:'0.1',scenario_seconds:'60'});
+      setReply(null);setCoverage([]);setError('');setEvents([]);
+    }}>Fill example continuation settings</button>}
+    {!active&&<p>Review these editable research assumptions before starting. The example uses option parity and an assumed 15:30 IST expiry cutoff.</p>}
+  </>}
   <details open={!active&&!reply}><summary>Monitor assumptions</summary>
    <fieldset disabled={active||busy} className="pcr-replay-form">
     <label>Research hypothesis<select value={mode} onChange={e=>{const v=e.target.value;if(v==='continuation'||v==='context_continuation'||v==='breakout'||v==='reversal'||v==='directional'||v==='dual'||v==='hero_zero'||v==='btst'){setMode(v);if(v==='btst'){setTrack(false);setSecondary('');}setReply(null);setCoverage([]);}}}>{Object.entries(modeLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
@@ -209,6 +238,10 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation'}:{sco
   {busy&&<p role="status">Reading broker observations…</p>}
   {error&&<p role="alert">{error}</p>}
   {reply&&<p role="status">{reply.observations}/3 decision observations · {reply.remaining} acquisitions remaining · {fresh?reply.result.reason??'Unqualified research candidate':'Quote expired'}</p>}
+  {guided&&reply&&mode==='continuation'&&<GateReport decision={reply.result.decision}/>}
+  {guided&&events.length>0&&<div><strong>Last run · observations only · IST</strong>
+    <ol>{events.map((e,i)=><li key={i}>{new Date(e.time).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false})} · {e.description}</li>)}</ol>
+  </div>}
   {coverage.length>1&&<table><caption>Enrolled scope coverage (not market-wide)</caption><thead><tr><th>Scope</th><th>Observations</th><th>Latest result</th></tr></thead><tbody>
     {coverage.map(v=><tr key={[v.underlying,v.exchange,v.expiry].join(':')}><th>{v.underlying} · {v.exchange} · {v.expiry}</th><td>{v.observations}/3</td><td>{clock-v.evaluated_ms>30000||(v.result.card&&clock-v.result.card.quote_ms>30000)?'Expired':v.result.reason??'Unqualified candidate'}</td></tr>)}
   </tbody></table>}
