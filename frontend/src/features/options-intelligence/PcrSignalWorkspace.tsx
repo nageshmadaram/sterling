@@ -1,3 +1,4 @@
+import {KiteResearchMonitor} from './KiteResearchMonitor';
 import {useEditionStore} from '../../studio/editionStore';
 import {useEffect,useState,useRef} from 'react';
 import {useQuery} from '@tanstack/react-query';
@@ -85,7 +86,7 @@ export function PcrSignalWorkspace({account}:{account:string}){
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Scanner request failed');}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
- const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No configured research scope for this view.';
+ const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No automatic plan configured for this view.';
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
   <h2 className="pcr-screen-reader">PCR Signals</h2>
   <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
@@ -97,6 +98,10 @@ export function PcrSignalWorkspace({account}:{account:string}){
     {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}{rollingReady&&<button type="button" disabled={busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('repeat')}>Repeat approved intraday · {status.data?.approved_rolling_sweeps} sweeps</button>}</div>}
    </details>
   </div>
+  {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
+    <KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={job?.state==='running'||busy}/>}
+  {status.data&&!status.isError&&horizon==='Scalp'&&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
+  {status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>No approved {horizon} scan for this account. Only saved results can appear.</p>}
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
   {horizon==='Scalp'&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
    <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
