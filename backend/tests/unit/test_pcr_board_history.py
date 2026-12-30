@@ -1,0 +1,92 @@
+from datetime import datetime, date
+import pytest
+from app.services import db, pcr_board_history as history, research_workspace as store
+
+DAY = date(2026,12,31)
+T = int(datetime.fromisoformat("2026-12-31T10:00:00+05:30").timestamp()*1000)
+
+
+@pytest.fixture
+def grant(tmp_path,monkeypatch):
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"history.db"))
+    monkeypatch.setattr(db,"_available",True)
+    g = {"board_history":dict(retention_allowed=True,publish_allowed=True,storage_root=str(tmp_path),
+                              min_free_bytes=1024**3,max_db_bytes=4*1024**3)}
+    monkeypatch.setattr(history.board,"permission",lambda *args:g)
+    return g
+
+
+def row(ms,asset="stock"):
+    key = "AXISBANK" if asset=="stock" else "NIFTY"
+    scope = dict(underlying=key,exchange="NFO",expiry="2027-01-28",mode="continuation")
+    return dict(**scope,instrument_class=asset,state="candidate",evaluated_ms=ms,
+                card=dict(**scope,symbol=key+"100CE",strike=100,signal_ms=ms,quote_ms=ms-100,
+                          side="call",entry_reference=10,max_entry=11,spot=100,ltp=9,
+                          raw={"secret":"omitted"},intelligence={"private":"omitted"}))
+
+
+def save(grant,rows,guard=lambda conn:None):
+    return history.save("owner","acct",grant,guard,rows)
+
+
+def test_day_account_class_search_and_repeated_signal(grant):
+    assert history.read("owner","acct",DAY)["stock"]["total"]==0
+    rows=[row(T),row(T,"index"),row(T+1),dict(state="wait"),dict(state="incomplete")]
+    assert save(grant,rows)==3
+    assert save(grant,rows)==0
+    assert save(grant,[row(T-86400000)])==1
+    result=history.read("owner","acct",DAY)
+    assert result["stock"]["total"]==2 and result["index"]["total"]==1
+    assert [r["signal_ms"] for r in result["stock"]["rows"]]==[T+1,T]
+    assert history.read("owner","acct",DAY,symbol="nift")["stock"]["total"]==0
+    for owner,account in [("other","acct"),("owner","other")]:
+        assert history.read(owner,account,DAY)["index"]["total"]==0
+    with db.connection() as conn:
+        cols={r[1] for r in conn.execute("PRAGMA table_info(pcr_board_signals)")}
+        assert cols.isdisjoint({"spot","ltp","depth","raw","intelligence","quote_ms","payload"})
+
+
+def test_pages_and_ist_date_boundaries(grant):
+    start=int(datetime.fromisoformat("2026-12-31T00:00:00+05:30").timestamp()*1000)
+    save(grant,[row(start+i) for i in range(-1,43)])
+    assert len(history.read("owner","acct",DAY)["stock"]["rows"])==40
+    more=history.read("owner","acct",DAY,stock_page=1)["stock"]
+    assert more["total"]==43 and [r["signal_ms"] for r in more["rows"]]==[start+2,start+1,start]
+
+
+def test_revoke_rollback_and_quota(grant,monkeypatch):
+    save(grant,[row(T)])
+    checks=[]
+    def revoked(conn):
+        if checks:
+            raise store.ResearchError("revoked")
+        checks.append(1)
+    with pytest.raises(store.ResearchError):
+        save(grant,[row(T+1)],revoked)
+    with pytest.raises(store.ResearchError):
+        save({},[row(T+2)])
+    monkeypatch.setattr(history,"ACCOUNT_LIMIT",1)
+    with pytest.raises(store.ResearchError):
+        save(grant,[row(T+3)])
+    assert history.read("owner","acct",DAY)["stock"]["total"]==1
+
+
+def test_wrong_storage_or_corrupt_candidate_never_produces_partial_archive(grant):
+    bad=row(T)
+    bad['card']['underlying']='OTHER'
+    with pytest.raises(store.ResearchError):
+        save(grant,[row(T+1),bad])
+    grant['board_history']['max_db_bytes']=1000
+    with pytest.raises(store.ResearchUnavailable):
+        save(grant,[row(T)])
+    assert history.read("owner","acct",DAY)["stock"]["total"]==0
+
+
+def test_endpoint_denies_wrong_owner_or_simulation(monkeypatch):
+    from app.api.v1.endpoints import research_workspace as api
+    from types import SimpleNamespace
+    monkeypatch.setattr(api.accounts,'get',lambda owner,account:None)
+    for view in ('','simulation'):
+        with pytest.raises(api.HTTPException) as err:
+            api.pcr_board_history(DAY,'foreign','',0,0,SimpleNamespace(user_id='owner',view=view))
+        assert err.value.status_code==403

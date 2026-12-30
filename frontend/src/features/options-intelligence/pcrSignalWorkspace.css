@@ -60,3 +60,10 @@
 .pcr-market h3 small{font-weight:400}
 .pcr-market details>p{padding:6px 0}
 .pcr-market summary{cursor:pointer}
+.pcr-day{margin-block:10px;padding-block:10px}
+.pcr-day-filters{display:flex;gap:8px;flex-wrap:wrap}
+.pcr-day-filters input{min-width:0;flex:1 1 135px;max-width:100%;min-height:42px;padding:6px 10px;box-sizing:border-box;font:inherit;background:transparent;color:inherit;border:1px solid var(--k-border,var(--sdl-border-default));border-radius:8px}
+.pcr-day details{border-top:1px solid var(--k-border,var(--sdl-border-default));padding-top:8px}
+.pcr-day summary>span{display:inline-flex;width:calc(100% - 20px);justify-content:space-between;gap:6px;flex-wrap:wrap}
+.pcr-day summary small{display:block;margin-top:4px}
+.pcr-day time{font-variant-numeric:tabular-nums}

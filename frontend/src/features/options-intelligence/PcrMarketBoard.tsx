@@ -6,7 +6,7 @@ type Venue='NFO'|'BFO';
 type Asset='index'|'stock';
 type Identity={exchange:Venue;underlying:string;instrument_class:Asset;reason:string|null};
 type Row=Identity&{mode:'continuation';expiry:string;state:'candidate'|'wait'|'incomplete'|'collecting';card:Card|null;evaluated_ms:number};
-type Batch={account_id:string;cycle:number;monitor_id:string;universe_id:string;rows:Row[];
+type Batch={history_saved?:number;history_error?:string;account_id:string;cycle:number;monitor_id:string;universe_id:string;rows:Row[];
  excluded:Identity[];qualified:false;live_entry_authorized:false;retention:'transient_memory_only';evaluated_ms:number};
 const base='/api/v1/kite/research-workspace/pcr/';
 const key=(r:Identity)=>r.exchange+':'+r.underlying;
@@ -90,6 +90,8 @@ function ManualBoard({account,venues,configured,open,occupied,now,renderCard,onR
 
 function MarketResults({open,now,renderCard,snapshot,empty}:Pick<Props,'open'|'now'|'renderCard'>&{snapshot:Batch|null;empty?:string}){
  return <>
+  {snapshot?.history_error&&<p role="alert">{snapshot.history_error}</p>}
+  {!!snapshot?.history_saved&&<small>{snapshot.history_saved} new signals saved to history</small>}
   <div className="pcr-market-columns">
    {(['index','stock'] as const).map(asset=>{
      const rows=snapshot?.rows.filter(r=>r.instrument_class===asset)??[];
@@ -166,6 +168,6 @@ function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,
   <p role="status">{note}</p>
   {snapshot&&<p>Last scan · {new Date(snapshot.evaluated_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {snapshot.rows.length} checked · {snapshot.rows.filter(r=>r.state==='incomplete').length} incomplete</p>}
   <MarketResults {...{open,now,renderCard,snapshot}} empty={ready&&status?.state==='running'&&!status.reason?'Collecting the first three readings…':'No current results.'}/>
-  <small>Scans renew while Extended PCR is selected in the signed-in live book. Pause applies across tabs for today. Results stay in memory only.</small>
+  <small>Scans renew while Extended PCR is selected in the signed-in live book. Pause applies across tabs for today. Live quotes stay in memory only.</small>
  </section>;
 }

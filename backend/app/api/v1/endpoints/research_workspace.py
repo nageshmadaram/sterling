@@ -1339,9 +1339,11 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except LookupError:
         market="unknown"
     from app.services import pcr_market_board as board
-    board_configured=board_auto=False
+    board_configured=board_auto=board_history=False
     try:
-        board_auto=board.permission(user.user_id,account_id).get("auto_board") is True
+        board_grant=board.permission(user.user_id,account_id)
+        board_auto=board_grant.get("auto_board") is True
+        board_history="board_history" in board_grant
         board_configured=True
     except store.ResearchError:
         pass
@@ -1379,7 +1381,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except store.ResearchError:
         pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"board_configured":board_configured,"board_auto":board_auto,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
+            "scanner_configured":configured,"board_configured":board_configured,"board_auto":board_auto,"board_history":board_history,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
@@ -1655,6 +1657,18 @@ class PcrBoardRead(PcrAutomaticStart):
     monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
 
 
+@router.get("/pcr/board-history")
+def pcr_board_history(day: date, account_id: str = Query(min_length=1,max_length=128),
+                      symbol: str = Query(default="",max_length=64),
+                      index_page: int = Query(default=0,ge=0,le=3750),
+                      stock_page: int = Query(default=0,ge=0,le=3750),
+                      user: UserContext = Depends(get_current_user)):
+    from app.services import pcr_board_history as history
+    owned(user,account_id)
+    return safe(lambda:history.read(user.user_id,account_id,day,symbol=symbol,
+                                   index_page=index_page,stock_page=stock_page))
+
+
 @router.post("/pcr/market-board")
 async def pcr_market_board(body:PcrBoardRead,request:Request,user:UserContext=Depends(get_current_user)):
     check = _background_research_check(request,user,body.account_id)
@@ -1719,9 +1733,18 @@ async def _board_sample(body, user, session_check, disconnected):
                 raise HTTPException(409,"Evaluation exceeded the freshness window.")
             safe(lambda:monitor.finish(identity,s,basket,terminal=cycle==3))
             complete=True
-            return dict(account_id=account,monitor_id=identity,cycle=cycle,rows=rows,
+            batch = dict(account_id=account,monitor_id=identity,cycle=cycle,rows=rows,
                 excluded=basket["excluded"],universe_id=basket["universe_id"],evaluated_ms=now,
                 qualified=False,live_entry_authorized=False,retention="transient_memory_only")
+        if cycle == 3 and "board_history" in grant:
+            from app.services import pcr_board_history as history
+            try:
+                batch["history_saved"] = await run_in_threadpool(
+                    history.save, owner, account, grant, getattr(session_check,"write_guard",None), rows)
+            except store.ResearchError:
+                batch["history_error"] = "History save failed. This scan may be missing from saved signals."
+            await check(scope)
+        return batch
     except TimeoutError:
         raise HTTPException(503,"Kite batch timed out. No partial results published.") from None
     except (ValidationError,store.ResearchError):
@@ -1765,6 +1788,13 @@ async def _scheduled_board_sweep(lane, user, account, venues, grant, session, ge
         if (not lane.active() or active is None or accounts._client_identity(active) != generation
                 or safe(lambda: board.permission(owner, account)) != grant):
             raise HTTPException(403, "Scheduled research authorization changed")
+
+    def write_guard(conn):
+        if not lane.active():
+            raise store.ResearchError("Schedule stopped")
+        (lane.authorize or session).write_guard(conn)
+
+    guard.write_guard = write_guard
 
     async def disconnected():
         return not lane.active()
