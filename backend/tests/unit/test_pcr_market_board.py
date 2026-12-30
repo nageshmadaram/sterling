@@ -130,3 +130,74 @@ async def test_bulk_quote_batches_keep_each_pair_with_its_spot(monkeypatch):
     await board.acquire(Reader(),['NFO'],dict(items=items))
     assert len(calls)==9
     assert all(len(x['frames'])==1 for x in items)
+
+
+@pytest.mark.asyncio
+async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_classes(monkeypatch):
+    import asyncio
+    import json
+    from unittest.mock import AsyncMock
+    from app.api.v1.endpoints import research_workspace as api, kite
+    from app.services import pcr_foreground_monitor as monitor, scan_scheduler, pcr_scan_schedule
+
+    cfg=dict(owner='o',account='a',classes=['index','stock'],include_all_listed_stocks=True,
+        extended_allowed=True,transient_allowed=True,allow_full_sweep=True,auto_board=True,
+        valid_until_ms=4102444700000,evidence_id='fixture',page_size=4,
+        assumptions=dict(lots=1,cost_rupees=10.,target_rupees=50.,loss_budget=2000.,
+            max_spread_points=2.,annual_rate=0.,scenario_seconds=60,max_skew_ms=2000,
+            up_bps=4000.,down_bps=-4000.,iv_shift_pp=0.,min_spot_bps=10.,
+            min_imbalance=.1,forward_method='parity'))
+    scheduler=scan_scheduler.ScanScheduler()
+    monkeypatch.setattr(scan_scheduler,'scheduler',scheduler)
+    monkeypatch.setattr(api,'_board_pauses',{})
+    monkeypatch.setattr(api,'time',SimpleNamespace(time=lambda:T/1000,monotonic=api.time.monotonic))
+    monkeypatch.setattr(api,'owned',lambda *args:None)
+    monkeypatch.setattr(api.accounts,'get_active',lambda owner:SimpleNamespace(id='a'))
+    monkeypatch.setattr(api.accounts,'_client_identity',lambda active:'same')
+    session=AsyncMock(session_version=1,session_expires_ms=T+300000)
+    monkeypatch.setattr(api,'_background_research_check',lambda *args:session)
+    monkeypatch.setattr(monitor,'_sessions',{})
+    monkeypatch.setattr(monitor,'MIN_INTERVAL_MS',0)
+    monkeypatch.setattr(pcr_scan_schedule,'INTERVAL_SECONDS',.001)
+    monkeypatch.setattr(api.store,'begin_record',lambda *args:'lease')
+    monkeypatch.setattr(api.store,'cancel_record',lambda *args:None)
+    monkeypatch.setattr(board,'allowed',lambda *args:True)
+    monkeypatch.setenv(board.universe.ENV,json.dumps([cfg]))
+    async def execute(user,fn,expected_account_id):
+        assert expected_account_id=='a'
+        return await fn(None)
+    monkeypatch.setattr(kite,'_run',execute)
+    items=[family('call'),family('put')]
+    for item in items:
+        item['row']['expiry_ms']=T+9*86400000
+    items[1]['row']['underlying']='Y'
+    for frame in items[1]['frames']:
+        frame['underlying']='Y'
+    frames=[item.pop('frames') for item in items]
+    basket=dict(items=items,date=api.datetime.now(api.store.IST).date().isoformat(),excluded=[],universe_id='e'*64)
+    async def acquire(reader,venues,previous):
+        assert venues==('BFO','NFO')
+        for item,series in zip(items,frames):
+            item.setdefault('frames',[]).append(series.pop(0))
+        return basket
+    monkeypatch.setattr(board,'acquire',acquire)
+    user=SimpleNamespace(user_id='o',role='user')
+    body=api.BoardSchedule(account_id='a',exchanges=['NFO','BFO'],action='heartbeat')
+    initial=await api.pcr_market_schedule(body,None,user)
+    assert initial['latest'] is None
+    lane=next(iter(scheduler.lanes.values()))
+    try:
+        async with asyncio.timeout(3):
+            while not lane.reason and not lane.completed:
+                await asyncio.sleep(.01)
+        assert not lane.reason
+        body.action='watch'
+        result=await api.pcr_market_schedule(body,None,user)
+        assert result['progress']==3 and result['completed']==1
+        assert result['live_entry_authorized'] is False
+        assert [(r['instrument_class'],r['state']) for r in result['latest']['rows']]==[
+            ('stock','candidate'),('index','candidate')]
+        assert not monitor._sessions
+    finally:
+        lane.stop()
+        await lane.task

@@ -1,0 +1,25 @@
+import {act,cleanup,renderHook} from '@testing-library/react';
+import {it,expect,vi,afterEach} from 'vitest';
+import {usePcrSchedule} from './usePcrSchedule';
+const {get,post,book}=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),book:vi.fn()}));
+vi.mock('../../utils/api',()=>({api:{get,post}}));
+vi.mock('../../hooks/useKiteExchanges',()=>({useKiteExchanges:()=>['NSE','NFO','BFO']}));
+vi.mock('../../store/useViewStore',()=>({useView:book}));
+afterEach(()=>{cleanup();vi.useRealTimers();vi.resetAllMocks();});
+it('renews only for the authorized live account and open exchanges',async()=>{
+ vi.useFakeTimers();
+ book.mockReturnValue('simulation');
+ const status={account_id:'a',connected:true,board_auto:true,board_open:['NFO','BFO'],live_entry_authorized:false};
+ get.mockResolvedValue({...status,board_open:[]});
+ const hook=renderHook(()=>usePcrSchedule('a',true));
+ expect(get).not.toHaveBeenCalled();
+ book.mockReturnValue('live');
+ await act(async()=>hook.rerender());
+ expect(post).not.toHaveBeenCalled();
+ get.mockResolvedValue(status);
+ await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+ expect(post.mock.calls[0][1]).toEqual({account_id:'a',exchanges:['NFO','BFO'],action:'heartbeat'});
+ get.mockResolvedValue({...status,board_auto:false});
+ await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+ expect(post).toHaveBeenCalledTimes(1);
+});

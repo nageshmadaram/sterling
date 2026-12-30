@@ -10,11 +10,11 @@ type Batch={account_id:string;cycle:number;monitor_id:string;universe_id:string;
  excluded:Identity[];qualified:false;live_entry_authorized:false;retention:'transient_memory_only';evaluated_ms:number};
 const base='/api/v1/kite/research-workspace/pcr/';
 const key=(r:Identity)=>r.exchange+':'+r.underlying;
-export function validBatch(x:Batch,account:string,venues:Venue[],previous:Batch|null,now:number){
+export function validBatch(x:Batch,account:string,venues:Venue[],previous:Batch|null,now:number,completed=false){
  if(!x||x.account_id!==account||x.qualified!==false||x.live_entry_authorized!==false||
-   x.retention!=='transient_memory_only'||!Number.isSafeInteger(x.evaluated_ms)||Math.abs(now-x.evaluated_ms)>30000||
+   x.retention!=='transient_memory_only'||!Number.isSafeInteger(x.evaluated_ms)||(completed?(now-x.evaluated_ms>=300000||x.evaluated_ms>now+30000):Math.abs(now-x.evaluated_ms)>30000)||
    !/^[a-f0-9]{32}$/.test(x.monitor_id)||!/^[a-f0-9]{64}$/.test(x.universe_id)||
-   x.cycle!==(previous?.cycle??0)+1||x.cycle>3||!Array.isArray(x.rows)||!x.rows.length||
+   x.cycle!==(completed?3:(previous?.cycle??0)+1)||x.cycle>3||!Array.isArray(x.rows)||!x.rows.length||
    !Array.isArray(x.excluded)||x.excluded.length+x.rows.length>1024||
    (previous&&(x.universe_id!==previous.universe_id||x.monitor_id!==previous.monitor_id||
      x.rows.length!==previous.rows.length||x.evaluated_ms<=previous.evaluated_ms)))return false;
@@ -28,9 +28,12 @@ export function validBatch(x:Batch,account:string,venues:Venue[],previous:Batch|
    r.card===null&&(r.state==='incomplete'||(x.cycle===3?r.state==='wait':r.state==='collecting'))));
 }
 
-type Props={account:string;venues:Venue[];configured:boolean;open:boolean;occupied:boolean;now:number;
+type Props={automatic?:boolean;account:string;venues:Venue[];configured:boolean;open:boolean;occupied:boolean;now:number;
  renderCard:(card:Card,expired:boolean)=>ReactNode;onRunning:(active:boolean)=>void};
-export function PcrMarketBoard({account,venues,configured,open,occupied,now,renderCard,onRunning}:Props){
+export function PcrMarketBoard(props:Props){
+ return props.automatic?<ScheduledBoard {...props}/>:<ManualBoard {...props}/>;
+}
+function ManualBoard({account,venues,configured,open,occupied,now,renderCard,onRunning}:Props){
  const [snapshot,setSnapshot]=useState<Batch|null>(null);
  const [running,setRunning]=useState(false);
  const [error,setError]=useState('');
@@ -81,6 +84,12 @@ export function PcrMarketBoard({account,venues,configured,open,occupied,now,rend
   </header>
   <p role="status">{error||block||(running?'Reading Kite · '+(snapshot?.cycle??0)+'/3 observations complete':
     snapshot?.cycle===3?'Scan complete · '+snapshot.rows.length+' instruments evaluated or checked':snapshot?'Scan stopped.':'Ready for one market scan.')}</p>
+  <MarketResults {...{open,now,renderCard,snapshot}}/>
+ </section>;
+}
+
+function MarketResults({open,now,renderCard,snapshot,empty}:Pick<Props,'open'|'now'|'renderCard'>&{snapshot:Batch|null;empty?:string}){
+ return <>
   <div className="pcr-market-columns">
    {(['index','stock'] as const).map(asset=>{
      const rows=snapshot?.rows.filter(r=>r.instrument_class===asset)??[];
@@ -90,8 +99,8 @@ export function PcrMarketBoard({account,venues,configured,open,occupied,now,rend
      const count=cards.filter(r=>fresh(r.card!)).length;
      const title=asset==='index'?'Indices':'Stocks';
      return <section key={asset} aria-label={title+' research signals'}>
-      <h3>{title} <small>{snapshot?.cycle===3?count+' current · '+rows.length+' checked':snapshot?rows.length+' enrolled':'Awaiting scan'}</small></h3>
-      {!cards.length&&<p>{!snapshot?'No scan results yet.':snapshot.cycle<3?'Decision requires three readings.':!rows.length?'No eligible contracts.':'No confirmed signals in this scan.'}</p>}
+      <h3>{title} <small>{snapshot?.cycle===3?count+' current · '+rows.length+' checked':snapshot?rows.length+' enrolled':empty?'':'Awaiting scan'}</small></h3>
+      {!cards.length&&<p>{!snapshot?(empty||'No scan results yet.'):snapshot.cycle<3?'Decision requires three readings.':!rows.length?'No eligible contracts.':'No confirmed signals in this scan.'}</p>}
       {cards.map(r=><div key={key(r)}>{renderCard(r.card!,!fresh(r.card!))}</div>)}
       {!!other.length&&<details><summary>Checks and reasons ({other.length})</summary>
        {other.map(r=><p key={key(r)}><b>{key(r)}</b> · {r.reason||r.state}</p>)}</details>}
@@ -101,5 +110,62 @@ export function PcrMarketBoard({account,venues,configured,open,occupied,now,rend
   {!!snapshot?.excluded.length&&<details><summary>Excluded instruments ({snapshot.excluded.length})</summary>
    {snapshot.excluded.map(r=><p key={key(r)}>{key(r)} · {r.reason}</p>)}</details>}
   <small>Three Kite readings · up to five paired strikes nearest the initial spot · nearest eligible later expiry · research only. Current quotes expire after 30 seconds.</small>
+ </>;
+}
+
+type Schedule={account_id:string;state:'running'|'closed'|'paused'|'busy';progress:number;total:number;
+ completed:number;reason:string|null;retry_seconds:number;latest:Batch|null;
+ retention:'transient_memory_only';qualified:false;live_entry_authorized:false};
+function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,onRunning}:Props){
+ const [status,setStatus]=useState<Schedule|null>(null);
+ const [error,setError]=useState('');
+ const [changing,setChanging]=useState(false);
+ const command=useRef<(action:'pause'|'resume')=>void>(()=>{});
+ const signature=venues.join(',');
+ const ready=configured&&open&&!occupied&&!!signature;
+ useEffect(()=>{
+  setStatus(null);setError('');setChanging(false);
+  if(!ready)return;
+  let disposed=false,version=0,timer:ReturnType<typeof setTimeout>;
+  async function sync(action:'watch'|'resume'|'pause'){
+   const id=++version;
+   clearTimeout(timer);
+   if(action!=='watch')setChanging(true);
+   try{
+    const x=await api.post<Schedule>(base+'market-schedule',{account_id:account,exchanges:signature.split(','),action});
+    if(disposed||id!==version)return;
+    if(!x||x.account_id!==account||x.live_entry_authorized!==false||x.qualified!==false||
+       x.retention!=='transient_memory_only'||!['running','closed','paused','busy'].includes(x.state)||
+       !Number.isInteger(x.progress)||x.progress<0||x.progress>3||
+       (x.latest!==null&&(x.state!=='running'||!validBatch(x.latest,account,venues,null,Date.now(),true))))
+      throw Error('Could not verify this account’s scan results.');
+    setError('');setStatus(x);onRunning(x.state==='running');
+   }catch(e){
+    if(disposed||id!==version)return;
+    setStatus(null);setError(e instanceof Error?e.message:'Unable to reach the scheduler.');onRunning(false);
+   }finally{
+    if(!disposed&&id===version){setChanging(false);timer=setTimeout(()=>void sync('watch'),6000);}
+   }
+  }
+  command.current=action=>void sync(action);
+  void sync('watch');
+  return ()=>{disposed=true;clearTimeout(timer);onRunning(false);};
+ },[account,signature,ready]);
+ const paused=status?.state==='paused';
+ const snapshot=ready&&status?.latest&&now-status.latest.evaluated_ms<300000?status.latest:null;
+ const note=!configured?'Automatic scans unavailable for this account.':!signature?'Enable NFO or BFO in Exchange Filters.':
+  !open||status?.state==='closed'?'Waiting for a verified market session. Scans start automatically during regular hours.':
+  occupied||status?.state==='busy'?'Waiting for another scan to finish.':error||(!status?'Connecting to Zerodha scheduler…':
+  paused?'Paused for today. Resume to restart.':status.reason?status.reason+' Retry in up to '+status.retry_seconds+' seconds.':
+  status.progress===3?'Scan complete · next scan starts automatically':
+  'Reading '+(status.total?status.total+' instruments':'Kite')+' · '+status.progress+'/3 observations complete');
+ return <section className="pcr-market" aria-label="Kite market overview">
+  <header><strong>Automatic · Zerodha · {venues.join(' + ')}</strong>
+   {ready&&<button type="button" disabled={changing} onClick={()=>command.current(paused?'resume':'pause')}>{paused?'Resume scans':'Pause scans'}</button>}
+  </header>
+  <p role="status">{note}</p>
+  {snapshot&&<p>Last scan · {new Date(snapshot.evaluated_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {snapshot.rows.length} checked · {snapshot.rows.filter(r=>r.state==='incomplete').length} incomplete</p>}
+  <MarketResults {...{open,now,renderCard,snapshot}} empty={ready&&status?.state==='running'&&!status.reason?'Collecting the first three readings…':'No current results.'}/>
+  <small>Scans renew while Extended PCR is selected in the signed-in live book. Pause applies across tabs for today. Results stay in memory only.</small>
  </section>;
 }

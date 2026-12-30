@@ -46,3 +46,42 @@ it('rejects a changed account',async()=>{
  await screen.findByText(/could not be verified/);
  expect(post).toHaveBeenCalledTimes(1);
 });
+function scheduled(open=true){
+ return <PcrMarketBoard account="a" venues={['NFO']} automatic open={open} configured occupied={false}
+  now={Date.now()} renderCard={(c,expired)=>c.symbol+(expired?' expired':' fresh')} onRunning={()=>{}}/>;
+}
+function schedule(latest:ReturnType<typeof batch>|null,state='running'){
+ return {account_id:'a',state,progress:1,total:2,completed:1,reason:null,retry_seconds:0,latest,
+  qualified:false,live_entry_authorized:false,retention:'transient_memory_only'};
+}
+it('starts automatically at open and keeps the latest completed results during refresh',async()=>{
+ vi.useFakeTimers();
+ const latest=batch(3);
+ post.mockResolvedValue(schedule(latest));
+ const ui=render(scheduled(false));
+ expect(post).not.toHaveBeenCalled();
+ await act(async()=>ui.rerender(scheduled()));
+ expect(post.mock.calls[0][1]).toEqual({account_id:'a',exchanges:['NFO'],action:'watch'});
+ expect(screen.getByText('INDEXCE fresh')).toBeTruthy();
+ expect(screen.getByText('XYZPE fresh')).toBeTruthy();
+ await act(async()=>{await vi.advanceTimersByTimeAsync(36000);});
+ ui.rerender(scheduled());
+ expect(screen.getByText('INDEXCE expired')).toBeTruthy();
+ post.mockResolvedValue(schedule(null,'paused'));
+ await act(async()=>fireEvent.click(screen.getByText('Pause scans')));
+ expect(post.mock.calls.at(-1)?.[1].action).toBe('pause');
+ expect(screen.queryByText('INDEXCE expired')).toBeNull();
+ post.mockResolvedValue(schedule(null));
+ await act(async()=>fireEvent.click(screen.getByText('Resume scans')));
+ expect(post.mock.calls.at(-1)?.[1].action).toBe('resume');
+ ui.rerender(scheduled(false));
+ const calls=post.mock.calls.length;
+ await act(async()=>{await vi.advanceTimersByTimeAsync(12000);});
+ expect(post.mock.calls.length).toBe(calls);
+});
+it('rejects foreign or partial automatic results',async()=>{
+ post.mockResolvedValue(schedule({...batch(3),account_id:'b'}));
+ render(scheduled());
+ await screen.findByText(/Could not verify/);
+ expect(screen.queryByText('INDEXCE fresh')).toBeNull();
+});
