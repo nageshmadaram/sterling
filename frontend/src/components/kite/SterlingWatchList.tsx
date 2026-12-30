@@ -305,7 +305,7 @@ export function KiteSearchBar({
             transform: compact ? 'scale(.74)' : undefined, transformOrigin: 'left center',
             pointerEvents: 'none',
           }}><Icons.Search /></span>
-          <input
+          <input className="watchlist-search-field"
             style={compact ? {
               // The shared board's filter input: a bordered box, not an inline field.
               flex: 1, minWidth: 0, height: 22, background: t.bg, color: t.text,

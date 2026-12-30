@@ -280,9 +280,12 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   const priority = useTodaySignalPriority();
   const rowActions = useBoardRowActions({ onOpenChart });
   const commonColumns = useSignalColumns();
-  const [historyDay, setSelectedDay] = useSavedSelection<string>('gamma_move.historyDay', '');
-  // The retained live-history selection must not filter a replay session.
-  const selectedDay = replay || !priority.olderReady ? '' : historyDay;
+  const [historyDay, setSavedHistoryDay] = useSavedSelection<string>('gamma_move.historyDay', '');
+  const [historyRequested, setHistoryRequested] = React.useState(false);
+  const setSelectedDay = (day: string) => { setHistoryRequested(true); setSavedHistoryDay(day); };
+  // Defer remembered/background history, never an explicit operator choice.
+  // Another strategy's slow initial read must not make the date field inert.
+  const selectedDay = replay || (!historyRequested && !priority.olderReady) ? '' : historyDay;
   const snapshot = useGammaMoveSnapshot(
     true,
     selectedDay ? 0 : 3000,
@@ -300,7 +303,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
     if (arm.isPending) return;
     if (await confirmEntry(gammaEntryReview(sig, simBook))) arm.mutate(sig.id);
   };
-  const history = useGammaMoveHistory(!replay && priority.olderReady, 60, 500);
+  const history = useGammaMoveHistory(!replay && (priority.olderReady || historyRequested), 60, 500);
 
   const data = snapshot.data;
   const bootstrapDayRef = React.useRef<string | null>(null);
@@ -336,7 +339,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   React.useEffect(() => {
     if (
       replay
-      || !priority.olderReady
+      || (!historyRequested && !priority.olderReady)
       || !selectedDay
       || !data?.historical
       || data.recorded
@@ -348,7 +351,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
     loadedHistoricalDayRef.current = selectedDay;
     historicalLoad.mutate({ day: selectedDay });
   }, [
-    selectedDay,
+    selectedDay, historyRequested, priority.olderReady,
     data?.historical,
     data?.is_trading_day,
     data?.recorded,
