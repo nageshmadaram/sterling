@@ -475,3 +475,27 @@ def test_closed_option_volume_preserves_numeric_measurements(volume):
     bars = replay._historical_option_bars([_row(ts, volume=volume)], 1,
                                          replay._clock_ms(DAY, "09:16"))
     assert len(bars) == 1 and bars[0].volume == float(volume)
+
+@pytest.mark.asyncio
+async def test_missing_build_aggregate_recovers_only_from_complete_minute_tape(monkeypatch):
+    start=datetime(2026,10,5,9,20,tzinfo=IST)
+    async def historical(client,pacer,token,interval,frm,to,oi):
+        assert token==222 and oi
+        return [] if interval=='5minute' else [_row(start+timedelta(minutes=i),oi=1000-i) for i in range(5)]
+    monkeypatch.setattr(replay,'_historical',historical)
+    errors=[]
+    result=await replay._historical_contract_quote(object(),object(),{'instrument_token':222,'instrument_type':'CE'},DAY,replay._clock_ms(DAY,'09:25'),errors)
+    assert result['oi']==996 and result['ltp']==100 and errors==[]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('problem',['gap','missing_oi','future_only'])
+async def test_build_minute_recovery_cannot_fill_or_look_ahead(monkeypatch,problem):
+    start=datetime(2026,10,5,9,20,tzinfo=IST)
+    rows=[_row(start+timedelta(minutes=i)) for i in range(5)]
+    if problem=='gap':rows.pop(2)
+    if problem=='missing_oi':rows[2][6]=None
+    if problem=='future_only':rows=[_row(start+timedelta(minutes=i+5)) for i in range(5)]
+    async def historical(client,pacer,token,interval,frm,to,oi):return [] if interval=='5minute' else rows
+    monkeypatch.setattr(replay,'_historical',historical);errors=[]
+    assert await replay._historical_contract_quote(object(),object(),{'instrument_token':222},DAY,replay._clock_ms(DAY,'09:25'),errors) is None
+    assert 'BUILD_OBSERVATION_UNAVAILABLE' in str(errors[0])

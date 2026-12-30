@@ -410,19 +410,44 @@ export function useUpdateGammaMove() {
   });
 }
 
+type GammaReplayJob = {
+  job_id?: string; day: string;
+  state: 'queued' | 'running' | 'complete' | 'partial' | 'failed' | 'interrupted';
+  message?: string;
+};
+
+/** Rebuild outside the HTTP request window; each status read stays bounded. */
+export async function loadGammaHistoricalDay(day: string, force = false): Promise<GammaMoveSnapshot> {
+  const response = await api.post<GammaMoveSnapshot | GammaReplayJob>(
+    `${BASE}/history/replay`, { day, force, background: true },
+  );
+  if (!('state' in response)) return response;
+  let job = response;
+  const deadline = Date.now() + 30 * 60_000;
+  while (job.state === 'queued' || job.state === 'running') {
+    if (Date.now() >= deadline) throw new Error('History is still loading on the server. Reopen this day to check its status.');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    job = await api.get<GammaReplayJob>(`${BASE}/history/replay/status?day=${encodeURIComponent(day)}&job_id=${encodeURIComponent(response.job_id || '')}`);
+  }
+  if (job.state === 'failed' || job.state === 'interrupted') {
+    throw new Error(job.message || 'History loading was interrupted. Retry the selected day.');
+  }
+  return api.get<GammaMoveSnapshot>(`${BASE}/snapshot?day=${encodeURIComponent(day)}`);
+}
+
 export function useLoadGammaMoveHistoricalDay() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ day, force = false }: { day: string; force?: boolean }) =>
-      api.post<GammaMoveSnapshot>(`${BASE}/history/replay`, { day, force }),
+      loadGammaHistoricalDay(day, force),
     onSuccess: (snapshot) => {
       qc.setQueryData([...SNAPSHOT_KEY, snapshot.day], snapshot);
       qc.invalidateQueries({ queryKey: SNAPSHOT_KEY });
       qc.invalidateQueries({ queryKey: HISTORY_KEY });
       notifyOrder({
         context: 'history', kind: 'info',
-        title: 'Gamma day rebuilt',
-        message: `${snapshot.day}: ${snapshot.candidates.length} watch/signal row(s) loaded.`,
+        title: snapshot.replay?.complete === false ? 'Gamma history partially loaded' : 'Gamma day rebuilt',
+        message: `${snapshot.day}: ${snapshot.candidates.length} saved rows. ${snapshot.replay?.complete === false ? 'Coverage is incomplete; historical rows remain read-only.' : 'History loaded.'}`,
       });
     },
     onError: (err: any) => notifyOrder({
@@ -443,8 +468,9 @@ export function useBackfillGammaMoveHistory() {
       const failed: Array<{ day: string; error: string }> = [];
       for (const day of unique) {
         try {
-          await api.post<GammaMoveSnapshot>(`${BASE}/history/replay`, { day, force: false });
-          completed.push(day);
+          const result = await loadGammaHistoricalDay(day);
+          if (result.replay?.complete === false) failed.push({ day, error: result.coverage?.[0] || 'Historical coverage is incomplete.' });
+          else completed.push(day);
         } catch (err: any) {
           failed.push({ day, error: err?.message || 'historical load failed' });
         }

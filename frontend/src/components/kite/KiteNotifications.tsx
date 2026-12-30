@@ -61,7 +61,7 @@ function OrderToast({ n }: { n: KiteNotif }) {
   }, [n.id, needsReview, dismiss]);
   const time = new Date(n.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return (
-    <Toast className="kite-notice kite-notification-toast" data-kind={n.kind} tone={TONE[n.kind] ?? 'info'}
+    <Toast className="kite-notice kite-notification-toast" data-kind={n.kind} data-context={n.context} tone={TONE[n.kind] ?? 'info'}
       title={n.title} onDismiss={() => dismiss(n.id)} dismissLabel={`Dismiss ${n.title} notification`}
       meta={n.orderId ? `${time} · Order ${n.orderId}` : time}
       actions={history ? undefined : <Button variant="tertiary" size="compact"

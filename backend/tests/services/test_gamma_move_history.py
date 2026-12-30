@@ -368,3 +368,31 @@ def test_null_and_nonfinite_stored_history_are_unavailable(monkeypatch, raw):
     values["gamma_unwind_history:operator:2026-10-10"] = raw
     with pytest.raises(gamma_move_history.HistoryUnavailableError):
         gamma_move_history.read_day("operator", "2026-10-10")
+
+
+def test_retry_preserves_previous_reconstruction_before_replacing_board(monkeypatch):
+    import json
+    values=_store(monkeypatch)
+    first={'day':'2026-12-28','complete':False,'signals':[{'id':'earlier'}],
+           'watchlist':[],'coverage':['first gap'],'issue':'incomplete'}
+    gamma_move_history.record_replay('preserve-owner',first)
+    gamma_move_history.record_replay('preserve-owner',{**first,'signals':[],'coverage':['second gap']})
+    archived=[json.loads(value) for key,value in values.items() if key.startswith('gamma_unwind_history_attempt:preserve-owner:2026-12-28:')]
+    assert len(archived)==1 and archived[0]['signals']==[{'id':'earlier'}]
+    assert gamma_move_history.read_day('preserve-owner','2026-12-28')['signals']==[]
+
+
+def test_retry_cannot_replace_history_when_preserving_previous_attempt_fails(monkeypatch):
+    from app.services import db
+    values=_store(monkeypatch)
+    first={'day':'2026-12-28','complete':False,'signals':[{'id':'earlier'}],
+           'watchlist':[],'coverage':[],'issue':''}
+    gamma_move_history.record_replay('preserve-owner',first)
+    original=db.set_config_strict
+    def save(key,value):
+        if key.startswith('gamma_unwind_history_attempt:'):raise OSError('disk full')
+        return original(key,value)
+    monkeypatch.setattr(db,'set_config_strict',save)
+    with pytest.raises(OSError,match='disk full'):
+        gamma_move_history.record_replay('preserve-owner',{**first,'signals':[]})
+    assert gamma_move_history.read_day('preserve-owner','2026-12-28')['signals']==[{'id':'earlier'}]

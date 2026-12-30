@@ -2,6 +2,8 @@
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.responses import JSONResponse
+from app.core.async_work import run_blocking
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.auth import UserContext, get_current_user
@@ -110,7 +112,7 @@ async def gamma_move_history(
         raise HTTPException(status_code=401, detail="authenticated user is required")
     from app.services import gamma_move_history as history
     try:
-        return history.signal_ledger(uid, days=days, limit=limit)
+        return await run_blocking(history.signal_ledger, uid, days=days, limit=limit)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -147,7 +149,7 @@ async def gamma_move_snapshot(
 async def gamma_move_history_replay(
     body: dict = Body(...),
     user: UserContext = Depends(get_current_user),
-) -> dict:
+):
     """Load one past trading day from the finest broker history available."""
     from datetime import date as _date
 
@@ -172,7 +174,7 @@ async def gamma_move_history_replay(
 
     force = bool(dict(body).get("force"))
     from app.services import gamma_move_history
-    existing = gamma_move_history.read_day(uid, selected)
+    existing = await run_blocking(gamma_move_history.read_day, uid, selected)
     if (
         existing is not None
         and existing.get("source") == "live_recorded"
@@ -186,6 +188,14 @@ async def gamma_move_history_replay(
     ):
         return await snapshot(uid, day=selected)
 
+    if dict(body).get("background") is True:
+        from app.services.gamma_move_replay_jobs import start, ReplayQueueFull
+        try:
+            job = start(uid, selected, get_config(uid))
+        except ReplayQueueFull as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        return JSONResponse(status_code=202, content=job)
+
     from app.services.gamma_move_historical import replay_day
     try:
         result = await replay_day(uid, selected, get_config(uid))
@@ -194,8 +204,25 @@ async def gamma_move_history_replay(
             status_code=502,
             detail=f"Gamma-Unwind historical signal load failed: {exc}",
         ) from exc
-    gamma_move_history.record_replay(uid, result)
+    await run_blocking(gamma_move_history.record_replay, uid, result)
     return await snapshot(uid, day=selected)
+
+
+@router.get("/gamma-move/history/replay/status")
+async def gamma_move_history_replay_status(
+    day: str, job_id: Optional[str] = None,
+    user: UserContext = Depends(get_current_user),
+) -> dict:
+    from datetime import date as _date
+    uid = getattr(user, "user_id", None) or getattr(user, "uid", None)
+    if not uid:
+        raise HTTPException(status_code=401, detail="authenticated user is required")
+    try:
+        selected = _date.fromisoformat(day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="day must be YYYY-MM-DD") from exc
+    from app.services.gamma_move_replay_jobs import status
+    return status(uid, selected, job_id)
 
 
 @router.post("/gamma-move/scan")
