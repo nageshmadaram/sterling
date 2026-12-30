@@ -243,8 +243,16 @@ async def _run(j,plans,read,check):
         j.ended_ms=now_ms()
 
 
+def running(owner):
+    job = _jobs.get(owner)
+    return job is not None and job.ended_ms is None
+
+
 def check_start(owner):
     """Reject active jobs and cooldown before any expensive broker discovery."""
+    from app.services.scan_scheduler import scheduler
+    if scheduler.occupied(("kite", owner)):
+        raise store.ResearchError("Pause the automatic market board before starting a separate scan")
     prune()
     old=_jobs.get(owner)
     if old is not None and old.ended_ms is None:

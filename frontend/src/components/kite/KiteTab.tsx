@@ -31,6 +31,7 @@ import type { BoardSignal } from './board/boardTypes';
 import { EngineTerminal } from './EngineTerminal';
 import { formatInstrument } from '../../lib/instrument';
 import { KiteTicker } from './KiteTicker';
+import {usePcrSchedule} from '../../features/options-intelligence/usePcrSchedule';
 import { useKiteAutoSession, useKiteStatus } from '../../hooks/useKite';
 const OrderWindow = lazy(() => import('./OrderWindow').then(m => ({ default: m.OrderWindow })));
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
@@ -200,6 +201,7 @@ export function KiteTab() {
   const basketCount = useKiteBasketStore((s) => s.entries.length);
   const { data: kiteStatus, isLoading: kiteStatusLoading } = useKiteStatus();
   useKiteAutoSession();
+  usePcrSchedule(kiteStatus?.account_id??'',pcrVersion==='extended'&&kiteStatus?.connected===true);
 
   useEffect(() => {
     if (!userNavigatedRef.current && preferredSection && canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options) && preferredSection !== nav) {

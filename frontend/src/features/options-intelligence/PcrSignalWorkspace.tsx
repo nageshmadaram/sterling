@@ -15,7 +15,7 @@ import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
-type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
+type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_auto?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
  return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
@@ -96,11 +96,11 @@ export function PcrSignalWorkspace({account}:{account:string}){
   </div>
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
     <PcrMarketBoard key={JSON.stringify([account,venues])} account={account} venues={venues}
-      configured={status.data.board_configured===true}
+      automatic={status.data.board_auto===true} configured={status.data.board_configured===true}
       open={venues.length>0&&venues.every(v=>status.data?.board_open?.includes(v))}
       occupied={busy||job?.state==='running'||manual} now={clock} onRunning={setBatch}
       renderCard={(card,expired)=><SignalCard card={card} now={clock} historical={expired}/>}/>}
-  <div className="pcr-feed-status"><p role="status">{message}</p>
+  <div className="pcr-feed-status">{!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>
     <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned{(job?.planned_sweeps??1)>1?' · '+(job?.completed_sweeps??0)+'/'+job?.planned_sweeps+' sweeps · '+(job?.completed_evaluations??0)+' evaluations':''}{job?.history_retention_enabled===true?' · '+(job.saved_history_count??0)+' saved to history':''}</p>
@@ -108,8 +108,8 @@ export function PcrSignalWorkspace({account}:{account:string}){
    </details>
   </div>
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
-    <details className="pcr-feed-controls" key={horizon} open={manual} onToggle={e=>setManual(e.currentTarget.open)}>
-     <summary>Single-symbol research</summary>
+    <details className="pcr-feed-controls" key={horizon} open={manual} onToggle={e=>{if(batch&&status.data?.board_auto){e.currentTarget.open=false;return;}setManual(e.currentTarget.open);}}>
+     <summary>{batch&&status.data?.board_auto?'Pause automatic scans for single-symbol research':'Single-symbol research'}</summary>
      {manual&&<KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={batch||job?.state==='running'||busy}/>}
     </details>}
   {status.data&&!status.isError&&horizon==='Scalp'&&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}

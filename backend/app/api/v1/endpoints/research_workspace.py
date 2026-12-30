@@ -1339,9 +1339,9 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except LookupError:
         market="unknown"
     from app.services import pcr_market_board as board
-    board_configured=False
+    board_configured=board_auto=False
     try:
-        board.permission(user.user_id,account_id)
+        board_auto=board.permission(user.user_id,account_id).get("auto_board") is True
         board_configured=True
     except store.ResearchError:
         pass
@@ -1379,7 +1379,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except store.ResearchError:
         pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"board_configured":board_configured,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
+            "scanner_configured":configured,"board_configured":board_configured,"board_auto":board_auto,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
@@ -1437,6 +1437,7 @@ def _background_research_check(request,user,account_id):
                 or account is None or account[0]!=1 or account[1]!=0 or not account[2]):
             raise store.ResearchError("Persisted research session or account authorization changed")
     check.write_guard=write_guard
+    check.session_version=version
     check.session_expires_ms=expires*1000
     return check
 
@@ -1656,7 +1657,11 @@ class PcrBoardRead(PcrAutomaticStart):
 
 @router.post("/pcr/market-board")
 async def pcr_market_board(body:PcrBoardRead,request:Request,user:UserContext=Depends(get_current_user)):
-    """One bounded sample on each explicit foreground request. Never schedules reads."""
+    check = _background_research_check(request,user,body.account_id)
+    return await _board_sample(body,user,check,request.is_disconnected)
+
+
+async def _board_sample(body, user, session_check, disconnected):
     from app.services import pcr_market_board as board, pcr_foreground_monitor as monitor
     from app.services.pcr_provider import Scope as ProviderScope, KiteResearchProvider
     from app.api.v1.endpoints.kite import _run
@@ -1672,14 +1677,13 @@ async def pcr_market_board(body:PcrBoardRead,request:Request,user:UserContext=De
             or not params["cost_rupees"]<stop<=params["loss_budget"]):
         raise HTTPException(422,"Reviewed stop must exceed costs and fit the loss budget.")
     venues=tuple(sorted(set(body.exchanges)))
-    session_check=_background_research_check(request,user,account)
     scope=ProviderScope("kite",owner,account)
 
     async def check(bound):
         await session_check()
         if bound!=scope or safe(lambda:board.permission(owner,account))!=grant:
             raise HTTPException(403,"Research permissions changed")
-        if await request.is_disconnected():
+        if await disconnected():
             raise HTTPException(409,"Board closed")
         if not all(board.allowed(int(time.time()*1000),v) for v in venues):
             raise HTTPException(409,"Regular verified derivatives session required")
@@ -1727,3 +1731,115 @@ async def pcr_market_board(body:PcrBoardRead,request:Request,user:UserContext=De
             monitor.close(owner,account,identity)
         if lease is not None:
             await run_in_threadpool(lambda:store.cancel_record(owner,account,lease))
+
+
+class BoardSchedule(PcrAutomaticStart):
+    exchanges: list[Literal["NFO", "BFO"]] = Field(max_length=2)
+    action: Literal["watch", "heartbeat", "pause", "resume"] = "watch"
+
+
+_board_pauses = {}
+
+
+def _board_failure(exc):
+    code = getattr(exc, "status_code", None)
+    return {
+        401: "Reconnect Zerodha Kite.",
+        403: "Check your signed-in session and research permissions.",
+        409: "Session, observation window or broker connection changed.",
+        422: "Check current contracts, permissions or another active monitor.",
+        429: "Broker or research scan busy.",
+        503: "Kite data or research storage temporarily unavailable.",
+    }.get(code, "Market read failed. No partial signals published.")
+
+
+async def _scheduled_board_sweep(lane, user, account, venues, grant, session, generation):
+    from app.services import pcr_foreground_monitor as monitor, pcr_market_board as board
+    from app.services.pcr_scan_schedule import INTERVAL_SECONDS
+    owner = user.user_id
+    body = PcrBoardRead(account_id=account, exchanges=list(venues))
+
+    async def guard():
+        await (lane.authorize or session)()
+        active = accounts.get_active(owner)
+        if (not lane.active() or active is None or accounts._client_identity(active) != generation
+                or safe(lambda: board.permission(owner, account)) != grant):
+            raise HTTPException(403, "Scheduled research authorization changed")
+
+    async def disconnected():
+        return not lane.active()
+
+    try:
+        for cycle in (1, 2, 3):
+            if cycle > 1 and not await lane.wait(INTERVAL_SECONDS):
+                return None
+            await guard()
+            batch = await _board_sample(body, user, guard, disconnected)
+            body.monitor_id = batch["monitor_id"]
+            if batch["cycle"] != cycle:
+                raise HTTPException(409, "Unexpected sample sequence")
+            lane.progress = cycle
+            lane.total = len(batch["rows"])
+            if cycle == 3:
+                return batch
+            del batch
+    finally:
+        if body.monitor_id:
+            monitor.close(owner, account, body.monitor_id)
+
+
+@router.post("/pcr/market-schedule")
+async def pcr_market_schedule(body: BoardSchedule, request: Request,
+                              user: UserContext = Depends(get_current_user)):
+    """Renew a transient read-only lane. No request or bearer token enters the job."""
+    from app.services import pcr_market_board as board, pcr_automatic_scan as automatic
+    from app.services.scan_scheduler import scheduler
+    owner, account = user.user_id, body.account_id
+    owned(user, account)
+    key = ("kite", owner, account, "extended-pcr")
+    session = _background_research_check(request, user, account)
+    await session()
+    now = int(time.time() * 1000)
+    venues = tuple(sorted(set(body.exchanges)))
+    grant = safe(lambda: board.permission(owner, account))
+    if grant.get("auto_board") is not True:
+        raise HTTPException(403, "Automatic board access is not enabled")
+    result = dict(account_id=account, live_entry_authorized=False, qualified=False,
+                  retention="transient_memory_only", progress=0, total=0, completed=0,
+                  latest=None, reason=None, retry_seconds=0)
+    day = datetime.now(store.IST).date()
+    if body.action == "pause":
+        _board_pauses[key] = day
+        scheduler.stop(key)
+    if body.action == "resume" or _board_pauses.get(key) != day:
+        _board_pauses.pop(key, None)
+    if key in _board_pauses:
+        return dict(result, state="paused")
+    if not venues or not all(board.allowed(now, v) for v in venues):
+        scheduler.stop(key)
+        return dict(result, state="closed")
+    active = accounts.get_active(owner)
+    if active is None or active.id != account:
+        raise HTTPException(403, "Active account changed")
+    generation = accounts._client_identity(active)
+    if automatic.running(owner):
+        scheduler.stop(key)
+        return dict(result, state="busy")
+    lease = min(180, (min(session.session_expires_ms, grant["valid_until_ms"]) - now) / 1000)
+    if lease <= 0:
+        raise HTTPException(403, "Refresh your session")
+
+    async def sweep(lane):
+        return await _scheduled_board_sweep(lane, user, account, venues, grant, session, generation)
+
+    scope = (venues, day, generation, session.session_version, user.role, grant)
+    lane = scheduler.ensure(key, scope, sweep, lease=lease, interval=35, describe=_board_failure, authorize=session)
+    if not lane:
+        return dict(result, state="busy")
+    result.update(state="running", progress=lane.progress, total=lane.total, completed=lane.completed,
+                  reason=lane.reason, retry_seconds=max(0, int(lane.retry_at-time.monotonic()+.99)))
+    latest = lane.latest
+    if (body.action != "heartbeat" and latest is not None
+            and 0 <= now - latest["evaluated_ms"] < 300000):
+        result["latest"] = latest
+    return result
