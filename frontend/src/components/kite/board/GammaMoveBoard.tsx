@@ -589,7 +589,9 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
 
       {historicalView && <p role="status" style={note}>Historical · read-only · {selectedDay || data?.day || 'Session'}</p>}
       {partialHistory && <p role="status" className="gamma-partial-history" style={{...note,color:WARN_INK}}>
-        Partial history. Some contract data is unavailable; saved rows remain read-only.
+        {data?.replay?.retained_observations
+          ? 'Showing saved observations. The latest rebuild was incomplete; trading stays disabled.'
+          : 'Partial history. Some contract data is unavailable; saved rows remain read-only.'}
       </p>}
       {data?.scan?.issue && (studio ?
         <div role="alert" data-testid="gamma-scan-issue" className="gamma-coverage-notice">
@@ -619,7 +621,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         <p style={{ ...note, color: k.red }}>Entry failed: {(arm.error as Error).message}</p>
       )}
 
-      {signals.length === 0 && blockers.length > 0 && (
+      {signals.length === 0 && blockers.length > 0 && !(studio && data?.scan?.issue) && (
         <ul style={{ ...note, paddingLeft: 26 }}>
           {blockers.map((b) => <li key={b}>{b}</li>)}
         </ul>

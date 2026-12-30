@@ -478,3 +478,16 @@ def test_background_history_start_returns_promptly_and_status_is_owner_scoped(cl
     assert response.status_code==202 and response.json()['state']=='queued'
     result=client.get('/config/gamma-move/history/replay/status?day=2026-10-01&job_id=opaque-job')
     assert result.status_code==200 and result.json()['state']=='partial'
+
+
+def test_restored_observations_match_selected_day_counts_without_writing_index(client,monkeypatch):
+    from app.services import gamma_move_history as history
+    row={'day':'2026-10-01','source':'historical_replay','watchlist':[],'signals':[{'id':'saved','tier':'ENTRY'}],
+         'replay':{'complete':False,'retained_observations':True},'coverage':['retained'],'scan':{},'issue':'latest recovery failed'}
+    monkeypatch.setattr(history,'read_day',lambda *args:row)
+    monkeypatch.setattr(history,'list_days',lambda *args,**kwargs:[{'day':'2026-10-01','signals':0,'watches':0,'source':'available_replay'}])
+    result=client.get('/config/gamma-move/snapshot?day=2026-10-01')
+    assert result.status_code==200,result.text
+    view=result.json();day=next(d for d in view['history_days'] if d['day']=='2026-10-01')
+    assert day['signals']==1 and day['entry']==1
+    assert view['replay']['complete'] is False and view['historical'] is True

@@ -325,7 +325,7 @@ export interface GammaMoveSnapshot {
   historical: boolean;
   recorded: boolean;
   source: 'live_recorded' | 'historical_replay' | 'available_replay' | 'live';
-  replay: { resolution?: string; complete?: boolean };
+  replay: { resolution?: string; complete?: boolean; retained_observations?: boolean };
   coverage: string[];
   replay_available: boolean;
   is_trading_day: boolean;
