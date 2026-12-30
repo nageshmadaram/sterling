@@ -1,0 +1,132 @@
+from datetime import date,datetime
+from types import SimpleNamespace
+import pytest
+from app.services import pcr_market_board as board
+from app.engines.pcr.sampled_replay import ReplayError
+
+T=int(datetime.fromisoformat('2026-11-17T10:00:00+05:30').timestamp()*1000)
+EXP='2026-11-26'
+
+
+def family(side):
+    pairs=[(k,[(kind,f'X{k}{kind}',2*i+j+1,50,.05) for j,kind in enumerate(('CE','PE'))])
+           for i,k in enumerate((95,100,105))]
+    item={'spot':'NSE:X','token':42,'row':dict(exchange='NFO',underlying='X',expiry=EXP,
+        instrument_class='stock' if side=='call' else 'index'),'selected':pairs,'frames':[]}
+    for i in range(3):
+        t=T-35000*(2-i)
+        stamp=datetime.fromtimestamp(t/1000,board.store.IST).isoformat()
+        data={'NSE:X':dict(timestamp=stamp,instrument_token=42,last_price=97+i if side=='call' else 103-i)}
+        for k,legs in pairs:
+            for kind,name,token,_,_ in legs:
+                up=(kind=='CE')==(side=='call')
+                bid=8+max(0,100-k if kind=='CE' else k-100)
+                data['NFO:'+name]=dict(timestamp=stamp,instrument_token=token,
+                    last_price=8+i if up else 8-i,oi=100-i*10 if up else 100+i*10,
+                    depth={'buy':[dict(price=bid,quantity=50,orders=1)],
+                           'sell':[dict(price=bid+.2,quantity=50,orders=1)]})
+        item['frames'].append(board.frame(item,data,t))
+    return item
+
+
+@pytest.mark.parametrize('side',['call','put'])
+def test_decision_and_missing_family(side):
+    p=SimpleNamespace(expiry=EXP,expiry_ms=T+9*86400000,scenario_seconds=60,annual_rate=0.,
+        lots=1,cost_rupees=10.,target_rupees=50.,loss_budget=2000.,max_spread_points=2.,
+        max_skew_ms=2000,up_bps=4000.,down_bps=-4000.,iv_shift_pp=0.,min_spot_bps=10.,
+        min_imbalance=.1,planning_stop_rupees=None)
+    item=family(side)
+    missing=dict(row=dict(item['row'],underlying='Z'),failure='Missing quote')
+    data=dict(items=[item,missing])
+    plans={('NFO',k):p for k in ('X','Z')}
+    assert board.results(data,plans,2,T)[0]['card'] is None
+    row,other=board.results(data,plans,3,T)
+    assert row['state']=='candidate',row
+    assert row['card']['side']==side
+    assert other['state']=='incomplete' and other['card'] is None
+    assert board.results(data,plans,3,T+31000)[0]['state']=='incomplete'
+
+
+def test_scope_and_calendar(monkeypatch):
+    monkeypatch.delenv(board.universe.ENV,raising=False)
+    with pytest.raises(board.store.ResearchError):
+        board.permission('o','a')
+    assert board.regular(date(2027,1,5),'NFO')
+    assert not board.regular(date(2027,1,26),'NFO')
+    assert not board.regular(date(2028,1,4),'BFO')
+    with pytest.raises(ReplayError):
+        board.quote({'s':{'instrument_token':7,'last_price':20}},'s',6,T)
+
+
+@pytest.mark.asyncio
+async def test_three_account_bound_calls_and_revocation(monkeypatch):
+    from app.api.v1.endpoints import research_workspace as api,kite
+    from app.services import pcr_foreground_monitor as monitor
+    from fastapi import HTTPException
+    from unittest.mock import AsyncMock
+    import json
+    cfg=dict(owner='o',account='a',classes=['index','stock'],include_all_listed_stocks=True,
+        extended_allowed=True,transient_allowed=True,allow_full_sweep=True,valid_until_ms=4102444700000,
+        evidence_id='fixture',page_size=4,assumptions=dict(lots=1,cost_rupees=10.,target_rupees=50.,
+        loss_budget=2000.,max_spread_points=2.,annual_rate=0.,scenario_seconds=60,max_skew_ms=2000,
+        up_bps=4000.,down_bps=-4000.,iv_shift_pp=0.,min_spot_bps=10.,min_imbalance=.1,forward_method='parity'))
+    user=SimpleNamespace(user_id='o')
+    req=SimpleNamespace(is_disconnected=AsyncMock(return_value=False))
+    monkeypatch.setattr(api,'owned',lambda *a:None)
+    monkeypatch.setattr(api,'_background_research_check',lambda *a:AsyncMock())
+    monkeypatch.setattr(monitor,'_sessions',{})
+    monkeypatch.setattr(monitor,'MIN_INTERVAL_MS',0)
+    monkeypatch.setattr(api.store,'begin_record',lambda *a:'lease')
+    monkeypatch.setattr(api.store,'cancel_record',lambda *a:None)
+    monkeypatch.setattr(board,'allowed',lambda *a:True)
+    monkeypatch.setenv(board.universe.ENV,json.dumps([cfg]))
+    async def execute(user,fn,expected_account_id):
+        assert expected_account_id=='a'
+        return await fn(None)
+    monkeypatch.setattr(kite,'_run',execute)
+    x=family('call')
+    x['row']['expiry_ms']=T+9*86400000
+    basket=dict(items=[x],date=api.datetime.now(api.store.IST).date().isoformat(),excluded=[],universe_id='e'*64)
+    monkeypatch.setattr(board,'acquire',AsyncMock(return_value=basket))
+    monkeypatch.setattr(api,'time',SimpleNamespace(time=lambda:T/1000))
+    body=api.PcrBoardRead(account_id='a',exchanges=['NFO'])
+    for i in (1,2,3):
+        out=await api.pcr_market_board(body,req,user)
+        assert out['cycle']==i
+        assert out['live_entry_authorized'] is False
+        body.monitor_id=out['monitor_id']
+    assert out['rows'][0]['state']=='candidate'
+    assert not monitor._sessions
+    monkeypatch.delenv(board.universe.ENV)
+    with pytest.raises(HTTPException):
+        await api.pcr_market_board(body,req,user)
+    assert board.acquire.await_count==3
+
+
+@pytest.mark.asyncio
+async def test_bulk_quote_batches_keep_each_pair_with_its_spot(monkeypatch):
+    from app.services.pcr_provider import Scope,Payload
+    from unittest.mock import AsyncMock
+    from copy import deepcopy
+    calls=[]
+    items=[]
+    for n in range(220):
+        item=deepcopy(family('call'))
+        item.update(spot='NSE:X'+str(n),frames=[])
+        for _,legs in item['selected']:
+            legs[:]=[(kind,str(n)+name,token,lot,tick) for kind,name,token,lot,tick in legs]
+        items.append(item)
+    class Reader:
+        scope=Scope('kite','operator','account')
+        async def quote(self,keys):
+            assert len(keys)<=180 and len(keys)==len(set(keys))
+            calls.append(keys)
+            return Payload(self.scope,'quote',dict.fromkeys(keys))
+    monkeypatch.setattr(board.asyncio,'sleep',AsyncMock())
+    def check(item,quotes,now):
+        assert set(board.contracts(item))<=quotes.keys()
+        return {}
+    monkeypatch.setattr(board,'frame',check)
+    await board.acquire(Reader(),['NFO'],dict(items=items))
+    assert len(calls)==9
+    assert all(len(x['frames'])==1 for x in items)

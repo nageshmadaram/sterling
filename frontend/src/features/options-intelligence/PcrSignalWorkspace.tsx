@@ -1,3 +1,4 @@
+import {PcrMarketBoard} from './PcrMarketBoard';
 import {KiteResearchMonitor} from './KiteResearchMonitor';
 import {useEditionStore} from '../../studio/editionStore';
 import {useEffect,useState,useRef} from 'react';
@@ -14,7 +15,7 @@ import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
-type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
+type Status={account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
  return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
@@ -37,9 +38,11 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
 export function PcrSignalWorkspace({account}:{account:string}){
  const studio=useEditionStore(s=>s.pref.edition==='studio');
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
+ const [batch,setBatch]=useState(false),[manual,setManual]=useState(false);
  const [archiveRevision,setArchiveRevision]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false),alive=useRef(true);
  const exchanges=useKiteExchanges();
+ const venues=(['NFO','BFO'] as const).filter(v=>exchanges.includes(v));
  const both=exchanges.includes('NFO')&&exchanges.includes('BFO');
  useEffect(()=>{alive.current=true;const update=()=>setClock(Date.now());const timer=setInterval(update,1000);window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);return()=>{alive.current=false;clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update);};},[]);
  const status=useQuery({queryKey:['pcr-signal-status',account],queryFn:async()=>{
@@ -89,17 +92,26 @@ export function PcrSignalWorkspace({account}:{account:string}){
  const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No automatic plan configured for this view.';
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
   <h2 className="pcr-screen-reader">PCR Signals</h2>
-  <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>{h}</button>)}</nav>
+  <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>{if(h!==horizon){setManual(false);setHorizon(h);}}}>{h}</button>)}</nav>
   </div>
+  {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
+    <PcrMarketBoard key={JSON.stringify([account,venues])} account={account} venues={venues}
+      configured={status.data.board_configured===true}
+      open={venues.length>0&&venues.every(v=>status.data?.board_open?.includes(v))}
+      occupied={busy||job?.state==='running'||manual} now={clock} onRunning={setBatch}
+      renderCard={(card,expired)=><SignalCard card={card} now={clock} historical={expired}/>}/>}
   <div className="pcr-feed-status"><p role="status">{message}</p>
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>
     <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned{(job?.planned_sweeps??1)>1?' · '+(job?.completed_sweeps??0)+'/'+job?.planned_sweeps+' sweeps · '+(job?.completed_evaluations??0)+' evaluations':''}{job?.history_retention_enabled===true?' · '+(job.saved_history_count??0)+' saved to history':''}</p>
-    {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}{rollingReady&&<button type="button" disabled={busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('repeat')}>Repeat approved intraday · {status.data?.approved_rolling_sweeps} sweeps</button>}</div>}
+    {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={batch||manual||!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={batch||manual||!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}{rollingReady&&<button type="button" disabled={batch||manual||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('repeat')}>Repeat approved intraday · {status.data?.approved_rolling_sweeps} sweeps</button>}</div>}
    </details>
   </div>
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
-    <KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={job?.state==='running'||busy}/>}
+    <details className="pcr-feed-controls" key={horizon} open={manual} onToggle={e=>setManual(e.currentTarget.open)}>
+     <summary>Single-symbol research</summary>
+     {manual&&<KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={batch||job?.state==='running'||busy}/>}
+    </details>}
   {status.data&&!status.isError&&horizon==='Scalp'&&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
   {status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>No approved {horizon} scan for this account. Only saved results can appear.</p>}
   {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}

@@ -50,3 +50,13 @@
 .kite-pcr-monitor .pcr-coverage summary{padding:10px 0;cursor:pointer}
 .kite-pcr-gates{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0}
 .kite-pcr-gates li{display:grid;gap:5px;padding:8px;border-left:3px solid var(--k-border,currentColor)}
+
+.pcr-market{display:grid;gap:10px;min-width:0;font-size:13px}
+.pcr-market header,.pcr-market h3{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0}
+.pcr-market header button{min-height:42px;padding:0 14px;border-radius:8px;background:var(--k-blue,#245cba);color:white;border:0;font:inherit;font-weight:600}
+.pcr-market header button:disabled{opacity:.55}
+.pcr-market-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.pcr-market-columns>section{border:1px solid var(--k-border,var(--sdl-border-default));border-radius:10px;padding:14px;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.pcr-market h3 small{font-weight:400}
+.pcr-market details>p{padding:6px 0}
+.pcr-market summary{cursor:pointer}

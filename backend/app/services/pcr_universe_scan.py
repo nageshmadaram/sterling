@@ -72,10 +72,10 @@ def _label(x):
     return isinstance(x,str) and bool(re.fullmatch(r"[A-Z0-9 .&_/-]{1,50}",x))
 
 
-def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_listed_stocks=False):
+def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_listed_stocks=False,board=None):
     if type(include_all_listed_stocks) is not bool:
         raise store.ResearchError("Explicit stock universe policy required")
-    if type(today) is not date or not calendar.calendar_covers(today):
+    if type(today) is not date or not (calendar.calendar_covers(today) or board is not None and board.covers(today)):
         raise store.ResearchError("Verified current calendar unavailable")
     if set(masters)!={"NSE","NFO","BSE","BFO"} or any(not isinstance(v,list) or not v for v in masters.values()):
         raise store.ResearchError("Four authenticated Indian instrument masters required")
@@ -111,6 +111,12 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_li
         matches=[r for r in cash.get((spot_venue,spot_name),[]) if
                  r.get("segment")=="INDICES"] if ix else [
                  r for r in cash.get((spot_venue,spot_name),[]) if r.get("segment")==spot_venue and r.get("instrument_type")=="EQ"]
+        if board is not None and not ix and not matches:
+            # Accept a newly listed index only on an exact cash-master name match.
+            index_rows=[r for r in cash.get((spot_venue,name),[]) if r.get("segment")=="INDICES"]
+            if len(index_rows)==1:
+                matches=index_rows
+                ix={"spot_token":matches[0].get("instrument_token")}
         asset="index" if ix else "stock" if matches else "unknown"
         row={"underlying":name,"exchange":venue,"instrument_class":asset,
              "listed_contracts":len(listed),"expiry":None,"expiry_ms":None,"paired_strikes":0,
@@ -127,7 +133,12 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_li
             for r in listed:
                 try:
                     e=date.fromisoformat(r["expiry"])
-                    if e<=today or not calendar.calendar_covers(e) or not calendar.is_trading_day(e,venue) or calendar.special_session(e) is not None:
+                    if e<=today:
+                        continue
+                    if board is not None:
+                        if not board.regular(e,venue):
+                            continue
+                    elif not calendar.calendar_covers(e) or not calendar.is_trading_day(e,venue) or calendar.special_session(e) is not None:
                         continue
                     if not (_token(r.get("instrument_token")) and tokens[r["instrument_token"]]==1
                             and _positive(r.get("strike")) and _positive(r.get("tick_size"))
@@ -146,6 +157,8 @@ def catalog(masters,*,today,classes,cfg=None,approved_stocks=None,include_all_li
                 if len(complete)>=2:
                     cutoff=int(datetime.combine(expiry,clock(15,30),tzinfo=store.IST).timestamp()*1000)
                     identity=hashlib.sha256(json.dumps([matches[0]["instrument_token"],complete],separators=(",",":"),allow_nan=False).encode()).hexdigest()
+                    if board is not None:
+                        board.add(row,spot_venue+":"+spot_name,matches[0]["instrument_token"],complete)
                     row.update(expiry=expiry.isoformat(),expiry_ms=cutoff,paired_strikes=len(complete),status="eligible",reason=None,contract_digest=identity)
                     break
             if row["status"]!="eligible":row["reason"]="No verified later regular expiry with at least two unique CE/PE pairs"

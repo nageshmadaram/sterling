@@ -81,3 +81,16 @@ def test_sweep_enrolls_all_pages_without_truncation():
     assert len(plans)==3 and cov["eligible_families"]==cov["selected_families"]==3
     assert [p["underlying"] for p in plans]==["SENSEX","AXISBANK","NIFTY"]
     assert cov["market_wide"] is False and cov["excluded"][0]["underlying"]=="OTHER"
+
+
+def test_market_board_discovers_both_classes_and_freezes_selection(monkeypatch):
+    from app.services import pcr_market_board as board
+    masters,cfg=fixture()
+    monkeypatch.setattr(u,'load_cfg',lambda:cfg)
+    board_data=board.discover(masters,TODAY,['NFO','BFO'])
+    assert len(board_data['items'])==4
+    assert {x['row']['instrument_class'] for x in board_data['items']}=={'stock','index'}
+    board.freeze(board_data,{},0)
+    assert all('failure' in x for x in board_data['items'])
+    nfo=board.discover(masters,TODAY,['NFO'])
+    assert all(x['row']['exchange']=='NFO' for x in nfo['items'])
