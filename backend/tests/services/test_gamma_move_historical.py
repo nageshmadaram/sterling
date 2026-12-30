@@ -499,3 +499,15 @@ async def test_build_minute_recovery_cannot_fill_or_look_ahead(monkeypatch,probl
     monkeypatch.setattr(replay,'_historical',historical);errors=[]
     assert await replay._historical_contract_quote(object(),object(),{'instrument_token':222},DAY,replay._clock_ms(DAY,'09:25'),errors) is None
     assert 'BUILD_OBSERVATION_UNAVAILABLE' in str(errors[0])
+
+@pytest.mark.asyncio
+async def test_expired_session_stops_underlying_recovery_before_next_symbol(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services.exchanges.kite.errors import KiteTokenError
+    master=[{'name':'FIRST'},{'name':'SECOND'}]
+    monkeypatch.setattr(replay,'_instrument_master_for_day',AsyncMock(return_value=(master,[{'exchange':'NSE','tradingsymbol':'FIRST','instrument_token':1},{'exchange':'NSE','tradingsymbol':'SECOND','instrument_token':2}],[])))
+    monkeypatch.setattr(replay,'stock_underlyings',lambda *args:['FIRST','SECOND'])
+    read=AsyncMock(side_effect=KiteTokenError('expired session'));monkeypatch.setattr(replay,'_historical',read)
+    with pytest.raises(KiteTokenError):await replay._underlyings('owner',GammaMoveConfig(),SimpleNamespace(),DAY)
+    assert read.await_count==1

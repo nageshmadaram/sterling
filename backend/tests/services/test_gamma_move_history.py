@@ -378,8 +378,11 @@ def test_retry_preserves_previous_reconstruction_before_replacing_board(monkeypa
     gamma_move_history.record_replay('preserve-owner',first)
     gamma_move_history.record_replay('preserve-owner',{**first,'signals':[],'coverage':['second gap']})
     archived=[json.loads(value) for key,value in values.items() if key.startswith('gamma_unwind_history_attempt:preserve-owner:2026-12-28:')]
-    assert len(archived)==1 and archived[0]['signals']==[{'id':'earlier'}]
-    assert gamma_move_history.read_day('preserve-owner','2026-12-28')['signals']==[]
+    assert len(archived)==1 and archived[0]['signals']==[]
+    retained=gamma_move_history.read_day('preserve-owner','2026-12-28')
+    assert retained['signals']==[{'id':'earlier'}]
+    assert retained['replay']['retained_observations'] is True
+    assert retained['replay']['complete'] is False
 
 
 def test_retry_cannot_replace_history_when_preserving_previous_attempt_fails(monkeypatch):
@@ -396,3 +399,16 @@ def test_retry_cannot_replace_history_when_preserving_previous_attempt_fails(mon
     with pytest.raises(OSError,match='disk full'):
         gamma_move_history.record_replay('preserve-owner',{**first,'signals':[]})
     assert gamma_move_history.read_day('preserve-owner','2026-12-28')['signals']==[{'id':'earlier'}]
+
+
+def test_empty_partial_view_restores_only_same_owner_retained_observations(tmp_path,monkeypatch):
+    import json
+    from app.services import db
+    monkeypatch.setattr(db,'_DB_PATH',str(tmp_path/'test-retained.db'));db.init()
+    day='2026-12-28'
+    db.set_config_strict('gamma_unwind_history:owner%:'+day,json.dumps({'source':'historical_replay','signals':[],'watchlist':[],'replay':{'complete':False}}))
+    for owner,signal in [('owner%','SAVED'),('owner-other','FOREIGN')]:
+        db.set_config_strict(f'gamma_unwind_history_attempt:{owner}:{day}:id',json.dumps({'source':'historical_replay','signals':[{'id':signal}],'watchlist':[],'replay':{'complete':False},'updated_ms':1}))
+    result=gamma_move_history.read_day('owner%',day)
+    assert result['signals']==[{'id':'SAVED'}]
+    assert result['replay']['retained_observations'] is True and result['replay']['complete'] is False

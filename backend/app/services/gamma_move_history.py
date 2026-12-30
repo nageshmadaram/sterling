@@ -75,6 +75,26 @@ def _empty(day: str) -> dict[str, Any]:
     }
 
 
+def _retained_observations(uid: str, day: str) -> dict | None:
+    """Read only this owner's preserved attempts; no wildcard owner matching."""
+    from app.services import db
+    prefix = f"gamma_unwind_history_attempt:{uid}:{day}:"
+    with db._conn() as conn:
+        rows = conn.execute(
+            "SELECT value FROM system_config WHERE substr(key,1,?)=?",
+            (len(prefix), prefix),
+        ).fetchall()
+    candidates = []
+    for raw in rows:
+        try:
+            item = json.loads(raw[0])
+            if isinstance(item, dict) and (item.get('watchlist') or item.get('signals')):
+                candidates.append(item)
+        except (ValueError, TypeError) as exc:
+            raise HistoryUnavailableError('A preserved Gamma history attempt is unreadable') from exc
+    return max(candidates, key=lambda row: int(row.get('updated_ms') or 0), default=None)
+
+
 def read_day(uid: str, day: date | str) -> dict[str, Any] | None:
     key = _day_str(day)
     row = _load_json(_day_key(uid, key), None)
@@ -92,6 +112,17 @@ def read_day(uid: str, day: date | str) -> dict[str, Any] | None:
     out["issue"] = str(out.get("issue") or "")
     out["coverage"] = list(out.get("coverage") or [])
     out["replay"] = dict(out.get("replay") or {})
+    if (out['source'] == 'historical_replay' and out['replay'].get('complete') is not True
+            and not out['watchlist'] and not out['signals']):
+        retained = _retained_observations(uid, key)
+        if retained:
+            out['watchlist'] = list(retained.get('watchlist') or [])
+            out['signals'] = list(retained.get('signals') or [])
+            out['replay'] = {**dict(retained.get('replay') or {}), 'complete': False, 'retained_observations': True}
+            out['coverage'] = list(dict.fromkeys([
+                'Showing saved observations; the latest reconstruction was incomplete.',
+                *out['coverage'], *list(retained.get('coverage') or []),
+            ]))
     return out
 
 
@@ -279,6 +310,21 @@ def record_replay(uid: str, result: dict[str, Any]) -> dict[str, Any]:
             "complete": bool(result.get("complete")),
         },
     })
+    if (result.get('complete') is not True and not row['signals'] and not row['watchlist']
+            and existing is not None and (existing.get('signals') or existing.get('watchlist'))):
+        # An observation outage cannot erase an earlier historical view. Save
+        # the failed attempt, retain the old observations, and label the view
+        # incomplete. Never turn these retained rows into live evidence.
+        import uuid
+        _save_json(f"gamma_unwind_history_attempt:{uid}:{day}:{uuid.uuid4().hex}", row)
+        row['signals'] = list(existing.get('signals') or [])
+        row['watchlist'] = list(existing.get('watchlist') or [])
+        row['replay'] = {**dict(existing.get('replay') or {}), 'complete': False, 'retained_observations': True}
+        row['coverage'] = list(dict.fromkeys([
+            'Showing saved observations; the latest reconstruction was incomplete.',
+            *row['coverage'], *list(existing.get('coverage') or []),
+        ]))
+        return _write(uid, row)
     if existing is not None and existing.get("source") == "historical_replay" and any(
         existing.get(key) != row.get(key)
         for key in ("watchlist", "signals", "coverage", "issue", "replay")

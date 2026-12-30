@@ -50,3 +50,12 @@ async def test_owner_queue_is_bounded_without_cancelling_existing_jobs(monkeypat
     tasks=[task for key,task in jobs._tasks.items() if key[1]=='bounded-owner']
     assert len(tasks)==6
     gate.set();await asyncio.gather(*tasks)
+
+@pytest.mark.asyncio
+async def test_expired_history_job_retains_saved_archive_and_explains_retry(monkeypatch):
+    from app.services.exchanges.kite.errors import KiteTokenError
+    replay=AsyncMock(side_effect=KiteTokenError('expired'));saved=Mock()
+    monkeypatch.setattr('app.services.gamma_move_historical.replay_day',replay);monkeypatch.setattr('app.services.gamma_move_history.record_replay',saved)
+    day=date(2026,12,28);job=jobs.start('expired-owner',day,GammaMoveConfig());await jobs._tasks[jobs._key('expired-owner',day)]
+    result=jobs.status('expired-owner',day,job['job_id'])
+    assert result['state']=='failed' and 'Reconnect Kite' in result['message'];saved.assert_not_called()

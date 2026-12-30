@@ -17,7 +17,7 @@ log = get_logger(__name__)
 _IST = timezone(timedelta(hours=5, minutes=30))
 _CONFIG_KEY = "gamma_move_config"
 _DUMP_TTL_S = 900.0
-_dump_cache: dict[str, tuple[float, list[dict]]] = {}
+_dump_cache: dict[str, tuple[float, tuple[str, str], list[dict]]] = {}
 
 
 def ist_today() -> date:
@@ -122,15 +122,19 @@ def set_config(values: dict[str, Any], uid: str | None = None) -> GammaMoveConfi
 async def nfo_dump(uid: str) -> list[dict]:
     from app.services.exchanges.kite import accounts
     now = datetime.now(timezone.utc).timestamp()
-    cached = _dump_cache.get(uid)
-    if cached and now - cached[0] < _DUMP_TTL_S:
-        return cached[1]
     acct = accounts.get_active(uid)
     if not acct:
         raise RuntimeError("No active Kite account")
     client = await accounts.acquire_client(acct)
+    identity = (str(acct.id), str(getattr(client, '_account_generation', '')))
+    cached = _dump_cache.get(uid)
+    if cached and len(cached) == 3 and cached[1] == identity and cached[2] and now - cached[0] < _DUMP_TTL_S:
+        return cached[2]
     rows = list(await client.search_instruments("", "NFO", limit=1_000_000) or [])
-    _dump_cache[uid] = (now, rows)
+    if not rows:
+        _dump_cache.pop(uid, None)
+        raise RuntimeError("Kite NFO instrument master is unavailable. Retry after reconnecting Kite.")
+    _dump_cache[uid] = (now, identity, rows)
     return rows
 
 
@@ -385,6 +389,12 @@ async def snapshot(uid: str, day: date | str | None = None, *,
             row["day"]: dict(row)
             for row in await run_blocking(gamma_move_history.list_days, uid, limit=60)
         }
+        if archive and (archive.get('replay') or {}).get('retained_observations'):
+            # A previously empty failed attempt may have a stale zero-count
+            # index. Describe the retained rows actually shown for this date.
+            summary = gamma_move_history._summarize(selected.isoformat(), archive)
+            summary.pop('v', None)
+            indexed_days[selected.isoformat()] = summary
         for recent in recent_trading_days(today, 30):
             key = recent.isoformat()
             indexed_days.setdefault(key, {

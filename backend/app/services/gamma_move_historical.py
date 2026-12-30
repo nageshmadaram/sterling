@@ -245,6 +245,12 @@ async def _underlyings(uid: str, cfg: GammaMoveConfig, client, day: date):
                 atr_pct=await run_blocking(daily_atr_pct, daily),
             )
         except Exception as exc:  # noqa: BLE001
+            from app.services.exchanges.kite.errors import KiteTokenError
+            if isinstance(exc, KiteTokenError):
+                # A stale broker session cannot improve on the next symbol.
+                # Abort this attempt so an explicit retry acquires the current
+                # account client instead of recording a whole empty universe.
+                raise
             notes = "; ".join(map(str, getattr(exc, "__notes__", [])[:2]))[:160]
             errors.append(f"{name}: historical_underlyings {type(exc).__name__}: {str(exc)[:240] or 'no error detail'} (session={day}; {notes})")
     return dump, out, errors, master_notes

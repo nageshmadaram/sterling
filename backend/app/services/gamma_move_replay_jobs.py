@@ -76,9 +76,13 @@ async def _run(key, uid, day, cfg, job):
     except asyncio.CancelledError:
         job.update(state='interrupted', message='History loading was interrupted. Retry the selected day.')
         raise
-    except Exception:
-        log.exception('Gamma historical reconstruction failed for selected day %s', day)
-        job.update(state='failed', message='Historical data could not be rebuilt. Retry the selected day; saved rows are retained.')
+    except Exception as exc:
+        from app.services.exchanges.kite.errors import KiteTokenError
+        if isinstance(exc, KiteTokenError):
+            job.update(state='failed', message='The broker session is unavailable or changed. Reconnect Kite if needed, then retry. Saved rows are retained.')
+        else:
+            log.exception('Gamma historical reconstruction failed for selected day %s', day)
+            job.update(state='failed', message='Historical data could not be rebuilt. Retry the selected day; saved rows are retained.')
     finally:
         job['finished_ms'] = int(time.time() * 1000)
         _tasks.pop(key, None)
