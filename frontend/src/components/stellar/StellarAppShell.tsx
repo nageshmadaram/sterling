@@ -17,6 +17,7 @@ import '../../studio/arc/evidence.css';
 import '../../studio/arc/tablet.css';
 import '../../studio/arc/navigation.css';
 import '../../studio/arc/activeControls.css';
+import '../../studio/arc/fields.css';
 import {StudioNavigationDialog} from '../../studio/arc/StudioNavigationDialog';
 import {isControlPreset} from '../../styles/controlTheme';
 import {ControlNavigation} from '../../control/ControlNavigation';

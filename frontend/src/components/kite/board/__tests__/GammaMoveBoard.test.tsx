@@ -7,6 +7,12 @@ import { GammaMoveBoard } from '../GammaMoveBoard';
 // the suite runs.
 const MORNING = Date.UTC(2026, 9, 5, 5, 30);
 
+const historyPriority = vi.hoisted(() => ({ready:true}));
+vi.mock('../TodaySignalPriority',async(importOriginal)=>({
+ ...await importOriginal<typeof import('../TodaySignalPriority')>(),
+ useTodaySignalPriority:()=>({day:'2026-10-03',olderReady:historyPriority.ready,replay:false,stages:{}}),
+}));
+
 const replayClock = vi.hoisted(() => ({ now: null as number | null }));
 vi.mock('../../../../hooks/useReplayStore', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../../hooks/useReplayStore')>(),
@@ -139,6 +145,7 @@ function data(over: any = {}) {
 }
 
 beforeEach(() => {
+  historyPriority.ready = true;
   replayClock.now = null;
   snap = { data: data(), isLoading: false, error: null };
   scanState = { mutate: vi.fn(), isPending: false, error: null, data: undefined };
@@ -653,4 +660,17 @@ it('labels retained non-session archives in the date selector and timeline', () 
   expect(screen.getByRole('button', { name: /2026-10-18.*Non-session archive/ })).toBeVisible();
   expect(scanState.mutate).not.toHaveBeenCalled();
   expect(armState.mutate).not.toHaveBeenCalled();
+});
+
+
+it('honors a chosen historical date while other current-day strategies are still loading',()=>{
+ historyPriority.ready=false;
+ renderEvidence(<GammaMoveBoard nowMs={MORNING}/>);
+ expect(snapshotArgs).toEqual([true,3000,undefined,true]);
+ fireEvent.click(screen.getByRole('button',{name:'Gamma history and coverage'}));
+ fireEvent.change(screen.getByLabelText('Gamma history date'),{target:{value:'2026-10-02'}});
+ expect(screen.getByLabelText('Gamma history date')).toHaveValue('2026-10-02');
+ expect(snapshotArgs).toEqual([true,0,'2026-10-02',false]);
+ expect(backfillState.mutate).not.toHaveBeenCalled();
+ expect(armState.mutate).not.toHaveBeenCalled();
 });

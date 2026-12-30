@@ -1,0 +1,49 @@
+/* A single field layer for active ARC forms and their owned dialogs.
+   Paused page roots are deliberately absent. Existing values/validation stay native. */
+@layer arc-fields {
+ [data-edition="studio"]{--arc-field-surface:#fff;--arc-field-ink:#161a18;--arc-field-border:#77847e;--arc-field-muted:#606a66}
+ [data-edition="studio"][data-tone="dark"]{--arc-field-surface:#1d232a;--arc-field-ink:#fafafa;--arc-field-border:#879892;--arc-field-muted:#b8c0c9}
+ @scope ([data-edition="studio"] :is(.signals-workspace,.sterling-signal-board,.sb-strategy-layout,.stepup-board,.gti-approx-board,.apex-board,.sterling-watchlist,.orders-page,.positions-page,.portfolio-pane,.pcr-signal-workspace,.pcr-workspace-header,.pcr-version-row,.kite-pcr,.pcr-analysis-workspace,.su-open-interest,.st-detail-inspector,.su-chart-indicator-row,.su-todo-editor,.td-page),[data-edition="studio"].strategy-options-backdrop,[data-edition="studio"].instrument-search-backdrop,[data-edition="studio"].sterling-order-ticket,[data-edition="studio"].order-instrument-search,[data-edition="studio"] .st-trade-dialog) {
+  :scope {--arc-field-height:36px;--arc-field-font:13px;--arc-field-radius:6px}
+  :scope :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="file"],[type="color"],[type="hidden"],[type="button"],[type="submit"],[type="reset"]),select,textarea) {
+   box-sizing:border-box!important;min-width:0;max-width:100%!important;
+   min-height:var(--arc-field-height)!important;height:auto!important;
+   padding:7px 10px 7px var(--arc-field-padding-inline-start,10px)!important;border:1px solid var(--arc-field-border)!important;
+   border-radius:var(--arc-field-radius)!important;background-color:var(--arc-field-surface)!important;
+   color:var(--arc-field-ink)!important;font:400 var(--arc-field-font)/1.5 var(--su-font)!important;
+   font-variant-numeric:tabular-nums;letter-spacing:normal!important;
+   box-shadow:none!important;outline:none;transition:border-color 120ms ease;
+   color-scheme:light;
+  }
+  :scope :is(input,textarea)::placeholder{color:var(--arc-field-muted)!important;opacity:1;font-weight:400}
+  :scope :is(input,select,textarea):hover:not(:disabled):not([readonly]){border-color:var(--su-secondary)!important}
+  :scope :is(input,select,textarea):focus{border-color:var(--arc-field-ink)!important}
+  :scope :is(input,select,textarea):focus-visible{outline:2px solid var(--arc-field-ink)!important;outline-offset:2px!important}
+  :scope :is(input,select,textarea):disabled{color:var(--arc-field-muted)!important;background-color:var(--su-well)!important;opacity:.7;cursor:not-allowed}
+  :scope :is(input,textarea)[readonly]{border-color:var(--su-edge)!important;background-color:transparent!important}
+  :scope :is(input,select,textarea)[aria-invalid="true"]{border-color:var(--su-down)!important}
+  :scope textarea{min-height:96px!important;resize:vertical;padding:10px!important}
+  :scope select{
+   appearance:none!important;min-width:96px!important;padding-inline-end:30px!important;cursor:pointer;
+   background-image:linear-gradient(45deg,transparent 50%,var(--arc-field-muted) 50%),linear-gradient(135deg,var(--arc-field-muted) 50%,transparent 50%)!important;
+   background-position:calc(100% - 14px) calc(50% - 1px),calc(100% - 10px) calc(50% - 1px)!important;
+   background-size:4px 4px!important;background-repeat:no-repeat!important;
+  }
+  :scope input[type="date"]::-webkit-calendar-picker-indicator,
+  :scope input[type="datetime-local"]::-webkit-calendar-picker-indicator{opacity:.7;cursor:pointer;margin:0;padding:2px;width:16px;height:16px}
+  :scope label{font-weight:400!important;letter-spacing:normal!important;text-transform:none!important}
+  @media(max-width:900px){:scope{--arc-field-height:44px;--arc-field-font:16px}}
+  @media(prefers-reduced-motion:reduce){:scope :is(input,select,textarea){transition:none}}
+ }
+ [data-edition="studio"] .watchlist-search-field{--arc-field-padding-inline-start:32px}
+ [data-edition="studio"] .watchlist-search-icon{left:10px!important}
+ [data-edition="studio"].sterling-order-ticket .ow-field{border:0!important;border-radius:0!important;height:auto!important;padding:0!important;background:transparent!important;flex-wrap:wrap;gap:6px 0}
+ [data-edition="studio"].sterling-order-ticket .ow-field-label{position:static!important;flex-basis:100%;background:transparent!important;padding:0!important;font-size:12px!important;line-height:1.5;color:var(--arc-field-muted)!important}
+ @media(max-width:900px){
+  [data-edition="studio"].sterling-order-ticket[role="dialog"]{inset:0!important;height:100dvh!important;max-height:100dvh!important;padding-bottom:env(safe-area-inset-bottom)!important;box-sizing:border-box;overflow-y:auto!important}
+ }
+ @scope ([data-edition="studio"][data-tone="dark"]) {
+  :scope :is(.signals-workspace,.sterling-signal-board,.sb-strategy-layout,.stepup-board,.gti-approx-board,.apex-board,.sterling-watchlist,.orders-page,.positions-page,.portfolio-pane,.pcr-signal-workspace,.pcr-workspace-header,.pcr-version-row,.kite-pcr,.pcr-analysis-workspace,.su-open-interest,.st-detail-inspector,.st-trade-dialog) :is(input,select,textarea),
+  :scope:is(.strategy-options-backdrop,.instrument-search-backdrop,.sterling-order-ticket,.order-instrument-search) :is(input,select,textarea){color-scheme:dark}
+ }
+}

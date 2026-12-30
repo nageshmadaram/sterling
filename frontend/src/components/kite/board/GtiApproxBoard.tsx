@@ -1,3 +1,4 @@
+import {istDay} from './TodaySignalPriority';
 import {useState} from 'react';
 import {useMutation,useQuery} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
@@ -17,7 +18,7 @@ type OptionRow = {signal_at:string;zone:string;status:string;reason?:string;
   result?:{entry_premium:number;premium_stop:number;exit_premium:number;exit_reason:string;gross_pnl:number;net_pnl:number;quantity:number}|null};
 type OptionSnapshot = Snapshot & {option_research:{rows:OptionRow[];modeled_count:number;unavailable_count:number;
   complete_net_pnl:number|null;modeled_subset_net_pnl:number|null}};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const today=()=>istDay(new Date());
 const fmt=(n:number|null|undefined)=>n==null?'—':n.toFixed(2);
 export function GtiApproxBoard(){
   const [date,setDate]=useState(today);
@@ -56,7 +57,7 @@ export function GtiApproxBoard(){
     <header><strong>GTI-Approx</strong> <small>Unofficial · research only</small></header>
     <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
       <label>Date <input type="date" value={date} max={today()} onChange={e=>setDate(e.target.value)}/></label>
-      <label>Timeframe <select value={interval} onChange={e=>setInterval(Number(e.target.value))}><option value={3}>3m</option><option value={5}>5m</option></select></label>
+      <label>Timeframe <select aria-label="Timeframe" value={interval} onChange={e=>setInterval(Number(e.target.value))}><option value={3}>3m</option><option value={5}>5m</option></select></label>
       <button type="button" disabled={!enabled||query.isFetching} onClick={()=>void query.refetch()}>Refresh</button>
     </div>
     <small>Index signals and separately modeled option economics. No executable fills or live execution.</small>

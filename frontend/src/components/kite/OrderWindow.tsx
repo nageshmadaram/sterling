@@ -1,4 +1,5 @@
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
+import {useModalLayer} from '../../hooks/useModalLayer';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { createPortal } from 'react-dom';
 import {useStudioSurface} from '../../studio/useStudioSurface';
@@ -75,6 +76,8 @@ const Pencil = () => <Glyph name="pencil" size={14} />;
 
 export function OrderWindow({ options, onClose }: Props) {
   const surface=useStudioSurface();
+  const ticketPanel=useRef<HTMLDivElement>(null);
+  useModalLayer(surface['data-edition']==='studio',ticketPanel,onClose);
   useMobileBackLayer(true,onClose,'order-ticket');
   const mobileBounds = useWorkspaceOverlayBounds();
   const { initialSide, initialQty, product: productHint, tag, onPlaced } = options;
@@ -372,7 +375,7 @@ export function OrderWindow({ options, onClose }: Props) {
   // ── reusable fields ──────────────────────────────────────────────────────────
   const qtyField = (
     <Field label={lotsMode ? 'Lots' : 'Qty.'}>
-      <input className="ow-num" type="number" min={1} value={lotsMode ? lots : qty} disabled={liveExitQty != null}
+      <input aria-label={lotsMode ? "Lots" : "Quantity"} className="ow-num" type="number" min={1} value={lotsMode ? lots : qty} disabled={liveExitQty != null}
         title={liveExitQty != null ? 'Live exits close the whole tracked position. Partial exits: use Kite.' : undefined}
         onChange={(e) => (lotsMode ? setQtyFromLots(Number(e.target.value)) : setQty(Number(e.target.value)))}
         onBlur={(e) => (lotsMode ? setQtyFromLots(Number(e.target.value)) : setQty(snapToLot(Number(e.target.value), instr.lotSize)))} style={fieldInput} />
@@ -389,7 +392,7 @@ export function OrderWindow({ options, onClose }: Props) {
   const limitAllowed = typeAllowed('LIMIT');
   const quickPriceField = (
     <Field label={quickMarket ? 'Market price' : 'Price'} disabled={quickMarket}>
-      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={quickMarket}
+      <input aria-label={quickMarket ? "Market price" : "Price"} className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={quickMarket}
         value={quickMarket ? '' : (price > 0 ? price : '')} placeholder={quickMarket ? '' : 'Market'}
         onChange={(e) => { const v = Number(e.target.value); setPrice(v); setOrderType(v > 0 ? 'LIMIT' : 'MARKET'); }} style={fieldInput} />
       {quickMarket
@@ -484,12 +487,12 @@ export function OrderWindow({ options, onClose }: Props) {
                   <div style={{ flex: 1, minWidth: 0 }}>{qtyField}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Field label={orderType === 'MARKET' ? 'Market price' : 'Price'} disabled={!needsPrice(orderType)}>
-                      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsPrice(orderType)} value={!needsPrice(orderType) ? '' : (price > 0 ? price : '')} placeholder="0.00" onChange={(e) => setPrice(Number(e.target.value))} style={fieldInput} />
+                      <input aria-label={orderType === "MARKET" ? "Market price" : "Price"} className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsPrice(orderType)} value={!needsPrice(orderType) ? '' : (price > 0 ? price : '')} placeholder="0.00" onChange={(e) => setPrice(Number(e.target.value))} style={fieldInput} />
                     </Field>
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Field label="Trigger price" disabled={!needsTrigger(orderType)}>
-                      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsTrigger(orderType)} value={!needsTrigger(orderType) ? '' : (trigger > 0 ? trigger : '')} placeholder="0" onChange={(e) => setTrigger(Number(e.target.value))} style={fieldInput} />
+                      <input aria-label="Trigger price" className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsTrigger(orderType)} value={!needsTrigger(orderType) ? '' : (trigger > 0 ? trigger : '')} placeholder="0" onChange={(e) => setTrigger(Number(e.target.value))} style={fieldInput} />
                     </Field>
                   </div>
                 </div>
@@ -520,7 +523,7 @@ export function OrderWindow({ options, onClose }: Props) {
                     </div>
                     {!isLive && <div style={{ flex: 1, minWidth: 0 }}>
                       <Field label="Disclosed qty.">
-                        <input className="ow-num" type="number" min={0} step={lot} value={disclosedQty || ''} placeholder="0" onChange={(e) => setDisclosedQty(Number(e.target.value))} style={fieldInput} />
+                        <input aria-label="Disclosed quantity" className="ow-num" type="number" min={0} step={lot} value={disclosedQty || ''} placeholder="0" onChange={(e) => setDisclosedQty(Number(e.target.value))} style={fieldInput} />
                       </Field>
                     </div>}
                   </div>
@@ -613,7 +616,7 @@ export function OrderWindow({ options, onClose }: Props) {
     <>
       {styleTag}
 
-      <div {...surface} data-edition-blocked="true" role="dialog" aria-modal="true" aria-label={`${side} order ticket`} className="sterling-order-ticket" style={{ position: 'fixed', left: pos.x, top: pos.y, zIndex: 100100, display: 'flex', alignItems: 'flex-start', fontFamily: k.fontFamily, '--order-mobile-top': `${mobileBounds.top}px`, '--order-mobile-bottom': `${mobileBounds.bottom}px` } as React.CSSProperties}>
+      <div ref={ticketPanel} tabIndex={-1} {...surface} data-edition-blocked="true" role="dialog" aria-modal="true" aria-label={`${side} order ticket`} className="sterling-order-ticket" style={{ position: 'fixed', left: pos.x, top: pos.y, zIndex: 100100, display: 'flex', alignItems: 'flex-start', fontFamily: k.fontFamily, '--order-mobile-top': `${mobileBounds.top}px`, '--order-mobile-bottom': `${mobileBounds.bottom}px` } as React.CSSProperties}>
         <div style={{ position: 'relative', width: cardW, transition: 'width .12s' }}>
           {nudge && nudgeOpen && <NudgePopup message={nudge.message} onClose={() => setNudgeOpen(false)} />}
 
@@ -649,8 +652,8 @@ function NudgePopup({ message, onClose }: { message: string; onClose: () => void
 // ── outlined field ───────────────────────────────────────────────────────────
 function Field({ label, disabled, children }: { label: string; disabled?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ position: 'relative', border: `1px solid ${k.border}`, borderRadius: 4, height: 52, display: 'flex', alignItems: 'center', padding: '0 0 0 12px', background: disabled ? HATCH : 'var(--k-bg)' }}>
-      {label && <span style={{ position: 'absolute', top: -8, left: 9, background: 'var(--k-bg)', padding: '0 5px', fontSize: 11, color: disabled ? 'var(--k-faint-3)' : k.dim }}>{label}</span>}
+    <div className="ow-field" style={{ position: 'relative', border: `1px solid ${k.border}`, borderRadius: 4, height: 52, display: 'flex', alignItems: 'center', padding: '0 0 0 12px', background: disabled ? HATCH : 'var(--k-bg)' }}>
+      {label && <span className="ow-field-label" style={{ position: 'absolute', top: -8, left: 9, background: 'var(--k-bg)', padding: '0 5px', fontSize: 11, color: disabled ? 'var(--k-faint-3)' : k.dim }}>{label}</span>}
       {children}
     </div>
   );
@@ -679,7 +682,7 @@ function PctToggle({ accent, label, on, setOn, pct, setPct, defaultPct }: { acce
       <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: k.text, cursor: 'pointer' }}>
         <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} style={{ accentColor: accent, width: 14, height: 14 }} />{label}
       </label>
-      <input className="ow-num" type="number" step={0.5} value={on ? (pct || '') : ''} disabled={!on} onChange={(e) => setPct(Number(e.target.value))}
+      <input aria-label={`${label} percent`} className="ow-num" type="number" step={0.5} value={on ? (pct || '') : ''} disabled={!on} onChange={(e) => setPct(Number(e.target.value))}
         style={{ width: 50, padding: '4px 6px', border: `1px solid ${k.border}`, borderRadius: 3, fontSize: 12, textAlign: 'right', outline: 'none', background: on ? 'var(--k-bg)' : HATCH, color: on ? k.text : 'var(--k-faint-2)' }} />
       <span style={{ fontSize: 12, color: k.dim }}>%</span>
     </div>
@@ -729,6 +732,10 @@ function MarketDepth({ q, onClose }: { q: any; onClose: () => void }) {
 function InstrumentSearchOverlay({ symbol, accent, onPick, onClose }: {
   symbol: string; accent: string; onPick: (i: KiteInstrument) => void; onClose: () => void;
 }) {
+  const surface=useStudioSurface();
+  const searchPanel=useRef<HTMLDivElement>(null);
+  useModalLayer(surface['data-edition']==='studio',searchPanel,onClose);
+  useMobileBackLayer(surface['data-edition']==='studio',onClose,'order-instrument-search');
   const [query, setQuery] = useState('');
   const dq = useDebounced(query.trim(), 220);                 // fetch only after typing pauses
   const underlying = (symbol.match(/^[A-Z&-]+/) || [''])[0];  // empty box → list the underlying
@@ -737,12 +744,12 @@ function InstrumentSearchOverlay({ symbol, accent, onPick, onClose }: {
   const active = dq.length >= 2 ? typed : seed;
   const loading = active.isFetching || query.trim() !== dq;
   return (
-    <>
+    <div {...surface} className="order-instrument-search" style={{position:'fixed',inset:0,zIndex:100110}}>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--kite-europe-backdrop-soft, rgba(0,0,0,0.06))', zIndex: 100110 }} />
-      <div style={{ position: 'fixed', top: 84, left: '50%', transform: 'translateX(-50%)', width: 560, maxWidth: '92vw', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 100111, overflow: 'hidden', fontFamily: k.fontFamily }}>
+      <div ref={searchPanel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Change order instrument" style={{ position: 'fixed', top: 84, left: '50%', transform: 'translateX(-50%)', width: 560, maxWidth: '92vw', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 100111, overflow: 'hidden', fontFamily: k.fontFamily }}>
         <SearchBox query={query} onQuery={setQuery} accent={accent} results={active.data?.instruments} loading={loading} error={active.error as Error | null} onPick={onPick} />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -764,7 +771,7 @@ function SearchBox({ query, onQuery, accent, results, loading, error, onPick }: 
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: `1px solid ${k.border}` }}>
         <span style={{ color: k.dim, display: 'flex' }}><Icons.Search /></span>
-        <input value={query} onChange={(e) => onQuery(e.target.value)} autoFocus placeholder="Search eg: NIFTY, RELIANCE, INFY" style={{ flex: 1, border: 'none', outline: 'none', fontSize: 14, color: k.text, background: 'transparent' }} />
+        <input aria-label="Search order instruments" value={query} onChange={(e) => onQuery(e.target.value)} autoFocus placeholder="Search eg: NIFTY, RELIANCE, INFY" style={{ flex: 1, border: 'none', outline: 'none', fontSize: 14, color: k.text, background: 'transparent' }} />
       </div>
       <div style={{ maxHeight: 380, overflowY: 'auto' }}>
         {loading && (!results || results.length === 0) && <div style={{ padding: 16, color: k.dim, fontSize: 13 }}>Searching…</div>}
