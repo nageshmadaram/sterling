@@ -1,0 +1,11 @@
+# Extended PCR market board
+
+All and Intraday show separate index and stock results. One explicit action runs three foreground observations with a 35-second wait between completed requests. The browser never starts a scan on navigation. Stop or leave the view to cancel remaining requests. The server drops the bounded monitor on completion, error, explicit stop or expiry. The browser retains the most recent result while the view remains open, marking expired cards historical. No orders, raw quote archive or overnight worker.
+
+## Scope
+
+The service requires the existing reviewed STERLING_PCR_UNIVERSE_SCAN_GRANTS permission for the signed-in MFA session and active real Kite account. Both classes, allow_full_sweep, include_all_listed_stocks and parity assumptions are required. A grant can also enable the original serial sweep. No grant is created during installation. Confirm provider rights, owner, account, evidence reference, validity, and continuation thresholds independently. Do not add retention or publication permissions to enable transient scans.
+
+The first request freezes a dated universe fingerprint from the NSE, BSE, NFO and BFO masters. The board respects enabled option exchanges, selects eligible paired strikes on the nearest later regular expiry, and fixes up to five pairs nearest initial spot. All-listed equities follow the existing NFO eligibility policy. Unresolved index aliases or cash matches, unsupported listings and unpaired contracts are reported as exclusions. Each symbol's spot and selected options travel in the same request. The board applies continuation, premium confirmation, parity pricing, spread and scenario checks to that subset. Results can differ from full returned-chain single-symbol scans. Failed checks, incomplete evidence and disabled market access are distinct from a confirmed candidate.
+
+The research calendar extension covers regular 2027 sessions only. It does not change entry authorization or the shared trading calendar. Sources are [NSE FAOP/78112](https://nsearchives.nseindia.com/content/circulars/FAOP78112.pdf) and [BSE 20261222-8](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20261222-8). Review subsequent exchange changes before use.

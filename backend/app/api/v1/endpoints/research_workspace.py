@@ -1338,6 +1338,14 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
         market="open" if market_open else "closed"
     except LookupError:
         market="unknown"
+    from app.services import pcr_market_board as board
+    board_configured=False
+    try:
+        board.permission(user.user_id,account_id)
+        board_configured=True
+    except store.ResearchError:
+        pass
+    board_open=[v for v in ("NFO","BFO") if board.allowed(int(now.timestamp()*1000),v)]
     configured=False
     universe_history=False
     automatic_history=False
@@ -1371,7 +1379,7 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     except store.ResearchError:
         pass
     return {"account_id":account_id,"market":market,"connected":connected,
-            "scanner_configured":configured,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
+            "scanner_configured":configured,"board_configured":board_configured,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
             "live_entry_authorized":False}
@@ -1639,3 +1647,83 @@ async def pcr_universe_scan_start(body:PcrUniverseStart,request:Request,user:Use
                 await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
             except store.ResearchUnavailable:
                 pass
+
+
+class PcrBoardRead(PcrAutomaticStart):
+    exchanges: list[Literal["NFO","BFO"]] = Field(min_length=1,max_length=2)
+    monitor_id: str | None = Field(default=None,pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/pcr/market-board")
+async def pcr_market_board(body:PcrBoardRead,request:Request,user:UserContext=Depends(get_current_user)):
+    """One bounded sample on each explicit foreground request. Never schedules reads."""
+    from app.services import pcr_market_board as board, pcr_foreground_monitor as monitor
+    from app.services.pcr_provider import Scope as ProviderScope, KiteResearchProvider
+    from app.api.v1.endpoints.kite import _run
+    from pydantic import ValidationError
+    account=body.account_id
+    owner=user.user_id
+    owned(user,account)
+    grant=safe(lambda:board.permission(owner,account))
+    params=grant["assumptions"]
+    stop=params.get("planning_stop_rupees")
+    if stop is not None and (type(stop) not in (float,int) or
+            type(params["cost_rupees"]) not in (float,int) or type(params["loss_budget"]) not in (float,int)
+            or not params["cost_rupees"]<stop<=params["loss_budget"]):
+        raise HTTPException(422,"Reviewed stop must exceed costs and fit the loss budget.")
+    venues=tuple(sorted(set(body.exchanges)))
+    session_check=_background_research_check(request,user,account)
+    scope=ProviderScope("kite",owner,account)
+
+    async def check(bound):
+        await session_check()
+        if bound!=scope or safe(lambda:board.permission(owner,account))!=grant:
+            raise HTTPException(403,"Research permissions changed")
+        if await request.is_disconnected():
+            raise HTTPException(409,"Board closed")
+        if not all(board.allowed(int(time.time()*1000),v) for v in venues):
+            raise HTTPException(409,"Regular verified derivatives session required")
+
+    await check(scope)
+    key=("market-board",venues,grant)
+    identity,s=safe(lambda:monitor.begin(owner,account,key,body.monitor_id))
+    if body.monitor_id is None:
+        asyncio.get_running_loop().call_later(monitor.TTL_MS/1000,monitor.close,owner,account,identity)
+    complete=False
+    lease=None
+    try:
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(owner,account)))
+        cycle=s.cycles+1
+        async def read(client):
+            if s.frames and s.frames[0]["date"]!=datetime.now(store.IST).date().isoformat():
+                raise HTTPException(409,"Market date changed. Restart the scan.")
+            reader=KiteResearchProvider(scope,client,check)
+            return await board.acquire(reader,venues,s.frames[0] if s.frames else None)
+        async with asyncio.timeout(65):
+            basket=await _run(user,read,expected_account_id=account)
+            await check(scope)
+            plans={}
+            for item in basket["items"]:
+                r=item["row"]
+                plans[r["exchange"],r["underlying"]]=PcrForegroundScan(
+                    **grant["assumptions"],account_id=account,underlying=r["underlying"],
+                    exchange=r["exchange"],expiry=r["expiry"],expiry_ms=r["expiry_ms"])
+            now=int(time.time()*1000)
+            rows=await run_in_threadpool(board.results,basket,plans,cycle,now)
+            await check(scope)
+            if int(time.time()*1000)-now>5000:
+                raise HTTPException(409,"Evaluation exceeded the freshness window.")
+            safe(lambda:monitor.finish(identity,s,basket,terminal=cycle==3))
+            complete=True
+            return dict(account_id=account,monitor_id=identity,cycle=cycle,rows=rows,
+                excluded=basket["excluded"],universe_id=basket["universe_id"],evaluated_ms=now,
+                qualified=False,live_entry_authorized=False,retention="transient_memory_only")
+    except TimeoutError:
+        raise HTTPException(503,"Kite batch timed out. No partial results published.") from None
+    except (ValidationError,store.ResearchError):
+        raise HTTPException(422,"Check the approved research assumptions and current Kite listings.") from None
+    finally:
+        if not complete:
+            monitor.close(owner,account,identity)
+        if lease is not None:
+            await run_in_threadpool(lambda:store.cancel_record(owner,account,lease))
