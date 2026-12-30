@@ -4,6 +4,7 @@ Two-second quote supervision is a PAPER monitor. It cannot guarantee a stop
 through a missing feed/process. This limitation remains in every API snapshot.
 """
 from __future__ import annotations
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 from app.core.async_work import run_blocking
 from datetime import datetime
@@ -232,13 +233,15 @@ async def run_user(uid:str):
 
 
 async def run_loop():
-    # Scan recovery is unchanged. Replay has its own durable lease protocol;
-    # never mark another healthy replay worker FAILED on runner startup.
-    for uid in (await run_blocking(repo.owners)):
-        for row in (await run_blocking(repo.list_documents, uid,"scan",limit=2000)):
-            if row["status"] in {"QUEUED","RUNNING"}:
-                (await run_blocking(repo.put, uid,"scan",row["id"],{**row,"status":"FAILED","error":"PROCESS_RESTARTED","finished_ms":repo.now_ms()},row["revision"]))
-    while True:
+    async def startup():
+        # Scan recovery is unchanged. Replay has its own durable lease protocol;
+        # never mark another healthy replay worker FAILED on runner startup.
+        for uid in (await run_blocking(repo.owners)):
+            for row in (await run_blocking(repo.list_documents, uid,"scan",limit=2000)):
+                if row["status"] in {"QUEUED","RUNNING"}:
+                    (await run_blocking(repo.put, uid,"scan",row["id"],{**row,"status":"FAILED","error":"PROCESS_RESTARTED","finished_ms":repo.now_ms()},row["revision"]))
+
+    async def scan_pass():
         try:
             for uid in (await run_blocking(repo.owners)):
                 try:
@@ -255,7 +258,9 @@ async def run_loop():
             raise
         except Exception:
             log.exception("EMA trend loop failed")
-        await asyncio.sleep(2)
+        return 2
+
+    await scan_scheduler.periodic("ema.trend", scan_pass, startup=startup)
 
 
 def start():

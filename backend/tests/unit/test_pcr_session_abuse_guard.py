@@ -14,7 +14,8 @@ from app.api.v1.endpoints import pcr
 def _reset_cache(monkeypatch):
     monkeypatch.setitem(pcr._CACHE, "at", 0.0)
     monkeypatch.setitem(pcr._CACHE, "payload", None)
-    monkeypatch.setattr(pcr, "_scrape_lock", None)
+    from app.services.scan_scheduler import ScanScheduler
+    monkeypatch.setattr(pcr, "scan_scheduler", ScanScheduler())
 
 
 def test_pcr_session_requires_authentication_in_production(monkeypatch):

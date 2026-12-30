@@ -1,6 +1,7 @@
 """Intraday + weekly Put-Call Ratio — public market data, no session."""
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 import re
 import time
@@ -10,7 +11,7 @@ from app.services.kite_engine.market_hours import session_phase, is_trading_day,
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.auth import UserContext, get_current_user
 
@@ -50,7 +51,6 @@ _CACHE_S = 8.0
 # let one caller scrape while the rest wait for its answer.
 _MISS_CACHE_S = 20.0
 _history_retry_at = 0.0
-_scrape_lock: tuple[Any, asyncio.Lock] | None = None  # (event loop, lock)
 _NEXT = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>')
 
 
@@ -278,7 +278,7 @@ def merge_session_history(previous: dict[str, Any], current: dict[str, Any]) -> 
 
 @router.get("/session")
 async def pcr_session(_user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
-    global _scrape_lock, _history_retry_at
+    global _history_retry_at
     now = datetime.now(ZoneInfo('Asia/Kolkata'))
     phase = session_phase(now, exchange='NFO')
     if phase != 'continuous':
@@ -295,7 +295,8 @@ async def pcr_session(_user: UserContext = Depends(get_current_user)) -> dict[st
         # Recover historical prints after close; no holiday/live scanner is enabled.
         if phase == 'closed' and now.hour >= 16 and calendar_covers(now.date()) and is_trading_day(now.date()) and not complete and time.time() - _history_retry_at > 300:
             _history_retry_at = time.time()
-            recovered = await _scrape_all()
+            async with scan_scheduler.on_demand("pcr.public-session"):
+                recovered = await _scrape_all()
             dates = [r.get('sessionDate') for r in recovered.get('series', {}).values() if r.get('sessionDate')]
             if dates and max(dates) == now.date().isoformat():
                 recovered['asOf'] = max(dates) + 'T' + max((r.get('latest') or {}).get('hhmm', '00:00') for r in recovered['series'].values()) + ':00+05:30'
@@ -320,10 +321,7 @@ async def pcr_session(_user: UserContext = Depends(get_current_user)) -> dict[st
     hit = _fresh_cached(time.time())
     if hit is not None:
         return hit
-    loop = asyncio.get_running_loop()
-    if _scrape_lock is None or _scrape_lock[0] is not loop:
-        _scrape_lock = (loop, asyncio.Lock())
-    async with _scrape_lock[1]:
+    async with scan_scheduler.on_demand("pcr.public-session"):
         hit = _fresh_cached(time.time())  # another caller may have just scraped
         if hit is not None:
             return hit
@@ -376,11 +374,28 @@ async def _scrape_all() -> dict[str, Any]:
     _CACHE["payload"] = payload
     return payload
 
-_STOCK_CACHE: dict[tuple[str,str],tuple[float,dict]] = {}
+_STOCK_CACHE: dict[tuple[str,str,str],tuple[float,dict]] = {}
 @router.get('/instrument')
 async def stock_pcr(symbol: str, user: UserContext = Depends(get_current_user)):
+    from app.services.exchanges.kite import accounts
+
+    def identity():
+        active = accounts.get_active(user.user_id)
+        return accounts._client_identity(active) if active else ""
+
+    key = (user.user_id, identity(), symbol.upper())
+    async with scan_scheduler.on_demand(("pcr.stock", *key)):
+        if key[1] != identity():
+            raise HTTPException(409, "Active PCR account changed")
+        result = await _stock_snapshot(symbol, user, key)
+        if key[1] != identity():
+            _STOCK_CACHE.pop(key, None)
+            raise HTTPException(409, "Active PCR account changed")
+        return result
+
+
+async def _stock_snapshot(symbol, user, key):
     from .kite import option_chain
-    key=(user.user_id,symbol.upper())
     now=datetime.now(ZoneInfo('Asia/Kolkata'));opened=session_phase(now,exchange='NFO')=='continuous'
     cached=_STOCK_CACHE.get(key)
     if not opened:

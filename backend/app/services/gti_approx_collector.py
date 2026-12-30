@@ -4,6 +4,7 @@ One explicitly provisioned account. No broker order calls. Retry while the
 capture window is open, never backdate a missed capture. A 15:23–15:29
 snapshot covers the default 15:15 time exit on both supported timeframes.
 """
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 from datetime import datetime,time
 import os
@@ -82,7 +83,7 @@ async def supervise():
     if not re.fullmatch(r"[0-9a-f]{64}",key):
         log.error("GTI research scope invalid; collector disabled")
         return
-    while True:
+    async def scan_pass():
         try:
             await asyncio.wait_for(capture_once(key,datetime.now(IST)),timeout=90)
         except asyncio.CancelledError:
@@ -90,4 +91,6 @@ async def supervise():
         except Exception as exc:
             # No credentials, broker payloads or account identifiers in logs.
             log.warning("GTI evidence capture unavailable (%s)",type(exc).__name__)
-        await asyncio.sleep(60)
+        return 60
+
+    await scan_scheduler.periodic("gti.research", scan_pass)

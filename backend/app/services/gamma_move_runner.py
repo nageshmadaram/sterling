@@ -10,6 +10,7 @@ WATCHLIST is dashboard-only.
 """
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 import json
 import math
@@ -2679,18 +2680,22 @@ async def auto_scan_loop(interval: int = 300) -> None:
     log.info(
         "gamma_unwind scheduler started: reference schedule + E1 polling"
     )
-    try:
-        await reconcile_all()
-    except Exception as exc:
-        log.warning("gamma_unwind startup reconcile failed: %s", exc)
-    while True:
+    async def startup():
+        try:
+            await reconcile_all()
+        except Exception as exc:
+            log.warning("gamma_unwind startup reconcile failed: %s", exc)
+
+    async def scan_pass():
         try:
             await scan_all_once(respect_interval=True)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             log.warning("gamma_unwind scheduler error: %s", exc)
-        await asyncio.sleep(5)
+        return 5
+
+    await scan_scheduler.periodic("gamma.unwind", scan_pass, startup=startup)
 
 
 def session_status(uid: str) -> Optional[dict]:

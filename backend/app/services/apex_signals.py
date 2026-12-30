@@ -1,4 +1,5 @@
 """Live market-data scanner; never submits orders or creates paper runs."""
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 import logging
 import os
@@ -746,16 +747,16 @@ async def supervise_once(max_starting=2):
 
 
 async def supervise(interval=15):
-    try:
-        while True:
-            try:
-                await supervise_once()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                _log.exception("Apex scanner supervision failed")
-            await asyncio.sleep(interval)
-    finally:
+    async def scan_pass():
+        try:
+            await supervise_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _log.exception("Apex scanner supervision failed")
+        return interval
+
+    async def shutdown():
         tasks = []
         for state in list(_states.values()):
             task = state["task"]
@@ -767,3 +768,5 @@ async def supervise(interval=15):
             for task in pending:
                 task.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)
+
+    await scan_scheduler.periodic("apex.scanner", scan_pass, shutdown=shutdown)

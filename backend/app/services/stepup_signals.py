@@ -7,6 +7,7 @@ Never submits orders or reads synthetic/external feeds.
 """
 from __future__ import annotations
 
+from app.services.scan_scheduler import scheduler as scan_scheduler
 import asyncio
 from collections import deque
 from dataclasses import dataclass, field
@@ -944,7 +945,7 @@ async def _hydrate_session(runner: SessionRunner, client: Any) -> None:
 
 async def supervise() -> None:
     """Keep active real Kite StepUp runners subscribed to KiteTicker and recording ticks."""
-    while True:
+    async def scan_pass():
         sleep_s = 15.0
         try:
             if db.is_available():
@@ -989,7 +990,9 @@ async def supervise() -> None:
         except Exception as exc:  # noqa: BLE001 - background supervisor must stay resilient
             _log.warning("StepUp supervise cycle error: %s", exc)
             sleep_s = 15.0
-        await asyncio.sleep(sleep_s)
+        return sleep_s
+
+    await scan_scheduler.periodic("stepup.signals", scan_pass)
 
 
 def _runner_needs_refresh(runner: Optional[SessionRunner], session_date: str, stamp: int) -> bool:
