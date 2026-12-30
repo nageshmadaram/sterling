@@ -54,9 +54,26 @@ class Basket:
         self.items.append(dict(row=row,spot=spot,token=token,pairs=pairs))
 
 
+# Provider symbology only. Every alias still needs a unique index quote token
+# and eligible exchange-qualified options in today's authenticated masters.
+ALIASES = {
+    ("NFO","MIDCPNIFTY"):"NIFTY MID SELECT",
+    ("NFO","NIFTYNXT50"):"NIFTY NEXT 50",
+    ("NFO","NIFTYFPI"):"NIFTY FPI 150",
+    ("BFO","FOCIT"):"BSE FOCUSED IT",
+    ("BFO","SENSEX50"):"SNSX50",
+}
+
+
 def discover(masters,day,venues):
     basket=Basket()
-    catalog=universe.catalog(masters,today=day,classes=['index','stock'],
+    indices=list(universe.load_cfg().get("indices",[]))
+    configured={(i["option_exchange"],i["option_name"]) for i in indices}
+    listed={(v,r.get("name")) for v in venues for r in masters[v] if isinstance(r,dict)}
+    for (venue,name),symbol in ALIASES.items():
+        if (venue,name) in listed and (venue,name) not in configured:
+            indices.append(dict(option_exchange=venue,option_name=name,spot_symbol=symbol))
+    catalog=universe.catalog(masters,today=day,classes=['index','stock'],cfg={"indices":indices},
                              include_all_listed_stocks=True,board=basket)
     items=[x for x in basket.items if x['row']['exchange'] in venues]
     excluded=[{k:r[k] for k in ('exchange','underlying','instrument_class','reason')}

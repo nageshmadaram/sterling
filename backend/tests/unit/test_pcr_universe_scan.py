@@ -94,3 +94,23 @@ def test_market_board_discovers_both_classes_and_freezes_selection(monkeypatch):
     assert all('failure' in x for x in board_data['items'])
     nfo=board.discover(masters,TODAY,['NFO'])
     assert all(x['row']['exchange']=='NFO' for x in nfo['items'])
+
+
+@pytest.mark.parametrize('venue,name,spot',[
+    ('BFO','FOCIT','BSE FOCUSED IT'),('BFO','SENSEX50','SNSX50'),
+    ('NFO','MIDCPNIFTY','NIFTY MID SELECT'),('NFO','NIFTYNXT50','NIFTY NEXT 50'),
+    ('NFO','NIFTYFPI','NIFTY FPI 150')])
+def test_board_index_alias_requires_unique_matching_spot(monkeypatch,venue,name,spot):
+    from app.services import pcr_market_board as board
+    masters,cfg=fixture()
+    monkeypatch.setattr(u,'load_cfg',lambda:cfg)
+    exchange='NSE' if venue=='NFO' else 'BSE'
+    masters[venue].extend(options(venue,name,500))
+    def selected():
+        return [x for x in board.discover(masters,TODAY,[venue])['items'] if x['row']['underlying']==name]
+    assert not selected()
+    masters[exchange].append(cash(exchange,spot,600,'INDICES'))
+    item,=selected()
+    assert item['spot']==exchange+':'+spot and item['row']['instrument_class']=='index'
+    masters[exchange].append(cash(exchange,spot,601,'INDICES'))
+    assert not selected()
