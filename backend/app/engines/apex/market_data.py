@@ -3,6 +3,7 @@
 No order or session mutation. Missing/stale spot quotes refuse preparation;
 the selected watchlist is bounded and is not a full-market coverage claim.
 """
+from app.services import scanner_reads
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -82,7 +83,7 @@ async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30, m
     if len(names) > 400:
         raise ValueError("Apex reference quote universe requires 1–400 stocks")
     keys = ["NSE:"+name for name in sorted(names)]
-    quotes = await client.get_quote(keys)
+    quotes = await scanner_reads.quotes(client, keys)
     now = clock().astimezone(IST)
     if now.date() != session_date:
         raise ValueError("Apex session date changed during preparation")

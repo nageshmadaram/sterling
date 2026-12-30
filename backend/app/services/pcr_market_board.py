@@ -1,4 +1,5 @@
 """Three synchronous, user-initiated Kite samples. No raw data retention."""
+from app.services import scanner_reads
 import asyncio
 from dataclasses import fields
 from datetime import datetime
@@ -136,17 +137,13 @@ def frame(item,quotes,now):
 
 
 async def acquire(reader,venues,basket):
-    next_read = 0.0
-    loop = asyncio.get_running_loop()
+    batches = scanner_reads.QuoteBatches(180, 1.05)
+
+    async def read(chunk):
+        return (await reader.quote(tuple(chunk))).require_scope(reader.scope)
+
     async def fetch(keys):
-        nonlocal next_read
-        result={}
-        for start in range(0,len(keys),180):
-            await asyncio.sleep(max(0,next_read-loop.time()))
-            next_read = loop.time()+1.05
-            data=(await reader.quote(tuple(keys[start:start+180]))).require_scope(reader.scope)
-            result.update(data)
-        return result
+        return await batches.collect(keys, read)
 
     if basket is None:
         masters={v:(await reader.master(v)).require_scope(reader.scope) for v in ('NSE','BSE','NFO','BFO')}

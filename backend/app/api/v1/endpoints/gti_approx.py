@@ -1,4 +1,5 @@
 """Authenticated GTI-Approx index research, not a trading or order API."""
+from app.services import scanner_reads
 import asyncio
 from datetime import date, datetime, timedelta, time
 from fastapi import APIRouter, Depends, Query, Response, HTTPException
@@ -98,8 +99,8 @@ async def signals(response: Response, session_date: date,
         if future<=0 or meta.get("instrument_type")!="FUT" or future==spot:
             raise ValueError("Futures metadata unavailable")
         args=(f"{interval}minute",start.isoformat()+" 09:15:00",max(slots).strftime("%Y-%m-%d %H:%M:%S"))
-        spot_rows=parse(await client.get_historical(spot,*args),slots)
-        vol_rows=parse(await client.get_historical(future,*args),slots)
+        spot_rows=parse(await scanner_reads.history(client, spot,*args),slots)
+        vol_rows=parse(await scanner_reads.history(client, future,*args),slots)
         bars=[Bar(t,*spot_rows[t][:4],vol_rows[t][4]) for t in sorted(slots)]
         if any(sum(b.volume for b in bars if b.time.date()==d)<=0 for d in {b.time.date() for b in bars}):
             raise ValueError("Missing nonzero futures volume")

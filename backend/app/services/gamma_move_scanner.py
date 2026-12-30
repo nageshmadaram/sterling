@@ -1,6 +1,7 @@
 """Kite market-data adapter for GAMMA-UNWIND client 0.8.2 / S1.6.0."""
 from __future__ import annotations
 
+from app.services import scanner_reads
 from app.core.history_read_timing import history_scope, phase, event
 
 import asyncio
@@ -286,7 +287,7 @@ async def _historical_uncached(client, pacer: Pacer, token: int, interval: str,
             await pacer.wait()
         try:
             event('fetch_attempt')
-            raw = await client.get_historical(int(token), interval, frm, to, False, oi)
+            raw = await scanner_reads.history(client, int(token), interval, frm, to, False, oi)
         except (TimeoutError, httpx.TransportError, KiteNetworkError) as exc:
             if attempt == 3:
                 exc.add_note(f"historical_read attempts=3 token={token} interval={interval}")
@@ -300,12 +301,10 @@ async def _historical_uncached(client, pacer: Pacer, token: int, interval: str,
 
 
 async def _quote_batched(client, keys: list[str]) -> dict:
-    out: dict = {}
-    pacer = Pacer(_QUOTE_RATE)
-    for i in range(0, len(keys), _QUOTE_BATCH):
-        await pacer.wait()
-        out.update(await client.get_quote(keys[i:i + _QUOTE_BATCH]) or {})
-    return out
+    async def read(chunk):
+        return await scanner_reads.quotes(client, chunk) or {}
+
+    return await scanner_reads.QuoteBatches(_QUOTE_BATCH, 1 / _QUOTE_RATE).collect(keys, read)
 
 
 # Generic quote helpers retained because intraday.py imports them.

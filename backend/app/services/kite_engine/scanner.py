@@ -11,6 +11,7 @@ broker-agnostic. Nothing here imports another engine's strategy logic.
 """
 from __future__ import annotations
 
+from app.services import scanner_reads
 import asyncio
 from app.core.async_work import run_blocking
 import json
@@ -717,7 +718,7 @@ async def liquid_contracts(
         return list(contracts), []
     keys = [f"{exchange}:{p.option_symbol}" for _, p in contracts if p.option_symbol]
     try:
-        quotes = await quote_fn(keys) or {}
+        quotes = await scanner_reads.quotes(client, keys) or {}
     except Exception as exc:  # noqa: BLE001
         log.debug("kite-engine liquidity quote fail %s: %s", exchange, exc)
         return list(contracts), []
@@ -949,7 +950,7 @@ class KiteEngineScanner:
             zerodha_token=token,
         )
         interval = '1H' if us.timeframe_minutes == 60 else f'{us.timeframe_minutes}m'
-        candles = await client.get_candles(inst, interval, _LOOKBACK_BARS)
+        candles = await scanner_reads.candles(client, inst, interval, _LOOKBACK_BARS)
         us.candle_cache[cache_key] = (time.monotonic(), candles)
         return candles
 
@@ -1229,7 +1230,7 @@ class KiteEngineScanner:
                         # symbol is "NSE:NIFTY 50" / "BSE:SENSEX", NOT the option name
                         # ("NIFTY"), which is not a valid quote symbol and returns nothing.
                         qsym = f"BSE:{item.name}" if item.option_exchange == "BFO" else f"NSE:{item.name}"
-                        q = await client.get_quote([qsym])
+                        q = await scanner_reads.quotes(client, [qsym])
                         if q and qsym in q:
                             spot = float(q[qsym].get("last_price") or 0.0)
                     except Exception as exc:  # noqa: BLE001
