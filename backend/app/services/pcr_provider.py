@@ -4,6 +4,7 @@ Capabilities describe implemented operations, never entitlement. Rights remain
 unknown unless a trusted caller supplies separately reviewed evidence. Native
 quote/history payloads are tagged, not silently relabelled as strategy evidence.
 """
+from app.services import scanner_reads
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -89,7 +90,7 @@ class KiteResearchProvider:
         if not isinstance(instruments,tuple) or not 1<=len(instruments)<=250 or len(set(instruments))!=len(instruments) or any(
                 not isinstance(x,str) or len(x)>150 or x.split(":",1)[0] not in ("NSE","NFO","BSE","BFO") or ":" not in x or not x.split(":",1)[1] for x in instruments):
             raise ResearchError("Bounded exact provider quote identities required")
-        return await self._read("quote",lambda:self._client.get_quote(instruments))
+        return await self._read("quote",lambda:scanner_reads.quotes(self._client, instruments))
 
     async def historical(self, token, interval, start, end):
         if type(token) is not int or not 0<token<2**53 or interval!="5minute" or not all(isinstance(s,str) and 1<=len(s)<=40 for s in (start,end)):
@@ -99,7 +100,7 @@ class KiteResearchProvider:
             if not 0<=(b-a).total_seconds()<=31*86400:raise ValueError()
         except (TypeError,ValueError):
             raise ResearchError("Historical context must be an ordered range of at most 31 days") from None
-        return await self._read("historical",lambda:self._client.get_historical(token,interval,start,end))
+        return await self._read("historical",lambda:scanner_reads.history(self._client, token,interval,start,end))
 
     async def start_passive(self, tokens, *, capacity, duration_ms):
         if (self._passive is None or not isinstance(tokens,tuple) or not 1<=len(tokens)<=64

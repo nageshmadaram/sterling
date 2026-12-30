@@ -4,6 +4,7 @@ Scanner and isolated recorder run under the same Unix user. The kernel lock
 survives neither process exit nor a reboot; only a small timing record remains
 in the user's runtime directory. No market observations are written here.
 """
+from app.services import scanner_reads
 import asyncio
 import fcntl
 import os
@@ -87,7 +88,7 @@ async def quote(client,scope,keys,*,timeout=10):
             await asyncio.sleep(wait)
         _write(fd,time.monotonic()+MIN_INTERVAL)
         try:
-            return await asyncio.wait_for(client.get_quote(keys),timeout=timeout)
+            return await asyncio.wait_for(scanner_reads.quotes(client, keys),timeout=timeout)
         except Exception as exc:
             if (getattr(exc,"status_code",None)==429 or "429" in str(exc)
                     or "rate limit" in str(exc).lower()):

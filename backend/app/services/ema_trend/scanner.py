@@ -5,6 +5,7 @@ rolling history request cannot renumber a held campaign's bar indices.
 """
 from __future__ import annotations
 
+from app.services import scanner_reads
 import asyncio
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -149,7 +150,7 @@ async def fetch_bars(client, meta, minutes: int, now: datetime) -> list[Bar]:
     cursor, raw = max(now - timedelta(days=days),earliest), []
     while cursor < now:
         end = min(cursor + timedelta(days=span), now)
-        payload = await client.get_historical(meta.token, interval,
+        payload = await scanner_reads.history(client, meta.token, interval,
             cursor.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S"))
         raw.extend(payload.get("candles", (payload.get("data") or {}).get("candles", [])))
         cursor = end

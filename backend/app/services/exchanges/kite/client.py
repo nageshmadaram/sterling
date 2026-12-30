@@ -13,6 +13,7 @@ Backwards-compat: re-exported as ``ZerodhaAdapter`` from the legacy adapter path
 """
 from __future__ import annotations
 
+from app.services import scanner_reads
 from app.core.history_read_timing import phase, event
 
 import asyncio
@@ -362,6 +363,7 @@ class KiteClient(TradingExchangeAdapter):
     ) -> None:
         self._api_key = api_key
         self._api_secret = api_secret
+        self._scanner_reads = scanner_reads.ScannerReads()
         self._access_token = access_token
         self._is_paper = is_paper
         self._base = base_url
@@ -504,6 +506,7 @@ class KiteClient(TradingExchangeAdapter):
             data={"api_key": self._api_key, "request_token": request_token, "checksum": cs},
         )
         data = self._handle(resp)
+        self._scanner_reads = scanner_reads.ScannerReads()
         self._access_token = (data or {}).get("access_token", "") if isinstance(data, dict) else ""
         return data or {}
 
@@ -520,6 +523,7 @@ class KiteClient(TradingExchangeAdapter):
             self._handle(resp)
         except Exception as exc:
             log.debug("Kite logout (best-effort) failed: %s", exc)
+        self._scanner_reads = scanner_reads.ScannerReads()
         self._access_token = ""
         return True
 
@@ -538,6 +542,7 @@ class KiteClient(TradingExchangeAdapter):
             data={"api_key": self._api_key, "refresh_token": refresh_token, "checksum": cs},
         )
         data = self._handle(resp)
+        self._scanner_reads = scanner_reads.ScannerReads()
         self._access_token = (data or {}).get("access_token", "") if isinstance(data, dict) else ""
         return data or {}
 
@@ -560,13 +565,20 @@ class KiteClient(TradingExchangeAdapter):
         resp.raise_for_status()
         return resp.text
 
+    async def _fresh_scanner_master(self, exchange: str) -> list[dict]:
+        from .instruments import _parse_instruments_csv_async
+
+        async def fetch():
+            return await _parse_instruments_csv_async(await self._fetch_instruments_csv(exchange))
+
+        return await scanner_reads.master(self, exchange, fetch)
+
     async def get_apex_instrument_master(self, exchange: str) -> list[dict]:
         """Explicit fresh authenticated master for date-sensitive paper research."""
-        from .instruments import _parse_instruments_csv_async
         self._require_session()
         if exchange not in ("NSE","NFO"):
             raise ValueError("unsupported Apex exchange")
-        rows = await _parse_instruments_csv_async(await self._fetch_instruments_csv(exchange))
+        rows = await self._fresh_scanner_master(exchange)
         if not rows:
             raise ValueError("empty Apex instrument master")
         return rows
@@ -586,11 +598,10 @@ class KiteClient(TradingExchangeAdapter):
 
     async def get_pcr_instrument_master(self, exchange: str) -> list[dict]:
         """Fresh authenticated Indian cash/derivative master for PCR discovery."""
-        from .instruments import _parse_instruments_csv_async
         self._require_session()
         if exchange not in ("NSE","NFO","BSE","BFO"):
             raise ValueError("Unsupported PCR instrument-master exchange")
-        rows=await _parse_instruments_csv_async(await self._fetch_instruments_csv(exchange))
+        rows = await self._fresh_scanner_master(exchange)
         if not rows:
             raise ValueError("PCR instrument master unavailable")
         return rows
@@ -1574,7 +1585,10 @@ class KiteClient(TradingExchangeAdapter):
             )
         for attempt in range(max_retries) if _use_kite_api else []:
             try:
-                data = await self.get_historical(token, interval, from_str, to_str)
+                if scanner_reads.candle_client.get() is self:
+                    data = await scanner_reads.history(self, token, interval, from_str, to_str)
+                else:
+                    data = await self.get_historical(token, interval, from_str, to_str)
                 raw = data.get("candles", [])
                 api_ok = True
                 break  # success
@@ -1982,6 +1996,7 @@ class KiteClient(TradingExchangeAdapter):
         )
 
     async def close(self) -> None:
+        self._scanner_reads = scanner_reads.ScannerReads()
         if self._client and not self._client.is_closed:
             await self._client.aclose()
 

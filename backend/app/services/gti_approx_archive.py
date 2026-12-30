@@ -4,6 +4,7 @@ Archive the exact index replay and complete premium minute windows together.
 Do not reconstruct expired token history or re-run an old index proxy using
 a different currently-listed future. Archive only the first successful capture.
 """
+from app.services import scanner_reads
 from contextlib import closing
 from datetime import date, datetime, time, timedelta
 from dataclasses import asdict
@@ -100,7 +101,7 @@ async def collect(client,base,snapshot,current_contracts,interval):
     for s,c,start,end,cutoff in _windows(base,snapshot,interval):
         if current.get(c.symbol)!=c:
             raise ValueError("GTI contract no longer identifiable")
-        payload=await client.get_historical(c.token,"minute",start.strftime("%Y-%m-%d %H:%M:%S"),end.strftime("%Y-%m-%d %H:%M:%S"))
+        payload=await scanner_reads.history(client, c.token,"minute",start.strftime("%Y-%m-%d %H:%M:%S"),end.strftime("%Y-%m-%d %H:%M:%S"))
         _complete_bars(payload,start,end,cutoff)
         windows.append(dict(signal_at=s["signal_at"],zone=s["zone"],contract_symbol=c.symbol,payload=payload))
     return dict(schema=SCHEMA,interval=interval,base=base,catalog_sha256=snapshot[2],

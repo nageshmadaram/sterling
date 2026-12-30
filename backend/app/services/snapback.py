@@ -20,6 +20,7 @@ lost forever if the scan that would have seen it did not run.
 """
 from __future__ import annotations
 
+from app.services import scanner_reads
 from app.core.async_work import run_blocking
 
 import asyncio
@@ -541,7 +542,7 @@ async def _quote_for(client, contract: dict, cfg: SnapbackConfig) -> Optional[di
     """
     key = f"{contract['exchange']}:{contract['symbol']}"
     try:
-        quotes = await client.get_quote([key])
+        quotes = await scanner_reads.quotes(client, [key])
     except Exception as exc:                                       # noqa: BLE001
         return {"premium": None, "blockers": [f"quote unavailable: {exc}"]}
     q = (quotes or {}).get(key) or {}
@@ -2027,7 +2028,7 @@ async def _candles(client, st: ScanState, token: int, name: str) -> list:
                           exchange_currency="INR", index_name=name,
                           has_options=True, exchange="zerodha",
                           zerodha_token=int(token))
-    rows = await client.get_candles(inst, "1D", LOOKBACK_BARS)
+    rows = await scanner_reads.candles(client, inst, "1D", LOOKBACK_BARS)
     st.candles[token] = (time.monotonic(), rows)
     st.candle_wall[token] = now_wall
     return rows
@@ -2044,7 +2045,7 @@ async def _intraday_candles(client, st: ScanState, token: int, name: str,
     inst = InstrumentMeta(underlying=name, tick_size=0.05, strike_step=1.0,
                           exchange_currency="INR", index_name=name,
                           has_options=True, exchange="zerodha", zerodha_token=int(token))
-    rows = await client.get_candles(inst, resolution, 400)
+    rows = await scanner_reads.candles(client, inst, resolution, 400)
     st.candles[key] = (time.monotonic(), rows)
     return rows
 
