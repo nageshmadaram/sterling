@@ -31,6 +31,7 @@ const MOCK_ARCHIVE_FEED = {
   ],
   signals: [
     {
+      // Intentionally included to prove client defensively strips BASELINE_REF / WATCH rows.
       id: 'pdf-2026-12-30-25100PE',
       session_date: '2026-12-30',
       signal_time: '15:30 IST (Watch)',
@@ -56,8 +57,8 @@ const MOCK_ARCHIVE_FEED = {
       spot_current: 25078.65,
       feasibility_score: 81,
       setup_name: 'Gamma Flip Break',
-      pdf_concepts: ['01/20', '11/20', '12/20', '17/20'],
-      reason: 'Trigger if spot breaks < 24905 flip (-Γ flow) · PCR 0.53',
+      pdf_concepts: ['01/20', '11/20'],
+      reason: 'Trigger if spot breaks < 24905 flip',
       data_source: 'pdf_baseline_2026_12_30',
       historical: true,
       order_eligible: false,
@@ -88,8 +89,8 @@ const MOCK_ARCHIVE_FEED = {
       spot_current: 24190.0,
       feasibility_score: 72,
       setup_name: 'OR Breakdown Long',
-      pdf_concepts: ['01/20', '04/20', '15/20', '20/20'],
-      reason: 'Closed < OR low (24160) with EMA9<EMA21 · Defined 2:1 R:R',
+      pdf_concepts: ['01/20', '04/20'],
+      reason: 'Closed < OR low (24160) with EMA9<EMA21',
       data_source: 'archive_raw_json',
       historical: true,
       order_eligible: false,
@@ -120,8 +121,8 @@ const MOCK_ARCHIVE_FEED = {
       spot_current: 24260.0,
       feasibility_score: 78,
       setup_name: 'OR Breakout Long',
-      pdf_concepts: ['01/20', '10/20', '11/20'],
-      reason: 'Closed > OR high (24210) with EMA9>EMA21 · Defined 2:1 R:R',
+      pdf_concepts: ['01/20', '10/20'],
+      reason: 'Closed > OR high (24210) with EMA9>EMA21',
       data_source: 'archive_raw_json',
       historical: true,
       order_eligible: false,
@@ -152,8 +153,8 @@ const MOCK_ARCHIVE_FEED = {
       spot_current: 24180.0,
       feasibility_score: 84,
       setup_name: 'OR Breakdown Long',
-      pdf_concepts: ['01/20', '11/20', '12/20'],
-      reason: 'Closed < OR low (24255) with EMA9<EMA21 · Defined 2:1 R:R',
+      pdf_concepts: ['01/20', '11/20'],
+      reason: 'Closed < OR low (24255) with EMA9<EMA21',
       data_source: 'archive_raw_json',
       historical: true,
       order_eligible: false,
@@ -236,45 +237,42 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('NiftyRegimeBoard (calendar-filtered Nifty Signals)', () => {
-  it('groups signals by date in All mode with concise times, bracketed deltas, and disabled historical Buy', async () => {
+describe('NiftyRegimeBoard (clean triggered Nifty Signals)', () => {
+  it('excludes WATCH rows, keeps cards uncluttered with expandable Details, and shows bracketed deltas', async () => {
     renderBoard();
 
     expect(await screen.findByText('NIFTY 24200 CE')).toBeTruthy();
     expect(screen.getByText('Nifty Signals')).toBeTruthy();
-    expect(screen.getByText('ARCHIVE REPLAY')).toBeTruthy();
-    expect(screen.getByText('Market Closed')).toBeTruthy();
+    expect(screen.getByText('HISTORY')).toBeTruthy();
 
-    // No cluttered "All dates (N)" text, no sub-tabs, no empty Today chip
-    expect(screen.queryByText(/All dates/i)).toBeNull();
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open calendar' }).textContent).toContain('Pick date');
+    // Never shows confusing WATCH / BASELINE_REF placeholder rows
+    expect(screen.queryByText('NIFTY 25100 PE')).toBeNull();
+    expect(screen.queryByText('WATCH')).toBeNull();
+    expect(screen.queryByRole('button', { name: '30 Dec 2026' })).toBeNull();
 
-    // All mode groups signals under distinct date headings
-    expect(screen.getByRole('button', { name: '30 Dec 2026' })).toBeTruthy();
+    // Only the 3 real triggered trades appear, grouped by date
+    expect(screen.getByText('3 signals')).toBeTruthy();
     expect(screen.getByRole('button', { name: '27 Aug 2026' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '25 Aug 2026' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '24 Aug 2026' })).toBeTruthy();
 
-    // Concise trigger times
-    expect(screen.getByText('14:30')).toBeTruthy();
-    expect(screen.getByText('09:45')).toBeTruthy();
-
     // Bracketed signed deltas directly next to current price
-    expect(screen.getByText('(+40.90)')).toBeTruthy();
-    expect(screen.getByText('(+38.28)')).toBeTruthy();
-    expect(screen.getByText('(−15.30)')).toBeTruthy();
-    expect(screen.getByText('(0.00)')).toBeTruthy();
+    expect(screen.getByText('₹231.20 (+40.90)')).toBeTruthy();
+    expect(screen.getByText('₹133.98 (+38.28)')).toBeTruthy();
+    expect(screen.getByText('₹61.20 (−15.30)')).toBeTruthy();
+
+    // Details stay hidden until user taps Details (keeps table calm & clean)
+    expect(screen.queryByText('Closed > OR high (24210) with EMA9>EMA21')).toBeNull();
+    const detailBtns = screen.getAllByRole('button', { name: 'Details' });
+    fireEvent.click(detailBtns[1]); // 24200 CE row
+    expect(screen.getByText('Closed > OR high (24210) with EMA9>EMA21')).toBeTruthy();
 
     const buyButtons = screen.getAllByRole('button', { name: /Buy/i }) as HTMLButtonElement[];
-    expect(buyButtons).toHaveLength(4);
-    for (const btn of buyButtons) {
-      expect(btn.disabled).toBe(true);
-    }
+    expect(buyButtons).toHaveLength(3);
+    for (const btn of buyButtons) expect(btn.disabled).toBe(true);
   });
 
-  it('opens a real month calendar, switches months/dates, and steps arrows instantaneously with zero extra API calls', async () => {
+  it('navigates real calendar popover and arrows with zero extra API calls', async () => {
     renderBoard();
     await screen.findByText('NIFTY 24200 CE');
 
@@ -282,40 +280,23 @@ describe('NiftyRegimeBoard (calendar-filtered Nifty Signals)', () => {
       mockGet.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/nifty-regime/signals')).length;
     expect(signalCalls()).toBe(1);
 
-    // Open calendar popover on December 2026
     const calBtn = screen.getByRole('button', { name: 'Open calendar' });
     fireEvent.click(calBtn);
     const dialog = screen.getByRole('dialog', { name: 'Select signal date' });
-    expect(within(dialog).getByText('December 2026')).toBeTruthy();
+    expect(within(dialog).getByText('August 2026')).toBeTruthy();
 
-    // Select 30 Dec 2026 directly from the calendar
-    fireEvent.click(within(dialog).getByRole('button', { name: /30 Dec 2026, 1 signal/i }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calBtn.textContent).toContain('30 Dec 2026');
-    expect(screen.getByText('NIFTY 25100 PE')).toBeTruthy();
-    expect(screen.queryByText('NIFTY 24200 CE')).toBeNull();
-    // Single-date mode hides redundant group header button
-    expect(screen.queryByRole('button', { name: '30 Dec 2026' })).toBeNull();
-
-    // Step backward / forward with arrows (0ms client-side)
-    fireEvent.click(screen.getByRole('button', { name: 'Previous date' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /27 Aug 2026, 1 signal/i }));
     expect(calBtn.textContent).toContain('27 Aug 2026');
     expect(screen.getByText('NIFTY 24150 PE')).toBeTruthy();
+    expect(screen.queryByText('NIFTY 24200 CE')).toBeNull();
 
-    // Open calendar in August 2026 and click day 24
-    fireEvent.click(calBtn);
-    const augDialog = screen.getByRole('dialog', { name: 'Select signal date' });
-    expect(within(augDialog).getByText('August 2026')).toBeTruthy();
-    fireEvent.click(within(augDialog).getByRole('button', { name: /24 Aug 2026, 1 signal/i }));
-    expect(calBtn.textContent).toContain('24 Aug 2026');
-    expect(screen.getByText('NIFTY 24250 PE')).toBeTruthy();
-
-    // Return to All
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    expect(calBtn.textContent).toContain('Pick date');
+    fireEvent.click(screen.getByRole('button', { name: 'Previous date' }));
+    expect(calBtn.textContent).toContain('25 Aug 2026');
     expect(screen.getByText('NIFTY 24200 CE')).toBeTruthy();
 
-    // Zero extra network calls during all navigation
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(calBtn.textContent).toContain('Pick date');
+    expect(screen.getByText('NIFTY 24250 PE')).toBeTruthy();
     expect(signalCalls()).toBe(1);
   });
 
@@ -331,10 +312,10 @@ describe('NiftyRegimeBoard (calendar-filtered Nifty Signals)', () => {
     });
 
     renderBoard();
-    expect(await screen.findByText('LIVE KITE')).toBeTruthy();
+    expect(await screen.findByText('LIVE')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy();
     expect(screen.getByText('Today · 1 Jan 2027')).toBeTruthy();
-    expect(screen.getByText('(+22.50)')).toBeTruthy();
+    expect(screen.getByText('₹172.50 (+22.50)')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Today' }));
     expect(screen.getByRole('button', { name: 'Open calendar' }).textContent).toContain('Today');

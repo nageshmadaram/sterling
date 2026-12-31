@@ -400,13 +400,20 @@ def build_signals_feed(
     source_label: str = "historical_archive",
     market_open: bool = False,
     as_of: str | None = None,
+    include_watch: bool = False,
 ) -> dict[str, Any]:
-    """Combine live/recent Kite signals (if supplied) with archive & PDF baseline history."""
+    """Combine live/recent Kite signals (if supplied) with real archive history.
+
+    Static PDF baseline watch levels (``BASELINE_REF``) are excluded by default
+    so every row shown is a real triggered trade with entry, stop-loss, target,
+    and outcome/live tracking.
+    """
     combined: list[dict[str, Any]] = []
     if live_signals:
         combined.extend(live_signals)
     else:
-        combined.extend(build_pdf_baseline_watch_signals())
+        if include_watch:
+            combined.extend(build_pdf_baseline_watch_signals())
         combined.extend(scan_archive_sessions())
 
     # Sort newest session first, then latest signal time first.
@@ -445,7 +452,7 @@ def build_signals_feed(
             "target_pct": int(TGT_PCT * 100),
             "entry_window": f"{ENTRY_START_HHMM}–{ENTRY_END_HHMM} IST",
             "eod_exit": f"{EOD_EXIT_HHMM} IST",
-            "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + Gamma Flip/Call Wall watch + 20% SL / 40% Target",
+            "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target",
         },
         "read_only": True,
         "auto_execution": False,

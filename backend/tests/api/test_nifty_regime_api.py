@@ -122,6 +122,7 @@ def test_signals_feed_archive_filter_and_fallback():
     assert data["total_signals"] >= 4
     assert len(data["sessions"]) >= 3
     for row in data["signals"]:
+        assert row["status"] in ("ACTIVE", "TARGET_HIT", "STOP_HIT", "EOD_EXIT")
         assert row["historical"] is True
         assert row["order_eligible"] is False
         assert row["action"] == "BUY"
