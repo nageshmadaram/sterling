@@ -201,7 +201,7 @@ export function KiteTab() {
   const basketCount = useKiteBasketStore((s) => s.entries.length);
   const { data: kiteStatus, isLoading: kiteStatusLoading } = useKiteStatus();
   useKiteAutoSession();
-  usePcrSchedule(kiteStatus?.account_id??'',pcrVersion==='extended'&&kiteStatus?.connected===true);
+  usePcrSchedule(kiteStatus?.account_id??'',kiteStatus?.connected===true,pcrVersion==='extended');
 
   useEffect(() => {
     if (!userNavigatedRef.current && preferredSection && canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options) && preferredSection !== nav) {

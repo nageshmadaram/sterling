@@ -30,12 +30,17 @@ type ContextRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
  outcome:null|{qualified:false;status:string;reason:string;entry_ms:number|null;exit_ms:number|null;
  entry_debit:number|null;exit_credit:number|null;net_pnl:number|null}};
 };
-type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'> & {
+type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'|'instrument_class'> & {
+ instrument_class:'index'|'unknown';
  strategy:'Intraday'|'BTST'|'Expiry'|'Dual';subtype:'automatic_observation'|'historical_reconstruction';
  result:{version:'pcr-automatic-history-v1'|'pcr-historical-reconstruction-v1';qualified:false;live_entry_authorized:false;actual_net_pnl:null;
  performance_verified:false;status:'candidate'|'wait';reason:string|null;evaluated_ms:number;card:Card|null};
 };
-type Row=(ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
+type TransientRow=Omit<ContinuationRow,'strategy'|'subtype'|'instrument_class'|'result'> & {
+ strategy:'Scalp';subtype:'transient_decision';instrument_class:'stock';
+ result:{version:string;evaluated_ms:number;entry_cap:number;quantity:number;qualified:false;
+ live_entry_authorized:false;actual_net_pnl:null;performance_verified:false}};
+type Row=(TransientRow|ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
 type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null;as_of_ms?:number;archive_count?:number;candidate_count?:number;wait_count?:number;
  history_policy?:string;stored_chain_captures?:number;stored_stream_sessions?:number;stored_chain_receipt_count?:number;archive_record_limit?:number;recovery_status?:'no_chain_or_stream_inputs'|'stored_inputs_require_replay_validation'|'chain_receipt_evidence_missing';view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
@@ -133,7 +138,7 @@ function validAutomatic(r:AutomaticRow,account:string){
      e.receipt.ready_ms<=x.evaluated_ms&&e.receipt.ready_ms<=e.receipt.persisted_ms&&e.receipt.persisted_ms<=r.created_ms)
    :typeof req.job_id==='string'&&/^[a-f0-9]{32}$/.test(req.job_id)&&typeof req.evaluation_ordinal==='number'&&
      Number.isSafeInteger(req.evaluation_ordinal)&&req.evaluation_ordinal>0&&req.evaluation_ordinal<=1024;
- return provenance&&id(r.id)&&stamp(r.created_ms)&&r.instrument_class==='unknown'&&r.qualified===false&&r.live===false&&
+ return provenance&&id(r.id)&&stamp(r.created_ms)&&(r.instrument_class==='unknown'||(r.instrument_class==='index'&&!reconstructed&&['Expiry','BTST','Dual'].includes(r.strategy)&&((r.exchange==='NFO'&&r.underlying==='NIFTY')||(r.exchange==='BFO'&&r.underlying==='SENSEX'))))&&r.qualified===false&&r.live===false&&
    typeof r.underlying==='string'&&r.underlying.length>0&&['NFO','BFO'].includes(r.exchange)&&/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&
    req.account_id===account&&req.underlying===r.underlying&&req.exchange===r.exchange&&req.expiry===r.expiry&&
    typeof req.mode==='string'&&modes[req.mode]===r.strategy&&id(req.plan_sha256)&&
@@ -153,9 +158,20 @@ function AutomaticCard({row,comfy}:{row:AutomaticRow;comfy:boolean}){
    <PcrSignalIntelligence card={c}/><p>{row.result.reason}</p><p>{row.subtype==='historical_reconstruction'?'Retrospective current-rule decision from saved receipts; not an original recorded signal. No actual fill or verified performance.':'Saved at evaluation time. No replay, actual fill, or current entry authorization.'}</p>
  </PcrCompactSignalCard>;
 }
+function isTransient(r:Row):r is TransientRow{return r.subtype==='transient_decision';}
 function isContext(r:Row):r is ContextRow{return r.subtype.startsWith('context_');}
 function validRow(r:Row,account:string){
  if(!r||typeof r.subtype!=='string')return false;
+ if(isTransient(r)){
+  const x=r.result,q=r.request;
+  return id(r.id)&&stamp(r.created_ms)&&r.strategy==='Scalp'&&r.instrument_class==='stock'&&r.exchange==='NFO'&&
+   r.status==='candidate'&&r.live===false&&r.qualified===false&&typeof r.underlying==='string'&&!!r.underlying&&
+   /^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&q?.account_id===account&&typeof q.symbol==='string'&&
+   (q.side==='call'||q.side==='put')&&typeof q.strike==='number'&&q.strike>0&&Array.isArray(r.later_snapshot_ids)&&!r.later_snapshot_ids.length&&
+   x?.version==='pcr-transient-decision-v1'&&stamp(x.evaluated_ms)&&x.evaluated_ms<=r.created_ms&&
+   Number.isFinite(x.entry_cap)&&x.entry_cap>0&&Number.isSafeInteger(x.quantity)&&x.quantity>0&&
+   x.qualified===false&&x.live_entry_authorized===false&&x.actual_net_pnl===null&&x.performance_verified===false;
+ }
  if(isAutomatic(r))return validAutomatic(r,account);
  if(isContext(r))return validContext(r,account);
  return r.strategy==='Scalp'?validScalp(r,account):r.strategy==='Intraday'&&validContinuation(r,account);
@@ -200,7 +216,7 @@ export function validOpportunityIndex(x:Index,account:string){
 function archiveObservation(r:Row):ArchiveObservation{
  const base={id:r.id,horizon:r.strategy};
  if(r.status==='wait')return {...base,outcome:'wait',sampledNet:null};
- if(isAutomatic(r))return {...base,outcome:'decision_only',sampledNet:null};
+ if(isTransient(r)||isAutomatic(r))return {...base,outcome:'decision_only',sampledNet:null};
  if(isContext(r)||r.strategy==='Scalp'){
   const p=isContext(r)?r.result.outcome:r.result.replay;
   if(p?.status==='completed'&&typeof p.net_pnl==='number')return {...base,outcome:'completed',sampledNet:p.net_pnl};
@@ -312,6 +328,7 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     void load();
   },[refreshRevision,autoLoad]);
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
+  const day=(r:Row)=>new Date(r.history_ms??r.created_ms).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'});
   return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
     <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
     <button type="button" aria-label={historyDays?'Refresh history':undefined} disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh':index?'Refresh saved opportunities':'Load saved opportunities'}</button></div>
@@ -336,10 +353,15 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       {!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?(index.view_wait!>0&&index.view_candidates===0?'Only WAIT evaluations in this date range. Enable Include WAIT to inspect them.':'No recorded signals match this date range and filters.'):'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations and explicitly reconstructed research appear here. Missing inputs cannot be reconstructed.</small>}</div>}
       {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('more')}>Load more results in this period</button>}
       {historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
-      <div className="pcr-card-grid">{rows.map(r=><div key={r.id}>
+      <div className="pcr-card-grid">{rows.map((r,i)=><div key={r.id}>
+        {historyDays&&(!i||day(rows[i-1])!==day(r))&&<h4>{day(r)}</h4>}
         {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':r.history_time_basis==='reconstructed_decision_time'?'Reconstructed decision time':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
-        <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':'Unknown instrument class'}</p>
+        {isTransient(r)?<PcrCompactSignalCard underlying={r.underlying} expiry={r.expiry}
+          strike={Number(r.request.strike)} side={r.request.side==='call'?'call':'put'} horizon="SC"
+          timestamp={r.result.evaluated_ms} premium={null} change={null} status="Recorded research">
+          <p>{String(r.request.symbol)} · Entry cap ₹{r.result.entry_cap.toFixed(2)} · Qty {r.result.quantity}</p>
+        </PcrCompactSignalCard>:isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
+        <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':r.instrument_class==='index'?'Index':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
       </div>)}</div>
     </>}

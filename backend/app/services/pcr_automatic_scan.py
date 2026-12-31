@@ -248,10 +248,10 @@ def running(owner):
     return job is not None and job.ended_ms is None
 
 
-def check_start(owner):
+def check_start(owner, *, lane=None):
     """Reject active jobs and cooldown before any expensive broker discovery."""
     from app.services.scan_scheduler import scheduler
-    if scheduler.occupied(("kite", owner)):
+    if lane is None and scheduler.occupied(("kite", owner)):
         raise store.ResearchError("Pause the automatic market board before starting a separate scan")
     prune()
     old=_jobs.get(owner)
@@ -263,8 +263,17 @@ def check_start(owner):
         raise store.ResearchError("Automatic research job capacity reached")
 
 
-def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0,sweep_coverage=None,repeat_approved=False,session_deadline_ms=None):
-    check_start(owner)
+def start(owner,account,grant,plans,read,check,*,permission_check=None,universe_coverage=None,initial_delay=0,sweep_coverage=None,repeat_approved=False,session_deadline_ms=None, _lane=None):
+    if _lane is not None:
+        from app.services.scan_scheduler import scheduler
+        if (scheduler.lanes.get(("kite",owner,account,"extended-pcr")) is not _lane
+                or not _lane.active() or asyncio.current_task() is not _lane.task
+                or grant.get("background") is not True or "signal_history" not in grant
+                or len(plans)!=1 or permission_check is None):
+            raise store.ResearchError("Invalid scheduler ownership")
+        check_start(owner, lane=_lane)
+    else:
+        check_start(owner)
     maximum=MAX_SWEEP_PLANS if sweep_coverage is not None else MAX_PLANS
     if sweep_coverage is not None and (grant.get("allow_full_sweep") is not True
             or universe_coverage is not None or permission_check is None
@@ -330,3 +339,15 @@ async def stop(owner,account,identity):
             for row in j.rows:row.update(state="incomplete",reason=j.reason)
             if j.journal_guard is not None:await asyncio.to_thread(_finish_metadata,j)
     return {"account_id":account,"job_id":identity,"stopped":True}
+
+
+async def run_scheduled(owner, account, grant, plan, read, check, lane, deadline, current):
+    """Reuse the signed plan, three-sample journal and guarded publisher."""
+    start(owner, account, grant, [plan], read, check,
+          session_deadline_ms=deadline, _lane=lane, permission_check=current)
+    job = _jobs[owner]
+    try:
+        await job.task
+    except asyncio.CancelledError:
+        if not job.stop_requested:
+            raise

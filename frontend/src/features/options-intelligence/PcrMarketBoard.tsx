@@ -168,6 +168,6 @@ function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,
   <p role="status">{note}</p>
   {snapshot&&<p>Last scan · {new Date(snapshot.evaluated_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {snapshot.rows.length} checked · {snapshot.rows.filter(r=>r.state==='incomplete').length} incomplete</p>}
   <MarketResults {...{open,now,renderCard,snapshot}} empty={ready&&status?.state==='running'&&(!status.reason||status.retry_seconds===0)?'Collecting the first three readings…':'No current results.'}/>
-  <small>Scans renew while Extended PCR is selected in the signed-in live book. Pause applies across tabs for today. Live quotes stay in memory only.</small>
+  <small>Pause applies across tabs for today.</small>
  </section>;
 }
