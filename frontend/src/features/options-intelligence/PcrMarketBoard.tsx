@@ -158,7 +158,7 @@ function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,
  const note=!configured?'Automatic scans unavailable for this account.':!signature?'Enable NFO or BFO in Exchange Filters.':
   !open||status?.state==='closed'?'Waiting for a verified market session. Scans start automatically during regular hours.':
   occupied||status?.state==='busy'?'Waiting for another scan to finish.':error||(!status?'Connecting to Zerodha scheduler…':
-  paused?'Paused for today. Resume to restart.':status.reason?status.reason+' Retry in up to '+status.retry_seconds+' seconds.':
+  paused?'Paused for today. Resume to restart.':status.reason&&status.retry_seconds>0?status.reason+' Retry in up to '+status.retry_seconds+' seconds.':
   status.progress===3?'Scan complete · next scan starts automatically':
   'Reading '+(status.total?status.total+' instruments':'Kite')+' · '+status.progress+'/3 observations complete');
  return <section className="pcr-market" aria-label="Kite market overview">
@@ -167,7 +167,7 @@ function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,
   </header>
   <p role="status">{note}</p>
   {snapshot&&<p>Last scan · {new Date(snapshot.evaluated_ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {snapshot.rows.length} checked · {snapshot.rows.filter(r=>r.state==='incomplete').length} incomplete</p>}
-  <MarketResults {...{open,now,renderCard,snapshot}} empty={ready&&status?.state==='running'&&!status.reason?'Collecting the first three readings…':'No current results.'}/>
+  <MarketResults {...{open,now,renderCard,snapshot}} empty={ready&&status?.state==='running'&&(!status.reason||status.retry_seconds===0)?'Collecting the first three readings…':'No current results.'}/>
   <small>Scans renew while Extended PCR is selected in the signed-in live book. Pause applies across tabs for today. Live quotes stay in memory only.</small>
  </section>;
 }

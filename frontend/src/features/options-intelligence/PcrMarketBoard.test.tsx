@@ -85,3 +85,10 @@ it('rejects foreign or partial automatic results',async()=>{
  await screen.findByText(/Could not verify/);
  expect(screen.queryByText('INDEXCE fresh')).toBeNull();
 });
+
+it('shows current progress when a busy reservation has expired and the retry is running',async()=>{
+ post.mockResolvedValue({...schedule(null),reason:'Broker busy.',retry_seconds:0});
+ render(scheduled());
+ await screen.findByText('Reading 2 instruments · 1/3 observations complete');
+ expect(screen.queryByText(/Broker busy/)).toBeNull();
+});
