@@ -119,7 +119,7 @@ async def test_bulk_quote_batches_keep_each_pair_with_its_spot(monkeypatch):
     class Reader:
         scope=Scope('kite','operator','account')
         async def quote(self,keys):
-            assert len(keys)<=180 and len(keys)==len(set(keys))
+            assert len(keys)<=250 and len(keys)==len(set(keys))
             calls.append(keys)
             return Payload(self.scope,'quote',dict.fromkeys(keys))
     monkeypatch.setattr(board.asyncio,'sleep',AsyncMock())
@@ -128,7 +128,7 @@ async def test_bulk_quote_batches_keep_each_pair_with_its_spot(monkeypatch):
         return {}
     monkeypatch.setattr(board,'frame',check)
     await board.acquire(Reader(),['NFO'],dict(items=items))
-    assert len(calls)==9
+    assert len(calls)==7
     assert all(len(x['frames'])==1 for x in items)
 
 
@@ -210,3 +210,78 @@ async def test_scheduled_board_runs_three_verified_samples_and_publishes_both_cl
     finally:
         lane.stop()
         await lane.task
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["recover", "stale", "identity", "failed"])
+async def test_retry_never_splices_or_reuses_a_failed_frame(monkeypatch, mode):
+    from app.services.pcr_provider import Scope, Payload
+    from unittest.mock import AsyncMock
+    item = family("call")
+    item["frames"] = item["frames"][:2]
+    if mode == "failed":
+        item["failure"] = "previous round"
+    calls = []
+    class Reader:
+        scope = Scope("kite", "operator", "account")
+        async def quote(self, keys):
+            calls.append(keys)
+            assert keys == tuple(board.contracts(item))
+            stamp = datetime.fromtimestamp(T/1000, board.store.IST).isoformat()
+            data = {item["spot"]: dict(timestamp=stamp, instrument_token=42, last_price=100)}
+            for _, legs in item["selected"]:
+                for _, name, token, _, _ in legs:
+                    data["NFO:"+name] = dict(timestamp=stamp, instrument_token=token,
+                                             last_price=10+len(calls), oi=100)
+            if mode == "identity":
+                data[keys[-1]]["instrument_token"] = 999
+            elif mode == "stale" or len(calls) == 1:
+                data[keys[-1]]["timestamp"] = None
+            return Payload(self.scope, "quote", data)
+    monkeypatch.setattr(board.universe, "now_ms", lambda:T)
+    monkeypatch.setattr(board.asyncio, "sleep", AsyncMock())
+    await board.acquire(Reader(), ["NFO"], dict(items=[item]))
+    assert len(calls) == {"recover":2, "stale":2, "identity":1, "failed":0}[mode]
+    if mode == "recover":
+        assert "failure" not in item and len(item["frames"]) == 3
+        rows = item["frames"][-1]["expiries"][0]["rows"]
+        assert all(r["call_price"] == r["put_price"] == 12 for r in rows)
+    else:
+        assert item["failure"] and len(item["frames"]) == 2
+
+
+def test_234_families_fit_in_eleven_paced_reads_without_splitting():
+    from urllib.parse import urlencode
+    items = []
+    for i in range(234):
+        symbol = f"STOCK{i}"
+        legs = [(k, [(side, f"{symbol}27JAN{k}{side}", 1, 1, .05)
+                     for side in ("CE", "PE")]) for k in range(1000, 1005)]
+        items.append(dict(spot="NSE:"+symbol, selected=legs, row=dict(exchange="NFO")))
+    groups = list(board._groups(items))
+    assert len(groups) == 11
+    assert [item for _, members in groups for item in members] == items
+    for keys, members in groups:
+        assert len(keys) <= 250
+        assert len(urlencode([("i", k) for k in keys])) <= 7400
+        assert keys == [k for member in members for k in board.contracts(member)]
+
+
+@pytest.mark.asyncio
+async def test_expired_early_batch_is_replaced_once_without_inventing_a_fourth_frame(monkeypatch):
+    from app.services.pcr_provider import Scope, Payload
+    from unittest.mock import AsyncMock
+    item = family("call")
+    original = item["frames"][:2]
+    item["frames"] = original.copy()
+    times = iter([T, T+31000, T+32000])
+    class Reader:
+        scope = Scope("kite", "operator", "account")
+        async def quote(self,keys):
+            return Payload(self.scope, "quote", {})
+    monkeypatch.setattr(board.universe, "now_ms", lambda:next(times))
+    monkeypatch.setattr(board.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(board,"frame",lambda item, quotes, now:{"asof_ms":now})
+    await board.acquire(Reader(), ["NFO"], dict(items=[item]))
+    assert item["frames"] == original + [{"asof_ms":T+32000}]
+    assert "failure" not in item
