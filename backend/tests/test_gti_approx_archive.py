@@ -91,3 +91,15 @@ async def test_late_login_preserves_existing_catalog(monkeypatch):
     await collector.capture_once("scope", START)
     await collector.capture_once("scope", START + timedelta(minutes=1))
     assert receipts == [("a", "u")]
+
+
+@pytest.mark.parametrize("minutes", [3, 5])
+def test_history_includes_last_closed_bar_and_rejects_missing_data(minutes):
+    from app.api.v1.endpoints.gti_approx import expected_slots, history_end, parse
+    cutoff = START.replace(hour=10, minute=0, second=10)
+    slots = expected_slots(DAY, DAY, cutoff, minutes)
+    assert history_end(slots, minutes) == "2026-12-14 09:59:59"
+    candles = [[t.isoformat(), 1, 1, 1, 1, 1] for t in sorted(slots)]
+    assert set(parse({"candles": candles}, slots)) == slots
+    with pytest.raises(ValueError, match="Incomplete aligned"):
+        parse({"candles": candles[:-1]}, slots)
