@@ -11,6 +11,8 @@ from app.engines.nifty_regime import (
     SIGNAL_SCHEMA,
     OptionLegSpec,
     black76_snapshot,
+    build_pdf_baseline_watch_signals,
+    build_signals_feed,
     build_sterling_signal,
     classify_regime,
     daily_gamma_scalp_breakeven,
@@ -21,6 +23,7 @@ from app.engines.nifty_regime import (
     multi_leg_analytics,
     put_call_parity_check,
     resolve_inputs,
+    scan_archive_sessions,
 )
 
 
@@ -228,3 +231,44 @@ def test_sterling_signal_determinism_and_readonly_invariants():
     assert override["active_playbook_id"] == "PB1_LOW_VOL_TREND"
     assert override["playbook_override_applied"] is True
     assert override["audit_hash"] != s1["audit_hash"]
+
+
+def test_signals_feed_archive_and_baseline_watch():
+    archive = scan_archive_sessions()
+    assert len(archive) >= 4
+    archive_dates = {r["session_date"] for r in archive}
+    assert {"2026-08-24", "2026-08-25", "2026-08-27"}.issubset(archive_dates)
+
+    for row in archive:
+        assert row["action"] == "BUY"
+        assert row["side"] in ("CE", "PE")
+        assert row["historical"] is True
+        assert row["order_eligible"] is False
+        assert row["stop_loss"] < row["entry_price"] < row["target"]
+        assert row["stop_loss"] == pytest.approx(round(row["entry_price"] * 0.80, 2), abs=0.01)
+        assert row["target"] == pytest.approx(round(row["entry_price"] * 1.40, 2), abs=0.01)
+        assert row["points_diff"] == pytest.approx(round(row["current_price"] - row["entry_price"], 2), abs=0.01)
+
+    watch = build_pdf_baseline_watch_signals()
+    assert len(watch) == 2
+    assert {w["side"] for w in watch} == {"CE", "PE"}
+    assert all(w["session_date"] == "2026-12-30" for w in watch)
+    assert all(w["status"] == "BASELINE_REF" for w in watch)
+    assert all(w["historical"] is True and w["order_eligible"] is False for w in watch)
+    assert all(w["stop_loss"] < w["entry_price"] < w["target"] for w in watch)
+
+    feed = build_signals_feed()
+    assert feed["source"] == "historical_archive"
+    assert feed["read_only"] is True
+    assert feed["auto_execution"] is False
+    assert feed["total_signals"] == len(archive) + len(watch)
+    assert len(feed["sessions"]) >= 4
+
+    aug24 = build_signals_feed(session_date="2026-08-24")
+    assert aug24["total_signals"] >= 1
+    assert all(r["session_date"] == "2026-08-24" for r in aug24["signals"])
+    assert aug24["net_points"] == pytest.approx(
+        round(sum(r["points_diff"] for r in aug24["signals"] if r["status"] in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT")), 2),
+        abs=0.01,
+    )
+

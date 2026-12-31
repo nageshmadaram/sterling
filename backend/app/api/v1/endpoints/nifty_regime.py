@@ -8,7 +8,9 @@ database, and never submits or authorizes orders.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from datetime import date, datetime, time, timedelta
+from typing import Any, Literal, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -16,6 +18,7 @@ from pydantic import BaseModel, Field
 from app.core.auth import UserContext, get_current_user
 from app.engines.nifty_regime import (
     black76_snapshot,
+    build_signals_feed,
     build_sterling_signal,
     evaluate_all_playbooks,
     get_baseline_snapshot,
@@ -23,7 +26,19 @@ from app.engines.nifty_regime import (
     put_call_parity_check,
     resolve_inputs,
 )
+from app.engines.nifty_regime.signals_feed import (
+    ENTRY_END_HHMM,
+    ENTRY_START_HHMM,
+    MAX_SIGNALS_PER_DAY,
+    MIN_COOLDOWN_BARS,
+    SL_PCT,
+    TGT_PCT,
+    _ema_series,
+    _evaluate_trade_lifecycle,
+    _r2,
+)
 
+IST = ZoneInfo("Asia/Kolkata")
 router = APIRouter(prefix="/nifty-regime", tags=["nifty-regime"])
 
 _NO_STORE = "no-store, private"
@@ -198,3 +213,231 @@ async def price_option(
         return {**valuation, "parity_check": parity}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+def _is_market_open_ist(now: datetime) -> bool:
+    return now.weekday() < 5 and time(9, 15) <= now.time() <= time(15, 30)
+
+
+def _parse_15m_candles(payload: Any) -> list[dict[str, Any]]:
+    rows = payload.get("candles", []) if isinstance(payload, dict) else []
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 5:
+            continue
+        ts = datetime.fromisoformat(str(row[0]))
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=IST)
+        ts = ts.astimezone(IST)
+        if not (time(9, 15) <= ts.time() <= time(15, 29)):
+            continue
+        out.append(
+            {
+                "date": ts.date().isoformat(),
+                "hhmm": ts.strftime("%H:%M"),
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
+                "close": float(row[4]),
+            }
+        )
+    return out
+
+
+async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime) -> list[dict[str, Any]] | None:
+    """Best-effort authenticated read-only Kite scan across recent sessions.
+
+    Never places orders, never accesses another tenant's account, and returns
+    ``None`` when live data is unavailable so the UI falls back transparently
+    to the verified historical archive.
+    """
+    from app.services import scanner_reads
+    from app.services.exchanges.kite import accounts
+
+    acct = accounts.get_active(user_id)
+    if not acct or not acct.connected or acct.is_paper or str(acct.id) != account_id:
+        return None
+    client = await accounts.acquire_client(acct)
+    spot_token = await client.resolve_token("NIFTY 50", "NSE")
+    if not spot_token:
+        return None
+    start_day = (now.date() - timedelta(days=7)).isoformat()
+    end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
+    spot_bars = _parse_15m_candles(await scanner_reads.history(client, spot_token, "15minute", f"{start_day} 09:15:00", end_ts))
+    if len(spot_bars) < 25:
+        return None
+
+    master = await client.get_pcr_instrument_master("NFO")
+    today_iso = now.date().isoformat()
+    nifty_opts = [
+        r for r in (master or [])
+        if str(r.get("name", "")).upper() == "NIFTY"
+        and str(r.get("instrument_type", "")) in ("CE", "PE")
+        and str(r.get("expiry", "")) >= today_iso
+    ]
+    if not nifty_opts:
+        return None
+    nearest_expiry = min(str(r["expiry"]) for r in nifty_opts)
+    chain_map: dict[tuple[int, str], dict[str, Any]] = {}
+    for r in nifty_opts:
+        if str(r.get("expiry", "")) == nearest_expiry:
+            chain_map[(int(round(float(r["strike"]))), str(r["instrument_type"]))] = r
+
+    closes = [b["close"] for b in spot_bars]
+    ema9 = _ema_series(closes, 9)
+    ema21 = _ema_series(closes, 21)
+    by_day: dict[str, list[int]] = {}
+    for idx, b in enumerate(spot_bars):
+        by_day.setdefault(b["date"], []).append(idx)
+
+    market_open = _is_market_open_ist(now)
+    opt_cache: dict[int, list[dict[str, Any]]] = {}
+    signals: list[dict[str, Any]] = []
+
+    for day in sorted(by_day.keys(), reverse=True):
+        idxs = by_day[day]
+        or_bars = [spot_bars[i] for i in idxs if spot_bars[i]["hhmm"] in ("09:15", "09:30")]
+        if len(or_bars) < 2:
+            continue
+        or_high = max(b["high"] for b in or_bars)
+        or_low = min(b["low"] for b in or_bars)
+        or_range = max(or_high - or_low, 1.0)
+        eod_spot = spot_bars[idxs[-1]]["close"]
+        is_today = day == today_iso
+        taken = 0
+        last_pos = -999
+        used_sides: set[str] = set()
+
+        for pos, i in enumerate(idxs):
+            if taken >= MAX_SIGNALS_PER_DAY or (pos - last_pos) < MIN_COOLDOWN_BARS:
+                continue
+            bar = spot_bars[i]
+            if bar["hhmm"] < ENTRY_START_HHMM or bar["hhmm"] > ENTRY_END_HHMM:
+                continue
+            prev_bar = spot_bars[i - 1] if i > 0 else bar
+            bar_range = bar["high"] - bar["low"]
+            avg_range = sum(spot_bars[j]["high"] - spot_bars[j]["low"] for j in range(max(0, i - 6), i)) / max(1, min(6, i))
+            if bar_range < 0.55 * avg_range:
+                continue
+
+            side: str | None = None
+            setup_name = ""
+            reason = ""
+            concepts = ["01/20", "04/20", "15/20", "20/20"]
+            if bar["close"] > or_high and ema9[i] > ema21[i] and bar["close"] > bar["open"] and prev_bar["close"] <= or_high and "CE" not in used_sides:
+                side = "CE"
+                setup_name = "OR Breakout Long"
+                reason = f"Closed > OR high ({or_high:.0f}) with EMA9>EMA21 · 2:1 R:R"
+                concepts.extend(["10/20", "11/20"])
+            elif bar["close"] < or_low and ema9[i] < ema21[i] and bar["close"] < bar["open"] and prev_bar["close"] >= or_low and "PE" not in used_sides:
+                side = "PE"
+                setup_name = "OR Breakdown Long"
+                reason = f"Closed < OR low ({or_low:.0f}) with EMA9<EMA21 · 2:1 R:R"
+                concepts.extend(["11/20", "12/20"])
+            if side is None:
+                continue
+
+            base_strike = int(round(bar["close"] / 50.0) * 50)
+            row_meta = None
+            for step in (0, -50, 50, -100, 100):
+                row_meta = chain_map.get((base_strike + step, side))
+                if row_meta:
+                    break
+            if not row_meta:
+                continue
+            token = int(row_meta.get("instrument_token", 0))
+            if token <= 0:
+                continue
+            if token not in opt_cache:
+                opt_cache[token] = _parse_15m_candles(
+                    await scanner_reads.history(client, token, "15minute", f"{day} 09:15:00", end_ts)
+                )
+            day_opt = [ob for ob in opt_cache[token] if ob["date"] == day]
+            entry_bar = next((ob for ob in day_opt if ob["hhmm"] == bar["hhmm"]), None)
+            if not entry_bar or entry_bar["close"] <= 5.0:
+                continue
+
+            entry_px = _r2(entry_bar["close"])
+            sl_px = _r2(entry_px * (1.0 - SL_PCT))
+            tgt_px = _r2(entry_px * (1.0 + TGT_PCT))
+            lot_size = int(row_meta.get("lot_size") or 65)
+            strike = int(round(float(row_meta["strike"])))
+            life = _evaluate_trade_lifecycle(day_opt, bar["hhmm"], entry_px, sl_px, tgt_px, is_live_session=is_today and market_open)
+            cur_px = float(life["current_price"])
+            pts_diff = _r2(cur_px - entry_px)
+            pts_pct = _r2((pts_diff / entry_px) * 100.0)
+
+            signals.append(
+                {
+                    "id": f"kite-{day}-{bar['hhmm'].replace(':', '')}-{row_meta['tradingsymbol']}",
+                    "session_date": day,
+                    "signal_time": f"{bar['hhmm']} IST",
+                    "symbol": str(row_meta["tradingsymbol"]),
+                    "display_contract": f"NIFTY {strike} {side}",
+                    "underlying": "NIFTY 50",
+                    "strike": strike,
+                    "side": side,
+                    "action": "BUY",
+                    "expiry": nearest_expiry,
+                    "lot_size": lot_size,
+                    "entry_price": entry_px,
+                    "current_price": cur_px,
+                    "points_diff": pts_diff,
+                    "points_pct": pts_pct,
+                    "pnl_per_lot_inr": _r2(pts_diff * lot_size),
+                    "stop_loss": sl_px,
+                    "target": tgt_px,
+                    "exit_price": life["exit_price"],
+                    "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
+                    "status": life["status"],
+                    "spot_at_entry": _r2(bar["close"]),
+                    "spot_current": _r2(eod_spot),
+                    "feasibility_score": min(92, max(62, int(round(68 + (bar_range / max(or_range, 1.0)) * 22)))),
+                    "setup_name": setup_name,
+                    "pdf_concepts": concepts,
+                    "reason": reason,
+                    "data_source": "live_kite",
+                    "historical": not (is_today and life["status"] == "ACTIVE"),
+                    "order_eligible": bool(is_today and market_open and life["status"] == "ACTIVE"),
+                }
+            )
+            taken += 1
+            last_pos = pos
+            used_sides.add(side)
+
+    return signals if signals else None
+
+
+@router.get("/signals")
+async def signals_table(
+    response: Response,
+    session_date: Optional[str] = Query(None, max_length=16),
+    account_id: Optional[str] = Query(None, max_length=128),
+    user: UserContext = Depends(get_current_user),
+):
+    """Simple feasible Nifty 50 option-buying signals with previous-day history.
+
+    When ``account_id`` matches the caller's connected real Kite account, scans
+    recent 15m NSE candles read-only. Otherwise (or when market/broker data is
+    unavailable), serves the real bundled historical archive plus the 30 Dec 2026
+    PDF baseline watch setups with explicit provenance.
+    """
+    response.headers["Cache-Control"] = _NO_STORE
+    now = datetime.now(IST)
+    market_open = _is_market_open_ist(now)
+    live_rows: list[dict[str, Any]] | None = None
+    source_label = "historical_archive"
+    if account_id:
+        try:
+            live_rows = await _fetch_live_kite_signals(user.user_id, account_id, now)
+            if live_rows:
+                source_label = "live_kite"
+        except Exception:
+            live_rows = None
+    return build_signals_feed(
+        session_date=session_date,
+        live_signals=live_rows,
+        source_label=source_label,
+        market_open=market_open,
+        as_of=now.isoformat(),
+    )

@@ -36,6 +36,11 @@ from app.engines.nifty_regime.pricing import (
     multi_leg_analytics,
     put_call_parity_check,
 )
+from app.engines.nifty_regime.signals_feed import (
+    build_pdf_baseline_watch_signals,
+    build_signals_feed,
+    scan_archive_sessions,
+)
 
 __all__ = [
     "BASELINE_DATE",
@@ -54,7 +59,9 @@ __all__ = [
     "TERM_STRUCTURE_2026_12_30",
     "black76_snapshot",
     "build_baseline_chain",
+    "build_pdf_baseline_watch_signals",
     "build_playbook",
+    "build_signals_feed",
     "build_sterling_signal",
     "classify_regime",
     "daily_gamma_scalp_breakeven",
@@ -65,4 +72,5 @@ __all__ = [
     "multi_leg_analytics",
     "put_call_parity_check",
     "resolve_inputs",
+    "scan_archive_sessions",
 ]
