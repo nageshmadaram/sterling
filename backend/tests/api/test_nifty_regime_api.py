@@ -31,6 +31,9 @@ def test_signal_baseline_and_override():
     assert data["order_eligible"] is False
     assert data["baseline_date"] == "2026-12-30"
     assert data["scenario_mode"] == "BASELINE"
+    assert data["market"]["spot"] == 25078.65
+    assert data["market"]["gamma_flip"] == 24905.0
+    assert len(data["term_structure"]) == 7
     assert len(data["playbooks"]) == 4
 
     stress = client.get(
@@ -50,13 +53,14 @@ def test_baseline_field_guide_and_playbooks():
     assert base.status_code == 200
     bdata = base.json()
     assert bdata["market"]["lot_size"] == 65
+    assert bdata["market"]["forward"] == 25145.0
     assert bdata["chain"]["parity_passed"] == bdata["chain"]["parity_checked"]
 
     guide = client.get("/api/v1/nifty-regime/field-guide")
     assert guide.status_code == 200
     assert guide.json()["total_concepts"] == 20
 
-    filtered = client.get("/api/v1/nifty-regime/field-guide", params={"q": "parity"})
+    filtered = client.get("/api/v1/nifty-regime/field-guide", params={"q": "gamma flip"})
     assert filtered.status_code == 200
     assert filtered.json()["returned_concepts"] >= 1
 
@@ -70,7 +74,7 @@ def test_black76_price_and_iv_solve():
     client = _build_client()
     priced = client.post(
         "/api/v1/nifty-regime/price",
-        json={"forward": 24910, "strike": 24900, "dte": 6, "side": "CE", "sigma": 0.146, "risk_free_rate": 0.065},
+        json={"forward": 25145, "strike": 25100, "dte": 6, "side": "CE", "sigma": 0.118, "risk_free_rate": 0.0611},
     )
     assert priced.status_code == 200
     pdata = priced.json()
@@ -80,12 +84,12 @@ def test_black76_price_and_iv_solve():
     pe = client.post(
         "/api/v1/nifty-regime/price",
         json={
-            "forward": 24910,
-            "strike": 24900,
+            "forward": 25145,
+            "strike": 25100,
             "dte": 6,
             "side": "PE",
-            "sigma": 0.146,
-            "risk_free_rate": 0.065,
+            "sigma": 0.118,
+            "risk_free_rate": 0.0611,
             "counterpart_price": pdata["price"],
         },
     )
@@ -94,13 +98,13 @@ def test_black76_price_and_iv_solve():
 
     iv_res = client.post(
         "/api/v1/nifty-regime/price",
-        json={"forward": 24910, "strike": 24900, "dte": 6, "side": "CE", "market_price": pdata["price"]},
+        json={"forward": 25145, "strike": 25100, "dte": 6, "side": "CE", "market_price": pdata["price"]},
     )
     assert iv_res.status_code == 200
-    assert abs(iv_res.json()["implied_vol"] - 0.146) < 0.001
+    assert abs(iv_res.json()["implied_vol"] - 0.118) < 0.001
 
     bad = client.post(
         "/api/v1/nifty-regime/price",
-        json={"forward": 24910, "strike": 24900, "dte": 6, "side": "CE"},
+        json={"forward": 25145, "strike": 25100, "dte": 6, "side": "CE"},
     )
     assert bad.status_code == 422

@@ -1,4 +1,4 @@
-"""Unit tests for the read-only Nifty 50 Options Regime Strategy engine."""
+"""Unit tests for the read-only Nifty 50 Options Regime Strategy engine (PDF-aligned)."""
 from __future__ import annotations
 
 import pytest
@@ -13,6 +13,7 @@ from app.engines.nifty_regime import (
     black76_snapshot,
     build_sterling_signal,
     classify_regime,
+    daily_gamma_scalp_breakeven,
     evaluate_all_playbooks,
     expected_move,
     get_baseline_snapshot,
@@ -23,23 +24,55 @@ from app.engines.nifty_regime import (
 )
 
 
-def test_baseline_2026_12_30_integrity():
+def test_baseline_2026_12_30_matches_pdf_exact_values():
     snap = get_baseline_snapshot()
     assert snap["baseline_date"] == "2026-12-30"
     assert str(BASELINE_DATE) == "2026-12-30"
     assert snap["read_only"] is True
     assert snap["live_execution"] is False
-    assert snap["market"]["lot_size"] == NIFTY_LOT_SIZE == 65
     assert snap["data_provenance"]["live_broker_feed"] is False
+    assert "INH000010812" in snap["data_provenance"]["attribution"]
+
+    m = snap["market"]
+    assert m["lot_size"] == NIFTY_LOT_SIZE == 65
+    assert m["spot"] == pytest.approx(25078.65, abs=0.01)
+    assert m["forward"] == pytest.approx(25145.0, abs=0.01)
+    assert m["risk_free_rate"] == pytest.approx(0.0611, abs=1e-5)
+    assert m["vix"] == pytest.approx(13.39, abs=0.01)
+    assert m["atm_iv_pct"] == pytest.approx(11.80, abs=0.01)
+    assert m["rv20_pct"] == pytest.approx(8.93, abs=0.01)
+    assert m["rv30_pct"] == pytest.approx(14.03, abs=0.01)
+    assert m["iv_rank"] == pytest.approx(22.5, abs=0.1)
+    assert m["iv_percentile"] == pytest.approx(39.9, abs=0.1)
+    assert m["pcr_oi"] == pytest.approx(0.53, abs=0.01)
+    assert m["pcr_volume"] == pytest.approx(1.09, abs=0.01)
+    assert m["pcr_all_expiry_oi"] == pytest.approx(0.71, abs=0.01)
+    assert m["gex_cr_est"] == pytest.approx(17334.0, abs=1.0)
+    assert m["gamma_flip"] == pytest.approx(24905.0, abs=1.0)
+    assert m["call_wall"] == 25300.0
+    assert m["put_wall"] == 25200.0
+    assert m["call_wall_raw_oi"] == 25500.0
+    assert m["put_wall_raw_oi"] == 24000.0
+    assert m["max_pain"] == 25250.0
+    assert m["max_pain_payout_cr"] == 824.0
+    assert m["oi_cluster_strike"] == 25500.0
+    assert m["oi_cluster_lakhs"] == pytest.approx(161.2, abs=0.1)
+
+    term = snap["term_structure"]
+    assert len(term) == 7
+    budget_pt = next(p for p in term if p["expiry"] == "2027-02-02")
+    assert budget_pt["atm_iv_pct"] == pytest.approx(13.89, abs=0.01)
+
     chain = snap["chain"]
+    assert chain["atm_strike"] == 25100.0
     assert chain["parity_checked"] >= 9
     assert chain["parity_passed"] == chain["parity_checked"]
     assert any(r["is_atm"] for r in chain["rows"])
 
 
 def test_black76_pricing_iv_roundtrip_and_parity():
-    ce = black76_snapshot(forward=24910, strike=24900, dte=6, sigma=0.146, risk_free_rate=0.065, side="CE")
-    pe = black76_snapshot(forward=24910, strike=24900, dte=6, sigma=0.146, risk_free_rate=0.065, side="PE")
+    ce = black76_snapshot(forward=25145, strike=25100, dte=6, sigma=0.118, risk_free_rate=0.0611, side="CE")
+    pe = black76_snapshot(forward=25145, strike=25100, dte=6, sigma=0.118, risk_free_rate=0.0611, side="PE")
 
     assert ce["model"] == "Black-76"
     assert ce["read_only"] is True
@@ -49,22 +82,22 @@ def test_black76_pricing_iv_roundtrip_and_parity():
     assert -0.55 < pe["greeks"]["forward_delta"] < -0.40
 
     iv_solved = black76_snapshot(
-        forward=24910,
-        strike=24900,
+        forward=25145,
+        strike=25100,
         dte=6,
         market_price=ce["price"],
-        risk_free_rate=0.065,
+        risk_free_rate=0.0611,
         side="CE",
     )
-    assert iv_solved["implied_vol"] == pytest.approx(0.146, abs=5e-4)
+    assert iv_solved["implied_vol"] == pytest.approx(0.118, abs=5e-4)
 
     parity = put_call_parity_check(
         call_price=ce["price"],
         put_price=pe["price"],
-        forward=24910,
-        strike=24900,
+        forward=25145,
+        strike=25100,
         dte=6,
-        risk_free_rate=0.065,
+        risk_free_rate=0.0611,
         tolerance_pts=0.05,
     )
     assert parity["holds"] is True
@@ -72,7 +105,7 @@ def test_black76_pricing_iv_roundtrip_and_parity():
 
 
 def test_black76_greeks_match_finite_differences():
-    f, k, dte, sigma, r = 24910.0, 25000.0, 10.0, 0.16, 0.065
+    f, k, dte, sigma, r = 25145.0, 25300.0, 10.0, 0.14, 0.0611
     base = black76_snapshot(forward=f, strike=k, dte=dte, sigma=sigma, risk_free_rate=r, side="CE")
     eps_f = 1.0
     up_f = black76_snapshot(forward=f + eps_f, strike=k, dte=dte, sigma=sigma, risk_free_rate=r, side="CE")
@@ -89,25 +122,31 @@ def test_black76_greeks_match_finite_differences():
 
 def test_black76_rejects_invalid_inputs():
     with pytest.raises(ValueError):
-        black76_snapshot(forward=24910, strike=24900, dte=6, side="CE")
+        black76_snapshot(forward=25145, strike=25100, dte=6, side="CE")
     with pytest.raises(ValueError):
-        black76_snapshot(forward=-100, strike=24900, dte=6, sigma=0.15, side="CE")
+        black76_snapshot(forward=-100, strike=25100, dte=6, sigma=0.118, side="CE")
     with pytest.raises(ValueError):
-        black76_snapshot(forward=24910, strike=24900, dte=6, market_price=999999, side="CE")
+        black76_snapshot(forward=25145, strike=25100, dte=6, market_price=999999, side="CE")
 
 
-def test_expected_move_and_multileg_iron_condor():
-    em = expected_move(forward=24910, atm_iv=0.146, dte=6, straddle_price=360.0)
-    assert em["one_sigma_pts"] > 400
-    assert em["straddle_08_pts"] == pytest.approx(288.0, abs=0.01)
+def test_expected_move_gamma_scalp_be_and_iron_condor():
+    em = expected_move(forward=25145, spot=25078.65, atm_iv=0.118, dte=6, straddle_price=305.15)
+    assert em["one_sigma_pts"] == pytest.approx(379.5, abs=0.8)
+    assert em["straddle_08_pts"] == pytest.approx(244.12, abs=0.05)
+
+    # PDF 20/20: Gamma = 0.00208, Theta = -25.03/day -> ±155 pts (±0.62%)
+    be = daily_gamma_scalp_breakeven(gamma=0.00208, theta_per_day=-25.03, forward=25078.65, lot_size=65)
+    assert be["breakeven_move_pts"] == pytest.approx(155.1, abs=0.5)
+    assert be["breakeven_move_pct"] == pytest.approx(0.62, abs=0.02)
+    assert be["theta_per_lot_inr"] == pytest.approx(-1627.0, abs=1.0)
 
     legs = [
-        OptionLegSpec("BUY", "PE", 24300, 0.176),
-        OptionLegSpec("SELL", "PE", 24500, 0.164),
-        OptionLegSpec("SELL", "CE", 25300, 0.138),
-        OptionLegSpec("BUY", "CE", 25500, 0.150),
+        OptionLegSpec("BUY", "PE", 24500, 0.140),
+        OptionLegSpec("SELL", "PE", 24700, 0.130),
+        OptionLegSpec("SELL", "CE", 25500, 0.122),
+        OptionLegSpec("BUY", "CE", 25700, 0.132),
     ]
-    ic = multi_leg_analytics(legs=legs, forward=24910, dte=6, risk_free_rate=0.065, lot_size=65, lots=1)
+    ic = multi_leg_analytics(legs=legs, forward=25145, dte=6, risk_free_rate=0.0611, lot_size=65, lots=1)
     payoff = ic["payoff"]
     assert payoff["is_credit"] is True
     assert payoff["max_profit_pts"] is not None and payoff["max_profit_pts"] > 0
@@ -116,39 +155,54 @@ def test_expected_move_and_multileg_iron_condor():
     assert payoff["max_profit_pts"] + abs(payoff["max_loss_pts"]) == pytest.approx(200.0, abs=0.5)
 
 
-def test_field_guide_has_exactly_20_unique_concepts():
+def test_field_guide_matches_exact_20_pdf_concepts():
     full = get_field_guide()
     assert full["total_concepts"] == 20
     assert full["returned_concepts"] == 20
     assert len(CONCEPT_FIELD_GUIDE) == 20
-    ids = [c["id"] for c in full["concepts"]]
-    slugs = [c["slug"] for c in full["concepts"]]
-    assert ids == list(range(1, 21))
-    assert len(set(slugs)) == 20
-    assert len(full["categories"]) == 4
+    expected_titles = [
+        "Expected Move",
+        "IV Crush",
+        "Dealer Hedging",
+        "Implied vs. Realized Volatility",
+        "Volatility Skew",
+        "IV Rank vs. Percentile",
+        "Volatility Term Structure",
+        "Volatility Risk Premium",
+        "Gamma Exposure (GEX)",
+        "Gamma Squeeze",
+        "Positive vs. Negative Gamma",
+        "Gamma Flip Levels",
+        "Vanna",
+        "Charm",
+        "Theta Decay Acceleration",
+        "Max Pain",
+        "Put-Call Ratio (PCR)",
+        "Open Interest Concentration",
+        "Call Walls & Put Walls",
+        "Gamma Scalping",
+    ]
+    assert [c["title"] for c in full["concepts"]] == expected_titles
+    assert [c["id"] for c in full["concepts"]] == list(range(1, 21))
+    assert all(c.get("worked_example") and c.get("key_takeaway") for c in full["concepts"])
 
-    filtered = get_field_guide(query="vanna")
-    assert filtered["returned_concepts"] >= 1
-    assert any(c["slug"] == "vanna-charm-flows" for c in filtered["concepts"])
+    filtered = get_field_guide(query="gamma flip")
+    assert any(c["slug"] == "gamma-flip-levels" for c in filtered["concepts"])
 
-    by_cat = get_field_guide(category="Volatility & Pricing")
-    assert by_cat["returned_concepts"] == 5
+    by_cat = get_field_guide(category="Volatility & Events")
+    assert by_cat["returned_concepts"] == 6
 
 
 def test_four_playbooks_selected_by_matching_regimes():
-    # PB1: Low-vol directional trend
-    r1 = classify_regime(resolve_inputs(vix=12.4, atm_iv=0.122, rv20=0.125, iv_rank=22, pcr_oi=0.72, gex_regime="NEGATIVE", bias="BEARISH", term_spread_pts=0.9))
+    r1 = classify_regime(resolve_inputs(vix=12.4, atm_iv=0.112, rv20=0.115, iv_rank=22, pcr_oi=0.72, gex_regime="NEGATIVE", bias="BEARISH", term_spread_pts=0.9))
     assert r1["recommended_playbook_id"] == "PB1_LOW_VOL_TREND"
 
-    # PB2: Baseline 30 Dec 2026 high-vol/positive-VRP range
     r2 = classify_regime(resolve_inputs())
     assert r2["recommended_playbook_id"] == "PB2_HIGH_VOL_RANGE"
 
-    # PB3: Compressed IV + steep contango calendar
     r3 = classify_regime(resolve_inputs(vix=13.5, atm_iv=0.115, rv20=0.118, iv_rank=24, term_spread_pts=2.8, gex_regime="POSITIVE", bias="NEUTRAL", dte=6))
     assert r3["recommended_playbook_id"] == "PB3_EVENT_VOL_EXPANSION"
 
-    # PB4: Elevated VIX + steep skew + backwardation stress
     r4 = classify_regime(resolve_inputs(vix=24.5, atm_iv=0.25, rv20=0.22, iv_rank=88, skew_25d_pts=6.8, term_spread_pts=-2.8, gex_regime="NEGATIVE"))
     assert r4["recommended_playbook_id"] == "PB4_STRESS_DEFENSIVE"
     assert r4["stand_aside_advised"] is True
@@ -166,6 +220,8 @@ def test_sterling_signal_determinism_and_readonly_invariants():
     assert s1["order_eligible"] is False
     assert s1["audit_hash"] == s2["audit_hash"]
     assert len(s1["playbooks"]) == 4
+    assert len(s1["term_structure"]) == 7
+    assert s1["pricing_summary"]["gamma_scalp_be"]["breakeven_move_pts"] > 100
     assert s1["pricing_summary"]["parity_check"]["holds"] is True
 
     override = build_sterling_signal(playbook_id="PB1_LOW_VOL_TREND", bias="BULLISH")

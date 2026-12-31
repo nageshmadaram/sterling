@@ -34,9 +34,9 @@ class PriceRequest(BaseModel):
     strike: float = Field(..., gt=0, le=1e8, description="Option strike price")
     dte: float = Field(..., gt=0, le=3650, description="Calendar days to expiry")
     side: Literal["CE", "PE"] = "CE"
-    sigma: Optional[float] = Field(None, gt=0, le=5.0, description="Annualized IV decimal (e.g. 0.146)")
+    sigma: Optional[float] = Field(None, gt=0, le=5.0, description="Annualized IV decimal (e.g. 0.118)")
     market_price: Optional[float] = Field(None, gt=0, le=1e8, description="Observed option price for IV solve")
-    risk_free_rate: float = Field(0.065, ge=-0.25, le=0.50, description="Continuously compounded rate")
+    risk_free_rate: float = Field(0.0611, ge=-0.25, le=0.50, description="Continuously compounded rate (PDF baseline: 6.11%)")
     counterpart_price: Optional[float] = Field(
         None,
         ge=0,

@@ -10,12 +10,21 @@ from typing import Any
 from app.engines.nifty_regime.baseline import (
     BASELINE_INPUTS,
     BASELINE_LOT_SOURCE,
+    BUDGET_2026_IV_CRUSH,
+    EXPOST_VRP_2026,
+    SMILE_2026_12_30,
+    TERM_STRUCTURE_2026_12_30,
     MarketInputs,
     atm_strike,
     build_baseline_chain,
 )
 from app.engines.nifty_regime.playbooks import PLAYBOOK_IDS, evaluate_all_playbooks
-from app.engines.nifty_regime.pricing import black76_snapshot, expected_move, put_call_parity_check
+from app.engines.nifty_regime.pricing import (
+    black76_snapshot,
+    daily_gamma_scalp_breakeven,
+    expected_move,
+    put_call_parity_check,
+)
 
 SIGNAL_SCHEMA = "STERLING_SIGNAL/v1"
 STRATEGY_ID = "nifty_options_regime"
@@ -26,7 +35,7 @@ def _round(v: float, n: int = 2) -> float:
 
 
 def resolve_inputs(**overrides: Any) -> MarketInputs:
-    """Apply validated scenario overrides onto the 30 Dec 2026 baseline."""
+    """Apply validated scenario overrides onto the 30 Dec 2026 PDF baseline."""
     allowed = {
         "spot",
         "forward",
@@ -35,13 +44,17 @@ def resolve_inputs(**overrides: Any) -> MarketInputs:
         "vix",
         "atm_iv",
         "rv20",
+        "rv30",
         "iv_rank",
         "iv_percentile",
         "pcr_oi",
         "pcr_volume",
+        "pcr_all_expiry_oi",
         "skew_25d_pts",
         "term_spread_pts",
         "gex_regime",
+        "gex_cr_est",
+        "gamma_flip",
         "call_wall",
         "put_wall",
         "max_pain",
@@ -94,7 +107,7 @@ def classify_regime(inputs: MarketInputs) -> dict[str, Any]:
 
     if inputs.skew_25d_pts >= 5.0:
         scores["PB4_STRESS_DEFENSIVE"] += 3.0
-        reasons["PB4_STRESS_DEFENSIVE"].append(f"Steep 25Δ put skew at +{inputs.skew_25d_pts:.2f} pts (≥ 5.0)")
+        reasons["PB4_STRESS_DEFENSIVE"].append(f"Steep put skew at +{inputs.skew_25d_pts:.2f} pts (≥ 5.0)")
         warnings.append("STEEP_PUT_SKEW")
 
     if inputs.term_spread_pts <= -1.5:
@@ -112,29 +125,30 @@ def classify_regime(inputs: MarketInputs) -> dict[str, Any]:
     # --- PB2: High-Vol Mean Reversion / Iron Condor ---
     if vrp_pts >= 2.0:
         scores["PB2_HIGH_VOL_RANGE"] += 3.0
-        reasons["PB2_HIGH_VOL_RANGE"].append(f"Positive VRP at {vrp_pts:+.2f} pts favors defined-risk selling")
+        reasons["PB2_HIGH_VOL_RANGE"].append(f"Positive VRP at {vrp_pts:+.2f} pts (ATM IV vs 20D RV) favors defined-risk selling")
     if 38.0 <= inputs.iv_rank <= 82.0:
         scores["PB2_HIGH_VOL_RANGE"] += 2.5
-        reasons["PB2_HIGH_VOL_RANGE"].append(f"IV Rank in harvesting zone ({inputs.iv_rank:.0f}%)")
+        reasons["PB2_HIGH_VOL_RANGE"].append(f"IV Rank in harvesting zone ({inputs.iv_rank:.1f}%)")
     if inputs.gex_regime == "POSITIVE":
         scores["PB2_HIGH_VOL_RANGE"] += 2.5
-        reasons["PB2_HIGH_VOL_RANGE"].append("Positive dealer GEX dampens intraday drift")
+        reasons["PB2_HIGH_VOL_RANGE"].append(f"Positive modeled GEX (+₹{inputs.gex_cr_est:,.0f} Cr/1%, flip ~{inputs.gamma_flip:,.0f}) dampens intraday drift")
     if 0.85 <= inputs.pcr_oi <= 1.30:
         scores["PB2_HIGH_VOL_RANGE"] += 1.5
         reasons["PB2_HIGH_VOL_RANGE"].append(f"Balanced PCR OI ({inputs.pcr_oi:.2f})")
     if inputs.term_spread_pts > -0.5 and inputs.skew_25d_pts < 5.0:
         scores["PB2_HIGH_VOL_RANGE"] += 1.0
+        reasons["PB2_HIGH_VOL_RANGE"].append(f"Term structure contango ({inputs.term_spread_pts:+.2f} pts) and calm skew")
 
     # --- PB1: Low-Vol Directional Trend ---
     if inputs.vix < 15.5 and inputs.iv_rank <= 40.0:
         scores["PB1_LOW_VOL_TREND"] += 3.0
-        reasons["PB1_LOW_VOL_TREND"].append(f"Calm vol backdrop (VIX {inputs.vix:.2f}, IVR {inputs.iv_rank:.0f}%)")
+        reasons["PB1_LOW_VOL_TREND"].append(f"Calm vol backdrop (VIX {inputs.vix:.2f}, IVR {inputs.iv_rank:.1f}%)")
     if vrp_pts <= 1.8:
         scores["PB1_LOW_VOL_TREND"] += 2.5
         reasons["PB1_LOW_VOL_TREND"].append(f"Compressed VRP ({vrp_pts:+.2f} pts) lowers debit drag")
     if inputs.bias in ("BULLISH", "BEARISH") or inputs.pcr_oi < 0.85 or inputs.pcr_oi > 1.25:
         scores["PB1_LOW_VOL_TREND"] += 2.0
-        reasons["PB1_LOW_VOL_TREND"].append("Directional bias / skewed PCR supports vertical debit spread")
+        reasons["PB1_LOW_VOL_TREND"].append(f"Directional bias / skewed OI PCR ({inputs.pcr_oi:.2f}) supports vertical debit spread")
     if inputs.gex_regime in ("NEGATIVE", "NEUTRAL"):
         scores["PB1_LOW_VOL_TREND"] += 1.5
         reasons["PB1_LOW_VOL_TREND"].append(f"{inputs.gex_regime} GEX allows cleaner trend extension")
@@ -145,7 +159,7 @@ def classify_regime(inputs: MarketInputs) -> dict[str, Any]:
         reasons["PB3_EVENT_VOL_EXPANSION"].append(f"Steep contango ({inputs.term_spread_pts:+.2f} pts) favors calendar structure")
     if inputs.iv_rank <= 38.0 and vrp_pts <= 0.5:
         scores["PB3_EVENT_VOL_EXPANSION"] += 3.0
-        reasons["PB3_EVENT_VOL_EXPANSION"].append(f"Cheap ATM vol vs RV20 (IVR {inputs.iv_rank:.0f}%, VRP {vrp_pts:+.2f} pts)")
+        reasons["PB3_EVENT_VOL_EXPANSION"].append(f"Cheap ATM vol vs RV20 (IVR {inputs.iv_rank:.1f}%, VRP {vrp_pts:+.2f} pts)")
     if inputs.dte <= 7.0 and inputs.term_spread_pts >= 1.8:
         scores["PB3_EVENT_VOL_EXPANSION"] += 2.0
         reasons["PB3_EVENT_VOL_EXPANSION"].append("Near-term theta accelerates relative to back-month vega")
@@ -201,7 +215,7 @@ def build_sterling_signal(
         raise ValueError(f"Unknown playbook_id: {playbook_id}")
     active_playbook = next(p for p in playbooks if p["id"] == active_id)
 
-    atm = atm_strike(inputs.forward, step=50)
+    atm = atm_strike(inputs.forward, step=100)
     atm_ce = black76_snapshot(
         forward=inputs.forward,
         strike=atm,
@@ -228,14 +242,24 @@ def build_sterling_signal(
         tolerance_pts=0.05,
     )
     straddle = round(float(atm_ce["price"]) + float(atm_pe["price"]), 2)
+    straddle_gamma = float(atm_ce["greeks"]["forward_gamma"]) + float(atm_pe["greeks"]["forward_gamma"])
+    straddle_theta = float(atm_ce["greeks"]["theta_per_day"]) + float(atm_pe["greeks"]["theta_per_day"])
     em = expected_move(
         forward=inputs.forward,
+        spot=inputs.spot,
         atm_iv=inputs.atm_iv,
         dte=inputs.dte,
         straddle_price=straddle,
     )
+    gamma_scalp_be = daily_gamma_scalp_breakeven(
+        gamma=straddle_gamma,
+        theta_per_day=straddle_theta,
+        forward=inputs.spot,
+        lot_size=inputs.lot_size,
+    )
 
     vrp_pts = round((inputs.atm_iv - inputs.rv20) * 100.0, 2)
+    vix_minus_rv20_pts = round(inputs.vix - inputs.rv20 * 100.0, 2)
     basis_pts = round(inputs.forward - inputs.spot, 2)
     chain_summary = build_baseline_chain(inputs)
 
@@ -250,10 +274,11 @@ def build_sterling_signal(
         "scenario_mode": "BASELINE" if is_baseline else "SCENARIO_OVERRIDE",
         "as_of": as_of or datetime.now(timezone.utc).isoformat(),
         "data_provenance": {
-            "source": "illustrative_baseline_snapshot_2026_12_30" if is_baseline else "user_scenario_over_2026_12_30_baseline",
+            "source": "nse_bhavcopy_2026_12_30_field_guide" if is_baseline else "user_scenario_over_2026_12_30_pdf_baseline",
             "live_broker_feed": False,
             "lot_size_source": BASELINE_LOT_SOURCE or "dated_table",
             "pricing_model": "Black-76 (app.engines.pcr.research_pricing)",
+            "attribution": "NSE F&O bhavcopy & Index Close, 30 Dec 2026 (Nifty Options Field Guide, @ViveKSingh_DC). Educational only, not investment advice. SEBI RA INH000010812.",
         },
         "market": {
             "symbol": "NIFTY 50",
@@ -265,15 +290,24 @@ def build_sterling_signal(
             "dte": _round(inputs.dte, 2),
             "risk_free_rate": _round(inputs.risk_free_rate, 6),
             "vix": _round(inputs.vix, 2),
+            "vix_52w_low": _round(inputs.vix_52w_low, 2),
+            "vix_52w_high": _round(inputs.vix_52w_high, 2),
             "atm_iv": _round(inputs.atm_iv, 6),
             "atm_iv_pct": _round(inputs.atm_iv * 100.0, 2),
+            "atm_straddle_ref_pts": _round(inputs.atm_straddle_ref_pts, 2),
             "rv20": _round(inputs.rv20, 6),
             "rv20_pct": _round(inputs.rv20 * 100.0, 2),
+            "rv30": _round(inputs.rv30, 6),
+            "rv30_pct": _round(inputs.rv30 * 100.0, 2),
             "vrp_pts": vrp_pts,
+            "vix_minus_rv20_pts": vix_minus_rv20_pts,
             "iv_rank": _round(inputs.iv_rank, 1),
             "iv_percentile": _round(inputs.iv_percentile, 1),
             "pcr_oi": _round(inputs.pcr_oi, 2),
             "pcr_volume": _round(inputs.pcr_volume, 2),
+            "pcr_all_expiry_oi": _round(inputs.pcr_all_expiry_oi, 2),
+            "put_oi_cr": _round(inputs.put_oi_cr, 2),
+            "call_oi_cr": _round(inputs.call_oi_cr, 2),
             "skew_25d_pts": _round(inputs.skew_25d_pts, 2),
             "term_spread_pts": _round(inputs.term_spread_pts, 2),
             "term_structure_state": (
@@ -284,9 +318,18 @@ def build_sterling_signal(
                 else "FLAT"
             ),
             "gex_regime": inputs.gex_regime,
+            "gex_cr_est": _round(inputs.gex_cr_est, 0),
+            "gamma_flip": _round(inputs.gamma_flip, 0),
             "call_wall": _round(inputs.call_wall, 0),
+            "call_wall_gex_cr": _round(inputs.call_wall_gex_cr, 0),
+            "call_wall_raw_oi": _round(inputs.call_wall_raw_oi, 0),
             "put_wall": _round(inputs.put_wall, 0),
+            "put_wall_gex_cr": _round(inputs.put_wall_gex_cr, 0),
+            "put_wall_raw_oi": _round(inputs.put_wall_raw_oi, 0),
             "max_pain": _round(inputs.max_pain, 0),
+            "max_pain_payout_cr": _round(inputs.max_pain_payout_cr, 0),
+            "oi_cluster_strike": _round(inputs.oi_cluster_strike, 0),
+            "oi_cluster_lakhs": _round(inputs.oi_cluster_lakhs, 1),
             "lot_size": inputs.lot_size,
             "lots": inputs.lots,
             "bias": inputs.bias,
@@ -296,12 +339,18 @@ def build_sterling_signal(
         "playbook_override_applied": playbook_id is not None and playbook_id != regime["recommended_playbook_id"],
         "active_playbook": active_playbook,
         "playbooks": playbooks,
+        "term_structure": list(TERM_STRUCTURE_2026_12_30),
+        "smile_anchors": dict(SMILE_2026_12_30),
+        "expost_vrp_2026": dict(EXPOST_VRP_2026),
+        "budget_2026_iv_crush": dict(BUDGET_2026_IV_CRUSH),
         "pricing_summary": {
             "model": "Black-76",
             "atm_strike": atm,
             "atm_call": atm_ce,
             "atm_put": atm_pe,
             "atm_straddle_pts": straddle,
+            "atm_straddle_ref_pts": inputs.atm_straddle_ref_pts,
+            "gamma_scalp_be": gamma_scalp_be,
             "parity_check": parity,
             "chain_parity_passed": chain_summary["parity_passed"],
             "chain_parity_checked": chain_summary["parity_checked"],
@@ -317,7 +366,7 @@ def build_sterling_signal(
             "warnings": regime["warnings"],
             "stand_aside_advised": regime["stand_aside_advised"],
             "kill_criteria": active_playbook["kill_criteria"],
-            "read_only_notice": "Research signal only. Execution, broker routing, and automated sizing are disabled.",
+            "read_only_notice": "Research signal only (educational; not investment advice). Execution, broker routing, and automated sizing are disabled.",
         },
     }
 
