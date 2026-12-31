@@ -9,6 +9,8 @@
   font-size: 12px;
   line-height: 1.4;
   box-sizing: border-box;
+  container-type: inline-size;
+  container-name: nr-desk;
 }
 
 .nr-header {
@@ -27,7 +29,7 @@
 .nr-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -70,21 +72,28 @@
   background: color-mix(in srgb, var(--k-brand, #0369a1) 10%, transparent);
 }
 
-.nr-btn {
-  border-radius: 7px;
+/* Specificity (0,3,3) beats global pointer:coarse min-height:44px & radius overrides */
+html:root body .nifty-regime-board button.nr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px !important;
+  height: 30px !important;
+  border-radius: 7px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
   background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
   color: var(--k-text, var(--su-ink, inherit));
-  padding: 4px 10px;
+  padding: 0 11px !important;
   font: inherit;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.nr-btn:disabled {
+html:root body .nifty-regime-board button.nr-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -98,21 +107,27 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.nr-chip {
-  border-radius: 999px;
+html:root body .nifty-regime-board button.nr-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px !important;
+  height: 30px !important;
+  border-radius: 999px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.32)));
   background: transparent;
   color: var(--k-dim, var(--su-secondary, #52606d));
-  padding: 3px 9px;
+  padding: 0 12px !important;
   font: inherit;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.nr-chip[aria-pressed='true'] {
+html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
   color: var(--k-brand, #0369a1);
   border-color: var(--k-brand, #0369a1);
   background: color-mix(in srgb, var(--k-brand, #0369a1) 12%, transparent);
@@ -121,11 +136,11 @@
 .nr-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .nr-stat {
-  padding: 6px 8px;
+  padding: 6px 7px;
   border-radius: 8px;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.22)));
   background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.06)));
@@ -134,15 +149,16 @@
 
 .nr-stat-label {
   display: block;
-  font-size: 9.5px;
+  font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--k-dim, var(--su-secondary, #52606d));
+  white-space: nowrap;
 }
 
 .nr-stat-value {
   display: block;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -177,7 +193,6 @@
 
 .nr-table {
   width: 100%;
-  min-width: 560px;
   border-collapse: collapse;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -227,20 +242,31 @@
 .nr-col-contract {
   text-align: left;
   padding-left: 10px !important;
-  min-width: 185px;
-  max-width: 260px;
+  min-width: 180px;
 }
 
 .nr-contract-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nr-contract-id {
+  display: flex;
+  align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.nr-status--mobile {
+  display: none;
 }
 
 .nr-contract-name {
   font-weight: 700;
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -269,14 +295,13 @@
   font-size: 10px;
   color: var(--k-dim, var(--su-secondary, #52606d));
   margin-top: 1px;
-  white-space: nowrap;
 }
 
 .nr-contract-reason {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--k-dim, var(--su-secondary, #52606d));
   margin-top: 2px;
-  line-height: 1.3;
+  line-height: 1.32;
 }
 
 .nr-concepts {
@@ -384,26 +409,32 @@
   background: color-mix(in srgb, var(--k-amber, #b45309) 12%, transparent);
 }
 
-.nr-buy-btn {
-  border-radius: 6px;
+html:root body .nifty-regime-board button.nr-buy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px !important;
+  height: 32px !important;
+  border-radius: 7px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
   background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
   color: var(--k-dim, var(--su-secondary, #52606d));
-  padding: 4px 10px;
+  padding: 0 14px !important;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 
-.nr-buy-btn--ready {
+html:root body .nifty-regime-board button.nr-buy-btn--ready {
   border-color: var(--k-green, #15803d);
   background: var(--k-green, #15803d);
   color: #ffffff;
 }
 
-.nr-buy-btn:disabled {
-  opacity: 0.45;
+html:root body .nifty-regime-board button.nr-buy-btn:disabled {
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -437,4 +468,130 @@
 .nr-disclaimer {
   font-size: 10px;
   color: var(--k-dim, var(--su-secondary, #52606d));
+}
+
+/* Narrow viewports (phones & right-hand sidebar): zero horizontal scroll card rows */
+@container nr-desk (max-width: 600px) {
+  .nr-table-card {
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .nr-table-wrap {
+    overflow: visible;
+  }
+
+  .nr-table,
+  .nr-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .nr-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .nr-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr) auto;
+    grid-template-areas:
+      'contract contract contract'
+      'entry current buy'
+      'sl sl buy';
+    gap: 6px 8px;
+    align-items: center;
+    padding: 9px 10px;
+    border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.25)));
+    border-radius: 10px;
+    background: var(--k-surface, var(--su-paper, rgba(100, 116, 139, 0.04)));
+  }
+
+  .nr-table tbody tr.nr-row--active {
+    border-color: color-mix(in srgb, var(--k-green, #15803d) 45%, transparent);
+    background: color-mix(in srgb, var(--k-green, #15803d) 6%, transparent);
+  }
+
+  .nr-table td {
+    border: 0;
+    padding: 0 !important;
+    min-width: 0;
+  }
+
+  .nr-col-contract {
+    grid-area: contract;
+    padding-left: 0 !important;
+    padding-bottom: 5px !important;
+    border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.14))) !important;
+  }
+
+  .nr-status--mobile {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .nr-col-status {
+    display: none;
+  }
+
+  .nr-col-entry {
+    grid-area: entry;
+    text-align: left;
+  }
+
+  .nr-col-current {
+    grid-area: current;
+    text-align: left;
+  }
+
+  .nr-col-sl {
+    grid-area: sl;
+    text-align: left;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .nr-col-action {
+    grid-area: buy;
+    align-self: center;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .nr-col-entry::before,
+  .nr-col-current::before,
+  .nr-col-sl::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--k-dim, var(--su-secondary, #52606d));
+    margin-bottom: 1px;
+  }
+
+  .nr-col-sl::before {
+    display: inline;
+    margin-bottom: 0;
+    margin-right: 4px;
+  }
+
+  .nr-col-sl .nr-sub {
+    margin-top: 0;
+  }
+
+  .nr-delta-pair {
+    white-space: normal;
+  }
 }

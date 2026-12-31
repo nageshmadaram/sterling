@@ -308,10 +308,13 @@ export function NiftyRegimeBoard() {
                     <tr key={row.id} className={canBuy ? 'nr-row--active' : undefined}>
                       <td className="nr-col-contract">
                         <div className="nr-contract-top">
-                          <span className="nr-contract-name">{row.display_contract}</span>
-                          <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
-                            BUY {row.side}
-                          </span>
+                          <div className="nr-contract-id">
+                            <span className="nr-contract-name">{row.display_contract}</span>
+                            <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
+                              BUY {row.side}
+                            </span>
+                          </div>
+                          <span className={`${st.className} nr-status--mobile`}>{st.label}</span>
                         </div>
                         <div className="nr-contract-meta">
                           {formatShortDate(row.session_date)} · {row.signal_time}
@@ -327,12 +330,12 @@ export function NiftyRegimeBoard() {
                         )}
                       </td>
 
-                      <td className="nr-num">
+                      <td className="nr-num nr-col-entry" data-label="Entry">
                         <div className="nr-price-main">{fmtPrice(row.entry_price)}</div>
                         <div className="nr-sub">Spot {row.spot_at_entry.toFixed(0)}</div>
                       </td>
 
-                      <td className="nr-num">
+                      <td className="nr-num nr-col-current" data-label="Current (Δ)">
                         <div className={`nr-price-main nr-delta-pair ${deltaClass}`}>
                           <span>{fmtPrice(row.current_price)}</span>{' '}
                           <span className="nr-delta-bracket">({fmtSignedPts(row.points_diff)})</span>
@@ -344,7 +347,7 @@ export function NiftyRegimeBoard() {
                         </div>
                       </td>
 
-                      <td className="nr-num">
+                      <td className="nr-num nr-col-sl" data-label="SL / Target">
                         <div className="nr-sl-line">
                           <span className="nr-neg">{fmtPrice(row.stop_loss)}</span>
                           <span className="nr-flat"> / </span>
