@@ -1,6 +1,10 @@
 """Three synchronous, user-initiated Kite samples. No raw data retention."""
 from app.services import scanner_reads
 import asyncio
+import logging
+import time
+from collections import Counter
+from urllib.parse import quote_plus
 from dataclasses import fields
 from datetime import datetime
 
@@ -70,13 +74,23 @@ def discover(masters,day,venues):
     return dict(items=items,excluded=excluded,universe_id=catalog['universe_id'],date=day.isoformat())
 
 
+class MissingReading(ReplayError):
+    """A new, complete response may repair this observation."""
+
+
 def quote(quotes,name,token,now):
     q=quotes.get(name)
-    if not isinstance(q,dict) or type(q.get("instrument_token")) is not int or q.get('instrument_token')!=token or not positive(q.get('last_price')):
+    if q is None:
+        raise MissingReading("Quote absent from provider response")
+    if not isinstance(q,dict) or type(q.get("instrument_token")) is not int or q.get('instrument_token')!=token:
         raise ReplayError('Quote missing or contract identity changed')
+    if not positive(q.get('last_price')):
+        raise MissingReading("Last price unavailable")
     stamp=_research_quote_source_ms(q.get('timestamp'),now)
-    if stamp is None or not 0<=now-stamp<=30000:
-        raise ReplayError('Stale or missing quote timestamp')
+    if stamp is not None and stamp>now:
+        raise ReplayError("Quote timestamp in the future")
+    if stamp is None or now-stamp>30000:
+        raise MissingReading('Stale or missing quote timestamp')
     return q,stamp
 
 
@@ -97,13 +111,19 @@ def contracts(item):
 
 def frame(item,quotes,now):
     r=item['row']
-    spot,stamp=quote(quotes,item['spot'],item['token'],now)
+    try:
+        spot,stamp=quote(quotes,item['spot'],item['token'],now)
+    except MissingReading as exc:
+        raise MissingReading(f"Spot: {exc}") from exc
     rows=[]
     stamps=[stamp]
     for strike,legs in item['selected']:
         row={'strike':strike}
         for kind,name,token,lot,tick in legs:
-            q,t=quote(quotes,r['exchange']+':'+name,token,now)
+            try:
+                q,t=quote(quotes,r['exchange']+':'+name,token,now)
+            except MissingReading as exc:
+                raise MissingReading(f"{kind}: {exc}") from exc
             stamps.append(t)
             book=_research_book(q.get('depth'))
             oi=q.get('oi')
@@ -122,8 +142,29 @@ def frame(item,quotes,now):
         expiries=[dict(expiry=r['expiry'],rows=rows)])
 
 
+# Keep each spot and its entire frozen family in one authenticated response.
+# Bound both the provider count and encoded GET size for long contract names.
+MAX_KEYS = 250
+
+
+def _groups(items):
+    keys, members, size = [], [], 0
+    for item in items:
+        names = contracts(item)
+        cost = sum(3 + len(quote_plus(name)) for name in names)
+        if keys and (len(keys)+len(names)>MAX_KEYS or size+cost>7400):
+            yield keys, members
+            keys, members, size = [], [], 0
+        keys.extend(names)
+        members.append(item)
+        size += cost
+    if keys:
+        yield keys, members
+
+
 async def acquire(reader,venues,basket):
-    batches = scanner_reads.QuoteBatches(180, 1.05)
+    batches = scanner_reads.QuoteBatches(MAX_KEYS, 1.05)
+    started = time.monotonic()
 
     async def read(chunk):
         return (await reader.quote(tuple(chunk))).require_scope(reader.scope)
@@ -136,27 +177,79 @@ async def acquire(reader,venues,basket):
         basket=await asyncio.to_thread(discover,masters,datetime.now(store.IST).date(),venues)
         del masters
         quotes=await fetch(list(dict.fromkeys(x['spot'] for x in basket['items'])))
+        now = universe.now_ms()
+        missing = []
+        for item in basket['items']:
+            try:
+                quote(quotes, item['spot'], item['token'], now)
+            except MissingReading:
+                missing.append(item['spot'])
+            except ReplayError:
+                pass  # freeze reports invalid identity without retrying
+        if missing and time.monotonic()-started < 20:
+            quotes.update(await fetch(list(dict.fromkeys(missing))[:MAX_KEYS]))
         freeze(basket,quotes,universe.now_ms())
-    # A family and its spot must share one quote response.
-    groups=[]
-    for item in basket['items']:
-        if 'selected' not in item:
-            continue
-        keys=contracts(item)
-        if not groups or len(groups[-1][0])+len(keys)>180:
-            groups.append(([],[]))
-        groups[-1][0].extend(keys)
-        groups[-1][1].append(item)
-    for keys,items in groups:
-        quotes=await fetch(keys)
-        now=universe.now_ms()
+
+    # Earlier failed samples cannot form a three-frame series this sweep.
+    # Keep them visible in results, but don't spend later quote slots on them.
+    active = [x for x in basket['items'] if 'selected' in x and 'failure' not in x]
+    # In the last round serve previously lagging families closer to the
+    # evaluation point. Keep the public row order and frozen strikes intact.
+    if active and all(len(x.get('frames', ())) == 2 for x in active):
+        active.sort(key=lambda x: x.get('last_lag_ms', 0))
+    retry = []
+    final = any(len(x.get('frames', ())) == 2 for x in active)
+
+    async def sample(keys, items, again=False):
+        quotes = await fetch(keys)
+        now = universe.now_ms()
         for item in items:
+            try:
+                reading = frame(item, quotes, now)
+            except MissingReading as exc:
+                item['failure'] = str(exc)
+                if not again:
+                    retry.append(item)
+            except ReplayError as exc:
+                item['failure'] = str(exc)
+            else:
+                # No mixing legs, replacing successful frames or relaxing age.
+                item.setdefault('frames', []).append(reading)
+                item.pop('failure', None)
+                item['last_lag_ms'] = now - reading.get('asof_ms', now)
+
+    for keys, items in _groups(active):
+        await sample(keys, items)
+    # The first batches can expire while the rest of the market loads.
+    # Discard only expired observations, then reacquire the entire family.
+    # A retry is never counted as a fourth sample.
+    oldest = None
+    if final:
+        now = universe.now_ms()
+        for item in active:
             if 'failure' in item:
                 continue
-            try:
-                item.setdefault('frames',[]).append(frame(item,quotes,now))
-            except ReplayError as exc:
-                item['failure']=str(exc)
+            stamp = item['frames'][-1]['asof_ms']
+            if now-stamp>30000:
+                item['frames'].pop()
+                item['failure'] = 'Final reading expired before evaluation'
+                retry.append(item)
+            elif oldest is None or stamp < oldest:
+                oldest = stamp
+
+    # At most four paced repair reads in early rounds, two on the last.
+    # Leave time for evaluation and avoid aging valid final samples out.
+    for i, (keys, items) in enumerate(_groups(retry)):
+        if i >= (2 if final else 4) or time.monotonic()-started >= 50:
+            break
+        if final and oldest is not None and universe.now_ms()-oldest >= 22000:
+            break
+        await sample(keys, items, again=True)
+        if final:
+            for item in items:
+                if 'failure' not in item:
+                    stamp = item['frames'][-1]['asof_ms']
+                    oldest = stamp if oldest is None else min(oldest, stamp)
     return basket
 
 
@@ -175,8 +268,10 @@ def results(basket,plans,cycle,now):
             continue
         frames=item['frames']
         try:
-            if len(frames)!=3 or not 0<=now-frames[-1]['asof_ms']<=30000:
-                raise ReplayError('Incomplete or stale observation window')
+            if len(frames)!=3:
+                raise ReplayError('Missing observation in three-reading window')
+            if not 0<=now-frames[-1]['asof_ms']<=30000:
+                raise ReplayError('Final reading expired before evaluation')
             rules=Rules(**{f.name:now+p.scenario_seconds*1000 if f.name=='scenario_ms' else getattr(p,f.name)
                            for f in fields(Rules)})
             result=monitor.evaluate(frames,None,expiry=p.expiry,rules=rules,now=now,
@@ -196,4 +291,15 @@ def results(basket,plans,cycle,now):
             row.update(state=result['status'],reason=result['reason'],card=card)
         except (ReplayError,EconomicsError) as exc:
             row.update(state='incomplete',reason=str(exc))
+    if cycle == 3:
+        # Only aggregate counts. Do not log quotes, symbols or account data.
+        counts = Counter(r['state'] for r in rows)
+        reasons = Counter(r['reason'] if r['reason'] in {
+            'Final reading expired before evaluation', 'Missing observation in three-reading window',
+            'Open interest unavailable', 'Spot outside the frozen strike range',
+            'Parity identity or source-time alignment unavailable',
+            'Spot: Stale or missing quote timestamp', 'CE: Stale or missing quote timestamp',
+            'PE: Stale or missing quote timestamp',
+        } else 'other' for r in rows if r['state']=='incomplete')
+        logging.getLogger(__name__).info("PCR board coverage states=%s gaps=%s", dict(counts), dict(reasons))
     return rows
