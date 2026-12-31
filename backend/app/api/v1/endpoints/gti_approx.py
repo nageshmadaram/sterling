@@ -4,7 +4,7 @@ import asyncio
 from datetime import date, datetime, timedelta, time
 from fastapi import APIRouter, Depends, Query, Response, HTTPException
 from app.core.auth import UserContext, get_current_user
-from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_for, special_session
+from app.services import research_calendar
 from app.engines.gti_approx import Bar, IST, replay
 from app.services.exchanges.kite import accounts
 from app.services import gti_approx_research as research, gti_approx_archive as archive
@@ -13,9 +13,9 @@ router = APIRouter(prefix="/gti-approx", tags=["gti-approx"])
 
 
 def regular(d):
-    if d.year not in EXCHANGE_VERIFIED_YEARS:
+    if not research_calendar.covers(d):
         raise ValueError("Exchange calendar not verified")
-    return d.weekday()<5 and d not in holidays_for(d.year) and special_session(d) is None
+    return research_calendar.regular(d, "NFO")
 
 
 def expected_slots(start, end, cutoff, interval):

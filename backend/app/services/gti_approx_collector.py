@@ -21,6 +21,10 @@ log=get_logger(__name__)
 def phase(now):
     if time(8,55)<=now.time()<time(9,15):
         return "catalog"
+    # Same deadline as the authenticated catalog endpoint. The receipt time
+    # remains authoritative, so earlier entries cannot use a later snapshot.
+    if time(9,15)<=now.time()<time(11,20):
+        return "catchup"
     if time(15,23)<=now.time()<time(15,29):
         return "archive"
     return None
@@ -45,10 +49,10 @@ async def capture_once(key,now):
     a=eligible(key)
     user=SimpleNamespace(user_id=a.user_id)
     aid=str(a.id)
-    if mode=="catalog":
+    if mode in ("catalog", "catchup"):
         if await asyncio.to_thread(research.load,key,now.date()) is None:
             await api.capture_catalog(Response(),aid,user)
-            log.info("GTI premarket catalog captured")
+            log.info("GTI session catalog captured (%s)", mode)
         return
     snapshot=await asyncio.to_thread(research.load,key,now.date())
     if snapshot is None:

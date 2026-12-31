@@ -51,5 +51,43 @@ def test_archive_immutable_scope_interval(tmp_path,monkeypatch):
 def test_schedule_windows():
     assert phase(START.replace(hour=9,minute=0))=="catalog"
     assert phase(START.replace(hour=15,minute=24))=="archive"
-    assert phase(START) is None
+    assert phase(START) == "catchup"
+    assert phase(START.replace(hour=9, minute=15)) == "catchup"
+    assert phase(START.replace(hour=11, minute=19)) == "catchup"
+    assert phase(START.replace(hour=11, minute=20)) is None
     assert phase(START.replace(hour=15,minute=30)) is None
+
+
+def test_research_calendar_rollover_and_special_sessions():
+    from app.api.v1.endpoints.gti_approx import expected_slots, regular
+    from app.services import pcr_market_board
+
+    first = date(2027, 1, 1)
+    cutoff = datetime(2027, 1, 1, 9, 20, tzinfo=IST)
+    slots = expected_slots(date(2026, 12, 31), first, cutoff, 5)
+    assert len(slots) == 76
+    assert cutoff - timedelta(minutes=5) in slots
+    for d in (date(2027, 1, 26), date(2027, 1, 2), date(2027, 10, 29)):
+        assert not regular(d)
+        assert not pcr_market_board.regular(d, "NFO")
+    with pytest.raises(ValueError, match="not verified"):
+        regular(date(2039, 1, 3))
+
+
+@pytest.mark.asyncio
+async def test_late_login_preserves_existing_catalog(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import gti_approx_collector as collector
+    from app.api.v1.endpoints import gti_approx as api
+
+    receipts = []
+    monkeypatch.setattr(collector, "eligible", lambda key: SimpleNamespace(user_id="u", id="a"))
+    monkeypatch.setattr(r, "load", lambda key, day: receipts[0] if receipts else None)
+
+    async def capture(response, aid, user):
+        receipts.append((aid, user.user_id))
+
+    monkeypatch.setattr(api, "capture_catalog", capture)
+    await collector.capture_once("scope", START)
+    await collector.capture_once("scope", START + timedelta(minutes=1))
+    assert receipts == [("a", "u")]
