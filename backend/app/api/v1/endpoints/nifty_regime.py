@@ -8,8 +8,10 @@ database, and never submits or authorizes orders.
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import date, datetime, time, timedelta
 import logging
+import time as _time
 from typing import Any, Literal, Optional
 from zoneinfo import ZoneInfo
 
@@ -17,6 +19,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 log = logging.getLogger(__name__)
+
+# Bounded per-tenant cache so repeated tab opens are instant and never hit Kite limits.
+_LIVE_CACHE: dict[tuple[str, str, bool], tuple[float, list[dict[str, Any]]]] = {}
+_LIVE_CACHE_TTL_S = 90.0
+_LIVE_SCAN_TIMEOUT_S = 10.0
+_LIVE_LOOKBACK_DAYS = 14
+_MAX_OPT_TOKENS_PER_SCAN = 8
 
 from app.core.auth import UserContext, get_current_user
 from app.engines.nifty_regime import (
@@ -271,12 +280,18 @@ async def _fetch_live_kite_signals(
     if not acct.connected:
         return None, "Kite session disconnected — sign in again for live signals."
 
+    market_open = _is_market_open_ist(now)
+    cache_key = (str(user_id), str(acct.id), market_open)
+    cached_entry = _LIVE_CACHE.get(cache_key)
+    if cached_entry and (_time.monotonic() - cached_entry[0]) < _LIVE_CACHE_TTL_S:
+        return cached_entry[1], None
+
     client = await accounts.acquire_client(acct)
     spot_token = await client.resolve_token("NIFTY 50", "NSE")
     if not spot_token:
         return None, "Could not resolve NIFTY 50 spot token."
 
-    start_day = (now.date() - timedelta(days=30)).isoformat()
+    start_day = (now.date() - timedelta(days=_LIVE_LOOKBACK_DAYS)).isoformat()
     end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
     spot_bars = _parse_15m_candles(
         await scanner_reads.history(client, spot_token, "15minute", f"{start_day} 09:15:00", end_ts)
@@ -308,7 +323,10 @@ async def _fetch_live_kite_signals(
     chain_map: dict[tuple[int, str], dict[str, Any]] = {}
     for r in nifty_opts:
         if str(r.get("expiry", "")) == nearest_expiry:
-            chain_map[(int(round(float(r["strike"]))), str(r["instrument_type"]))] = r
+            try:
+                chain_map[(int(round(float(r["strike"]))), str(r["instrument_type"]))] = r
+            except (TypeError, ValueError, KeyError):
+                continue
 
     closes = [b["close"] for b in spot_bars]
     ema9 = _ema_series(closes, 9)
@@ -317,8 +335,8 @@ async def _fetch_live_kite_signals(
     for idx, b in enumerate(spot_bars):
         by_day.setdefault(b["date"], []).append(idx)
 
-    market_open = _is_market_open_ist(now)
     opt_cache: dict[int, list[dict[str, Any]]] = {}
+    opt_fetches = 0
     signals: list[dict[str, Any]] = []
 
     for day in sorted(by_day.keys(), reverse=True):
@@ -380,6 +398,9 @@ async def _fetch_live_kite_signals(
             if token <= 0:
                 continue
             if token not in opt_cache:
+                if opt_fetches >= _MAX_OPT_TOKENS_PER_SCAN:
+                    continue
+                opt_fetches += 1
                 try:
                     opt_cache[token] = _parse_15m_candles(
                         await scanner_reads.history(client, token, "15minute", f"{start_day} 09:15:00", end_ts)
@@ -441,7 +462,8 @@ async def _fetch_live_kite_signals(
             used_sides.add(side)
 
     if not signals:
-        return None, "No matching setups found in the last 30 days on Kite."
+        return None, f"No matching setups found in the last {_LIVE_LOOKBACK_DAYS} days on Kite."
+    _LIVE_CACHE[cache_key] = (_time.monotonic(), signals)
     return signals, None
 
 
@@ -454,9 +476,9 @@ async def signals_table(
 ):
     """Feasible Nifty 50 option-buying signals with multi-day history.
 
-    Scans the caller's connected real Kite account across the last 30 days
-    read-only (strictly tenant-isolated). Falls back transparently to the
-    bundled historical archive only when live Kite data is unavailable.
+    Scans the caller's connected real Kite account read-only under a strict
+    server-side deadline (strictly tenant-isolated, 90s cache). Falls back
+    transparently to the bundled historical archive when unavailable or slow.
     """
     response.headers["Cache-Control"] = _NO_STORE
     now = datetime.now(IST)
@@ -465,14 +487,21 @@ async def signals_table(
     source_label = "historical_archive"
     source_note: str | None = None
     try:
-        live_rows, source_note = await _fetch_live_kite_signals(user.user_id, account_id, now)
+        live_rows, source_note = await asyncio.wait_for(
+            _fetch_live_kite_signals(user.user_id, account_id, now),
+            timeout=_LIVE_SCAN_TIMEOUT_S,
+        )
         if live_rows:
             source_label = "live_kite"
             source_note = None
+    except asyncio.TimeoutError:
+        log.warning("nifty_regime live kite scan timed out after %.1fs for user=%s", _LIVE_SCAN_TIMEOUT_S, user.user_id)
+        live_rows = None
+        source_note = "Live Kite scan timed out — showing sample archive."
     except Exception as exc:  # noqa: BLE001
         log.warning("nifty_regime live kite scan failed for user=%s: %s", user.user_id, exc)
         live_rows = None
-        source_note = "Live Kite scan unavailable — showing bundled sample archive."
+        source_note = "Live Kite scan unavailable — showing sample archive."
     return build_signals_feed(
         session_date=session_date,
         live_signals=live_rows,

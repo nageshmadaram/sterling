@@ -139,14 +139,22 @@ describe('NiftyRegimeBoard (minimal feed redesign)', () => {
     expect(screen.getByText('29 Dec 2026')).toBeTruthy();
     expect(screen.getByText('28 Dec 2026')).toBeTruthy();
 
+    // Explicit BUY CE / BUY PE labels (never bare BUY or red BUY)
+    const buyCeBadge = screen.getAllByText('BUY CE')[0];
+    const buyPeBadge = screen.getByText('BUY PE');
+    expect(buyCeBadge.className).toContain('nr-side-pill--ce');
+    expect(buyPeBadge.className).toContain('nr-side-pill--pe');
+    expect(buyPeBadge.className).not.toContain('nr-neg');
+
     // Bracketed signed deltas
     expect(screen.getByText('₹185.00 (+35.00)')).toBeTruthy();
     expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
 
-    // Tap row to reveal details drawer
+    // Tap row to reveal clean 2-column details drawer
     expect(screen.queryByText('Closed > OR high with EMA9>EMA21')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'NIFTY 25100 CE details' }));
     expect(screen.getByText('Closed > OR high with EMA9>EMA21')).toBeTruthy();
+    expect(screen.getByText('SL / Target')).toBeTruthy();
   });
 
   it('supports single-day, date-range, and Last 3D/5D calendar presets with zero extra API calls', async () => {

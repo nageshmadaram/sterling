@@ -632,8 +632,14 @@ export function NiftyRegimeBoard() {
       {feedQuery.isLoading && <div className="nr-empty" role="status">Loading signals…</div>}
 
       {feedQuery.isError && (
-        <div className="nr-empty nr-neg" role="alert">
-          Could not load signals.
+        <div className="nr-empty nr-empty--err" role="alert">
+          <div className="nr-neg">
+            Could not load signals
+            {feedQuery.error instanceof Error && feedQuery.error.message ? `: ${feedQuery.error.message}` : '.'}
+          </div>
+          <button type="button" className="nr-retry-btn" onClick={() => void feedQuery.refetch()}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -692,10 +698,9 @@ export function NiftyRegimeBoard() {
                               <div className="nr-line-top">
                                 <span className="nr-contract-wrap">
                                   <span className="nr-contract">{shortContract}</span>
-                                  <span className={`nr-side ${row.side === 'CE' ? 'nr-pos' : 'nr-neg'}`}>
-                                    BUY
+                                  <span className={`nr-side-pill ${row.side === 'CE' ? 'nr-side-pill--ce' : 'nr-side-pill--pe'}`}>
+                                    BUY {row.side}
                                   </span>
-                                  <span className="nr-time">{compactTime(row.signal_time)}</span>
                                 </span>
                                 <span className={`nr-price-delta ${deltaClass}`}>
                                   {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
@@ -704,7 +709,13 @@ export function NiftyRegimeBoard() {
 
                               <div className="nr-line-sub">
                                 <span className="nr-levels">
-                                  Entry {fmtPrice(row.entry_price)} · SL {fmtPrice(row.stop_loss)} · TGT {fmtPrice(row.target)}
+                                  <span className="nr-time">{compactTime(row.signal_time)}</span>
+                                  <span className="nr-dot">·</span>
+                                  <span>In {fmtPrice(row.entry_price)}</span>
+                                  <span className="nr-dot">·</span>
+                                  <span>SL {fmtPrice(row.stop_loss)}</span>
+                                  <span className="nr-dot">·</span>
+                                  <span>TGT {fmtPrice(row.target)}</span>
                                 </span>
                                 {!canBuy && <span className={st.className}>{st.label}</span>}
                               </div>
@@ -724,15 +735,35 @@ export function NiftyRegimeBoard() {
 
                           {isRowOpen && (
                             <div className="nr-row-drawer">
-                              <div className="nr-drawer-grid">
-                                <span>{row.symbol}</span>
-                                <span className={deltaClass}>{fmtInrSigned(row.pnl_per_lot_inr)} / lot</span>
-                                <span>
-                                  {compactTime(row.signal_time)}
-                                  {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
-                                </span>
-                                <span>Spot {row.spot_at_entry.toFixed(0)}</span>
-                              </div>
+                              <dl className="nr-kv-grid">
+                                <div className="nr-kv">
+                                  <dt>Contract</dt>
+                                  <dd>{row.symbol}</dd>
+                                </div>
+                                <div className="nr-kv">
+                                  <dt>P&amp;L / Lot ({row.lot_size})</dt>
+                                  <dd className={deltaClass}>{fmtInrSigned(row.pnl_per_lot_inr)}</dd>
+                                </div>
+                                <div className="nr-kv">
+                                  <dt>Time</dt>
+                                  <dd>
+                                    {compactTime(row.signal_time)}
+                                    {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
+                                  </dd>
+                                </div>
+                                <div className="nr-kv">
+                                  <dt>Spot</dt>
+                                  <dd>{row.spot_at_entry.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</dd>
+                                </div>
+                                <div className="nr-kv">
+                                  <dt>Entry</dt>
+                                  <dd>{fmtPrice(row.entry_price)}</dd>
+                                </div>
+                                <div className="nr-kv">
+                                  <dt>SL / Target</dt>
+                                  <dd>{fmtPrice(row.stop_loss)} / {fmtPrice(row.target)}</dd>
+                                </div>
+                              </dl>
                               <div className="nr-drawer-reason">{row.reason}</div>
                               {!canBuy && (
                                 <div className="nr-drawer-note">
