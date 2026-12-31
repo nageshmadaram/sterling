@@ -298,6 +298,15 @@ def test_universal_scanner_universe_and_scope_filter():
     assert names == ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "RELIANCE"]
     assert total_fno == 6  # TCS expired excluded; INFY present in master before bad strike skip
 
+    # Verify canonical high-liquidity registry reused (no duplicate thin stocks).
+    from app.engines.nifty_regime import PRIORITY_FNO_STOCKS
+    from app.engines.nifty_regime.universal_scanner import parse_15m_candles
+    assert "RELIANCE" in PRIORITY_FNO_STOCKS and "HDFCBANK" in PRIORITY_FNO_STOCKS
+    assert "ONGC" not in PRIORITY_FNO_STOCKS
+    nested = {"data": {"candles": [["2027-01-01T09:15:00+05:30", 25000, 25050, 24980, 25020, 100]]}}
+    parsed = parse_15m_candles(nested)
+    assert len(parsed) == 1 and parsed[0]["close"] == 25020.0
+
     rel_chain = next(chain for spec, _, chain in universe if spec.option_name == "RELIANCE")
     picked = pick_nearest_option_row(rel_chain, 1294.0, "CE")
     assert picked is not None and picked["tradingsymbol"] == "RELIANCE27JAN1300CE"
