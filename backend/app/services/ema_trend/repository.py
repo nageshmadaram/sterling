@@ -103,7 +103,7 @@ def read_only():
 
 
 @contextmanager
-def transaction():
+def transaction(*, projection=False):
     """All CAS, outbox, risk and settlement writes retain their durable lease."""
     if not db.is_available():
         raise RuntimeError("EMA_TREND_STORE_UNAVAILABLE")
@@ -111,6 +111,8 @@ def transaction():
         _ensure_schema(conn)
         conn.execute("PRAGMA synchronous=FULL")
         from app.services import sqlite_writer
+        if projection and threading.current_thread() is not threading.main_thread():
+            conn.execute("PRAGMA busy_timeout=60000")
         sqlite_writer.begin(conn, "ema")
         yield conn
 
@@ -154,7 +156,7 @@ def get(uid: str, kind: str, ident: str) -> dict:
 def put(uid: str, kind: str, ident: str, document: dict,
         expected_revision: int | None = None) -> dict:
     owner(uid)
-    with transaction() as conn:
+    with transaction(projection=kind in {"scan", "tape", "dataset", "signal"}) as conn:
         return _put(conn, uid, kind, ident, document, expected_revision)
 
 
@@ -183,7 +185,7 @@ def save_signal_batch(uid: str, rows: list[tuple[str, dict]]) -> None:
         changed.append((ident, document))
     if not changed:
         return
-    with transaction() as conn:
+    with transaction(projection=True) as conn:
         for ident, document in changed:
             _put(conn, uid, "signal", ident, document)
 

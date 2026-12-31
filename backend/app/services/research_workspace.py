@@ -215,7 +215,7 @@ def curve_snapshot(contracts, quotes, spot_key, underlying, exchange, now):
 
 
 @contextmanager
-def connection(*, history_write=False):
+def connection(*, history_write=False, read_only=False):
     if not db.is_available():
         raise ResearchUnavailable("Research storage unavailable; no save was performed")
     try:
@@ -231,7 +231,11 @@ def connection(*, history_write=False):
             # Schema changes precede the explicit write lock; all subsequent mutations are atomic.
             conn.commit()
             from app.services import sqlite_writer
-            sqlite_writer.begin(conn, "research")
+            if read_only:
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+            else:
+                sqlite_writer.begin(conn, "research")
             yield conn
     except sqlite3.Error:
         raise ResearchUnavailable("Research storage unavailable; no save was performed") from None
@@ -274,19 +278,19 @@ def _require_capacity(conn, owner, account, payload_bytes=0):
         raise ResearchError("Research archive size limit reached; no existing observations were removed")
 
 
-def begin_record(owner, account):
-    with connection() as conn:
+def begin_record(owner, account, board_worker=False):
+    with connection(history_write=board_worker) as conn:
         _require_capacity(conn,owner,account)
         return recorder.reserve(conn,owner,account,int(time.time()*1000))
 
 
-def cancel_record(owner, account, token):
-    with connection() as conn:
+def cancel_record(owner, account, token, board_worker=False):
+    with connection(history_write=board_worker) as conn:
         recorder.release(conn,owner,account,token)
 
 
 def recording_status(owner, account):
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         count, used, total = _archive_usage(conn,owner,account)
         return {**recorder.status(conn,owner,account,int(time.time()*1000)),
                 "account_id":account,"snapshot_count":count,
@@ -297,7 +301,7 @@ def recording_status(owner, account):
 
 
 def capture_receipt(owner, account, identity):
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         if not conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?",
                             (owner,account,identity)).fetchone():
             raise ResearchError("Observation is unavailable to this research account")
@@ -353,7 +357,7 @@ def read(owner, account, underlying, cursor=""):
         stamp, identity = cursor.split(":")
         extra = " AND (asof < ? OR (asof = ? AND id < ?))"
         params += [int(stamp), int(stamp), identity]
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         snapshots = conn.execute("SELECT id,payload,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=?" + extra + " ORDER BY asof DESC,id DESC LIMIT 201", params).fetchall()
         total = conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=? AND symbol=?", (owner, account, underlying)).fetchone()[0]
     more = len(snapshots) > 200
@@ -391,7 +395,7 @@ def historical_snapshot(raw, contract, underlying, exchange, interval, start, en
 
 
 def find(owner, account, identity):
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         row = conn.execute("SELECT payload FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone()
     if not row:
         raise ResearchError("Observation is unavailable to this research account")
@@ -399,7 +403,7 @@ def find(owner, account, identity):
 
 
 def screen(owner,account):
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         records=conn.execute("SELECT id,payload FROM (SELECT id,payload,ROW_NUMBER() OVER(PARTITION BY symbol,exchange ORDER BY asof DESC,id DESC) AS rank FROM research_snapshots WHERE owner=? AND account=? AND kind='chain') WHERE rank=1 LIMIT 201",(owner,account)).fetchall()
     result=[]
     for row in records[:200]:
@@ -413,7 +417,7 @@ def find_many(owner, account, identities):
     if not 3 <= len(identities) <= 120 or len(set(identities)) != len(identities):
         raise ResearchError("Invalid bounded snapshot sequence")
     placeholders = ",".join("?" for _ in identities)
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         rows = conn.execute("SELECT id,payload FROM research_snapshots WHERE owner=? AND account=? AND id IN ("+placeholders+")",
                             [owner,account,*identities]).fetchall()
     if len(rows)!=len(identities):
@@ -426,7 +430,7 @@ def replay_index(owner, account, underlying, exchange):
     symbol(underlying)
     if exchange not in ("NFO","BFO"):
         raise ResearchError("Invalid research venue")
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         rows=conn.execute("SELECT id,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' ORDER BY asof DESC,id DESC LIMIT 201",
                           (owner,account,underlying,exchange)).fetchall()
     return {"account_id":account,"underlying":underlying,"exchange":exchange,
@@ -443,7 +447,7 @@ def pcr_batch_range(owner, account, underlying, exchange, start, end):
     hi=int(datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=IST).timestamp()*1000)
     args=(owner,account,underlying,exchange,lo,hi)
     where="owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND asof>=? AND asof<?"
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         count=conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE "+where,args).fetchone()[0]
         if count>120:
             raise ResearchError("Selected range exceeds 120 captures; narrow the date range; no records were silently omitted")
@@ -457,7 +461,7 @@ def comparison_index(owner,account,underlying,exchange):
     if exchange not in ("NFO","BFO"):
         raise ResearchError("Invalid research venue")
     result={"account_id":account,"underlying":underlying,"exchange":exchange}
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         for kind in ("chain","curve"):
             rows=conn.execute("""SELECT id,asof FROM research_snapshots WHERE owner=? AND account=?
                 AND symbol=? AND exchange=? AND kind=? ORDER BY asof DESC,id DESC LIMIT 201""",
@@ -470,7 +474,7 @@ def comparison_index(owner,account,underlying,exchange):
 def lifecycle_slice(owner,account,underlying,exchange,chain_id,end_ms):
     """Read every later saved chain in the selected same-session source range."""
     symbol(underlying)
-    with connection() as conn:
+    with connection(read_only=True) as conn:
         anchor=conn.execute("""SELECT asof,payload FROM research_snapshots
             WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND id=?""",
             (owner,account,underlying,exchange,chain_id)).fetchone()

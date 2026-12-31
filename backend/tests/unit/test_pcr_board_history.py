@@ -93,3 +93,15 @@ def test_endpoint_denies_wrong_owner_or_simulation(monkeypatch):
         with pytest.raises(api.HTTPException) as err:
             api.pcr_board_history(DAY,'foreign','',0,0,SimpleNamespace(user_id='owner',view=view))
         assert err.value.status_code==403
+
+
+def test_status_remains_readable_while_writer_is_busy(grant):
+    import sqlite3
+    store.recording_status("owner", "acct")
+    conn = sqlite3.connect(db._DB_PATH)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        assert not store.recording_status("owner", "acct")["active"]
+    finally:
+        conn.rollback()
+        conn.close()
