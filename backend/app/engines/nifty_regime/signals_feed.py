@@ -398,6 +398,7 @@ def build_signals_feed(
     session_date: str | None = None,
     live_signals: Sequence[dict[str, Any]] | None = None,
     source_label: str = "historical_archive",
+    source_note: str | None = None,
     market_open: bool = False,
     as_of: str | None = None,
     include_watch: bool = False,
@@ -436,6 +437,7 @@ def build_signals_feed(
 
     return {
         "source": source_label,
+        "source_note": source_note,
         "market_open": market_open,
         "as_of": as_of or datetime.now(timezone.utc).isoformat(),
         "total_signals": len(filtered),

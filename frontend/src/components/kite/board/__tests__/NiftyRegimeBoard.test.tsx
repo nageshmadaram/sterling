@@ -13,203 +13,73 @@ vi.mock('../../../../utils/api', () => ({
 import { NiftyRegimeBoard } from '../NiftyRegimeBoard';
 import { useOrderWindowStore } from '../../../../store/useOrderWindowStore';
 
-const MOCK_ARCHIVE_FEED = {
+function makeRow(overrides: Record<string, unknown>) {
+  return {
+    id: 'r-1',
+    session_date: '2027-01-01',
+    signal_time: '10:00 IST',
+    symbol: 'NIFTY2710525100CE',
+    display_contract: 'NIFTY 25100 CE',
+    underlying: 'NIFTY 50',
+    strike: 25100,
+    side: 'CE',
+    action: 'BUY',
+    expiry: '2027-01-05',
+    lot_size: 65,
+    entry_price: 150.0,
+    current_price: 180.0,
+    points_diff: 30.0,
+    points_pct: 20.0,
+    pnl_per_lot_inr: 1950.0,
+    stop_loss: 120.0,
+    target: 210.0,
+    exit_price: 180.0,
+    exit_time: '11:30 IST',
+    status: 'EOD_EXIT',
+    spot_at_entry: 25080.0,
+    spot_current: 25140.0,
+    feasibility_score: 78,
+    setup_name: 'OR Breakout Long',
+    pdf_concepts: ['01/20', '10/20'],
+    reason: 'Closed > OR high with EMA9>EMA21',
+    data_source: 'archive_raw_json',
+    historical: true,
+    order_eligible: false,
+    ...overrides,
+  };
+}
+
+const MULTI_DAY_FEED = {
   source: 'historical_archive',
   market_open: false,
-  as_of: '2026-12-31T22:55:00+05:30',
-  total_signals: 4,
+  as_of: '2027-01-01T16:00:00+05:30',
+  total_signals: 6,
   active_count: 0,
-  closed_count: 3,
-  wins: 2,
-  losses: 1,
-  net_points: 63.88,
-  sessions: [
-    { date: '2026-12-30', count: 1, label: '2026-12-30' },
-    { date: '2026-08-27', count: 1, label: '2026-08-27' },
-    { date: '2026-08-25', count: 1, label: '2026-08-25' },
-    { date: '2026-08-24', count: 1, label: '2026-08-24' },
-  ],
+  closed_count: 5,
+  wins: 3,
+  losses: 2,
+  net_points: 52.0,
+  sessions: [],
   signals: [
-    {
-      // Intentionally included to prove client defensively strips BASELINE_REF / WATCH rows.
-      id: 'pdf-2026-12-30-25100PE',
-      session_date: '2026-12-30',
-      signal_time: '15:30 IST (Watch)',
-      symbol: 'NIFTY2710525100PE',
-      display_contract: 'NIFTY 25100 PE',
-      underlying: 'NIFTY 50',
-      strike: 25100,
-      side: 'PE',
-      action: 'BUY',
-      expiry: '2027-01-05',
-      lot_size: 65,
-      entry_price: 164.0,
-      current_price: 164.0,
-      points_diff: 0.0,
-      points_pct: 0.0,
-      pnl_per_lot_inr: 0.0,
-      stop_loss: 131.2,
-      target: 229.6,
-      exit_price: null,
-      exit_time: null,
-      status: 'BASELINE_REF',
-      spot_at_entry: 24905.0,
-      spot_current: 25078.65,
-      feasibility_score: 81,
-      setup_name: 'Gamma Flip Break',
-      pdf_concepts: ['01/20', '11/20'],
-      reason: 'Trigger if spot breaks < 24905 flip',
-      data_source: 'pdf_baseline_2026_12_30',
-      historical: true,
-      order_eligible: false,
-    },
-    {
-      id: 'archive-2026-08-27-1045-24150PE',
-      session_date: '2026-08-27',
-      signal_time: '10:45 IST',
-      symbol: 'NIFTY26090124150PE',
-      display_contract: 'NIFTY 24150 PE',
-      underlying: 'NIFTY 50',
-      strike: 24150,
-      side: 'PE',
-      action: 'BUY',
-      expiry: '2026-09-01',
-      lot_size: 65,
-      entry_price: 76.5,
-      current_price: 61.2,
-      points_diff: -15.3,
-      points_pct: -20.0,
-      pnl_per_lot_inr: -994.5,
-      stop_loss: 61.2,
-      target: 107.1,
-      exit_price: 61.2,
-      exit_time: '11:30 IST',
-      status: 'STOP_HIT',
-      spot_at_entry: 24140.0,
-      spot_current: 24190.0,
-      feasibility_score: 72,
-      setup_name: 'OR Breakdown Long',
-      pdf_concepts: ['01/20', '04/20'],
-      reason: 'Closed < OR low (24160) with EMA9<EMA21',
-      data_source: 'archive_raw_json',
-      historical: true,
-      order_eligible: false,
-    },
-    {
-      id: 'archive-2026-08-25-1430-24200CE',
-      session_date: '2026-08-25',
-      signal_time: '14:30 IST',
-      symbol: 'NIFTY26090124200CE',
-      display_contract: 'NIFTY 24200 CE',
-      underlying: 'NIFTY 50',
-      strike: 24200,
-      side: 'CE',
-      action: 'BUY',
-      expiry: '2026-09-01',
-      lot_size: 65,
-      entry_price: 190.3,
-      current_price: 231.2,
-      points_diff: 40.9,
-      points_pct: 21.49,
-      pnl_per_lot_inr: 2658.5,
-      stop_loss: 152.24,
-      target: 266.42,
-      exit_price: 231.2,
-      exit_time: '15:15 IST',
-      status: 'EOD_EXIT',
-      spot_at_entry: 24220.0,
-      spot_current: 24260.0,
-      feasibility_score: 78,
-      setup_name: 'OR Breakout Long',
-      pdf_concepts: ['01/20', '10/20'],
-      reason: 'Closed > OR high (24210) with EMA9>EMA21',
-      data_source: 'archive_raw_json',
-      historical: true,
-      order_eligible: false,
-    },
-    {
-      id: 'archive-2026-08-24-0945-24250PE',
-      session_date: '2026-08-24',
-      signal_time: '09:45 IST',
-      symbol: 'NIFTY26090124250PE',
-      display_contract: 'NIFTY 24250 PE',
-      underlying: 'NIFTY 50',
-      strike: 24250,
-      side: 'PE',
-      action: 'BUY',
-      expiry: '2026-09-01',
-      lot_size: 65,
-      entry_price: 95.7,
-      current_price: 133.98,
-      points_diff: 38.28,
-      points_pct: 40.0,
-      pnl_per_lot_inr: 2488.2,
-      stop_loss: 76.56,
-      target: 133.98,
-      exit_price: 133.98,
-      exit_time: '11:00 IST',
-      status: 'TARGET_HIT',
-      spot_at_entry: 24240.0,
-      spot_current: 24180.0,
-      feasibility_score: 84,
-      setup_name: 'OR Breakdown Long',
-      pdf_concepts: ['01/20', '11/20'],
-      reason: 'Closed < OR low (24255) with EMA9<EMA21',
-      data_source: 'archive_raw_json',
-      historical: true,
-      order_eligible: false,
-    },
+    // Defensive check: static BASELINE_REF / WATCH must never appear.
+    makeRow({ id: 'watch-1', session_date: '2027-01-01', display_contract: 'NIFTY 25900 CE', status: 'BASELINE_REF', points_diff: 0 }),
+    makeRow({ id: 'd1', session_date: '2027-01-01', display_contract: 'NIFTY 25100 CE', signal_time: '10:00 IST', entry_price: 150, current_price: 185, points_diff: 35, status: 'TARGET_HIT' }),
+    makeRow({ id: 'd2', session_date: '2026-12-31', display_contract: 'NIFTY 25050 PE', side: 'PE', signal_time: '11:00 IST', entry_price: 120, current_price: 96, points_diff: -24, status: 'STOP_HIT' }),
+    makeRow({ id: 'd3', session_date: '2026-12-30', display_contract: 'NIFTY 25000 CE', signal_time: '10:30 IST', entry_price: 140, current_price: 162, points_diff: 22, status: 'EOD_EXIT' }),
+    makeRow({ id: 'd4', session_date: '2026-12-29', display_contract: 'NIFTY 24950 PE', side: 'PE', signal_time: '13:00 IST', entry_price: 100, current_price: 130, points_diff: 30, status: 'TARGET_HIT' }),
+    makeRow({ id: 'd5', session_date: '2026-12-28', display_contract: 'NIFTY 24900 CE', signal_time: '09:45 IST', entry_price: 110, current_price: 99, points_diff: -11, status: 'STOP_HIT' }),
   ],
   rules_summary: {
-    style: 'Long-option defined-risk (BUY CE / BUY PE) — 2:1 Reward:Risk',
+    style: 'Long-option defined-risk (BUY CE / BUY PE) — 2:1 R:R',
     stop_loss_pct: 20,
     target_pct: 40,
     entry_window: '09:45–14:30 IST',
     eod_exit: '15:15 IST',
-    pdf_filters: 'Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target',
+    pdf_filters: 'OR breakout + EMA9/EMA21 + 20% SL / 40% Target',
   },
   read_only: true,
   auto_execution: false,
-  disclaimer: 'Manual review only — clicking Buy opens Sterling\'s order ticket for confirmation. Never places automatic orders.',
-};
-
-const MOCK_LIVE_FEED = {
-  ...MOCK_ARCHIVE_FEED,
-  source: 'live_kite',
-  market_open: true,
-  as_of: '2027-01-01T10:15:00+05:30',
-  total_signals: 1,
-  active_count: 1,
-  closed_count: 0,
-  wins: 0,
-  losses: 0,
-  net_points: 0,
-  sessions: [{ date: '2027-01-01', count: 1, label: '2027-01-01' }],
-  signals: [
-    {
-      ...MOCK_ARCHIVE_FEED.signals[2],
-      id: 'kite-2027-01-01-1000-NIFTY2710525100CE',
-      session_date: '2027-01-01',
-      signal_time: '10:00 IST',
-      symbol: 'NIFTY2710525100CE',
-      display_contract: 'NIFTY 25100 CE',
-      strike: 25100,
-      expiry: '2027-01-05',
-      entry_price: 150.0,
-      current_price: 172.5,
-      points_diff: 22.5,
-      points_pct: 15.0,
-      pnl_per_lot_inr: 1462.5,
-      stop_loss: 120.0,
-      target: 210.0,
-      exit_price: null,
-      exit_time: null,
-      status: 'ACTIVE',
-      data_source: 'live_kite',
-      historical: false,
-      order_eligible: true,
-    },
-  ],
+  disclaimer: 'Manual order ticket only.',
 };
 
 function renderBoard() {
@@ -229,7 +99,7 @@ beforeEach(() => {
       return Promise.resolve({ connected: false, account_id: null, message: 'Not connected' });
     }
     if (url.startsWith('/api/v1/nifty-regime/signals')) {
-      return Promise.resolve(MOCK_ARCHIVE_FEED);
+      return Promise.resolve(MULTI_DAY_FEED);
     }
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
@@ -237,44 +107,51 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('NiftyRegimeBoard (clean triggered Nifty Signals)', () => {
-  it('excludes WATCH rows, keeps cards uncluttered with expandable Details, and shows bracketed deltas', async () => {
+describe('NiftyRegimeBoard (minimal feed redesign)', () => {
+  it('shows Today & Yesterday expanded, 3rd day collapsed, loads older days progressively, and excludes WATCH rows', async () => {
     renderBoard();
 
-    expect(await screen.findByText('NIFTY 24200 CE')).toBeTruthy();
-    expect(screen.getByText('Nifty Signals')).toBeTruthy();
-    expect(screen.getByText('HISTORY')).toBeTruthy();
+    // Top 2 days auto-expanded
+    expect(await screen.findByText('25100 CE')).toBeTruthy();
+    expect(screen.getByText('25050 PE')).toBeTruthy();
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(screen.getByText('Yesterday')).toBeTruthy();
 
-    // Never shows confusing WATCH / BASELINE_REF placeholder rows
-    expect(screen.queryByText('NIFTY 25100 PE')).toBeNull();
+    // WATCH row never rendered
+    expect(screen.queryByText('25900 CE')).toBeNull();
     expect(screen.queryByText('WATCH')).toBeNull();
-    expect(screen.queryByRole('button', { name: '30 Dec 2026' })).toBeNull();
 
-    // Only the 3 real triggered trades appear, grouped by date
-    expect(screen.getByText('3 signals')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '27 Aug 2026' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '25 Aug 2026' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '24 Aug 2026' })).toBeTruthy();
+    // Pure calendar icon (no verbose "Pick date")
+    const calBtn = screen.getByRole('button', { name: 'Open calendar' });
+    expect(calBtn.textContent?.trim()).toBe('');
 
-    // Bracketed signed deltas directly next to current price
-    expect(screen.getByText('₹231.20 (+40.90)')).toBeTruthy();
-    expect(screen.getByText('₹133.98 (+38.28)')).toBeTruthy();
-    expect(screen.getByText('₹61.20 (−15.30)')).toBeTruthy();
+    // 3rd day shown collapsed; 4th & 5th loaded on scroll/click
+    expect(screen.getByText('30 Dec 2026')).toBeTruthy();
+    expect(screen.queryByText('25000 CE')).toBeNull();
+    expect(screen.queryByText('29 Dec 2026')).toBeNull();
 
-    // Details stay hidden until user taps Details (keeps table calm & clean)
-    expect(screen.queryByText('Closed > OR high (24210) with EMA9>EMA21')).toBeNull();
-    const detailBtns = screen.getAllByRole('button', { name: 'Details' });
-    fireEvent.click(detailBtns[1]); // 24200 CE row
-    expect(screen.getByText('Closed > OR high (24210) with EMA9>EMA21')).toBeTruthy();
+    // Expand 3rd day accordion
+    fireEvent.click(screen.getByRole('button', { name: /30 Dec 2026/i }));
+    expect(screen.getByText('25000 CE')).toBeTruthy();
 
-    const buyButtons = screen.getAllByRole('button', { name: /Buy/i }) as HTMLButtonElement[];
-    expect(buyButtons).toHaveLength(3);
-    for (const btn of buyButtons) expect(btn.disabled).toBe(true);
+    // Load older days (progressive batching)
+    fireEvent.click(screen.getByRole('button', { name: 'Load older days (2)' }));
+    expect(screen.getByText('29 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('28 Dec 2026')).toBeTruthy();
+
+    // Bracketed signed deltas
+    expect(screen.getByText('₹185.00 (+35.00)')).toBeTruthy();
+    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
+
+    // Tap row to reveal details drawer
+    expect(screen.queryByText('Closed > OR high with EMA9>EMA21')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'NIFTY 25100 CE details' }));
+    expect(screen.getByText('Closed > OR high with EMA9>EMA21')).toBeTruthy();
   });
 
-  it('navigates real calendar popover and arrows with zero extra API calls', async () => {
+  it('supports single-day, date-range, and Last 3D/5D calendar presets with zero extra API calls', async () => {
     renderBoard();
-    await screen.findByText('NIFTY 24200 CE');
+    await screen.findByText('25100 CE');
 
     const signalCalls = () =>
       mockGet.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/nifty-regime/signals')).length;
@@ -282,47 +159,71 @@ describe('NiftyRegimeBoard (clean triggered Nifty Signals)', () => {
 
     const calBtn = screen.getByRole('button', { name: 'Open calendar' });
     fireEvent.click(calBtn);
-    const dialog = screen.getByRole('dialog', { name: 'Select signal date' });
-    expect(within(dialog).getByText('August 2026')).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Filter by date or range' });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /27 Aug 2026, 1 signal/i }));
-    expect(calBtn.textContent).toContain('27 Aug 2026');
-    expect(screen.getByText('NIFTY 24150 PE')).toBeTruthy();
-    expect(screen.queryByText('NIFTY 24200 CE')).toBeNull();
+    // Last 5D preset shows all 5 days expanded
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Last 5D' }));
+    expect(calBtn.textContent).toContain('Last 5D');
+    expect(screen.getByText('24950 PE')).toBeTruthy();
+    expect(screen.getByText('24900 CE')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Previous date' }));
-    expect(calBtn.textContent).toContain('25 Aug 2026');
-    expect(screen.getByText('NIFTY 24200 CE')).toBeTruthy();
+    // Open calendar again (opens on Jan 2027 since range ends 1 Jan), go back to Dec 2026, select 28 -> 30 Dec range
+    fireEvent.click(calBtn);
+    const decDialog = screen.getByRole('dialog', { name: 'Filter by date or range' });
+    fireEvent.click(within(decDialog).getByRole('button', { name: 'Previous month' }));
+    fireEvent.click(within(decDialog).getByRole('button', { name: /28 Dec, 1 signal/i }));
+    fireEvent.click(within(decDialog).getByRole('button', { name: /30 Dec, 1 signal/i }));
+    fireEvent.click(within(decDialog).getByRole('button', { name: 'Done' }));
 
+    expect(calBtn.textContent).toContain('28–30 Dec');
+    expect(screen.getByText('24900 CE')).toBeTruthy();
+    expect(screen.getByText('24950 PE')).toBeTruthy();
+    expect(screen.getByText('25000 CE')).toBeTruthy();
+    expect(screen.queryByText('25100 CE')).toBeNull();
+
+    // All resets cleanly
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    expect(calBtn.textContent).toContain('Pick date');
-    expect(screen.getByText('NIFTY 24250 PE')).toBeTruthy();
+    expect(calBtn.textContent?.trim()).toBe('');
+    expect(screen.getByText('25100 CE')).toBeTruthy();
     expect(signalCalls()).toBe(1);
   });
 
-  it('shows Today shortcut/label and opens Sterling manual order ticket for eligible live ACTIVE row', async () => {
+  it('shows green Buy button on live eligible ACTIVE row and opens Sterling manual order ticket', async () => {
     mockGet.mockImplementation((url: string) => {
       if (url === '/api/v1/kite/status') {
         return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
       }
       if (url.startsWith('/api/v1/nifty-regime/signals')) {
-        return Promise.resolve(MOCK_LIVE_FEED);
+        return Promise.resolve({
+          ...MULTI_DAY_FEED,
+          source: 'live_kite',
+          market_open: true,
+          signals: [
+            makeRow({
+              id: 'live-1',
+              session_date: '2027-01-01',
+              display_contract: 'NIFTY 25100 CE',
+              symbol: 'NIFTY2710525100CE',
+              entry_price: 150.0,
+              current_price: 172.5,
+              points_diff: 22.5,
+              stop_loss: 120.0,
+              target: 210.0,
+              exit_price: null,
+              exit_time: null,
+              status: 'ACTIVE',
+              historical: false,
+              order_eligible: true,
+            }),
+          ],
+        });
       }
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
 
     renderBoard();
-    expect(await screen.findByText('LIVE')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy();
-    expect(screen.getByText('Today · 1 Jan 2027')).toBeTruthy();
-    expect(screen.getByText('₹172.50 (+22.50)')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
-    expect(screen.getByRole('button', { name: 'Open calendar' }).textContent).toContain('Today');
-
-    const buyBtn = screen.getByRole('button', { name: 'Buy NIFTY 25100 CE' }) as HTMLButtonElement;
-    expect(buyBtn.disabled).toBe(false);
-    fireEvent.click(buyBtn);
+    expect(await screen.findByText('₹172.50 (+22.50)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy NIFTY 25100 CE' }));
 
     const state = useOrderWindowStore.getState();
     expect(state.isOpen).toBe(true);

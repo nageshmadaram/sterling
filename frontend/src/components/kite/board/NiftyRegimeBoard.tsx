@@ -50,6 +50,7 @@ export type SessionSummary = {
 
 export type SignalsFeedPayload = {
   source: string;
+  source_note?: string | null;
   market_open: boolean;
   as_of: string;
   total_signals: number;
@@ -73,34 +74,19 @@ export type SignalsFeedPayload = {
   disclaimer: string;
 };
 
+type FilterMode =
+  | { kind: 'all' }
+  | { kind: 'range'; start: string; end: string; preset?: 'last3' | 'last5' | 'today' };
+
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-function formatDateLabel(iso: string, todayIso: string): string {
-  if (iso === todayIso) return 'Today';
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  const monthIdx = Number(parts[1]) - 1;
-  const day = Number(parts[2]);
-  if (!Number.isFinite(monthIdx) || monthIdx < 0 || monthIdx > 11 || !Number.isFinite(day)) return iso;
-  return `${day} ${SHORT_MONTHS[monthIdx]} ${parts[0]}`;
-}
-
-function formatGroupHeading(iso: string, todayIso: string): string {
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  const monthIdx = Number(parts[1]) - 1;
-  const day = Number(parts[2]);
-  const full =
-    Number.isFinite(monthIdx) && monthIdx >= 0 && monthIdx <= 11 && Number.isFinite(day)
-      ? `${day} ${SHORT_MONTHS[monthIdx]} ${parts[0]}`
-      : iso;
-  return iso === todayIso ? `Today · ${full}` : full;
-}
+const INITIAL_DAYS_SHOWN = 3;
+const LOAD_MORE_DAYS = 3;
+const DEFAULT_EXPANDED_DAYS = 2;
 
 function resolveTodayIso(asOf?: string): string {
   if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) return asOf.slice(0, 10);
@@ -111,12 +97,47 @@ function resolveTodayIso(asOf?: string): string {
   }
 }
 
+function addDaysIso(iso: string, delta: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatDayShort(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  if (!Number.isFinite(m) || !Number.isFinite(d)) return iso;
+  return `${d} ${SHORT_MONTHS[m - 1]}`;
+}
+
+function formatDayTitle(iso: string, todayIso: string): string {
+  if (iso === todayIso) return 'Today';
+  if (iso === addDaysIso(todayIso, -1)) return 'Yesterday';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return iso;
+  const currentYear = Number(todayIso.slice(0, 4));
+  return y === currentYear
+    ? `${d} ${SHORT_MONTHS[m - 1]}`
+    : `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
+}
+
+function formatRangeBadge(filter: FilterMode, todayIso: string): string {
+  if (filter.kind === 'all') return '';
+  if (filter.preset === 'today') return 'Today';
+  if (filter.preset === 'last3') return 'Last 3D';
+  if (filter.preset === 'last5') return 'Last 5D';
+  if (filter.start === filter.end) return formatDayTitle(filter.start, todayIso);
+  const [, sm] = filter.start.split('-').map(Number);
+  const [, em, ed] = filter.end.split('-').map(Number);
+  if (sm === em) {
+    return `${Number(filter.start.slice(8, 10))}–${ed} ${SHORT_MONTHS[em - 1]}`;
+  }
+  return `${formatDayShort(filter.start)} – ${formatDayShort(filter.end)}`;
+}
+
 function parseYearMonth(iso: string): { year: number; month: number } {
-  const parts = iso.split('-');
-  const y = Number(parts[0]);
-  const m = Number(parts[1]) - 1;
-  if (Number.isFinite(y) && Number.isFinite(m) && m >= 0 && m <= 11) {
-    return { year: y, month: m };
+  const [y, m] = iso.split('-').map(Number);
+  if (Number.isFinite(y) && Number.isFinite(m) && m >= 1 && m <= 12) {
+    return { year: y, month: m - 1 };
   }
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() };
@@ -156,79 +177,95 @@ function levelPct(from: number, level: number): number | undefined {
 function statusMeta(status: SignalStatus): { label: string; className: string } {
   switch (status) {
     case 'ACTIVE':
-      return { label: 'ACTIVE', className: 'nr-status nr-status--active' };
+      return { label: 'LIVE', className: 'nr-tag nr-tag--active' };
     case 'TARGET_HIT':
-      return { label: 'TARGET', className: 'nr-status nr-status--target' };
+      return { label: 'TARGET', className: 'nr-tag nr-tag--win' };
     case 'STOP_HIT':
-      return { label: 'STOPPED', className: 'nr-status nr-status--stop' };
+      return { label: 'STOPPED', className: 'nr-tag nr-tag--loss' };
     case 'EOD_EXIT':
     default:
-      return { label: 'EOD', className: 'nr-status nr-status--eod' };
+      return { label: 'EOD', className: 'nr-tag nr-tag--muted' };
   }
 }
 
-function buyDisabledReason(row: SignalRow): string {
-  if (row.order_eligible && !row.historical && row.status === 'ACTIVE') return '';
-  if (row.historical) return 'Past session — view only.';
-  if (row.status !== 'ACTIVE') return 'Signal is closed.';
-  return 'Unavailable for live order ticket.';
-}
-
-type DateGroup = {
+type DayGroup = {
   date: string;
   rows: SignalRow[];
   netPoints: number;
 };
 
-function groupRowsByDate(rows: SignalRow[]): DateGroup[] {
+function groupByDate(rows: SignalRow[]): DayGroup[] {
   const map = new Map<string, SignalRow[]>();
   for (const row of rows) {
-    const list = map.get(row.session_date);
-    if (list) list.push(row);
+    const bucket = map.get(row.session_date);
+    if (bucket) bucket.push(row);
     else map.set(row.session_date, [row]);
   }
   return Array.from(map.entries())
     .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([date, groupRows]) => {
-      const netPoints = Number(groupRows.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
-      return { date, rows: groupRows, netPoints };
-    });
+    .map(([date, groupRows]) => ({
+      date,
+      rows: groupRows,
+      netPoints: Number(groupRows.reduce((s, r) => s + r.points_diff, 0).toFixed(2)),
+    }));
 }
 
 function CalendarIcon() {
   return (
+    <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.25" y="3.5" width="13.5" height="12.25" rx="2.5" />
+      <line x1="2.25" y1="7.25" x2="15.75" y2="7.25" />
+      <line x1="6" y1="1.8" x2="6" y2="4.4" />
+      <line x1="12" y1="1.8" x2="12" y2="4.4" />
+    </svg>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.75 9a5.75 5.75 0 1 1-1.6-4" />
+      <polyline points="14.75 2.75 14.75 5.6 11.9 5.6" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
     <svg
-      className="nr-cal-icon"
+      className={`nr-chev ${open ? 'nr-chev--open' : ''}`}
       viewBox="0 0 16 16"
       width="13"
       height="13"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <rect x="2" y="3" width="12" height="11" rx="2" />
-      <line x1="2" y1="6.5" x2="14" y2="6.5" />
-      <line x1="5.2" y1="1.8" x2="5.2" y2="4.2" />
-      <line x1="10.8" y1="1.8" x2="10.8" y2="4.2" />
+      <polyline points="6 4 10 8 6 12" />
     </svg>
   );
 }
 
 /**
- * Clean, uncluttered Nifty 50 option-buying signal list.
- * Shows only real, triggered trade signals (never static WATCH/BASELINE_REF placeholders)
- * with Entry, Current (+pts)/(−pts), Stop-Loss, Target, outcome, and instant client-side
- * calendar filtering. Strictly manual Sterling order ticket handoff.
+ * Clean, feed-style Nifty 50 option-buying signals board.
+ * - Shows only real triggered trades (never static WATCH/BASELINE_REF rows).
+ * - Minimal top bar: "All" pill + clean Calendar icon (single-day OR date-range + presets).
+ * - Latest 2 days auto-expanded; older days collapsed into crisp accordions.
+ * - Infinite scroll progressively reveals older sessions in 3-day batches.
+ * - Minimal 2-line rows with tap-to-expand details; manual order ticket on live ACTIVE rows only.
  */
 export function NiftyRegimeBoard() {
-  const [selectedSession, setSelectedSession] = useState<string>('all');
+  const [filter, setFilter] = useState<FilterMode>({ kind: 'all' });
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => parseYearMonth(resolveTodayIso()));
+  const [visibleDayLimit, setVisibleDayLimit] = useState<number>(INITIAL_DAYS_SHOWN);
+  const [dayToggle, setDayToggle] = useState<Record<string, boolean>>({});
+  const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const isSimulation = useIsSimulation();
   const kiteStatus = useKiteStatus();
@@ -252,42 +289,55 @@ export function NiftyRegimeBoard() {
 
   const feed = feedQuery.data;
   const isLiveSource = feed?.source === 'live_kite';
+  const todayIso = resolveTodayIso(feed?.as_of);
 
-  // Only show real triggered signals (never static WATCH / BASELINE_REF placeholders).
+  // Only real triggered trade signals — never static WATCH/BASELINE_REF rows.
   const allRows = useMemo(
     () => (feed?.signals ?? []).filter((r) => r.status !== 'BASELINE_REF'),
     [feed?.signals],
   );
-  const todayIso = resolveTodayIso(feed?.as_of);
+
+  const allGroups = useMemo(() => groupByDate(allRows), [allRows]);
 
   const { sessionDates, sessionCounts } = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const r of allRows) {
-      counts.set(r.session_date, (counts.get(r.session_date) ?? 0) + 1);
-    }
-    const dates = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
-    return { sessionDates: dates, sessionCounts: counts };
-  }, [allRows]);
+    for (const g of allGroups) counts.set(g.date, g.rows.length);
+    return { sessionDates: allGroups.map((g) => g.date), sessionCounts: counts };
+  }, [allGroups]);
 
   const hasToday = sessionCounts.has(todayIso);
-  const activeSession =
-    selectedSession !== 'all' && sessionCounts.has(selectedSession) ? selectedSession : 'all';
 
-  const visibleRows = useMemo(
-    () => (activeSession === 'all' ? allRows : allRows.filter((r) => r.session_date === activeSession)),
-    [allRows, activeSession],
+  const filteredGroups = useMemo(() => {
+    if (filter.kind === 'all') return allGroups;
+    return allGroups.filter((g) => g.date >= filter.start && g.date <= filter.end);
+  }, [allGroups, filter]);
+
+  const displayedGroups = useMemo(
+    () => (filter.kind === 'all' ? filteredGroups.slice(0, visibleDayLimit) : filteredGroups),
+    [filteredGroups, filter.kind, visibleDayLimit],
   );
 
-  const stats = useMemo(() => {
-    const wins = visibleRows.filter((r) => r.points_diff > 0).length;
-    const losses = visibleRows.filter((r) => r.points_diff < 0).length;
-    const netPoints = Number(visibleRows.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
-    const activeCount = visibleRows.filter((r) => r.status === 'ACTIVE').length;
-    return { total: visibleRows.length, wins, losses, netPoints, activeCount };
-  }, [visibleRows]);
+  const hasMoreDays = filter.kind === 'all' && visibleDayLimit < filteredGroups.length;
+  const remainingDays = Math.max(0, filteredGroups.length - visibleDayLimit);
 
-  const dateGroups = useMemo(() => groupRowsByDate(visibleRows), [visibleRows]);
+  // Auto-load older days when scrolling near the bottom (like a social feed).
+  useEffect(() => {
+    if (!hasMoreDays || typeof IntersectionObserver === 'undefined') return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleDayLimit((n) => n + LOAD_MORE_DAYS);
+        }
+      },
+      { rootMargin: '140px 0px' },
+    );
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, [hasMoreDays, displayedGroups.length]);
 
+  // Dismiss calendar on outside click or Escape.
   useEffect(() => {
     if (!calendarOpen) return;
     const onPointerDown = (ev: MouseEvent) => {
@@ -306,9 +356,19 @@ export function NiftyRegimeBoard() {
     };
   }, [calendarOpen]);
 
-  const openCalendar = () => {
+  const stats = useMemo(() => {
+    const rows = filteredGroups.flatMap((g) => g.rows);
+    const wins = rows.filter((r) => r.points_diff > 0).length;
+    const losses = rows.filter((r) => r.points_diff < 0).length;
+    const netPoints = Number(rows.reduce((s, r) => s + r.points_diff, 0).toFixed(2));
+    const active = rows.filter((r) => r.status === 'ACTIVE').length;
+    return { total: rows.length, wins, losses, netPoints, active };
+  }, [filteredGroups]);
+
+  const toggleCalendar = () => {
     if (!calendarOpen) {
-      const anchor = activeSession !== 'all' ? activeSession : sessionDates[0] ?? todayIso;
+      const anchor =
+        filter.kind === 'range' ? filter.end : sessionDates[0] ?? todayIso;
       setCalMonth(parseYearMonth(anchor));
     }
     setCalendarOpen((open) => !open);
@@ -321,26 +381,43 @@ export function NiftyRegimeBoard() {
     });
   };
 
-  const selectedIndex = activeSession === 'all' ? -1 : sessionDates.indexOf(activeSession);
-  const canGoPrev =
-    sessionDates.length > 0 && (selectedIndex === -1 || selectedIndex < sessionDates.length - 1);
-  const canGoNext = selectedIndex > 0;
+  const handleDayClick = (iso: string) => {
+    if (filter.kind === 'range' && !filter.preset && filter.start === filter.end && filter.start !== iso) {
+      const [start, end] = filter.start < iso ? [filter.start, iso] : [iso, filter.start];
+      setFilter({ kind: 'range', start, end });
+    } else {
+      setFilter({ kind: 'range', start: iso, end: iso });
+    }
+  };
 
-  const handlePrevDate = () => {
-    if (!sessionDates.length) return;
-    if (selectedIndex === -1) setSelectedSession(sessionDates[0]);
-    else if (selectedIndex < sessionDates.length - 1) setSelectedSession(sessionDates[selectedIndex + 1]);
+  const applyPreset = (preset: 'all' | 'today' | 'last3' | 'last5') => {
+    if (preset === 'all') {
+      setFilter({ kind: 'all' });
+      setVisibleDayLimit(INITIAL_DAYS_SHOWN);
+    } else if (preset === 'today' && hasToday) {
+      setFilter({ kind: 'range', start: todayIso, end: todayIso, preset: 'today' });
+      setCalMonth(parseYearMonth(todayIso));
+    } else if (preset === 'last3' && sessionDates.length) {
+      const start = sessionDates[Math.min(2, sessionDates.length - 1)];
+      setFilter({ kind: 'range', start, end: sessionDates[0], preset: 'last3' });
+      setCalMonth(parseYearMonth(sessionDates[0]));
+    } else if (preset === 'last5' && sessionDates.length) {
+      const start = sessionDates[Math.min(4, sessionDates.length - 1)];
+      setFilter({ kind: 'range', start, end: sessionDates[0], preset: 'last5' });
+      setCalMonth(parseYearMonth(sessionDates[0]));
+    }
     setCalendarOpen(false);
   };
 
-  const handleNextDate = () => {
-    if (selectedIndex > 0) setSelectedSession(sessionDates[selectedIndex - 1]);
-    setCalendarOpen(false);
+  const isDayExpanded = (date: string, index: number): boolean => {
+    if (filter.kind === 'range') return true;
+    if (date in dayToggle) return dayToggle[date];
+    return index < DEFAULT_EXPANDED_DAYS;
   };
 
-  const handleSelectDate = (iso: string) => {
-    setSelectedSession(iso);
-    setCalendarOpen(false);
+  const toggleDay = (date: string, index: number) => {
+    const currentlyOpen = isDayExpanded(date, index);
+    setDayToggle((prev) => ({ ...prev, [date]: !currentlyOpen }));
   };
 
   const handleBuy = (row: SignalRow) => {
@@ -374,357 +451,333 @@ export function NiftyRegimeBoard() {
 
   const monthHasSignals = calendarCells.some((c) => c.count > 0);
   const netTone = stats.netPoints > 0 ? 'nr-pos' : stats.netPoints < 0 ? 'nr-neg' : 'nr-flat';
-  const dateBtnText = activeSession === 'all' ? 'Pick date' : formatDateLabel(activeSession, todayIso);
+  const rangeLabel = formatRangeBadge(filter, todayIso);
 
   return (
     <section className="nifty-regime-board" aria-label="Nifty Signals desk">
-      <header className="nr-header">
-        <div className="nr-title-row">
-          <span className="nr-title">Nifty Signals</span>
-          {feed && (
-            <span className={`nr-badge ${isLiveSource ? 'nr-badge--live' : 'nr-badge--archive'}`}>
-              {isLiveSource ? 'LIVE' : 'HISTORY'}
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
-          className="nr-btn"
-          disabled={feedQuery.isFetching}
-          onClick={() => void feedQuery.refetch()}
-        >
-          {feedQuery.isFetching ? 'Loading…' : 'Refresh'}
-        </button>
-      </header>
+      {/* Ultra-clean single toolbar */}
+      <div className="nr-bar-wrap" ref={popoverRef}>
+        <header className="nr-toolbar">
+          <div className="nr-toolbar-left">
+            <button
+              type="button"
+              className="nr-pill"
+              aria-pressed={filter.kind === 'all'}
+              onClick={() => applyPreset('all')}
+            >
+              All
+            </button>
+            {isLiveSource && <span className="nr-live-dot" title="Live Kite feed" aria-label="Live feed" />}
+            {feed && (
+              <span className="nr-stats-inline" aria-label="Signal summary">
+                <span>{stats.wins}W {stats.losses}L</span>
+                <span className="nr-dot">·</span>
+                <span className={netTone}>{fmtSignedPts(stats.netPoints)}</span>
+              </span>
+            )}
+          </div>
 
-      {feed && sessionDates.length > 0 && (
-        <div className="nr-date-wrap" ref={popoverRef}>
-          <nav className="nr-date-nav" aria-label="Filter signals by date">
-            <div className="nr-date-quick">
+          <div className="nr-toolbar-right">
+            <button
+              type="button"
+              className={`nr-icon-btn ${filter.kind === 'range' ? 'nr-icon-btn--active' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={calendarOpen}
+              aria-label="Open calendar"
+              title="Filter by date or range"
+              onClick={toggleCalendar}
+            >
+              <CalendarIcon />
+              {rangeLabel && <span className="nr-icon-label">{rangeLabel}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nr-icon-btn ${feedQuery.isFetching ? 'nr-spin' : ''}`}
+              aria-label="Refresh signals"
+              title="Refresh"
+              disabled={feedQuery.isFetching}
+              onClick={() => void feedQuery.refetch()}
+            >
+              <RefreshIcon />
+            </button>
+          </div>
+        </header>
+
+        {calendarOpen && (
+          <div className="nr-calendar" role="dialog" aria-label="Filter by date or range">
+            <div className="nr-cal-presets">
               <button
                 type="button"
-                className="nr-chip"
-                aria-pressed={activeSession === 'all'}
-                onClick={() => handleSelectDate('all')}
+                className="nr-preset"
+                aria-pressed={filter.kind === 'all'}
+                onClick={() => applyPreset('all')}
               >
                 All
               </button>
               {hasToday && (
                 <button
                   type="button"
-                  className="nr-chip"
-                  aria-pressed={activeSession === todayIso}
-                  onClick={() => handleSelectDate(todayIso)}
+                  className="nr-preset"
+                  aria-pressed={filter.kind === 'range' && filter.preset === 'today'}
+                  onClick={() => applyPreset('today')}
                 >
                   Today
                 </button>
               )}
+              <button
+                type="button"
+                className="nr-preset"
+                aria-pressed={filter.kind === 'range' && filter.preset === 'last3'}
+                onClick={() => applyPreset('last3')}
+              >
+                Last 3D
+              </button>
+              <button
+                type="button"
+                className="nr-preset"
+                aria-pressed={filter.kind === 'range' && filter.preset === 'last5'}
+                onClick={() => applyPreset('last5')}
+              >
+                Last 5D
+              </button>
             </div>
 
-            <div className="nr-cal-control" role="group" aria-label="Navigate dates">
-              <button
-                type="button"
-                className="nr-step-btn"
-                aria-label="Previous date"
-                disabled={!canGoPrev}
-                onClick={handlePrevDate}
-              >
+            <div className="nr-cal-head">
+              <button type="button" className="nr-cal-nav" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
                 ‹
               </button>
-              <button
-                type="button"
-                className="nr-cal-trigger"
-                aria-haspopup="dialog"
-                aria-expanded={calendarOpen}
-                aria-label="Open calendar"
-                onClick={openCalendar}
-              >
-                <CalendarIcon />
-                <span>{dateBtnText}</span>
-              </button>
-              <button
-                type="button"
-                className="nr-step-btn"
-                aria-label="Next date"
-                disabled={!canGoNext}
-                onClick={handleNextDate}
-              >
+              <span className="nr-cal-month">
+                {FULL_MONTHS[calMonth.month]} {calMonth.year}
+              </span>
+              <button type="button" className="nr-cal-nav" aria-label="Next month" onClick={() => shiftMonth(1)}>
                 ›
               </button>
             </div>
-          </nav>
 
-          {calendarOpen && (
-            <div className="nr-calendar" role="dialog" aria-label="Select signal date">
-              <div className="nr-cal-head">
-                <button type="button" className="nr-cal-nav-btn" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
-                  ‹
-                </button>
-                <span className="nr-cal-month">
-                  {FULL_MONTHS[calMonth.month]} {calMonth.year}
-                </span>
-                <button type="button" className="nr-cal-nav-btn" aria-label="Next month" onClick={() => shiftMonth(1)}>
-                  ›
-                </button>
-              </div>
-
-              <div className="nr-cal-weekdays" aria-hidden="true">
-                {WEEKDAYS.map((wd, idx) => (
-                  <span key={`${wd}-${idx}`}>{wd}</span>
-                ))}
-              </div>
-
-              <div className="nr-cal-grid">
-                {calendarCells.map((cell) => {
-                  if (cell.day == null) return <span key={cell.key} className="nr-cal-pad" aria-hidden="true" />;
-                  const hasData = cell.count > 0;
-                  const isSelected = activeSession === cell.iso;
-                  const isToday = cell.iso === todayIso;
-                  return (
-                    <button
-                      key={cell.key}
-                      type="button"
-                      className={[
-                        'nr-cal-day',
-                        hasData ? 'nr-cal-day--has-data' : '',
-                        isSelected ? 'nr-cal-day--selected' : '',
-                        isToday ? 'nr-cal-day--today' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      disabled={!hasData}
-                      aria-label={
-                        hasData
-                          ? `${formatDateLabel(cell.iso, todayIso)}, ${cell.count} signal${cell.count === 1 ? '' : 's'}`
-                          : `${cell.iso}, no signals`
-                      }
-                      aria-pressed={isSelected}
-                      onClick={() => handleSelectDate(cell.iso)}
-                    >
-                      <span>{cell.day}</span>
-                      {hasData && <span className="nr-cal-dot" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {!monthHasSignals && sessionDates.length > 0 && (
-                <div className="nr-cal-empty">
-                  <span>No signals this month.</span>
-                  <button
-                    type="button"
-                    className="nr-cal-link"
-                    onClick={() => setCalMonth(parseYearMonth(sessionDates[0]))}
-                  >
-                    Jump to {formatDateLabel(sessionDates[0], todayIso)}
-                  </button>
-                </div>
-              )}
-
-              <div className="nr-cal-foot">
-                <button type="button" className="nr-cal-foot-btn" onClick={() => handleSelectDate('all')}>
-                  Show all
-                </button>
-                {sessionDates.length > 0 && (
-                  <button
-                    type="button"
-                    className="nr-cal-foot-btn nr-cal-foot-btn--accent"
-                    onClick={() => {
-                      const target = hasToday ? todayIso : sessionDates[0];
-                      setCalMonth(parseYearMonth(target));
-                      handleSelectDate(target);
-                    }}
-                  >
-                    {hasToday ? 'Today' : `Latest (${formatDateLabel(sessionDates[0], todayIso)})`}
-                  </button>
-                )}
-              </div>
+            <div className="nr-cal-weekdays" aria-hidden="true">
+              {WEEKDAYS.map((wd, idx) => (
+                <span key={`${wd}-${idx}`}>{wd}</span>
+              ))}
             </div>
-          )}
-        </div>
-      )}
 
-      {feed && visibleRows.length > 0 && (
-        <div className="nr-summary-line" aria-label="Signal summary">
-          <span>{stats.total} signal{stats.total === 1 ? '' : 's'}</span>
-          <span aria-hidden="true">·</span>
-          <span>{stats.wins}W / {stats.losses}L</span>
-          <span aria-hidden="true">·</span>
-          <span className={netTone}>{fmtSignedPts(stats.netPoints)} pts</span>
-          {stats.activeCount > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="nr-active-txt">{stats.activeCount} active</span>
-            </>
-          )}
-        </div>
-      )}
+            <div className="nr-cal-grid">
+              {calendarCells.map((cell) => {
+                if (cell.day == null) return <span key={cell.key} className="nr-cal-pad" aria-hidden="true" />;
+                const hasData = cell.count > 0;
+                const isToday = cell.iso === todayIso;
+                const isEdge =
+                  filter.kind === 'range' && (cell.iso === filter.start || cell.iso === filter.end);
+                const inRange =
+                  filter.kind === 'range' && cell.iso > filter.start && cell.iso < filter.end;
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    className={[
+                      'nr-cal-day',
+                      hasData ? 'nr-cal-day--data' : '',
+                      inRange ? 'nr-cal-day--in-range' : '',
+                      isEdge ? 'nr-cal-day--selected' : '',
+                      isToday ? 'nr-cal-day--today' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    disabled={!hasData}
+                    aria-label={
+                      hasData
+                        ? `${formatDayShort(cell.iso)}, ${cell.count} signal${cell.count === 1 ? '' : 's'}`
+                        : `${cell.iso}, no signals`
+                    }
+                    aria-pressed={isEdge}
+                    onClick={() => handleDayClick(cell.iso)}
+                  >
+                    <span>{cell.day}</span>
+                    {hasData && <span className="nr-cal-dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
 
-      {feedQuery.isLoading && <div className="nr-muted nr-state" role="status">Loading signals…</div>}
+            {!monthHasSignals && sessionDates.length > 0 && (
+              <div className="nr-cal-hint-row">
+                <span>No signals in {SHORT_MONTHS[calMonth.month]}.</span>
+                <button
+                  type="button"
+                  className="nr-cal-link"
+                  onClick={() => setCalMonth(parseYearMonth(sessionDates[0]))}
+                >
+                  Latest
+                </button>
+              </div>
+            )}
+
+            <div className="nr-cal-hint">
+              {filter.kind === 'range' && filter.start === filter.end && !filter.preset
+                ? 'Tap another day for a range'
+                : 'Tap a day, or two for a range'}
+            </div>
+
+            <div className="nr-cal-foot">
+              <button type="button" className="nr-foot-btn" onClick={() => applyPreset('all')}>
+                Clear
+              </button>
+              <button type="button" className="nr-foot-btn nr-foot-btn--done" onClick={() => setCalendarOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {feedQuery.isLoading && <div className="nr-empty" role="status">Loading signals…</div>}
 
       {feedQuery.isError && (
-        <div className="nr-alert nr-state" role="alert">
-          Unable to load signals: {feedQuery.error instanceof Error ? feedQuery.error.message : 'Request failed'}
+        <div className="nr-empty nr-neg" role="alert">
+          Could not load signals.
         </div>
       )}
 
-      {feed && !feedQuery.isLoading && visibleRows.length === 0 && (
-        <div className="nr-muted nr-state" role="status">No signals for this date.</div>
+      {feed && !feedQuery.isLoading && displayedGroups.length === 0 && (
+        <div className="nr-empty" role="status">No signals in this range.</div>
       )}
 
-      {feed && dateGroups.length > 0 && (
-        <div className="nr-groups" aria-label="Signals list">
-          {dateGroups.map((group) => {
-            const groupTone =
+      {feed && displayedGroups.length > 0 && (
+        <div className="nr-feed" aria-label="Signals feed">
+          {displayedGroups.map((group, idx) => {
+            const expanded = isDayExpanded(group.date, idx);
+            const dayTone =
               group.netPoints > 0 ? 'nr-pos' : group.netPoints < 0 ? 'nr-neg' : 'nr-flat';
+            const dayTitle = formatDayTitle(group.date, todayIso);
 
             return (
-              <section
-                key={group.date}
-                className="nr-date-group"
-                aria-label={`Signals for ${formatGroupHeading(group.date, todayIso)}`}
-              >
-                {activeSession === 'all' && (
-                  <div className="nr-date-group-head">
-                    <button
-                      type="button"
-                      className="nr-group-date-btn"
-                      onClick={() => handleSelectDate(group.date)}
-                      title={`Filter to ${formatGroupHeading(group.date, todayIso)}`}
-                    >
-                      {formatGroupHeading(group.date, todayIso)}
-                    </button>
-                    <span className={`nr-group-pts ${groupTone}`}>
-                      {fmtSignedPts(group.netPoints)} pts
-                    </span>
-                  </div>
-                )}
+              <section key={group.date} className="nr-day" aria-label={`${dayTitle} signals`}>
+                <button
+                  type="button"
+                  className="nr-day-head"
+                  aria-expanded={expanded}
+                  onClick={() => toggleDay(group.date, idx)}
+                >
+                  <span className="nr-day-title-wrap">
+                    <ChevronIcon open={expanded} />
+                    <span className="nr-day-title">{dayTitle}</span>
+                    {!expanded && (
+                      <span className="nr-day-count">{group.rows.length}</span>
+                    )}
+                  </span>
+                  <span className={`nr-day-pnl ${dayTone}`}>
+                    {fmtSignedPts(group.netPoints)}
+                  </span>
+                </button>
 
-                <div className="nr-table-card">
-                  <div className="nr-table-wrap">
-                    <table className="nr-table" aria-label={`Nifty option buying signals for ${group.date}`}>
-                      <thead>
-                        <tr>
-                          <th>Contract</th>
-                          <th>Entry</th>
-                          <th>Current (Δ)</th>
-                          <th>SL / TGT</th>
-                          <th>Status</th>
-                          <th>Buy</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {group.rows.map((row) => {
-                          const st = statusMeta(row.status);
-                          const canBuy = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
-                          const deltaClass =
-                            row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
-                          const isExpanded = expandedId === row.id;
-                          const disabledHint = buyDisabledReason(row);
+                {expanded && (
+                  <div className="nr-day-card">
+                    {group.rows.map((row) => {
+                      const st = statusMeta(row.status);
+                      const canBuy = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
+                      const deltaClass =
+                        row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
+                      const isRowOpen = expandedSignalId === row.id;
+                      const shortContract = row.display_contract.replace(/^NIFTY\s+/i, '');
 
-                          return (
-                            <tr
-                              key={row.id}
-                              className={[
-                                canBuy ? 'nr-row--active' : '',
-                                isExpanded ? 'nr-row--expanded' : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' ')}
+                      return (
+                        <div key={row.id} className={`nr-row ${canBuy ? 'nr-row--live' : ''}`}>
+                          <div className="nr-row-main">
+                            <button
+                              type="button"
+                              className="nr-row-toggle"
+                              aria-expanded={isRowOpen}
+                              aria-label={`${row.display_contract} details`}
+                              onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                             >
-                              <td className="nr-col-contract">
-                                <div className="nr-contract-top">
-                                  <div className="nr-contract-id">
-                                    <span className="nr-contract-name">{row.display_contract}</span>
-                                    <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
-                                      BUY
-                                    </span>
-                                    <span className="nr-time">
-                                      {compactTime(row.signal_time)}
-                                      {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
-                                    </span>
-                                  </div>
-                                  <span className={`${st.className} nr-status--mobile`}>{st.label}</span>
-                                </div>
-                              </td>
-
-                              <td className="nr-num nr-col-entry" data-label="Entry">
-                                <span className="nr-price-main">{fmtPrice(row.entry_price)}</span>
-                              </td>
-
-                              <td className="nr-num nr-col-current" data-label="Current">
-                                <span className={`nr-price-main nr-delta-pair ${deltaClass}`}>
+                              <div className="nr-line-top">
+                                <span className="nr-contract-wrap">
+                                  <span className="nr-contract">{shortContract}</span>
+                                  <span className={`nr-side ${row.side === 'CE' ? 'nr-pos' : 'nr-neg'}`}>
+                                    BUY
+                                  </span>
+                                  <span className="nr-time">{compactTime(row.signal_time)}</span>
+                                </span>
+                                <span className={`nr-price-delta ${deltaClass}`}>
                                   {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
                                 </span>
-                              </td>
+                              </div>
 
-                              <td className="nr-num nr-col-sl">
-                                <span className="nr-sl-line">
-                                  <span className="nr-neg">SL {fmtPrice(row.stop_loss)}</span>
-                                  <span className="nr-sep">·</span>
-                                  <span className="nr-pos">TGT {fmtPrice(row.target)}</span>
+                              <div className="nr-line-sub">
+                                <span className="nr-levels">
+                                  Entry {fmtPrice(row.entry_price)} · SL {fmtPrice(row.stop_loss)} · TGT {fmtPrice(row.target)}
                                 </span>
-                                <button
-                                  type="button"
-                                  className="nr-detail-toggle"
-                                  aria-expanded={isExpanded}
-                                  onClick={() => setExpandedId(isExpanded ? null : row.id)}
-                                >
-                                  {isExpanded ? 'Hide' : 'Details'}
-                                </button>
-                              </td>
+                                {!canBuy && <span className={st.className}>{st.label}</span>}
+                              </div>
+                            </button>
 
-                              <td className="nr-col-status">
-                                <span className={st.className}>{st.label}</span>
-                              </td>
+                            {canBuy && (
+                              <button
+                                type="button"
+                                className="nr-buy-btn"
+                                aria-label={`Buy ${row.display_contract}`}
+                                onClick={() => handleBuy(row)}
+                              >
+                                Buy
+                              </button>
+                            )}
+                          </div>
 
-                              <td className="nr-col-action">
-                                <button
-                                  type="button"
-                                  className={`nr-buy-btn ${canBuy ? 'nr-buy-btn--ready' : ''}`}
-                                  disabled={!canBuy}
-                                  title={canBuy ? `Open manual BUY ticket for ${row.symbol}` : disabledHint}
-                                  aria-label={canBuy ? `Buy ${row.display_contract}` : `Buy disabled for ${row.display_contract}`}
-                                  onClick={() => handleBuy(row)}
-                                >
-                                  Buy
-                                </button>
-                              </td>
-
-                              {isExpanded && (
-                                <td className="nr-col-details" colSpan={6}>
-                                  <div className="nr-details-box">
-                                    <span>{row.reason}</span>
-                                    <span className="nr-details-meta">
-                                      Spot {row.spot_at_entry.toFixed(0)} · Lot {row.lot_size} · {fmtInrSigned(row.pnl_per_lot_inr)} / lot
-                                    </span>
-                                  </div>
-                                </td>
+                          {isRowOpen && (
+                            <div className="nr-row-drawer">
+                              <div className="nr-drawer-grid">
+                                <span>{row.symbol}</span>
+                                <span className={deltaClass}>{fmtInrSigned(row.pnl_per_lot_inr)} / lot</span>
+                                <span>
+                                  {compactTime(row.signal_time)}
+                                  {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
+                                </span>
+                                <span>Spot {row.spot_at_entry.toFixed(0)}</span>
+                              </div>
+                              <div className="nr-drawer-reason">{row.reason}</div>
+                              {!canBuy && (
+                                <div className="nr-drawer-note">
+                                  {row.historical ? 'Past session — view only.' : 'Signal closed.'}
+                                </div>
                               )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
+                )}
               </section>
             );
           })}
+
+          {hasMoreDays && (
+            <div className="nr-more-wrap" ref={sentinelRef}>
+              <button
+                type="button"
+                className="nr-more-btn"
+                onClick={() => setVisibleDayLimit((n) => n + LOAD_MORE_DAYS)}
+              >
+                Load older days ({remainingDays})
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {feed && (
-        <footer className="nr-footer">
+        <footer className="nr-foot">
+          <span>
+            {isLiveSource
+              ? 'Live Kite · Manual ticket only'
+              : feed.source_note || 'Sample archive (Aug 2026) · Connect Kite for live signals'}
+          </span>
           <details className="nr-rules">
             <summary>Rules</summary>
             <div className="nr-rules-body">
               <div>{feed.rules_summary.style}</div>
-              <div>−{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target · Entry {feed.rules_summary.entry_window} · Exit {feed.rules_summary.eod_exit}</div>
-              <div>{feed.rules_summary.pdf_filters}</div>
+              <div>−{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target · {feed.rules_summary.entry_window}</div>
             </div>
           </details>
-          <div className="nr-disclaimer">Manual order ticket only — never auto-executes.</div>
         </footer>
       )}
     </section>
@@ -736,7 +789,7 @@ export function NiftyRegimeSettingsPanel() {
     <PanelCard>
       <PanelSectionHeading
         title="Nifty Signals"
-        description="Clean option-buying signals (BUY CE / BUY PE, 2:1 R:R) showing only real triggered trades with instant calendar filtering and manual order ticket handoff."
+        description="Minimal, feed-style option-buying signals with date/range calendar, auto-collapsed older days, infinite scroll, and manual Sterling order ticket handoff."
       />
       <NiftyRegimeBoard />
       <ConfigNote>
