@@ -1156,7 +1156,11 @@ class PcrTransientScalp(Scope):
 
 @router.post("/pcr/transient-scalp")
 async def pcr_transient_scalp(body:PcrTransientScalp,user:UserContext=Depends(get_current_user)):
-    from dataclasses import fields
+    return await _capture_scalp(body,user)
+
+
+async def _capture_scalp(body,user,scheduled=None):
+    from dataclasses import fields, replace
     from app.services import pcr_transient_scalp as scalp
     from app.engines.pcr.scalp_research import Rules,validate_rules
     from app.engines.pcr.execution_economics import EconomicsError
@@ -1196,6 +1200,31 @@ async def pcr_transient_scalp(body:PcrTransientScalp,user:UserContext=Depends(ge
                 except EconomicsError as exc:
                     raise HTTPException(422,str(exc)) from None
             contract,cash_token,strike=await _run(user,metadata,expected_account_id=body.account_id)
+            if scheduled:
+                from app.services import pcr_market_board as board
+                from app.services.pcr_provider import Scope as ProviderScope,KiteResearchProvider
+                expected,guard=scheduled
+                if (cash_token,contract.token,contract.lot_size)!=(expected[3],expected[4],expected[5]):
+                    raise HTTPException(409,"Scheduled contract changed")
+                scope=ProviderScope("kite",user.user_id,body.account_id)
+                async def verify(bound):
+                    await guard()
+                    if bound!=scope:
+                        raise HTTPException(403,"Scope changed")
+                async def reference(client):
+                    reader=KiteResearchProvider(scope,client,verify)
+                    key="NFO:"+contract.symbol
+                    quotes=(await reader.quote((key,))).require_scope(scope)
+                    q,_=board.quote(quotes,key,contract.token,scalp.now_ms())
+                    book=board._research_book(q.get("depth"))
+                    if not book:
+                        raise HTTPException(409,"Option book unavailable")
+                    return book["sell"][0]["price"]
+                ask=await _run(user,reference,expected_account_id=body.account_id)
+                rules=replace(rules,scenario_exit_price=ask+body.target_points+
+                    body.round_trip_cost/(contract.lot_size*body.lots))
+                validate_rules(rules)
+                await guard()
             check_account()
             result=await scalp.capture(user.user_id,body.account_id,contract,cash_token,strike,
                 rules=rules,duration_ms=body.duration_ms,session_allowed=allowed,grant=grant)
@@ -1380,7 +1409,19 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
         scalp_repeat="repeat" in stream_grant
     except store.ResearchError:
         pass
-    return {"account_id":account_id,"market":market,"connected":connected,
+    from app.services import pcr_mode_rotation as modes
+    from app.services.scan_scheduler import scheduler
+    key=("kite",user.user_id,account_id,"extended-pcr")
+    lane=scheduler.lanes.get(key)
+    rotation=getattr(lane,"rotation",None)
+    enabled=modes.enrollment(user.user_id,account_id)
+    states={m:rotation.states.get(m,"pending") for m in enabled} if rotation else {}
+    if _board_pauses.get(key)==now.date():
+        states=dict.fromkeys(enabled,"paused")
+    return {"background_modes":enabled,"mode_states":states,
+            "schedule_revision":rotation.revision if rotation else 0,
+            "active_mode":rotation.current if rotation else None,
+            "account_id":account_id,"market":market,"connected":connected,
             "scanner_configured":configured,"board_configured":board_configured,"board_auto":board_auto,"board_history":board_history,"board_open":board_open,"approved_scopes":approved,"approved_rolling_sweeps":approved_rolling_sweeps,
             "scalp_configured":scalp,"scalp_repeat_configured":scalp_repeat,
             "universe_history_configured":universe_history,"automatic_history_configured":automatic_history,
@@ -1732,6 +1773,8 @@ async def _board_sample(body, user, session_check, disconnected):
             await check(scope)
             if int(time.time()*1000)-now>5000:
                 raise HTTPException(409,"Evaluation exceeded the freshness window.")
+            if cycle==3 and getattr(session_check,"observe",None):
+                session_check.observe(basket)
             safe(lambda:monitor.finish(identity,s,basket,terminal=cycle==3))
             complete=True
             batch = dict(account_id=account,monitor_id=identity,cycle=cycle,rows=rows,
@@ -1796,6 +1839,8 @@ async def _scheduled_board_sweep(lane, user, account, venues, grant, session, ge
         (lane.authorize or session).write_guard(conn)
 
     guard.write_guard = write_guard
+    if getattr(lane,"rotation",None):
+        guard.observe = lane.rotation.observe
 
     async def disconnected():
         return not lane.active()
@@ -1853,17 +1898,99 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
     if active is None or active.id != account:
         raise HTTPException(403, "Active account changed")
     generation = accounts._client_identity(active)
-    if automatic.running(owner):
+    from app.services import pcr_mode_rotation as modes
+    enabled=modes.enrollment(owner,account)
+    existing=getattr(scheduler.lanes.get(key),"rotation",None)
+    if automatic.running(owner) and not (existing and existing.current):
         scheduler.stop(key)
         return dict(result, state="busy")
-    lease = min(180, (min(session.session_expires_ms, grant["valid_until_ms"]) - now) / 1000)
-    if lease <= 0:
-        raise HTTPException(403, "Refresh your session")
+    close=datetime.fromtimestamp(now/1000,store.IST).replace(hour=15,minute=30,second=0,microsecond=0)
+    limit=int(close.timestamp()*1000) if enabled else now+180000
+    lease = (min(limit,session.session_expires_ms,grant["valid_until_ms"])-now)/1000
+    if lease<=0:
+        raise HTTPException(403,"Refresh your session")
 
     async def sweep(lane):
-        return await _scheduled_board_sweep(lane, user, account, venues, grant, session, generation)
+        if not hasattr(lane,"rotation"):
+            lane.rotation = modes.Rotation()
+        rotation = lane.rotation
+        batch = await _scheduled_board_sweep(lane,user,account,venues,grant,session,generation)
+        if not batch or not enabled or not lane.active():
+            return batch
+        lane.latest = batch
+        try:
+            choice = rotation.choose(owner,account,venues,int(time.time()*1000),PcrForegroundScan.model_validate)
+        except (ValueError,store.ResearchError,KeyError,TypeError):
+            rotation.states.update(dict.fromkeys(enabled,"incomplete"))
+            return batch
+        if not choice:
+            return batch
+        try:
+            # Last board read holds the same account-wide paced recorder slot.
+            status=await run_in_threadpool(store.recording_status,owner,account)
+            delay=((status["next_allowed_ms"] or 0)-int(time.time()*1000))/1000
+            if delay>0 and not await lane.wait(delay+.05):
+                return batch
+            choice=rotation.choose(owner,account,venues,int(time.time()*1000),PcrForegroundScan.model_validate)
+            if not choice:
+                return batch
+        except (ValueError,store.ResearchError,store.ResearchUnavailable,KeyError,TypeError):
+            rotation.states.update(dict.fromkeys(enabled,"incomplete"))
+            return batch
+        mode = choice[1]
 
-    scope = (venues, day, generation, session.session_version, user.role, grant)
+        def allowed():
+            active = accounts.get_active(owner)
+            if (not lane.active() or active is None or active.id!=account
+                    or accounts._client_identity(active)!=generation
+                    or board.permission(owner,account)!=grant
+                    or mode not in modes.enrollment(owner,account)
+                    or not all(board.allowed(int(time.time()*1000),v) for v in venues)):
+                raise store.ResearchError("Scheduled research session changed")
+
+        async def check():
+            await (lane.authorize or session)()
+            allowed()
+
+        def write_guard(conn):
+            (lane.authorize or session).write_guard(conn)
+            allowed()
+
+        check.write_guard = write_guard
+
+        async def read(plan,identity):
+            return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
+
+        async def capture(eligible,check):
+            from app.services import pcr_transient_scalp as scalp
+            permission = scalp.permission(owner,account,scalp.now_ms()+45000)
+            contract = eligible[rotation.cursor % len(eligible)]
+            rotation.cursor += 1
+            name,expiry,symbol,_,_,lot = contract
+            a=grant["assumptions"]
+            # Freeze a hypothetical exit before observing any streaming ticks.
+            target=max(1.,a["target_rupees"]/(a["lots"]*lot))
+            body=PcrTransientScalp(account_id=account,underlying=name,exchange="NFO",expiry=expiry,
+                symbol=symbol,duration_ms=8000,lots=a["lots"],round_trip_cost=a["cost_rupees"],
+                target_points=target,loss_budget=a["loss_budget"],max_spread_points=a["max_spread_points"],
+                scenario_exit_price=target,  # refreshed under the recorder lease
+                max_source_lag_ms=3000,max_gap_ms=3000,min_entry_delay_ms=1000,max_entry_delay_ms=3000,
+                min_bid_velocity=.05,min_bid_acceleration=0.,stop_points=1.,max_hold_ms=5000,
+                exit_mode="fixed_target",trail_activation_points=target,trail_distance_points=.5,structure_exit=True)
+            result=await _capture_scalp(body,user,(contract,check))
+            await check()
+            if result["status"]=="candidate":
+                await run_in_threadpool(modes.save_scalp,owner,account,contract,result,write_guard,permission)
+                return True
+            if result["option_observations"]<3:
+                raise store.ResearchError("Insufficient stream observations")
+            return False
+
+        await rotation.run(choice,owner=owner,account=account,lane=lane,check=check,read=read,
+            capture=capture,deadline=_pcr_regular_scan_deadline(lane.authorize or session))
+        return batch
+
+    scope = (venues, day, generation, session.session_version, user.role, grant, enabled)
     lane = scheduler.ensure(key, scope, sweep, lease=lease, interval=35, describe=_board_failure, authorize=session)
     if not lane:
         return dict(result, state="busy")

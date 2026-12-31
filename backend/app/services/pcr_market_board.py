@@ -71,7 +71,8 @@ def discover(masters,day,venues):
               for r in catalog['rows'] if r['exchange'] in venues and r['status']!='eligible' and r['listed_contracts']]
     if not items:
         raise store.ResearchError('No verified paired options available for these exchanges')
-    return dict(items=items,excluded=excluded,universe_id=catalog['universe_id'],date=day.isoformat())
+    from app.services.pcr_mode_rotation import discover as mode_series
+    return dict(series=mode_series(masters,day,venues),items=items,excluded=excluded,universe_id=catalog['universe_id'],date=day.isoformat())
 
 
 class MissingReading(ReplayError):

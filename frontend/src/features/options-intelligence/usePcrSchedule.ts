@@ -7,7 +7,7 @@ const base='/api/v1/kite/research-workspace/pcr/';
 
 // The server owns timing. This heartbeat only renews the signed-in account's
 // lease, including when the user is looking at another live-book screen.
-export function usePcrSchedule(account:string,enabled:boolean){
+export function usePcrSchedule(account:string,enabled:boolean,selected=true){
  const live=useView()==='live';
  const venues=useKiteExchanges().filter(v=>v==='NFO'||v==='BFO').join(',');
  useEffect(()=>{
@@ -15,9 +15,10 @@ export function usePcrSchedule(account:string,enabled:boolean){
   let disposed=false,timer:ReturnType<typeof setTimeout>;
   async function renew(){
    try{
-    const status=await api.get<{account_id:string;connected:boolean;board_auto?:boolean;board_open?:string[];live_entry_authorized:false}>(
+    const status=await api.get<{account_id:string;connected:boolean;board_auto?:boolean;background_modes?:string[];board_open?:string[];live_entry_authorized:false}>(
      base+'signal-status?'+new URLSearchParams({account_id:account}));
     if(disposed||status.account_id!==account||status.connected!==true||status.board_auto!==true||status.live_entry_authorized!==false)return;
+    if(!selected&&!status.background_modes?.length)return;
     const exchanges=venues?venues.split(','):[];
     if(exchanges.every(v=>status.board_open?.includes(v)))
      await api.post(base+'market-schedule',{account_id:account,exchanges,action:'heartbeat'});
@@ -26,5 +27,5 @@ export function usePcrSchedule(account:string,enabled:boolean){
   }
   void renew();
   return ()=>{disposed=true;clearTimeout(timer);};
- },[account,enabled,live,venues]);
+ },[account,enabled,live,venues,selected]);
 }

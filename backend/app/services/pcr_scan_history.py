@@ -107,6 +107,9 @@ def publish(owner,account,grant,current,guard,*,job_id,ordinal,plan,result):
         scope={k:getattr(plan,k) for k in ("underlying","exchange","expiry","mode")}
         plan_hash=hashlib.sha256(plan.model_dump_json(exclude={"monitor_id"}).encode()).hexdigest()
         payload=build_payload(account,job_id=job_id,ordinal=ordinal,plan_hash=plan_hash,scope=scope,result=result)
+        if (grant.get("background") is True and scope["mode"] in ("directional","dual","btst")
+                and (scope["exchange"],scope["underlying"]) in (("NFO","NIFTY"),("BFO","SENSEX"))):
+            payload["instrument_class"]="index"
         if len(json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode())>MAX_AUTOMATIC_RECORD:
             raise ValueError("Compact history decision exceeds record budget")
     except (ValueError,KeyError,TypeError) as exc:

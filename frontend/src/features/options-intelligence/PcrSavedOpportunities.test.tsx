@@ -177,3 +177,13 @@ it('requests explicit retrospective reconstruction only for the displayed owned 
  expect(await screen.findByText(/1 retrospective decisions retained/)).toBeTruthy();
  expect(post).toHaveBeenCalledWith(expect.stringContaining('/opportunities/recover'),{account_id:'a',from_ms:from,until_ms:until});
 });
+
+it('shows private scalp decisions without a saved quote or simulated fill',async()=>{
+ const signal={...row,strategy:'Scalp',subtype:'transient_decision',underlying:'AXISBANK',instrument_class:'stock',
+ request:{account_id:'a',symbol:'AXISBANK100CE',strike:100,side:'call'},
+ result:{version:'pcr-transient-decision-v1',evaluated_ms:t,entry_cap:11,quantity:100,
+ qualified:false,live_entry_authorized:false,actual_net_pnl:null,performance_verified:false}};
+ get.mockResolvedValue({...index,rows:[signal]});
+ render(<PcrSavedOpportunities account="a" strategy="Scalp" autoLoad/>);
+ expect((await screen.findAllByText(/AXISBANK/)).length).toBeGreaterThan(0);
+});
