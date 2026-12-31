@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
+import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import './NiftyRegimeBoard.css';
 
 type DeskTab = 'signal' | 'playbooks' | 'pricing' | 'guide';
@@ -865,5 +866,20 @@ export function NiftyRegimeBoard() {
         </div>
       )}
     </section>
+  );
+}
+
+export function NiftyRegimeSettingsPanel() {
+  return (
+    <PanelCard>
+      <PanelSectionHeading
+        title="Nifty 50 Options Regime Strategy"
+        description="Read-only research desk: 30 Dec 2026 baseline, Black-76 pricing and Greeks, 4 playbooks, 20-concept field guide, and STERLING_SIGNAL/v1 JSON."
+      />
+      <NiftyRegimeBoard />
+      <ConfigNote>
+        Strictly read-only research surface. Never submits orders, modifies broker state, or changes live trading configuration.
+      </ConfigNote>
+    </PanelCard>
   );
 }

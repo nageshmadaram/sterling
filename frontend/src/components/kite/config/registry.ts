@@ -24,7 +24,7 @@ import type {
 // string literals (they used to pass unvalidated bare strings).
 export type SectionId =
   | 'account' | 'users' | 'github' | 'truedata' | 'diagnostics' | 'mode' | 'manualRules' | 'autoRules'
-  | 'engine' | 'gammaMove' | 'snapback' | 'emaTrend' | 'apex' | 'stepup' | 'vector' | 'priceRules' | 'archived'
+  | 'engine' | 'niftyRegime' | 'gammaMove' | 'snapback' | 'emaTrend' | 'apex' | 'stepup' | 'vector' | 'priceRules' | 'archived'
   | 'markets' | 'notifications'
   | 'push' | 'alertChannels' | 'feedTest' | 'experience' | 'featureVersions' | 'dataLake';
 
@@ -442,7 +442,7 @@ const LEGACY_SECTIONS: Record<string, SectionId> = {
 // which silently turns `openSettingsSection` into a no-op and stops the section
 // from being restored on reload -- 'diagnostics' was absent and had both bugs.
 export const SECTION_IDS: SectionId[] = [
-  'account', 'users', 'github', 'truedata', 'diagnostics', 'mode', 'manualRules', 'autoRules', 'engine',
+  'account', 'users', 'github', 'truedata', 'diagnostics', 'mode', 'manualRules', 'autoRules', 'engine', 'niftyRegime',
   'gammaMove', 'snapback', 'emaTrend', 'apex', 'stepup', 'vector', 'priceRules', 'archived', 'markets',
   'notifications', 'push', 'alertChannels', 'feedTest', 'experience', 'featureVersions',
   'dataLake',

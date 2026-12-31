@@ -137,7 +137,8 @@ describe('the dock follows the running switches', () => {
     const allTabs = screen.getAllByRole('tab');
     expect(allTabs).toHaveLength(10);
     expect(allTabs[0].getAttribute('aria-label')).toMatch(/^SuperTrend/i);
-    expect(allTabs[1].getAttribute('aria-label')).toMatch(/StepUp/i);
+    expect(allTabs[1].getAttribute('aria-label')).toMatch(/Nifty Regime/i);
+    expect(allTabs[2].getAttribute('aria-label')).toMatch(/StepUp/i);
     expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
   });
 
