@@ -12,19 +12,7 @@ from app.services import pcr_universe_scan as universe, pcr_foreground_monitor a
 from app.services import research_workspace as store, pcr_card_intelligence
 from app.services.exchanges.kite.client import _research_quote_source_ms, _research_book
 from app.services.kite_engine import market_hours as calendar
-
-# Research only. NSE/FAOP/78112 and BSE notice 20261222-8. No special sessions.
-CLOSED_2027 = {'01-26','03-10','03-22','03-26','04-14','04-15','04-19','05-17','06-16','10-29'}
-
-
-def covers(day):
-    return calendar.calendar_covers(day) or day.year == 2027
-
-
-def regular(day, venue):
-    if calendar.calendar_covers(day):
-        return calendar.is_trading_day(day,venue) and calendar.special_session(day) is None
-    return day.year == 2027 and day.weekday()<5 and day.strftime('%m-%d') not in CLOSED_2027
+from app.services.research_calendar import covers, regular
 
 
 def allowed(stamp, venue):
