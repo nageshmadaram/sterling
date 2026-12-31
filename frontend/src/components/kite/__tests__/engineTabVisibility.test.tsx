@@ -67,6 +67,7 @@ vi.mock('../../../hooks/useStepUp', () => ({
 }));
 vi.mock('../SterlingKiteEngineWithExpiry', () => ({ SterlingKiteEngineWithExpiry: () => <div /> }));
 vi.mock('../board/StepUpBoard', () => ({ StepUpBoard: () => <div data-testid="stepup-board" /> }));
+vi.mock('../board/NiftyRegimeBoard', () => ({ NiftyRegimeBoard: () => <div data-testid="nifty-regime-board" /> }));
 vi.mock('../board/GammaMoveBoard', () => ({ GammaMoveBoard: () => <div data-testid="gamma-board" /> }));
 vi.mock('../board/PriceRulesBoard', () => ({ PriceRulesBoard: () => <div data-testid="price-rules-board" /> }));
 vi.mock('../board/EmaTrendBoard', () => ({ EmaTrendBoard: () => <div data-testid="ema-board" /> }));
@@ -116,6 +117,13 @@ describe('the dock follows the running switches', () => {
     expect(screen.getByRole('tab', { name: /StepUp signals strategy/i }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('opens Nifty Regime board immediately when Nifty Regime tab is selected', async () => {
+    renderPane();
+    fireEvent.click(screen.getByRole('tab', { name: 'Open Nifty Regime strategy' }));
+    expect(await screen.findByTestId('nifty-regime-board')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Open Nifty Regime strategy' }).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('shows the registered scanners, StepUp right next to SuperTrend, and Price Rules', () => {
     renderPane();
     for (const name of ['SuperTrend', 'StepUp', 'Gamma Unwind', 'Snapback', 'EMA Trend']) {
@@ -123,11 +131,11 @@ describe('the dock follows the running switches', () => {
     }
     expect(screen.getByRole('tab', { name: /SuperTrend/i })).toHaveTextContent('SuperTrend');
     expect(screen.getByRole('tab', { name: /StepUp/i })).toHaveTextContent('StepUp');
-    for (const label of ['GTI-Approx', 'Price Rules', 'Apex', 'Vector']) {
+    for (const label of ['GTI-Approx', 'Nifty Regime', 'Price Rules', 'Apex', 'Vector']) {
       expect(screen.getByText(label, { exact: true })).toBeTruthy();
     }
     const allTabs = screen.getAllByRole('tab');
-    expect(allTabs).toHaveLength(9);
+    expect(allTabs).toHaveLength(10);
     expect(allTabs[0].getAttribute('aria-label')).toMatch(/^SuperTrend/i);
     expect(allTabs[1].getAttribute('aria-label')).toMatch(/StepUp/i);
     expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
@@ -138,7 +146,7 @@ describe('the dock follows the running switches', () => {
     renderPane();
     expect(screen.getByText('SUPERTREND')).toBeTruthy();
     expect(screen.getByText('STEPUP')).toBeTruthy();
-    for (const label of ['GTI-APPROX', 'PRICE RULES', 'APEX', 'VECTOR']) {
+    for (const label of ['GTI-APPROX', 'NIFTY REGIME', 'PRICE RULES', 'APEX', 'VECTOR']) {
       expect(screen.getByText(label, { exact: true })).toBeTruthy();
     }
   });
