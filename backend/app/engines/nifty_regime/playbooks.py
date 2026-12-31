@@ -102,7 +102,7 @@ _PLAYBOOK_META: dict[str, dict[str, Any]] = {
             "Exit before DTE ≤ 1 if target move fails to materialize",
         ],
         "adjustment_rules": "Roll short wing outward only after underlying clears short strike with intact momentum; never widen risk into adverse reversals.",
-        "concept_ids": [1, 3, 4, 5, 8, 9, 12, 16, 17, 19],
+        "concept_ids": [1, 3, 4, 6, 9, 10, 11, 12, 15, 17, 18, 19],
     },
     "PB2_HIGH_VOL_RANGE": {
         "id": "PB2_HIGH_VOL_RANGE",
@@ -122,7 +122,7 @@ _PLAYBOOK_META: dict[str, dict[str, Any]] = {
             "Stand aside if VIX spikes above 20 or term structure flips into steep backwardation",
         ],
         "adjustment_rules": "Roll untested wing inward toward ATM only once without crossing short strikes; close early at 50–60% of max credit.",
-        "concept_ids": [2, 4, 5, 6, 8, 10, 11, 12, 13, 15, 16, 17, 19],
+        "concept_ids": [1, 2, 4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19],
     },
     "PB3_EVENT_VOL_EXPANSION": {
         "id": "PB3_EVENT_VOL_EXPANSION",
@@ -142,7 +142,7 @@ _PLAYBOOK_META: dict[str, dict[str, Any]] = {
             "Close immediately post-event if front-back IV spread collapses below thesis",
         ],
         "adjustment_rules": "Convert untested leg into diagonal only when directional shift stabilizes; avoid adding naked short front legs.",
-        "concept_ids": [1, 2, 3, 5, 7, 8, 10, 11, 13, 14, 19],
+        "concept_ids": [1, 2, 4, 6, 7, 13, 14, 20],
     },
     "PB4_STRESS_DEFENSIVE": {
         "id": "PB4_STRESS_DEFENSIVE",
@@ -162,7 +162,7 @@ _PLAYBOOK_META: dict[str, dict[str, Any]] = {
             "Monetize put spread when VIX mean-reverts sharply and skew normalizes",
         ],
         "adjustment_rules": "Take partial profit on downside acceleration; never sell naked puts to finance crash hedges during backwardation.",
-        "concept_ids": [4, 6, 7, 11, 14, 16, 17, 18, 19, 20],
+        "concept_ids": [3, 5, 7, 8, 9, 10, 11, 12, 17],
     },
 }
 

@@ -94,17 +94,31 @@ type SignalPayload = {
     atm_iv_pct: number;
     rv20: number;
     rv20_pct: number;
+    rv30?: number;
+    rv30_pct?: number;
     vrp_pts: number;
+    vix_minus_rv20_pts?: number;
     iv_rank: number;
     iv_percentile: number;
     pcr_oi: number;
+    pcr_volume?: number;
+    pcr_all_expiry_oi?: number;
     skew_25d_pts: number;
     term_spread_pts: number;
     term_structure_state: string;
     gex_regime: string;
+    gex_cr_est?: number;
+    gamma_flip?: number;
     call_wall: number;
+    call_wall_gex_cr?: number;
+    call_wall_raw_oi?: number;
     put_wall: number;
+    put_wall_gex_cr?: number;
+    put_wall_raw_oi?: number;
     max_pain: number;
+    max_pain_payout_cr?: number;
+    oi_cluster_strike?: number;
+    oi_cluster_lakhs?: number;
     lot_size: number;
     lots: number;
     bias: string;
@@ -124,10 +138,21 @@ type SignalPayload = {
   playbook_override_applied?: boolean;
   active_playbook: PlaybookView;
   playbooks: PlaybookView[];
+  term_structure?: Array<{ expiry: string; label: string; dte: number; atm_iv_pct: number; note: string }>;
   pricing_summary: {
     model: string;
     atm_strike: number;
     atm_straddle_pts: number;
+    atm_straddle_ref_pts?: number;
+    gamma_scalp_be?: {
+      formula: string;
+      breakeven_move_pts: number;
+      breakeven_move_pct: number;
+      gamma: number;
+      theta_per_day: number;
+      theta_per_lot_inr: number;
+      lot_size: number;
+    };
     parity_check: {
       residual_pts: number;
       implied_forward: number;
@@ -171,8 +196,9 @@ type ChainRow = {
 type BaselinePayload = {
   baseline_date: string;
   baseline_label: string;
-  data_provenance: { source: string; note: string; lot_size_source: string };
+  data_provenance: { source: string; note: string; lot_size_source: string; attribution?: string };
   market: SignalPayload['market'];
+  term_structure?: Array<{ expiry: string; label: string; dte: number; atm_iv_pct: number; note: string }>;
   chain: {
     expiry: string;
     dte: number;
@@ -192,6 +218,8 @@ type FieldGuideConcept = {
   formula: string;
   summary: string;
   nifty_application: string;
+  worked_example?: string;
+  key_takeaway?: string;
   pitfall: string;
   related_playbooks: string[];
   signal_field: string;
@@ -199,6 +227,7 @@ type FieldGuideConcept = {
 
 type FieldGuidePayload = {
   title: string;
+  attribution?: string;
   total_concepts: number;
   returned_concepts: number;
   categories: string[];
@@ -332,13 +361,13 @@ export function NiftyRegimeBoard() {
 
   // Black-76 calculator inputs
   const [calcSide, setCalcSide] = useState<'CE' | 'PE'>('CE');
-  const [calcForward, setCalcForward] = useState('24910');
-  const [calcStrike, setCalcStrike] = useState('24900');
+  const [calcForward, setCalcForward] = useState('25145');
+  const [calcStrike, setCalcStrike] = useState('25100');
   const [calcDte, setCalcDte] = useState('6');
-  const [calcSigmaPct, setCalcSigmaPct] = useState('14.6');
+  const [calcSigmaPct, setCalcSigmaPct] = useState('11.8');
   const [calcMarketPrice, setCalcMarketPrice] = useState('');
   const [calcCounterpart, setCalcCounterpart] = useState('');
-  const [calcRatePct, setCalcRatePct] = useState('6.5');
+  const [calcRatePct, setCalcRatePct] = useState('6.11');
 
   const signalQuery = useQuery<SignalPayload>({
     queryKey: ['nifty-regime-signal', appliedQs],
@@ -543,7 +572,36 @@ export function NiftyRegimeBoard() {
                     <span className="nr-kpi-label">1σ Expected Move</span>
                     <span className="nr-kpi-value">±{fmt(sig.expected_move.one_sigma_pts, 0)} ({fmt(sig.expected_move.one_sigma_pct)}%)</span>
                   </div>
+                  {sig.market.gamma_flip != null && (
+                    <div className="nr-kpi">
+                      <span className="nr-kpi-label">Gamma Flip</span>
+                      <span className="nr-kpi-value">~{fmt(sig.market.gamma_flip, 0)}</span>
+                    </div>
+                  )}
+                  <div className="nr-kpi">
+                    <span className="nr-kpi-label">Max Pain</span>
+                    <span className="nr-kpi-value">
+                      {fmt(sig.market.max_pain, 0)}{sig.market.max_pain_payout_cr != null ? ` (₹${fmt(sig.market.max_pain_payout_cr, 0)}Cr)` : ''}
+                    </span>
+                  </div>
+                  {sig.pricing_summary.gamma_scalp_be && (
+                    <div className="nr-kpi">
+                      <span className="nr-kpi-label">Scalp BE (√2|Θ|/Γ)</span>
+                      <span className="nr-kpi-value">
+                        ±{fmt(sig.pricing_summary.gamma_scalp_be.breakeven_move_pts, 0)} ({fmt(sig.pricing_summary.gamma_scalp_be.breakeven_move_pct)}%)
+                      </span>
+                    </div>
+                  )}
                 </div>
+
+                {(sig.market.rv30_pct != null || sig.market.oi_cluster_strike != null) && (
+                  <div className="nr-muted">
+                    {sig.market.rv30_pct != null ? `20D/30D RV: ${fmt(sig.market.rv20_pct)}% / ${fmt(sig.market.rv30_pct)}% · ` : ''}
+                    {sig.market.pcr_all_expiry_oi != null ? `PCR Vol ${fmt(sig.market.pcr_volume)} · All-Exp ${fmt(sig.market.pcr_all_expiry_oi)} · ` : ''}
+                    GEX Walls {fmt(sig.market.call_wall, 0)}CE / {fmt(sig.market.put_wall, 0)}PE
+                    {sig.market.oi_cluster_strike != null ? ` · OI Cluster ${fmt(sig.market.oi_cluster_strike, 0)} (${fmt(sig.market.oi_cluster_lakhs, 1)}L)` : ''}
+                  </div>
+                )}
 
                 <ul className="nr-list">
                   {sig.regime.rationale.map((line) => (
@@ -858,6 +916,37 @@ export function NiftyRegimeBoard() {
               </div>
             )}
           </div>
+
+          {baselineQuery.data?.term_structure && baselineQuery.data.term_structure.length > 0 && (
+            <div className="nr-card">
+              <div className="nr-hero">
+                <strong>Term Structure (25,100 ATM IV)</strong>
+                <span className="nr-muted">Budget 2027 kink</span>
+              </div>
+              <div className="nr-table-wrap">
+                <table className="nr-table">
+                  <thead>
+                    <tr>
+                      <th>Expiry</th>
+                      <th>DTE</th>
+                      <th>ATM IV%</th>
+                      <th>Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {baselineQuery.data.term_structure.map((pt) => (
+                      <tr key={pt.expiry} className={pt.expiry === '2027-02-02' ? 'nr-atm-row' : undefined}>
+                        <td>{pt.label}</td>
+                        <td>{pt.dte}D</td>
+                        <td>{fmt(pt.atm_iv_pct)}%</td>
+                        <td style={{ textAlign: 'left', whiteSpace: 'normal' }}>{pt.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -868,13 +957,13 @@ export function NiftyRegimeBoard() {
               <input
                 type="search"
                 aria-label="Search field guide"
-                placeholder="Search e.g. vanna, parity, skew, GEX…"
+                placeholder="Search e.g. vanna, gamma flip, budget, max pain…"
                 value={guideSearch}
                 onChange={(e) => setGuideSearch(e.target.value)}
               />
             </label>
             <div className="nr-pill-row">
-              {['All', ...(guideQuery.data?.categories ?? ['Volatility & Pricing', 'Greeks & Convexity', 'Positioning & Microstructure', 'Regime & Risk Discipline'])].map((cat) => (
+              {['All', ...(guideQuery.data?.categories ?? ['Volatility & Events', 'Dealer Gamma & Squeezes', 'Higher-Order Greeks & Decay', 'Positioning & Hedging'])].map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -889,6 +978,9 @@ export function NiftyRegimeBoard() {
             {guideQuery.data && (
               <div className="nr-muted">Showing {guideQuery.data.returned_concepts} of {guideQuery.data.total_concepts} concepts</div>
             )}
+            {guideQuery.data?.attribution && (
+              <div className="nr-muted">{guideQuery.data.attribution}</div>
+            )}
           </div>
 
           {guideQuery.isLoading && <div className="nr-muted">Loading field guide…</div>}
@@ -899,7 +991,9 @@ export function NiftyRegimeBoard() {
               </summary>
               <div className="nr-formula">{c.formula}</div>
               <div>{c.summary}</div>
-              <div><strong>Nifty use:</strong> {c.nifty_application}</div>
+              <div><strong>30 Dec 2026:</strong> {c.nifty_application}</div>
+              {c.worked_example && <div className="nr-muted"><strong>Worked example:</strong> {c.worked_example}</div>}
+              {c.key_takeaway && <div><strong>Takeaway:</strong> {c.key_takeaway}</div>}
               <div className="nr-muted"><strong>Pitfall:</strong> {c.pitfall}</div>
               <div className="nr-muted">
                 <strong>Signal field:</strong> <code>{c.signal_field}</code> · <strong>Playbooks:</strong> {c.related_playbooks.join(', ')}

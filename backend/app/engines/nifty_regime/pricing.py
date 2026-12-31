@@ -84,12 +84,12 @@ def black76_snapshot(
     dte: float,
     sigma: float | None = None,
     market_price: float | None = None,
-    risk_free_rate: float = 0.065,
+    risk_free_rate: float = 0.0611,
     side: OptionSide = "CE",
 ) -> dict[str, Any]:
     """Compute Black-76 fair value, implied vol (if price supplied), and Greeks.
 
-    Exactly one of ``sigma`` (decimal, e.g. 0.145) or ``market_price`` may drive
+    Exactly one of ``sigma`` (decimal, e.g. 0.118) or ``market_price`` may drive
     the solve. If ``market_price`` is provided without ``sigma``, implied vol is
     solved via ``app.engines.pcr.research_pricing.implied_vol``.
     """
@@ -196,7 +196,7 @@ def put_call_parity_check(
     forward: float,
     strike: float,
     dte: float,
-    risk_free_rate: float = 0.065,
+    risk_free_rate: float = 0.0611,
     tolerance_pts: float = 0.50,
 ) -> dict[str, Any]:
     """Check Black-76 put-call parity: C - P = D * (F - K)."""
@@ -223,30 +223,59 @@ def put_call_parity_check(
     }
 
 
+def daily_gamma_scalp_breakeven(
+    *,
+    gamma: float,
+    theta_per_day: float,
+    forward: float,
+    lot_size: int = 65,
+) -> dict[str, Any]:
+    """Daily gamma-scalping breakeven move before costs: sqrt(2 * |Theta| / Gamma)."""
+    g = _require_finite(gamma, "gamma", positive=True)
+    th = _require_finite(theta_per_day, "theta_per_day")
+    f = _require_finite(forward, "forward", positive=True)
+    if lot_size <= 0:
+        raise ValueError("lot_size must be positive")
+    move_pts = sqrt(2.0 * abs(th) / g)
+    return {
+        "formula": "sqrt(2 * |Theta| / Gamma)",
+        "breakeven_move_pts": _round(move_pts, 2),
+        "breakeven_move_pct": _round((move_pts / f) * 100.0, 2),
+        "gamma": _round(g, 7),
+        "theta_per_day": _round(th, 2),
+        "theta_per_lot_inr": _round(th * lot_size, 0),
+        "lot_size": lot_size,
+    }
+
+
 def expected_move(
     *,
     forward: float,
     atm_iv: float,
     dte: float,
     straddle_price: float | None = None,
+    spot: float | None = None,
 ) -> dict[str, Any]:
-    """Compute 1-sigma, 1-day, and 0.8x straddle expected move bands."""
+    """Compute 1-sigma (PDF: S * IV * sqrt(D/365)), 1-day, and 0.8x straddle bands."""
     f = _require_finite(forward, "forward", positive=True)
+    base = _require_finite(spot, "spot", positive=True) if spot is not None else f
     iv = _require_finite(atm_iv, "atm_iv", positive=True)
     t = dte_to_years(dte)
-    sigma_move = f * iv * sqrt(t)
-    one_day_move = f * iv / sqrt(252.0)
+    sigma_move = base * iv * sqrt(t)
+    one_day_move = base * iv / sqrt(252.0)
     straddle_rule = 0.8 * _require_finite(straddle_price, "straddle_price", non_negative=True) if straddle_price is not None else None
     return {
+        "basis": "spot" if spot is not None else "forward",
+        "reference_price": _round(base, 2),
         "one_sigma_pts": _round(sigma_move, 2),
-        "one_sigma_pct": _round((sigma_move / f) * 100.0, 2),
-        "upper_1sigma": _round(f + sigma_move, 2),
-        "lower_1sigma": _round(f - sigma_move, 2),
+        "one_sigma_pct": _round((sigma_move / base) * 100.0, 2),
+        "upper_1sigma": _round(base + sigma_move, 2),
+        "lower_1sigma": _round(base - sigma_move, 2),
         "one_day_sigma_pts": _round(one_day_move, 2),
-        "one_day_sigma_pct": _round((one_day_move / f) * 100.0, 2),
+        "one_day_sigma_pct": _round((one_day_move / base) * 100.0, 2),
         "straddle_08_pts": _round(straddle_rule, 2),
-        "straddle_upper": _round(f + straddle_rule, 2) if straddle_rule is not None else None,
-        "straddle_lower": _round(f - straddle_rule, 2) if straddle_rule is not None else None,
+        "straddle_upper": _round(base + straddle_rule, 2) if straddle_rule is not None else None,
+        "straddle_lower": _round(base - straddle_rule, 2) if straddle_rule is not None else None,
     }
 
 
