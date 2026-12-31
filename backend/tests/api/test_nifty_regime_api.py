@@ -108,3 +108,46 @@ def test_black76_price_and_iv_solve():
         json={"forward": 25145, "strike": 25100, "dte": 6, "side": "CE"},
     )
     assert bad.status_code == 422
+
+
+def test_signals_feed_archive_filter_and_fallback():
+    client = _build_client()
+    resp = client.get("/api/v1/nifty-regime/signals")
+    assert resp.status_code == 200
+    assert resp.headers.get("cache-control") == "no-store, private"
+    data = resp.json()
+    assert data["source"] == "historical_archive"
+    assert data["read_only"] is True
+    assert data["auto_execution"] is False
+    assert data["total_signals"] >= 4
+    assert len(data["sessions"]) >= 3
+    for row in data["signals"]:
+        assert row["historical"] is True
+        assert row["order_eligible"] is False
+        assert row["action"] == "BUY"
+        assert row["side"] in ("CE", "PE")
+        assert row["stop_loss"] < row["entry_price"] < row["target"]
+        assert abs(row["points_diff"] - round(row["current_price"] - row["entry_price"], 2)) < 0.02
+
+    # Session filter returns only that session's rows.
+    first_date = data["sessions"][0]["date"]
+    filtered = client.get("/api/v1/nifty-regime/signals", params={"session_date": first_date})
+    assert filtered.status_code == 200
+    fdata = filtered.json()
+    assert fdata["total_signals"] == data["sessions"][0]["count"]
+    assert all(r["session_date"] == first_date for r in fdata["signals"])
+
+    # Unknown/disconnected account_id falls back gracefully to archive without failing.
+    fallback = client.get("/api/v1/nifty-regime/signals", params={"account_id": "missing-acct"})
+    assert fallback.status_code == 200
+    assert fallback.json()["source"] == "historical_archive"
+    assert all(r["order_eligible"] is False for r in fallback.json()["signals"])
+
+
+def test_all_nifty_regime_routes_require_current_user():
+    routes = [r for r in router.routes if hasattr(r, "dependant")]
+    assert len(routes) == 6
+    for route in routes:
+        deps = [d.call for d in route.dependant.dependencies]
+        assert get_current_user in deps, f"Missing get_current_user on {route.path}"
+
