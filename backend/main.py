@@ -97,7 +97,8 @@ async def lifespan(app: FastAPI):
     async with watch_event_loop(threshold=5.0):
         with engine_lease(db._DB_PATH):
             async with _application_lifespan(app):
-                yield
+                with db.hold_wal_open():
+                    yield
 
 
 @asynccontextmanager

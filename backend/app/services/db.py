@@ -1028,6 +1028,24 @@ def open_existing_readonly(path):
         raise
 
 
+@contextmanager
+def hold_wal_open():
+    """Avoid last-connection checkpoints on every short poll.
+
+    A query-only idle handle has no read transaction and holds no snapshot.
+    Actual reads/writes still use fresh connections with normal durability,
+    auto-checkpoints and fault recovery. Only the service lifespan owns this.
+    """
+    if not _available or _maintenance_readonly:
+        raise RuntimeError("Database must be initialized before opening WAL keeper")
+    conn = open_existing_readonly(_DB_PATH)
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchall()
+        yield
+    finally:
+        conn.close()
+
+
 def begin_maintenance_inspection() -> None:
     """One-shot CLI only: attach to a bootstrapped database without migrations."""
     global _available, _maintenance_readonly
