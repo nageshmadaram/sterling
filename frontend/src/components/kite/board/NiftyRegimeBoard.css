@@ -98,13 +98,18 @@ html:root body .nifty-regime-board button.nr-btn:disabled {
   cursor: not-allowed;
 }
 
-.nr-session-bar {
+.nr-date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nr-date-quick {
   display: flex;
   align-items: center;
   gap: 5px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  -webkit-overflow-scrolling: touch;
 }
 
 html:root body .nifty-regime-board button.nr-chip {
@@ -117,7 +122,7 @@ html:root body .nifty-regime-board button.nr-chip {
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.32)));
   background: transparent;
   color: var(--k-dim, var(--su-secondary, #52606d));
-  padding: 0 12px !important;
+  padding: 0 13px !important;
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -131,6 +136,56 @@ html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
   color: var(--k-brand, #0369a1);
   border-color: var(--k-brand, #0369a1);
   background: color-mix(in srgb, var(--k-brand, #0369a1) 12%, transparent);
+}
+
+.nr-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.28)));
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.06)));
+  min-width: 0;
+}
+
+html:root body .nifty-regime-board button.nr-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent;
+  color: var(--k-text, var(--su-ink, #172026));
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+html:root body .nifty-regime-board button.nr-step-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--k-brand, #0369a1) 12%, transparent);
+  color: var(--k-brand, #0369a1);
+}
+
+html:root body .nifty-regime-board button.nr-step-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.nr-step-label {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-text, var(--su-ink, #172026));
 }
 
 .nr-stats {
@@ -176,6 +231,71 @@ html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
 .nr-alert {
   color: var(--k-red, #b91c1c);
   font-size: 11.5px;
+}
+
+.nr-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nr-date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nr-date-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 3px;
+  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.22)));
+}
+
+html:root body .nifty-regime-board button.nr-group-date-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent;
+  color: var(--k-text, var(--su-ink, #172026));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html:root body .nifty-regime-board button.nr-group-date-btn:hover {
+  color: var(--k-brand, #0369a1);
+  text-decoration: underline;
+}
+
+.nr-group-date-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--k-text, var(--su-ink, #172026));
+  white-space: nowrap;
+}
+
+.nr-group-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--k-dim, var(--su-secondary, #52606d));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nr-group-pts {
+  font-weight: 700;
 }
 
 .nr-table-card {
@@ -292,9 +412,15 @@ html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
 }
 
 .nr-contract-meta {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--k-dim, var(--su-secondary, #52606d));
-  margin-top: 1px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nr-trigger-time {
+  font-weight: 600;
+  color: var(--k-text, var(--su-ink, #172026));
 }
 
 .nr-contract-reason {

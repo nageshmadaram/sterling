@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { useKiteStatus } from '../../../hooks/useKite';
@@ -75,13 +75,39 @@ export type SignalsFeedPayload = {
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function formatShortDate(iso: string): string {
+function formatDateLabel(iso: string, todayIso: string, withYear = true): string {
+  if (iso === todayIso) return 'Today';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
+  const year = parts[0];
   const monthIdx = Number(parts[1]) - 1;
   const day = Number(parts[2]);
   if (!Number.isFinite(monthIdx) || monthIdx < 0 || monthIdx > 11 || !Number.isFinite(day)) return iso;
-  return `${day} ${SHORT_MONTHS[monthIdx]}`;
+  return withYear ? `${day} ${SHORT_MONTHS[monthIdx]} ${year}` : `${day} ${SHORT_MONTHS[monthIdx]}`;
+}
+
+function formatGroupHeading(iso: string, todayIso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+  const year = parts[0];
+  const monthIdx = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  const full =
+    Number.isFinite(monthIdx) && monthIdx >= 0 && monthIdx <= 11 && Number.isFinite(day)
+      ? `${day} ${SHORT_MONTHS[monthIdx]} ${year}`
+      : iso;
+  return iso === todayIso ? `Today · ${full}` : full;
+}
+
+function resolveTodayIso(asOf?: string): string {
+  if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) {
+    return asOf.slice(0, 10);
+  }
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 function fmtPrice(n: number | null | undefined): string {
@@ -137,10 +163,42 @@ function buyDisabledReason(row: SignalRow): string {
   return 'Order ticket disabled for non-eligible contract.';
 }
 
+type DateGroup = {
+  date: string;
+  rows: SignalRow[];
+  wins: number;
+  losses: number;
+  closedCount: number;
+  watchCount: number;
+  netPoints: number;
+};
+
+function groupRowsByDate(rows: SignalRow[]): DateGroup[] {
+  const map = new Map<string, SignalRow[]>();
+  for (const row of rows) {
+    const list = map.get(row.session_date);
+    if (list) list.push(row);
+    else map.set(row.session_date, [row]);
+  }
+  return Array.from(map.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, groupRows]) => {
+      const closed = groupRows.filter(
+        (r) => r.status === 'TARGET_HIT' || r.status === 'STOP_HIT' || r.status === 'EOD_EXIT',
+      );
+      const watchCount = groupRows.filter((r) => r.status === 'BASELINE_REF').length;
+      const wins = closed.filter((r) => r.points_diff > 0).length;
+      const losses = closed.filter((r) => r.points_diff < 0).length;
+      const netPoints = Number(closed.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
+      return { date, rows: groupRows, wins, losses, closedCount: closed.length, watchCount, netPoints };
+    });
+}
+
 /**
  * Single-table Nifty 50 option-buying signal desk grounded in the 20-concept PDF guide.
  * Shows live Kite signals when connected during market hours, or real multi-day archive
  * history + 30 Dec 2026 PDF baseline watch setups when closed/offline.
+ * Supports "All" (grouped clearly by date), "Today" when present, and < / > date stepping.
  * Strictly manual order ticket handoff — never places automatic orders.
  */
 export function NiftyRegimeBoard() {
@@ -159,6 +217,7 @@ export function NiftyRegimeBoard() {
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    placeholderData: (prev) => prev,
     queryFn: ({ signal }) => {
       const qs = new URLSearchParams();
       if (selectedSession && selectedSession !== 'all') qs.set('session_date', selectedSession);
@@ -170,6 +229,34 @@ export function NiftyRegimeBoard() {
   const feed = feedQuery.data;
   const isLiveSource = feed?.source === 'live_kite';
   const rows = feed?.signals ?? [];
+  const sessions = feed?.sessions ?? [];
+  const todayIso = resolveTodayIso(feed?.as_of);
+  const hasToday = sessions.some((s) => s.date === todayIso);
+
+  const selectedIndex =
+    selectedSession === 'all' ? -1 : sessions.findIndex((s) => s.date === selectedSession);
+
+  // Sessions are ordered newest-first (index 0 = newest, index length-1 = oldest).
+  const canGoPrev =
+    sessions.length > 0 && (selectedIndex === -1 || selectedIndex < sessions.length - 1);
+  const canGoNext = selectedIndex > 0;
+
+  const handlePrevDate = () => {
+    if (!sessions.length) return;
+    if (selectedIndex === -1) {
+      setSelectedSession(sessions[0].date);
+    } else if (selectedIndex < sessions.length - 1) {
+      setSelectedSession(sessions[selectedIndex + 1].date);
+    }
+  };
+
+  const handleNextDate = () => {
+    if (selectedIndex > 0) {
+      setSelectedSession(sessions[selectedIndex - 1].date);
+    }
+  };
+
+  const dateGroups = useMemo(() => groupRowsByDate(rows), [rows]);
 
   const handleBuy = (row: SignalRow) => {
     if (!row.order_eligible || row.historical || row.status !== 'ACTIVE') return;
@@ -190,6 +277,11 @@ export function NiftyRegimeBoard() {
 
   const netTone =
     (feed?.net_points ?? 0) > 0 ? 'nr-pos' : (feed?.net_points ?? 0) < 0 ? 'nr-neg' : 'nr-flat';
+
+  const stepperLabel =
+    selectedSession === 'all'
+      ? `All dates (${sessions.length})`
+      : formatDateLabel(selectedSession, todayIso, true);
 
   return (
     <section className="nifty-regime-board" aria-label="Nifty Signals desk">
@@ -216,33 +308,59 @@ export function NiftyRegimeBoard() {
           </button>
         </div>
         <div className="nr-muted">
-          Feasible BUY CE / BUY PE setups · 2:1 R:R (−20% SL / +40% Target) · Previous sessions included
+          Feasible BUY CE / BUY PE setups · 2:1 R:R (−20% SL / +40% Target)
         </div>
       </header>
 
-      {feed && feed.sessions.length > 0 && (
-        <div className="nr-session-bar" role="group" aria-label="Filter by session date">
-          <button
-            type="button"
-            className="nr-chip"
-            aria-pressed={selectedSession === 'all'}
-            onClick={() => setSelectedSession('all')}
-          >
-            All
-          </button>
-          {feed.sessions.map((s) => (
+      {feed && sessions.length > 0 && (
+        <nav className="nr-date-nav" aria-label="Filter signals by date">
+          <div className="nr-date-quick">
             <button
-              key={s.date}
               type="button"
               className="nr-chip"
-              aria-pressed={selectedSession === s.date}
-              title={`${s.date} (${s.count} signals)`}
-              onClick={() => setSelectedSession(s.date)}
+              aria-pressed={selectedSession === 'all'}
+              onClick={() => setSelectedSession('all')}
             >
-              {formatShortDate(s.date)}
+              All
             </button>
-          ))}
-        </div>
+            {hasToday && (
+              <button
+                type="button"
+                className="nr-chip"
+                aria-pressed={selectedSession === todayIso}
+                onClick={() => setSelectedSession(todayIso)}
+              >
+                Today
+              </button>
+            )}
+          </div>
+
+          <div className="nr-stepper" role="group" aria-label="Navigate dates">
+            <button
+              type="button"
+              className="nr-step-btn"
+              aria-label="Previous date"
+              title="Previous (older) date"
+              disabled={!canGoPrev}
+              onClick={handlePrevDate}
+            >
+              ‹
+            </button>
+            <span className="nr-step-label" aria-live="polite">
+              {stepperLabel}
+            </span>
+            <button
+              type="button"
+              className="nr-step-btn"
+              aria-label="Next date"
+              title="Next (newer) date"
+              disabled={!canGoNext}
+              onClick={handleNextDate}
+            >
+              ›
+            </button>
+          </div>
+        </nav>
       )}
 
       {feed && (
@@ -278,106 +396,150 @@ export function NiftyRegimeBoard() {
 
       {feed && !feedQuery.isLoading && rows.length === 0 && (
         <div className="nr-muted nr-state" role="status">
-          No signals matched this session filter.
+          No signals matched this date.
         </div>
       )}
 
-      {feed && rows.length > 0 && (
-        <div className="nr-table-card">
-          <div className="nr-table-wrap">
-            <table className="nr-table" aria-label="Nifty option buying signals">
-              <thead>
-                <tr>
-                  <th>Contract</th>
-                  <th>Entry</th>
-                  <th>Current (Δ)</th>
-                  <th>SL / Target</th>
-                  <th>Status</th>
-                  <th>Buy</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const st = statusMeta(row.status);
-                  const canBuy = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
-                  const deltaClass =
-                    row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
-                  const disabledHint = buyDisabledReason(row);
+      {feed && dateGroups.length > 0 && (
+        <div className="nr-groups" aria-label="Signals grouped by date">
+          {dateGroups.map((group) => {
+            const groupTone =
+              group.netPoints > 0 ? 'nr-pos' : group.netPoints < 0 ? 'nr-neg' : 'nr-flat';
+            const groupSummary =
+              group.closedCount > 0
+                ? `${group.rows.length} signal${group.rows.length === 1 ? '' : 's'} · ${group.wins}W/${group.losses}L`
+                : `${group.watchCount} watch setup${group.watchCount === 1 ? '' : 's'}`;
 
-                  return (
-                    <tr key={row.id} className={canBuy ? 'nr-row--active' : undefined}>
-                      <td className="nr-col-contract">
-                        <div className="nr-contract-top">
-                          <div className="nr-contract-id">
-                            <span className="nr-contract-name">{row.display_contract}</span>
-                            <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
-                              BUY {row.side}
-                            </span>
-                          </div>
-                          <span className={`${st.className} nr-status--mobile`}>{st.label}</span>
-                        </div>
-                        <div className="nr-contract-meta">
-                          {formatShortDate(row.session_date)} · {row.signal_time}
-                          {row.exit_time ? ` → ${row.exit_time}` : ''}
-                        </div>
-                        <div className="nr-contract-reason">{row.reason}</div>
-                        {row.pdf_concepts.length > 0 && (
-                          <div className="nr-concepts">
-                            {row.pdf_concepts.slice(0, 4).map((c) => (
-                              <span key={c} className="nr-concept-chip">{c}</span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
+            return (
+              <section
+                key={group.date}
+                className="nr-date-group"
+                aria-label={`Signals for ${formatGroupHeading(group.date, todayIso)}`}
+              >
+                <div className="nr-date-group-head">
+                  {selectedSession === 'all' ? (
+                    <button
+                      type="button"
+                      className="nr-group-date-btn"
+                      onClick={() => setSelectedSession(group.date)}
+                      title={`View only ${formatGroupHeading(group.date, todayIso)}`}
+                    >
+                      {formatGroupHeading(group.date, todayIso)}
+                    </button>
+                  ) : (
+                    <span className="nr-group-date-title">
+                      {formatGroupHeading(group.date, todayIso)}
+                    </span>
+                  )}
+                  <span className="nr-group-meta">
+                    <span>{groupSummary}</span>
+                    {group.closedCount > 0 && (
+                      <span className={`nr-group-pts ${groupTone}`}>
+                        {fmtSignedPts(group.netPoints)} pts
+                      </span>
+                    )}
+                  </span>
+                </div>
 
-                      <td className="nr-num nr-col-entry" data-label="Entry">
-                        <div className="nr-price-main">{fmtPrice(row.entry_price)}</div>
-                        <div className="nr-sub">Spot {row.spot_at_entry.toFixed(0)}</div>
-                      </td>
+                <div className="nr-table-card">
+                  <div className="nr-table-wrap">
+                    <table className="nr-table" aria-label={`Nifty option buying signals for ${group.date}`}>
+                      <thead>
+                        <tr>
+                          <th>Contract</th>
+                          <th>Entry</th>
+                          <th>Current (Δ)</th>
+                          <th>SL / Target</th>
+                          <th>Status</th>
+                          <th>Buy</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.rows.map((row) => {
+                          const st = statusMeta(row.status);
+                          const canBuy = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
+                          const deltaClass =
+                            row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
+                          const disabledHint = buyDisabledReason(row);
 
-                      <td className="nr-num nr-col-current" data-label="Current (Δ)">
-                        <div className={`nr-price-main nr-delta-pair ${deltaClass}`}>
-                          <span>{fmtPrice(row.current_price)}</span>{' '}
-                          <span className="nr-delta-bracket">({fmtSignedPts(row.points_diff)})</span>
-                        </div>
-                        <div className={`nr-sub ${deltaClass}`}>
-                          {row.status === 'BASELINE_REF'
-                            ? 'Watch ref'
-                            : `${fmtInrSigned(row.pnl_per_lot_inr)} / lot`}
-                        </div>
-                      </td>
+                          return (
+                            <tr key={row.id} className={canBuy ? 'nr-row--active' : undefined}>
+                              <td className="nr-col-contract">
+                                <div className="nr-contract-top">
+                                  <div className="nr-contract-id">
+                                    <span className="nr-contract-name">{row.display_contract}</span>
+                                    <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
+                                      BUY {row.side}
+                                    </span>
+                                  </div>
+                                  <span className={`${st.className} nr-status--mobile`}>{st.label}</span>
+                                </div>
+                                <div className="nr-contract-meta">
+                                  <span className="nr-trigger-time">Triggered {row.signal_time}</span>
+                                  {row.exit_time ? ` → Exit ${row.exit_time}` : ''}
+                                </div>
+                                <div className="nr-contract-reason">{row.reason}</div>
+                                {row.pdf_concepts.length > 0 && (
+                                  <div className="nr-concepts">
+                                    {row.pdf_concepts.slice(0, 4).map((c) => (
+                                      <span key={c} className="nr-concept-chip">{c}</span>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
 
-                      <td className="nr-num nr-col-sl" data-label="SL / Target">
-                        <div className="nr-sl-line">
-                          <span className="nr-neg">{fmtPrice(row.stop_loss)}</span>
-                          <span className="nr-flat"> / </span>
-                          <span className="nr-pos">{fmtPrice(row.target)}</span>
-                        </div>
-                        <div className="nr-sub">Lot {row.lot_size}</div>
-                      </td>
+                              <td className="nr-num nr-col-entry" data-label="Entry">
+                                <div className="nr-price-main">{fmtPrice(row.entry_price)}</div>
+                                <div className="nr-sub">Spot {row.spot_at_entry.toFixed(0)}</div>
+                              </td>
 
-                      <td className="nr-col-status">
-                        <span className={st.className}>{st.label}</span>
-                      </td>
+                              <td className="nr-num nr-col-current" data-label="Current (Δ)">
+                                <div className={`nr-price-main nr-delta-pair ${deltaClass}`}>
+                                  <span>{fmtPrice(row.current_price)}</span>{' '}
+                                  <span className="nr-delta-bracket">({fmtSignedPts(row.points_diff)})</span>
+                                </div>
+                                <div className={`nr-sub ${deltaClass}`}>
+                                  {row.status === 'BASELINE_REF'
+                                    ? 'Watch ref'
+                                    : `${fmtInrSigned(row.pnl_per_lot_inr)} / lot`}
+                                </div>
+                              </td>
 
-                      <td className="nr-col-action">
-                        <button
-                          type="button"
-                          className={`nr-buy-btn ${canBuy ? 'nr-buy-btn--ready' : ''}`}
-                          disabled={!canBuy}
-                          title={canBuy ? `Open manual BUY ticket for ${row.symbol}` : disabledHint}
-                          aria-label={canBuy ? `Buy ${row.display_contract}` : `Buy disabled for ${row.display_contract}`}
-                          onClick={() => handleBuy(row)}
-                        >
-                          Buy
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                              <td className="nr-num nr-col-sl" data-label="SL / Target">
+                                <div className="nr-sl-line">
+                                  <span className="nr-neg">{fmtPrice(row.stop_loss)}</span>
+                                  <span className="nr-flat"> / </span>
+                                  <span className="nr-pos">{fmtPrice(row.target)}</span>
+                                </div>
+                                <div className="nr-sub">Lot {row.lot_size}</div>
+                              </td>
+
+                              <td className="nr-col-status">
+                                <span className={st.className}>{st.label}</span>
+                              </td>
+
+                              <td className="nr-col-action">
+                                <button
+                                  type="button"
+                                  className={`nr-buy-btn ${canBuy ? 'nr-buy-btn--ready' : ''}`}
+                                  disabled={!canBuy}
+                                  title={canBuy ? `Open manual BUY ticket for ${row.symbol}` : disabledHint}
+                                  aria-label={canBuy ? `Buy ${row.display_contract}` : `Buy disabled for ${row.display_contract}`}
+                                  onClick={() => handleBuy(row)}
+                                >
+                                  Buy
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
 
@@ -408,7 +570,7 @@ export function NiftyRegimeSettingsPanel() {
     <PanelCard>
       <PanelSectionHeading
         title="Nifty Signals"
-        description="Single-table option-buying signals (BUY CE / BUY PE, 2:1 R:R) with multi-day history and manual Sterling order ticket handoff."
+        description="Single-table option-buying signals (BUY CE / BUY PE, 2:1 R:R) with date-grouped history, Today shortcut, backward/forward date navigation, and manual Sterling order ticket handoff."
       />
       <NiftyRegimeBoard />
       <ConfigNote>
