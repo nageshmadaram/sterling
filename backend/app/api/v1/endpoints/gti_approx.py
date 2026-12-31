@@ -33,6 +33,13 @@ def expected_slots(start, end, cutoff, interval):
     return expected
 
 
+def history_end(slots, interval):
+    # Kite can omit the final candle if "to" equals its opening timestamp.
+    # Stay inside the last confirmed bar. parse() still requires every slot.
+    end = max(slots) + timedelta(minutes=interval, seconds=-1)
+    return end.strftime("%Y-%m-%d %H:%M:%S")
+
+
 def parse(payload, expected):
     result={}
     if not isinstance(payload,dict) or not isinstance(payload.get("candles"),list):
@@ -98,7 +105,7 @@ async def signals(response: Response, session_date: date,
         future=int(meta.get("instrument_token",0))
         if future<=0 or meta.get("instrument_type")!="FUT" or future==spot:
             raise ValueError("Futures metadata unavailable")
-        args=(f"{interval}minute",start.isoformat()+" 09:15:00",max(slots).strftime("%Y-%m-%d %H:%M:%S"))
+        args=(f"{interval}minute",start.isoformat()+" 09:15:00",history_end(slots,interval))
         spot_rows=parse(await scanner_reads.history(client, spot,*args),slots)
         vol_rows=parse(await scanner_reads.history(client, future,*args),slots)
         bars=[Bar(t,*spot_rows[t][:4],vol_rows[t][4]) for t in sorted(slots)]
