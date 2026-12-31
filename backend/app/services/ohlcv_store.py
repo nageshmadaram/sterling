@@ -75,9 +75,14 @@ def upsert_candles(symbol: str, resolution: str, candles: List[Dict]) -> int:
     try:
         conn = _get_connection()
         conn.executemany(
-            "INSERT OR REPLACE INTO ohlcv "
+            "INSERT INTO ohlcv "
             "(symbol, resolution, time, open, high, low, close, volume) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(symbol, resolution, time) DO UPDATE SET "
+            "open=excluded.open, high=excluded.high, low=excluded.low, "
+            "close=excluded.close, volume=excluded.volume "
+            "WHERE (open,high,low,close,volume) IS NOT "
+            "(excluded.open,excluded.high,excluded.low,excluded.close,excluded.volume)",
             [
                 (
                     symbol.upper(), resolution,

@@ -5019,12 +5019,10 @@ async def _hydrate_missing_candles(
                                     "volume": float(row[5]) if len(row) > 5 else 0.0,
                                 })
                             if parsed_candles:
-                                ohlcv_store.upsert_candles(canon_sym, resolution, parsed_candles)
-                                if canon_sym != sym:
-                                    ohlcv_store.upsert_candles(sym, resolution, parsed_candles)
+                                from app.core.async_work import run_blocking
                                 alias = INDEX_ALIASES.get(canon_sym.upper()) or INDEX_ALIASES.get(sym.upper())
-                                if alias and alias != canon_sym.upper():
-                                    ohlcv_store.upsert_candles(alias, resolution, parsed_candles)
+                                for name in dict.fromkeys(x.upper() for x in (canon_sym, sym, alias) if x):
+                                    await run_blocking(ohlcv_store.upsert_candles, name, resolution, parsed_candles)
                                 log.info("Hydrated %d historical candles for %s (%s to %s)", len(parsed_candles), canon_sym, from_str, to_str)
                         cur_start = cur_end + 1
                         await asyncio.sleep(0.40)
