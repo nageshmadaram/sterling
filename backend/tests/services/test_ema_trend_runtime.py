@@ -68,6 +68,8 @@ def test_tape_does_not_renumber_and_records_every_restatement():
     tape=scanner.anchored_tape("alice","NSE:INFY:ultra_scalping:signal",[fixed])
     assert [b for b in tape if b.open_ms==fixed.open_ms][0].close==100.5
     doc=scanner.repo.get("alice","tape","NSE:INFY:ultra_scalping:signal")
+    scanner.anchored_tape("alice", "NSE:INFY:ultra_scalping:signal", [fixed])
+    assert scanner.repo.get("alice","tape","NSE:INFY:ultra_scalping:signal") == doc
     assert doc["restatements"][-1]["open_ms"]==fixed.open_ms
     assert doc["restatements"][-1]["before"]["close"]==100 and doc["restatements"][-1]["after"]["close"]==100.5
 

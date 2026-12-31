@@ -210,10 +210,15 @@ def anchored_tape(uid: str, key: str, bars: list[Bar], instrument_meta: dict|Non
     result = sorted(current.values(), key=lambda b: b.open_ms)
     if tick_changes is not None:
         tick_changes.extend(changes)
-    repo.put(uid, "tape", key, {"anchor": result[0].open_ms, "tick_changes": changes,
+    tape = {"anchor": result[0].open_ms, "tick_changes": changes,
              "instrument":instrument_meta or (old or {}).get("instrument"),
              "restatements": (restatements if old else [])[-200:],
-             "bars": [b.model_dump(mode="json") for b in result]}, old["revision"] if old else 0)
+             "bars": [b.model_dump(mode="json") for b in result]}
+    from .provenance import source_identity
+    if (old and old.get("provenance", {}).get("projection_source") == source_identity()
+            and all(k in old and old[k] == v for k, v in tape.items())):
+        return result
+    repo.put(uid, "tape", key, tape, old["revision"] if old else 0)
     return result
 
 
