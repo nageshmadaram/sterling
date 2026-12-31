@@ -402,3 +402,10 @@ def test_linking_a_first_chat_retires_the_stale_backlog_but_keeps_recent_alerts(
     assert [e.event_id for e in outbox.due("u1", now_ms=now)] == [fresh]
     assert [e.event_id for e in outbox.due("u2", now_ms=now)] == [other]
     assert old not in [e.event_id for e in outbox.due("u1", now_ms=now)]
+
+
+def test_idle_poll_does_not_contend_with_active_writer(lifecycle_db):
+    outbox.due('idle')
+    with db._conn() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert outbox.due('idle') == []

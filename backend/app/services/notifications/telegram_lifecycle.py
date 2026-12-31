@@ -387,14 +387,15 @@ def due(
     with _fast_conn(_DRAIN_TIMEOUT_S) as conn:
         # A CRITICAL that ages out undelivered must be loud, never silent. The
         # notification router keeps its own copy until a human acknowledges it.
-        lost = conn.execute(
+        expired, lost = conn.execute(
             f"""
-            SELECT COUNT(*) FROM {_TABLE}
+            SELECT COUNT(*), SUM(CASE WHEN severity IN ('CRITICAL', 'ERROR')
+                AND delivered_json IN ('', '[]') THEN 1 ELSE 0 END)
+            FROM {_TABLE}
             WHERE uid = ? AND completed = 0 AND created_at_ms < ?
-              AND severity IN ('CRITICAL', 'ERROR') AND delivered_json IN ('', '[]')
             """,
             (str(uid), now - _MAX_AGE_MS),
-        ).fetchone()[0]
+        ).fetchone()
         if lost:
             log.error(
                 "Telegram: %s CRITICAL alert(s) for %s expired with no Telegram delivery; "
@@ -402,18 +403,19 @@ def due(
                 lost, uid,
             )
         # An alert this old is history, not news; stop retrying it forever.
-        conn.execute(
-            f"""
-            UPDATE {_TABLE}
-            SET completed = 1, next_attempt_ms = 0, last_error = 'expired undelivered'
-            WHERE uid = ? AND completed = 0 AND created_at_ms < ?
-            """,
-            (str(uid), now - _MAX_AGE_MS),
-        )
+        if expired:
+            conn.execute(
+                f"""
+                UPDATE {_TABLE}
+                SET completed = 1, next_attempt_ms = 0, last_error = 'expired undelivered'
+                WHERE uid = ? AND completed = 0 AND created_at_ms < ?
+                """,
+                (str(uid), now - _MAX_AGE_MS),
+            )
         rows = conn.execute(
             f"""
             SELECT * FROM {_TABLE}
-            WHERE uid = ? AND completed = 0 AND next_attempt_ms <= ?
+            WHERE uid = ? AND completed = 0 AND created_at_ms >= ? AND next_attempt_ms <= ?
               AND (? IS NULL OR event_id = ?)
             ORDER BY CASE
                 WHEN severity IN ('CRITICAL', 'ERROR') THEN 0
@@ -422,7 +424,7 @@ def due(
             END, created_at_ms ASC
             LIMIT ?
             """,
-            (str(uid), now, event_id, event_id, max(1, min(int(limit), 200))),
+            (str(uid), now - _MAX_AGE_MS, now, event_id, event_id, max(1, min(int(limit), 200))),
         ).fetchall()
     return [_event(row) for row in rows]
 

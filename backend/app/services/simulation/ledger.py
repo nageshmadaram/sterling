@@ -240,6 +240,10 @@ class SimLedger:
     def ensure_account(self, owner: str, *, capital: float = DEFAULT_CAPITAL) -> dict:
         o = self._owner(owner)
         with self._cx() as c:
+            # Status and margin polling should not compete with fills for the WAL writer.
+            existing = c.execute("SELECT * FROM sim_accounts WHERE owner=?", (o,)).fetchone()
+            if existing is not None:
+                return dict(existing)
             c.execute("INSERT OR IGNORE INTO sim_accounts(owner, capital, cash, created_ms, updated_ms) "
                       "VALUES(?,?,?,?,?)", (o, float(capital), float(capital), now_ms(), now_ms()))
             return dict(c.execute("SELECT * FROM sim_accounts WHERE owner=?", (o,)).fetchone())

@@ -1138,3 +1138,16 @@ def test_setup_batch_preserves_session_order_and_rolls_back_on_error():
     with pytest.raises(TypeError):
         repo.save_signal_batch("alice", [rows[0], ("broken", None)])
     assert repo.get("alice","signal","new")["revision"] == 1
+
+
+def test_repeated_projection_can_run_with_another_writer():
+    value = dict(mode="swing", close_ms=4000, scan_asof_ms=5000)
+    repo.save_signal_batch("alice", [("same", value)])
+    repo.save_signal_batch("alice", [("same", value)])
+    prior = repo.get("alice", "signal", "same")
+    with db._conn() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        repo.save_signal_batch("alice", [("same", dict(value, scan_asof_ms=6000))])
+    assert repo.get("alice", "signal", "same") == prior
+    repo.save_signal_batch("alice", [("same", dict(value, status="expired"))])
+    assert repo.get("alice", "signal", "same")["status"] == "expired"
