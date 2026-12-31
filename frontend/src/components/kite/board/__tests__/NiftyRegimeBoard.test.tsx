@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mockGet = vi.fn();
@@ -176,6 +176,7 @@ const MOCK_LIVE_FEED = {
   ...MOCK_ARCHIVE_FEED,
   source: 'live_kite',
   market_open: true,
+  as_of: '2027-01-01T10:15:00+05:30',
   total_signals: 1,
   active_count: 1,
   closed_count: 0,
@@ -235,8 +236,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('NiftyRegimeBoard (single-table Nifty Signals)', () => {
-  it('renders a single signal table with no sub-tabs, bracketed deltas, and disabled Buy on historical rows', async () => {
+describe('NiftyRegimeBoard (date-grouped Nifty Signals)', () => {
+  it('groups signals by date in All mode with trigger times, bracketed deltas, and disabled historical Buy', async () => {
     renderBoard();
 
     expect(await screen.findByText('NIFTY 24200 CE')).toBeTruthy();
@@ -244,8 +245,19 @@ describe('NiftyRegimeBoard (single-table Nifty Signals)', () => {
     expect(screen.getByText('ARCHIVE REPLAY')).toBeTruthy();
     expect(screen.getByText('Market Closed')).toBeTruthy();
 
-    // No multi-tab clutter
+    // No multi-tab clutter and no Today button when today is not in sessions
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+
+    // All mode groups signals under distinct date headings
+    expect(screen.getByRole('button', { name: '30 Dec 2026' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '27 Aug 2026' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '25 Aug 2026' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '24 Aug 2026' })).toBeTruthy();
+
+    // Trigger timestamps shown clearly inside each group
+    expect(screen.getByText('Triggered 14:30 IST')).toBeTruthy();
+    expect(screen.getByText('Triggered 09:45 IST')).toBeTruthy();
 
     // Bracketed signed deltas directly next to current price
     expect(screen.getByText('(+40.90)')).toBeTruthy();
@@ -260,24 +272,52 @@ describe('NiftyRegimeBoard (single-table Nifty Signals)', () => {
       expect(btn.disabled).toBe(true);
     }
 
-    // PDF rules remain collapsed by default in footer
     expect(screen.getByText('Signal rules (PDF logic)')).toBeTruthy();
   });
 
-  it('filters signals when clicking a session date chip', async () => {
+  it('steps backward and forward between dates and returns to All', async () => {
     renderBoard();
     await screen.findByText('NIFTY 24200 CE');
 
-    fireEvent.click(screen.getByRole('button', { name: '24 Aug' }));
+    const prevBtn = screen.getByRole('button', { name: 'Previous date' }) as HTMLButtonElement;
+    const nextBtn = screen.getByRole('button', { name: 'Next date' }) as HTMLButtonElement;
+    expect(nextBtn.disabled).toBe(true);
+
+    // Step from All -> newest date (2026-12-30)
+    fireEvent.click(prevBtn);
     await waitFor(() =>
       expect(mockGet).toHaveBeenCalledWith(
-        '/api/v1/nifty-regime/signals?session_date=2026-08-24',
+        '/api/v1/nifty-regime/signals?session_date=2026-12-30',
         expect.any(Object),
       ),
     );
+    expect(nextBtn.disabled).toBe(true);
+
+    // Step older -> 2026-08-27
+    fireEvent.click(prevBtn);
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenCalledWith(
+        '/api/v1/nifty-regime/signals?session_date=2026-08-27',
+        expect.any(Object),
+      ),
+    );
+    expect(nextBtn.disabled).toBe(false);
+
+    // Step forward -> 2026-12-30 (served immediately from cache)
+    const stepper = screen.getByRole('group', { name: 'Navigate dates' });
+    fireEvent.click(nextBtn);
+    expect(await within(stepper).findByText('30 Dec 2026')).toBeTruthy();
+    expect(nextBtn.disabled).toBe(true);
+
+    // Return to All (served immediately from cache, date group buttons return)
+    const allBtn = screen.getByRole('button', { name: 'All' });
+    fireEvent.click(allBtn);
+    expect(allBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(await within(stepper).findByText('All dates (4)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '24 Aug 2026' })).toBeTruthy();
   });
 
-  it('opens Sterling manual order ticket when clicking Buy on an eligible live ACTIVE row', async () => {
+  it('shows Today shortcut/label and opens Sterling manual order ticket for eligible live ACTIVE row', async () => {
     mockGet.mockImplementation((url: string) => {
       if (url === '/api/v1/kite/status') {
         return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
@@ -290,9 +330,20 @@ describe('NiftyRegimeBoard (single-table Nifty Signals)', () => {
 
     renderBoard();
     expect(await screen.findByText('LIVE KITE')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy();
+    expect(screen.getByText('Today · 1 Jan 2027')).toBeTruthy();
     expect(screen.getByText('(+22.50)')).toBeTruthy();
 
-    const buyBtn = screen.getByRole('button', { name: 'Buy NIFTY 25100 CE' }) as HTMLButtonElement;
+    // Selecting Today shows "Today" in the stepper label
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenCalledWith(
+        '/api/v1/nifty-regime/signals?session_date=2027-01-01&account_id=acct-live-1',
+        expect.any(Object),
+      ),
+    );
+
+    const buyBtn = (await screen.findByRole('button', { name: 'Buy NIFTY 25100 CE' })) as HTMLButtonElement;
     expect(buyBtn.disabled).toBe(false);
     fireEvent.click(buyBtn);
 
