@@ -53,7 +53,7 @@ def test_2025_diwali_regular_closures_do_not_become_weekday_sessions():
     (date(2023, 12, 29), "NSE"),
     (date(2024, 10, 31), "NSE"),
     (date(2025, 2, 1), "BSE"),
-    (date(2027, 1, 1), "NSE"),
+    (date(2028, 1, 1), "NSE"),
 ])
 def test_unverified_year_exchange_and_precoverage_date_remain_unknown(day, exchange):
     with pytest.raises(CalendarUnavailable):

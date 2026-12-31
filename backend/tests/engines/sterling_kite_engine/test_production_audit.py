@@ -37,7 +37,7 @@ def test_effective_dates_holidays_unknown_and_naive():
     assert mh.is_market_open(dt('2026-08-03','15:30'))
     assert not mh.is_market_open(dt('2026-09-14'))
     assert not mh.is_market_open(dt('2026-09-05'))
-    assert mh.session_phase(dt('2027-01-04')) == 'calendar_unknown'
+    assert mh.session_phase(dt('2028-01-04')) == 'calendar_unknown'
     with pytest.raises(ValueError): mh.is_market_open(datetime(2026,9,7,10))
     assert mh.session_phase(dt().astimezone(ZoneInfo('UTC'))) == 'continuous'
 

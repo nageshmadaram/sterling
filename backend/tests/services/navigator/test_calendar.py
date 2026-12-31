@@ -13,7 +13,7 @@ class TestCoverageAndFailClosed:
 
     def test_uncovered_year_raises_calendar_unknown(self):
         with pytest.raises(calendar.CalendarUnknownError):
-            calendar.is_trading_day(date(2027, 1, 4))
+            calendar.is_trading_day(date(2028, 1, 4))
 
     def test_uncovered_past_year_also_raises(self):
         with pytest.raises(calendar.CalendarUnknownError):

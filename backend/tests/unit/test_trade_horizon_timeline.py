@@ -94,7 +94,7 @@ def test_counting_from_a_non_session_is_refused():
 
 def test_unverified_year_fails_closed():
     with pytest.raises(CalendarUnavailable) as exc:
-        is_trading_session(date(2027, 1, 4))
+        is_trading_session(date(2028, 1, 4))
     assert TIMELINE_CALENDAR_UNKNOWN in str(exc.value)
 
 
@@ -106,7 +106,8 @@ def test_unsupported_exchange_fails_closed():
 def test_a_swing_horizon_that_leaves_the_verified_calendar_cannot_be_planned():
     """Late December + 15 sessions runs past the verified holiday list."""
     assert can_plan_horizon(FRI, 15) is True
-    assert can_plan_horizon(date(2026, 12, 28), 15) is False
+    assert can_plan_horizon(date(2026, 12, 28), 15) is True
+    assert can_plan_horizon(date(2027, 12, 28), 15) is False
 
 
 # ── clock-based plans ─────────────────────────────────────────────────────
@@ -222,7 +223,7 @@ def test_session_entry_on_a_non_session_is_refused():
 
 def test_swing_entry_that_outruns_the_verified_calendar_is_refused():
     with pytest.raises(HorizonUnavailable) as exc:
-        _plan(HorizonMode.SWING, ist(date(2026, 12, 28), 11, 0))
+        _plan(HorizonMode.SWING, ist(date(2027, 12, 28), 11, 0))
     assert TIMELINE_CALENDAR_UNKNOWN in str(exc.value)
 
 
@@ -255,7 +256,7 @@ def test_session_timeline_states_in_order():
 def test_uncomputable_state_is_unknown_and_forces_an_exit():
     """An UNKNOWN horizon is never a reason to keep carrying risk."""
     plan = _plan(HorizonMode.SWING, ist(FRI, 11, 15))
-    beyond_calendar = datetime(2027, 3, 1, 11, 0, tzinfo=IST)
+    beyond_calendar = datetime(2028, 3, 1, 11, 0, tzinfo=IST)
     assert plan.state(beyond_calendar) is TimelineState.UNKNOWN
     assert plan.hard_exit_due(beyond_calendar) is True
 
@@ -388,8 +389,8 @@ def test_the_two_holiday_lists_agree_on_2026():
     from app.services.kite_engine.market_hours import _HOLIDAYS, VERIFIED_YEARS
     from app.services.navigator.calendar import _NSE_HOLIDAYS_2026, COVERED_YEARS
 
-    assert _HOLIDAYS == _NSE_HOLIDAYS_2026
+    assert {d for d in _HOLIDAYS if d.year == 2026} == _NSE_HOLIDAYS_2026
     # market_hours is the narrower, circular-sourced list; the horizon engine
     # uses it deliberately. Widening it must be a conscious act.
-    assert VERIFIED_YEARS == {2026}
+    assert VERIFIED_YEARS == {2026, 2027}
     assert VERIFIED_YEARS <= COVERED_YEARS

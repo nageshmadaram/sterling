@@ -737,11 +737,16 @@ def test_a_scalp_is_squared_off_at_1515(env):
 
 # ================================ management does not depend on the entry calendar
 #
-# The verified holiday list ends with 2026. From the first 2027 session the entry
-# calendar cannot answer, and that must refuse NEW entries - never leave an open
-# position without its stop ratchet, time exit or re-arm.
+@pytest.fixture
+def historical_calendar_boundary(monkeypatch):
+    """Replay the original unverified-year scenario after calendar updates."""
+    from app.services.kite_engine import market_hours
+    from app.services.navigator import calendar
+    monkeypatch.setattr(market_hours, "VERIFIED_YEARS", frozenset({2026}))
+    monkeypatch.setattr(calendar, "COVERED_YEARS", frozenset({2025, 2026}))
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_a_position_held_over_year_end_is_still_decided_on_in_an_unverified_year():
     pos = _swing_position(entry_day="2026-12-28", rules={
         **_swing_position().rules, "hold_days": 5})
@@ -755,6 +760,7 @@ def test_a_position_held_over_year_end_is_still_decided_on_in_an_unverified_year
     assert horizon.reason == "HOLDING_HORIZON_EXPIRED"
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_an_unlisted_holiday_does_not_make_the_end_of_day_pass_look_missed():
     # Monday 4 Jan 2027 might be a holiday the list does not know. Friday's pass ran;
     # Tuesday at the open must not run the end-of-day rules on an intraday mark.
@@ -767,6 +773,7 @@ def test_an_unlisted_holiday_does_not_make_the_end_of_day_pass_look_missed():
         "HOLDING_HORIZON_EXPIRED")
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_the_management_session_falls_back_to_weekday_hours_only_where_the_calendar_is_unknown():
     from app.services.kite_engine import market_hours as mh
 
@@ -784,6 +791,7 @@ def test_the_management_session_falls_back_to_weekday_hours_only_where_the_calen
                                        exchange="MCX") == "calendar_unknown"
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_entries_stay_refused_in_an_unverified_year():
     from app.services.kite_engine import market_hours as mh
 
@@ -793,6 +801,7 @@ def test_entries_stay_refused_in_an_unverified_year():
     assert mh.entry_block_reason(now) == "session_calendar_unknown"
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_the_calendar_runway_counts_down_to_the_end_of_the_last_verified_year():
     from app.services.kite_engine import market_hours as mh
 
@@ -801,6 +810,7 @@ def test_the_calendar_runway_counts_down_to_the_end_of_the_last_verified_year():
     assert mh.calendar_runway_days(date(2027, 1, 4)) == -4
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_open_positions_are_managed_across_the_year_end_and_the_operator_is_told(env):
     from app.services import snapback_live_exits
 
@@ -828,6 +838,7 @@ def test_open_positions_are_managed_across_the_year_end_and_the_operator_is_told
     assert ("PROTECTION LOST", "CRITICAL") in alerts
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_a_premium_stop_exits_a_position_in_an_unverified_year(env):
     pos = _open(env)
     env.clock = _at("2027-01-04", "10:00")
@@ -839,6 +850,7 @@ def test_a_premium_stop_exits_a_position_in_an_unverified_year(env):
     assert closed.status == "CLOSED" and closed.exit_reason == "PREMIUM_STOP"
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_positions_are_not_managed_on_a_weekend_of_an_unverified_year(env):
     pos = _open(env)
     env.clock = _at("2027-01-02", "11:00")                      # Saturday
@@ -849,6 +861,7 @@ def test_positions_are_not_managed_on_a_weekend_of_an_unverified_year(env):
     assert _get(env, pos).status == "OPEN"
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_the_dispatcher_warns_daily_once_the_verified_calendar_is_about_to_run_out(env):
     from app.services import snapback_live_wiring
 
@@ -964,6 +977,7 @@ def test_the_executors_first_stop_attempt_records_a_failure_without_halting_entr
     assert live_safety.kill_switch_state()["enabled"] is True      # the authoritative attempt halts
 
 
+@pytest.mark.usefixtures("historical_calendar_boundary")
 def test_a_whole_dispatcher_cycle_in_an_unverified_year_manages_but_originates_nothing(env):
     pos = _open(env)
     env.clock = _at("2027-01-04", "10:00")

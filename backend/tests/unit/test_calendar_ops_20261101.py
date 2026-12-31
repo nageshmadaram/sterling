@@ -17,7 +17,7 @@ def at(y, m, d, hh, mm=0):
     return datetime(y, m, d, hh, mm, tzinfo=IST)
 
 
-# ── M16: one holiday table, 2027 fails closed until an operator loads it ──────
+# ── M16: one holiday table, 2028 fails closed until an operator loads it ──────
 
 def test_every_calendar_reads_the_one_table():
     from app.engines.gamma_move import selection
@@ -32,17 +32,17 @@ def test_every_calendar_reads_the_one_table():
     assert selection.is_trading_day(date(2025, 2, 26)) is True
 
 
-def test_2027_is_pending_and_fails_closed_for_entries_not_for_exits():
+def test_2028_is_pending_and_fails_closed_for_entries_not_for_exits():
     # Not loaded until an operator copies the NSE circular (TODO in exchange_calendar).
-    assert 2027 not in cal.HOLIDAYS_BY_YEAR
-    assert 2027 in cal.PENDING_YEARS
-    assert "2027" in mh.pending_calendar_note()
-    monday = at(2027, 1, 4, 10, 30)
+    assert 2028 not in cal.HOLIDAYS_BY_YEAR
+    assert 2028 in cal.PENDING_YEARS
+    assert "2028" in mh.pending_calendar_note()
+    monday = at(2028, 1, 3, 10, 30)
     assert mh.session_phase(monday) == mh.PHASE_CALENDAR_UNKNOWN
     assert mh.entry_block_reason(monday) == "session_calendar_unknown"
     assert mh.is_management_session(monday) is True
     with pytest.raises(LookupError):
-        mh.is_trading_day(date(2027, 1, 4))
+        mh.is_trading_day(date(2028, 1, 3))
 
 
 def test_runway_alert_says_what_is_and_is_not_blocked(monkeypatch):
@@ -54,11 +54,11 @@ def test_runway_alert_says_what_is_and_is_not_blocked(monkeypatch):
     dispatcher = snapback_dispatcher.SnapbackDispatcher.__new__(
         snapback_dispatcher.SnapbackDispatcher)
     dispatcher._runway_alerted = ""
-    dispatcher.now = lambda: at(2026, 11, 1, 1, 0)
+    dispatcher.now = lambda: at(2027, 11, 1, 1, 0)
     dispatcher._warn_calendar_runway()
     assert sent, "runway alert expected inside 60 days"
     text = sent[0]
-    assert "NOT blocked yet" in text and "1 Jan 2027" in text
+    assert "NOT blocked yet" in text and "1 Jan 2028" in text
     assert "exits" in text
 
 
@@ -324,3 +324,11 @@ def test_empty_timeout_errors_are_described():
     text = describe_fetch_error(httpx.ReadTimeout(""), 10.0)
     assert text == "ReadTimeout (no message) after timeout 10s"
     assert describe_fetch_error(ValueError("bad"), 10.0) == "ValueError: bad"
+
+
+def test_verified_2027_shared_regular_sessions():
+    assert len(cal.HOLIDAYS_BY_YEAR[2027]) == 10
+    for venue in ("NFO", "NSE", "BFO", "BSE"):
+        assert mh.session_phase(at(2027, 1, 1, 10, 30), exchange=venue) == "continuous"
+        for day in cal.HOLIDAYS_BY_YEAR[2027]:
+            assert not mh.is_trading_day(day, exchange=venue)

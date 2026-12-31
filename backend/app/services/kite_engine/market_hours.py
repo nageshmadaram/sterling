@@ -10,7 +10,7 @@ position that is open must still be watched, protected and exited, so
 :func:`management_session_phase` answers on weekday hours alone for those dates
 and never invents a holiday. The holiday lists and special sessions live in
 :mod:`app.core.exchange_calendar`, the one table every calendar reads; adding a
-year means adding it there. Until then 2027 and later stay entry-refused.
+year means adding it there. Until then 2028 and later stay entry-refused.
 
 Special sessions (Muhurat): during the published window the exchange is open,
 so :func:`is_market_open` and :func:`is_management_session` say so and open
@@ -33,7 +33,7 @@ from app.core.exchange_calendar import (
 )
 
 _IST = ZoneInfo("Asia/Kolkata")
-POLICY_VERSION = "nse-2026-11-01-v2"
+POLICY_VERSION = "nse-2026-12-31-v3"
 CAS_START = date(2026, 8, 3)
 PREOPEN_START = date(2026, 9, 7)
 

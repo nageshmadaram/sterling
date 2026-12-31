@@ -9,6 +9,7 @@ force-exit or a refused entry on a normal trading day.
 
 Sources
 -------
+2027: NSE CMTR/78111 and FAOP/78112, BSE notice 20261222-8, 22 Dec 2026.
 2026: NSE circulars CMTR/71775 and CMTR/72260 (trading holidays), verified
 2026-09-05. BSE equity and equity-derivative holidays are the same dates.
 2025: two secondary aggregators that agreed exactly (cleartax, groww), fetched
@@ -72,21 +73,21 @@ _NSE_HOLIDAYS_2026: Final[frozenset[date]] = frozenset({
 HOLIDAYS_BY_YEAR: Final[Mapping[int, frozenset[date]]] = {
     2025: _NSE_HOLIDAYS_2025,
     2026: _NSE_HOLIDAYS_2026,
-    # TODO(operator): 2027. NSE had not published its 2027 trading-holiday
-    # circular as of 2026-11-01 (the 2026 list came out in December 2025), and
-    # the third-party 2027 lists disagree with each other. Do not guess: add the
-    # dates here from the NSE circular once it is out, then add 2027 to
-    # EXCHANGE_VERIFIED_YEARS and remove it from PENDING_YEARS.
+    # NSE CMTR78111.pdf and FAOP78112.pdf. Oct 29 remains closed
+    # until separate Muhurat timings are published and verified.
+    2027: frozenset(date(2027, month, day) for month, day in (
+        (1, 26), (3, 10), (3, 22), (3, 26), (4, 14), (4, 15),
+        (4, 19), (5, 17), (6, 16), (10, 29),
+    )),
 }
 
 #: Years whose list was checked against the exchange's own circular. Only these
 #: answer the session policy; any other year is "calendar unknown" for entries.
-EXCHANGE_VERIFIED_YEARS: Final[frozenset[int]] = frozenset({2026})
+EXCHANGE_VERIFIED_YEARS: Final[frozenset[int]] = frozenset({2026, 2027})
 
 #: Years an operator still has to load, and why. Reported by the runway alert.
 PENDING_YEARS: Final[Mapping[int, str]] = {
-    2027: "NSE 2027 trading-holiday circular not yet published or verified "
-          "(expected December 2026); entries stop on 1 Jan 2027 until it is added",
+    2028: "NSE 2028 calendar not verified. Entries stop on 1 Jan 2028 until it is added",
 }
 
 

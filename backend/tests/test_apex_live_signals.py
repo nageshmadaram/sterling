@@ -558,11 +558,11 @@ def test_previous_trading_dates_skip_holiday_and_do_not_invent_unknown_calendar(
     # Thanksgiving is a regular Indian trading day; Nov 24 is the verified holiday.
     assert scanner._previous_history_days(date(2026,11,26))==[
         date(2026,11,25),date(2026,11,23),date(2026,11,20),date(2026,11,19),date(2026,11,18)]
-    monkeypatch.setattr(scanner,"_now",lambda:datetime(2027,1,5,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2028,1,5,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
     monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="a",connected=False,is_paper=False))
     catalog=scanner.history_sessions("u")
     assert catalog["calendar_state"]=="INCOMPLETE"
-    assert catalog["sessions"]==[{"session_date":"2027-01-05","total":0,"coverage_state":"UNKNOWN"}]
+    assert catalog["sessions"]==[{"session_date":"2028-01-05","total":0,"coverage_state":"UNKNOWN"}]
     assert scanner.recent_history("u")["signals"]==[]
     assert not (tmp_path/"data/apex-signals.sqlite3").exists()
 
