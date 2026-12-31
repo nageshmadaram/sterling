@@ -121,6 +121,7 @@ type SignalPayload = {
     stand_aside_advised: boolean;
   };
   active_playbook_id: string;
+  playbook_override_applied?: boolean;
   active_playbook: PlaybookView;
   playbooks: PlaybookView[];
   pricing_summary: {
@@ -255,7 +256,15 @@ const EMPTY_SCENARIO: ScenarioState = {
 };
 
 const fmt = (n: number | null | undefined, digits = 2) => (n == null || !Number.isFinite(n) ? '—' : n.toFixed(digits));
-const fmtInr = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? 'Unbounded' : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`);
+const fmtInr = (n: number | null | undefined) => {
+  if (n == null || !Number.isFinite(n)) return 'Unbounded';
+  const sign = n < 0 ? '−' : '';
+  return `${sign}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+};
+
+function compactLegLabel(leg: LegView): string {
+  return `${leg.action} ${Math.round(leg.strike)}${leg.side}`;
+}
 
 function buildSignalQuery(s: ScenarioState, playbookId: string): string {
   const qs = new URLSearchParams();
@@ -302,8 +311,8 @@ function PayoffSparkline({ curve, forward }: { curve: CurvePoint[]; forward: num
   return (
     <svg className="nr-payoff-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Payoff profile">
       <line x1={pad} y1={zeroY} x2={width - pad} y2={zeroY} stroke="currentColor" strokeOpacity="0.3" strokeDasharray="3 3" />
-      <line x1={fwdX} y1={pad} x2={fwdX} y2={height - pad} stroke="#38bdf8" strokeOpacity="0.55" strokeDasharray="2 2" />
-      <polyline fill="none" stroke="#22c55e" strokeWidth="2" points={points} />
+      <line x1={fwdX} y1={pad} x2={fwdX} y2={height - pad} stroke="var(--k-brand, #0369a1)" strokeOpacity="0.65" strokeDasharray="2 2" />
+      <polyline fill="none" stroke="var(--k-green, #15803d)" strokeWidth="2.2" points={points} />
     </svg>
   );
 }
@@ -418,26 +427,26 @@ export function NiftyRegimeBoard() {
   return (
     <section className="nifty-regime-board" aria-label="Nifty 50 Options Regime Strategy desk">
       <header className="nr-header">
-        <div>
-          <div className="nr-title-row">
-            <span className="nr-title">Nifty 50 Options Regime</span>
-            <span className="nr-badge nr-badge--readonly">Read-Only</span>
-            <span className="nr-badge">
-              {sig?.scenario_mode === 'SCENARIO_OVERRIDE' ? 'Scenario' : '30 Dec 2026 Baseline'}
-            </span>
-          </div>
-          <div className="nr-muted">
-            Black-76 pricing · 4 playbooks · 20-concept field guide · STERLING_SIGNAL/v1
-          </div>
+        <div className="nr-header-top">
+          <span className="nr-title">Nifty 50 Options Regime</span>
+          <button
+            type="button"
+            className="nr-btn"
+            disabled={signalQuery.isFetching}
+            onClick={() => void signalQuery.refetch()}
+          >
+            Refresh
+          </button>
         </div>
-        <button
-          type="button"
-          className="nr-btn"
-          disabled={signalQuery.isFetching}
-          onClick={() => void signalQuery.refetch()}
-        >
-          Refresh
-        </button>
+        <div className="nr-title-row">
+          <span className="nr-badge nr-badge--readonly">Read-Only</span>
+          <span className="nr-badge">
+            {sig?.scenario_mode === 'SCENARIO_OVERRIDE' ? 'Scenario' : '30 Dec 2026 Baseline'}
+          </span>
+        </div>
+        <div className="nr-muted">
+          Black-76 pricing · 4 playbooks · 20-concept guide · STERLING_SIGNAL/v1
+        </div>
       </header>
 
       <div className="nr-subtabs" role="tablist" aria-label="Nifty Regime views">
@@ -445,13 +454,13 @@ export function NiftyRegimeBoard() {
           Signal
         </button>
         <button type="button" role="tab" className="nr-subtab" aria-selected={tab === 'playbooks'} onClick={() => setTab('playbooks')}>
-          Playbooks (4)
+          Playbooks
         </button>
         <button type="button" role="tab" className="nr-subtab" aria-selected={tab === 'pricing'} onClick={() => setTab('pricing')}>
           Black-76
         </button>
         <button type="button" role="tab" className="nr-subtab" aria-selected={tab === 'guide'} onClick={() => setTab('guide')}>
-          Guide (20)
+          Guide
         </button>
       </div>
 
@@ -464,14 +473,24 @@ export function NiftyRegimeBoard() {
             </div>
           )}
 
-          {sig && (
+          {sig && (() => {
+            const isOverride = sig.active_playbook_id !== sig.regime.recommended_playbook_id || sig.playbook_override_applied === true;
+            const recPb = sig.playbooks.find((p) => p.id === sig.regime.recommended_playbook_id);
+            const recCode = recPb?.code ?? sig.regime.recommended_playbook_id.slice(0, 3);
+            return (
             <>
               <div className="nr-card">
                 <div className="nr-hero">
                   <div>
-                    <div className="nr-muted">Active Regime · {sig.active_playbook.code}</div>
+                    <div className="nr-muted">
+                      Market Regime · {recCode} Recommended
+                    </div>
                     <div className="nr-regime-code">{sig.regime.code.replaceAll('_', ' ')}</div>
-                    <div className="nr-muted">{sig.active_playbook.name} — {sig.active_playbook.structure_name}</div>
+                    <div className="nr-muted">
+                      {isOverride
+                        ? `Recommended: ${recPb?.name ?? recCode}`
+                        : `${sig.active_playbook.name} — ${sig.active_playbook.structure_name}`}
+                    </div>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                     <span className={regimeBadgeClass}>
@@ -480,6 +499,24 @@ export function NiftyRegimeBoard() {
                     <span className="nr-muted">Lot {sig.market.lot_size} × {sig.market.lots}</span>
                   </div>
                 </div>
+
+                {isOverride && (
+                  <div className="nr-override-banner" role="status">
+                    <span>
+                      <strong>Previewing {sig.active_playbook.code}</strong> ({sig.active_playbook.name}) — market regime favors <strong>{recCode}</strong>.
+                    </span>
+                    <button
+                      type="button"
+                      className="nr-btn nr-btn--primary"
+                      onClick={() => {
+                        setSelectedPlaybook('');
+                        applyScenario(scenario, '');
+                      }}
+                    >
+                      Use {recCode}
+                    </button>
+                  </div>
+                )}
 
                 <div className="nr-kpi-grid">
                   <div className="nr-kpi">
@@ -525,7 +562,10 @@ export function NiftyRegimeBoard() {
 
               <div className="nr-card">
                 <div className="nr-hero">
-                  <strong>{sig.active_playbook.structure_name}</strong>
+                  <div>
+                    <strong>{sig.active_playbook.structure_name}</strong>
+                    {isOverride && <div className="nr-muted">Previewing {sig.active_playbook.code} · {sig.active_playbook.name}</div>}
+                  </div>
                   <span className="nr-muted">
                     {sig.payoff.is_credit ? 'Net Credit' : 'Net Debit'} {fmt(Math.abs(sig.payoff.net_debit_pts))} pts ({fmtInr(Math.abs(sig.payoff.net_debit_inr))})
                   </span>
@@ -546,12 +586,14 @@ export function NiftyRegimeBoard() {
                     <tbody>
                       {sig.legs.map((leg) => (
                         <tr key={leg.label}>
-                          <td className={leg.action === 'BUY' ? 'nr-buy' : 'nr-sell'}>{leg.label}</td>
+                          <td className={leg.action === 'BUY' ? 'nr-buy' : 'nr-sell'} title={leg.label}>
+                            {compactLegLabel(leg)}
+                          </td>
                           <td>{fmt(leg.dte, 0)}</td>
                           <td>{fmt(leg.sigma_pct, 1)}</td>
                           <td>{fmt(leg.price)}</td>
-                          <td>{fmt(leg.greeks.forward_delta, 3)}</td>
-                          <td>{fmt(leg.greeks.theta_per_day, 2)}</td>
+                          <td>{fmt(leg.greeks.forward_delta, 2)}</td>
+                          <td>{fmt(leg.greeks.theta_per_day, 1)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -660,7 +702,8 @@ export function NiftyRegimeBoard() {
                 <div className="nr-muted">{sig.risk_guardrails.read_only_notice}</div>
               </div>
             </>
-          )}
+            );
+          })()}
         </>
       )}
 
