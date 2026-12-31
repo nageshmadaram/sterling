@@ -9,11 +9,14 @@ database, and never submits or authorizes orders.
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+import logging
 from typing import Any, Literal, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 from app.core.auth import UserContext, get_current_user
 from app.engines.nifty_regime import (
@@ -244,30 +247,54 @@ def _parse_15m_candles(payload: Any) -> list[dict[str, Any]]:
     return out
 
 
-async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime) -> list[dict[str, Any]] | None:
-    """Best-effort authenticated read-only Kite scan across recent sessions.
+async def _fetch_live_kite_signals(
+    user_id: str,
+    account_id: Optional[str],
+    now: datetime,
+) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Best-effort authenticated read-only Kite scan across the last 30 days.
 
     Never places orders, never accesses another tenant's account, and returns
-    ``None`` when live data is unavailable so the UI falls back transparently
-    to the verified historical archive.
+    ``(None, reason)`` when live data is unavailable so the UI falls back
+    transparently to the bundled historical archive.
     """
     from app.services import scanner_reads
     from app.services.exchanges.kite import accounts
 
     acct = accounts.get_active(user_id)
-    if not acct or not acct.connected or acct.is_paper or str(acct.id) != account_id:
-        return None
+    if not acct:
+        return None, "No active Kite account connected."
+    if acct.is_paper:
+        return None, "Simulation account — showing sample archive."
+    if account_id and str(acct.id) != account_id:
+        return None, "Account mismatch — showing sample archive."
+    if not acct.connected:
+        return None, "Kite session disconnected — sign in again for live signals."
+
     client = await accounts.acquire_client(acct)
     spot_token = await client.resolve_token("NIFTY 50", "NSE")
     if not spot_token:
-        return None
-    start_day = (now.date() - timedelta(days=7)).isoformat()
-    end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
-    spot_bars = _parse_15m_candles(await scanner_reads.history(client, spot_token, "15minute", f"{start_day} 09:15:00", end_ts))
-    if len(spot_bars) < 25:
-        return None
+        return None, "Could not resolve NIFTY 50 spot token."
 
-    master = await client.get_pcr_instrument_master("NFO")
+    start_day = (now.date() - timedelta(days=30)).isoformat()
+    end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
+    spot_bars = _parse_15m_candles(
+        await scanner_reads.history(client, spot_token, "15minute", f"{start_day} 09:15:00", end_ts)
+    )
+    if len(spot_bars) < 25:
+        return None, "Insufficient recent NIFTY 50 candles from Kite."
+
+    # Prefer Sterling's warm cached NFO master before requesting a fresh CSV download.
+    master: list[dict[str, Any]] = []
+    try:
+        cached = await client._instruments.load("NFO")
+        if cached:
+            master = cached
+    except Exception as exc:  # noqa: BLE001
+        log.debug("nifty_regime cached NFO master unavailable: %s", exc)
+    if not master:
+        master = await client.get_pcr_instrument_master("NFO")
+
     today_iso = now.date().isoformat()
     nifty_opts = [
         r for r in (master or [])
@@ -276,7 +303,7 @@ async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime)
         and str(r.get("expiry", "")) >= today_iso
     ]
     if not nifty_opts:
-        return None
+        return None, "No active NIFTY option contracts in NFO master."
     nearest_expiry = min(str(r["expiry"]) for r in nifty_opts)
     chain_map: dict[tuple[int, str], dict[str, Any]] = {}
     for r in nifty_opts:
@@ -324,12 +351,16 @@ async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime)
             setup_name = ""
             reason = ""
             concepts = ["01/20", "04/20", "15/20", "20/20"]
-            if bar["close"] > or_high and ema9[i] > ema21[i] and bar["close"] > bar["open"] and prev_bar["close"] <= or_high and "CE" not in used_sides:
+            bullish_break = bar["close"] > or_high and ema9[i] > ema21[i] and bar["close"] > bar["open"]
+            bearish_break = bar["close"] < or_low and ema9[i] < ema21[i] and bar["close"] < bar["open"]
+            prev_bull_ok = prev_bar["close"] <= or_high or "CE" not in used_sides
+            prev_bear_ok = prev_bar["close"] >= or_low or "PE" not in used_sides
+            if bullish_break and prev_bull_ok and "CE" not in used_sides:
                 side = "CE"
                 setup_name = "OR Breakout Long"
                 reason = f"Closed > OR high ({or_high:.0f}) with EMA9>EMA21 · 2:1 R:R"
                 concepts.extend(["10/20", "11/20"])
-            elif bar["close"] < or_low and ema9[i] < ema21[i] and bar["close"] < bar["open"] and prev_bar["close"] >= or_low and "PE" not in used_sides:
+            elif bearish_break and prev_bear_ok and "PE" not in used_sides:
                 side = "PE"
                 setup_name = "OR Breakdown Long"
                 reason = f"Closed < OR low ({or_low:.0f}) with EMA9<EMA21 · 2:1 R:R"
@@ -349,9 +380,13 @@ async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime)
             if token <= 0:
                 continue
             if token not in opt_cache:
-                opt_cache[token] = _parse_15m_candles(
-                    await scanner_reads.history(client, token, "15minute", f"{day} 09:15:00", end_ts)
-                )
+                try:
+                    opt_cache[token] = _parse_15m_candles(
+                        await scanner_reads.history(client, token, "15minute", f"{start_day} 09:15:00", end_ts)
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("nifty_regime option history failed for %s: %s", token, exc)
+                    opt_cache[token] = []
             day_opt = [ob for ob in opt_cache[token] if ob["date"] == day]
             entry_bar = next((ob for ob in day_opt if ob["hhmm"] == bar["hhmm"]), None)
             if not entry_bar or entry_bar["close"] <= 5.0:
@@ -405,7 +440,9 @@ async def _fetch_live_kite_signals(user_id: str, account_id: str, now: datetime)
             last_pos = pos
             used_sides.add(side)
 
-    return signals if signals else None
+    if not signals:
+        return None, "No matching setups found in the last 30 days on Kite."
+    return signals, None
 
 
 @router.get("/signals")
@@ -415,29 +452,32 @@ async def signals_table(
     account_id: Optional[str] = Query(None, max_length=128),
     user: UserContext = Depends(get_current_user),
 ):
-    """Simple feasible Nifty 50 option-buying signals with previous-day history.
+    """Feasible Nifty 50 option-buying signals with multi-day history.
 
-    When ``account_id`` matches the caller's connected real Kite account, scans
-    recent 15m NSE candles read-only. Otherwise (or when market/broker data is
-    unavailable), serves the real bundled historical archive plus the 30 Dec 2026
-    PDF baseline watch setups with explicit provenance.
+    Scans the caller's connected real Kite account across the last 30 days
+    read-only (strictly tenant-isolated). Falls back transparently to the
+    bundled historical archive only when live Kite data is unavailable.
     """
     response.headers["Cache-Control"] = _NO_STORE
     now = datetime.now(IST)
     market_open = _is_market_open_ist(now)
     live_rows: list[dict[str, Any]] | None = None
     source_label = "historical_archive"
-    if account_id:
-        try:
-            live_rows = await _fetch_live_kite_signals(user.user_id, account_id, now)
-            if live_rows:
-                source_label = "live_kite"
-        except Exception:
-            live_rows = None
+    source_note: str | None = None
+    try:
+        live_rows, source_note = await _fetch_live_kite_signals(user.user_id, account_id, now)
+        if live_rows:
+            source_label = "live_kite"
+            source_note = None
+    except Exception as exc:  # noqa: BLE001
+        log.warning("nifty_regime live kite scan failed for user=%s: %s", user.user_id, exc)
+        live_rows = None
+        source_note = "Live Kite scan unavailable — showing bundled sample archive."
     return build_signals_feed(
         session_date=session_date,
         live_signals=live_rows,
         source_label=source_label,
+        source_note=source_note,
         market_open=market_open,
         as_of=now.isoformat(),
     )
