@@ -110,7 +110,8 @@ def transaction():
     with db.connection() as conn:
         _ensure_schema(conn)
         conn.execute("PRAGMA synchronous=FULL")
-        conn.execute("BEGIN IMMEDIATE")
+        from app.services import sqlite_writer
+        sqlite_writer.begin(conn, "ema")
         yield conn
 
 

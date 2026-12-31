@@ -228,7 +228,8 @@ def connection():
             recorder.prepare(conn)
             # Schema changes precede the explicit write lock; all subsequent mutations are atomic.
             conn.commit()
-            conn.execute("BEGIN IMMEDIATE")
+            from app.services import sqlite_writer
+            sqlite_writer.begin(conn, "research")
             yield conn
     except sqlite3.Error:
         raise ResearchUnavailable("Research storage unavailable; no save was performed") from None

@@ -36,6 +36,9 @@ def test_day_account_class_search_and_repeated_signal(grant):
     assert save(grant,rows)==0
     assert save(grant,[row(T-86400000)])==1
     result=history.read("owner","acct",DAY)
+    assert result["previous_day"]=="2026-12-30"
+    assert "previous_day" not in history.read("owner","acct",DAY,symbol="nift")
+    assert "previous_day" not in history.read("other","acct",DAY)
     assert result["stock"]["total"]==2 and result["index"]["total"]==1
     assert [r["signal_ms"] for r in result["stock"]["rows"]]==[T+1,T]
     assert history.read("owner","acct",DAY,symbol="nift")["stock"]["total"]==0

@@ -1290,7 +1290,12 @@ def set_config(key: str, value: str) -> None:
         return
     try:
         with _conn() as c:
-            c.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)", (key, value))
+            from app.services import sqlite_writer
+            sqlite_writer.begin(c, "config")
+            c.execute(
+                "INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
+                (key, value),
+            )
     except Exception as exc:
         log.warning("DB set_config failed for %s: %s", key, exc)
 
@@ -1337,6 +1342,8 @@ def set_config_strict(key: str, value: str) -> None:
         )
     try:
         with _conn() as c:
+            from app.services import sqlite_writer
+            sqlite_writer.begin(c, "config")
             c.execute(
                 "INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
                 (key, value),

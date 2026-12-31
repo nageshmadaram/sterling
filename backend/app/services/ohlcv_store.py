@@ -74,6 +74,18 @@ def upsert_candles(symbol: str, resolution: str, candles: List[Dict]) -> int:
     conn = None
     try:
         conn = _get_connection()
+        rows = [
+            (
+                symbol.upper(), resolution,
+                int(c["time"]),
+                float(c["open"]), float(c["high"]),
+                float(c["low"]),  float(c["close"]),
+                float(c.get("volume", 0)),
+            )
+            for c in candles
+        ]
+        from app.services import sqlite_writer
+        sqlite_writer.begin(conn, "candles")
         conn.executemany(
             "INSERT INTO ohlcv "
             "(symbol, resolution, time, open, high, low, close, volume) "
@@ -83,16 +95,7 @@ def upsert_candles(symbol: str, resolution: str, candles: List[Dict]) -> int:
             "close=excluded.close, volume=excluded.volume "
             "WHERE (open,high,low,close,volume) IS NOT "
             "(excluded.open,excluded.high,excluded.low,excluded.close,excluded.volume)",
-            [
-                (
-                    symbol.upper(), resolution,
-                    int(c["time"]),
-                    float(c["open"]), float(c["high"]),
-                    float(c["low"]),  float(c["close"]),
-                    float(c.get("volume", 0)),
-                )
-                for c in candles
-            ],
+            rows,
         )
         conn.commit()
         written = conn.total_changes

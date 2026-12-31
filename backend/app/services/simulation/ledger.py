@@ -196,7 +196,8 @@ class SimLedger:
             with self._connect() as c:
                 c.row_factory = sqlite3.Row
                 self._ensure_schema(c)
-                c.execute("BEGIN IMMEDIATE")
+                from app.services import sqlite_writer
+                sqlite_writer.begin(c, "simulation")
                 self._local.tx = c
                 try:
                     yield self
