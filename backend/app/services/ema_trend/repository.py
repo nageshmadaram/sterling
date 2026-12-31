@@ -162,8 +162,28 @@ def save_signal_batch(uid: str, rows: list[tuple[str, dict]]) -> None:
     owner(uid)
     if not 1 <= len(rows) <= 20:
         raise ValueError("Invalid EMA signal batch size")
+    # Replays of the same completed bars must not churn all prior projections.
+    # The scan job owns the refresh timestamp. Keep each setup's original
+    # observation until its actual content or projection source changes.
+    from .provenance import source_identity
+    source = source_identity()
+    ignored = {"created_ms", "updated_ms", "revision", "provenance", "scan_asof_ms"}
+    def payload(value):
+        return {k: v for k, v in value.items() if k not in ignored}
+
+    with read_only() as conn:
+        existing = {ident: _load(conn, uid, "signal", ident) for ident, _ in rows}
+    changed = []
+    for ident, document in rows:
+        previous = existing[ident]
+        if (previous and previous.get("provenance", {}).get("projection_source") == source
+                and payload(previous) == payload(json.loads(encode(dict(document, id=ident))))):
+            continue
+        changed.append((ident, document))
+    if not changed:
+        return
     with transaction() as conn:
-        for ident, document in rows:
+        for ident, document in changed:
             _put(conn, uid, "signal", ident, document)
 
 

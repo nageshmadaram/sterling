@@ -240,3 +240,10 @@ def test_a_savepoint_undoes_only_its_own_writes(ledger):
     with ledger.savepoint():                                        # usable on its own too
         ledger.adjust_cash("o", 1.0)
     assert ledger.cash("o") == DEFAULT_CAPITAL - 100.0
+
+
+def test_existing_account_view_is_read_only_while_writer_active(ledger, db_factory):
+    expected = ledger.account_view("owner", "2026-12-31")
+    with db_factory() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert ledger.account_view("owner", "2026-12-31") == expected
