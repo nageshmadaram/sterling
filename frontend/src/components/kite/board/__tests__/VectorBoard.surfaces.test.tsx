@@ -36,3 +36,19 @@ describe('VECTOR independent surfaces',()=>{
   expect(screen.queryByRole('article',{name:'TEST 100 CE'})).toBeNull();
  });
 });
+
+it('groups scoped research history by day without enabling entry',async()=>{
+  const {fireEvent}=await import('@testing-library/react');
+  const today=Date.parse('2026-12-31T10:00:00+05:30');
+  get.mockResolvedValue({...status,server_now_ms:today+5000,research_references:[
+    {...reference,timestampMs:today-86400000},
+    {...reference,signalId:'r2',timestampMs:today},
+    {...reference,accountScope:'other',signalId:'r3',timestampMs:today},
+  ]});
+  mount(<VectorBoard/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Research history'}));
+  const cards=await screen.findAllByRole('article');
+  expect(cards).toHaveLength(2);
+  expect(cards.every(c=>c.getAttribute('data-entry-window')==='false')).toBe(true);
+  expect(screen.getAllByRole('heading',{level:3})[0].textContent).toContain('Today');
+});

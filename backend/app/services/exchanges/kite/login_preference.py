@@ -40,10 +40,17 @@ def _row(c, user_id: str) -> Preference:
 
 
 def read(user_id: str) -> Preference:
-    accounts._init_table()
+    # Account polling must not acquire a writer lease or run ALTER TABLE.
+    # Keep first-use initialization for callers outside application startup.
+    if not db.is_available():
+        accounts._init_table()
     try:
         with db._conn() as c:
-            return _row(c,user_id)
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='kite_default_login'").fetchone():
+                return _row(c, user_id)
+        accounts._init_table()
+        with db._conn() as c:
+            return _row(c, user_id)
     except sqlite3.Error as exc:
         raise RuntimeError('Broker login preference unavailable') from exc
 

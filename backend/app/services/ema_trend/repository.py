@@ -157,6 +157,16 @@ def put(uid: str, kind: str, ident: str, document: dict,
         return _put(conn, uid, kind, ident, document, expected_revision)
 
 
+def save_signal_batch(uid: str, rows: list[tuple[str, dict]]) -> None:
+    """One short durable transaction per group of completed setup projections."""
+    owner(uid)
+    if not 1 <= len(rows) <= 20:
+        raise ValueError("Invalid EMA signal batch size")
+    with transaction() as conn:
+        for ident, document in rows:
+            _put(conn, uid, "signal", ident, document)
+
+
 def list_documents(uid: str, kind: str, *, limit: int = 500, cursor: int = 0) -> list[dict]:
     owner(uid)
     with read_only() as conn:
@@ -180,7 +190,7 @@ def list_signals_by_mode(uid: str, mode: str, *, limit: int = 1000, cursor: int 
         rows = conn.execute("""SELECT data_json FROM ema_trend_documents
           WHERE owner_uid=? AND kind='signal'
             AND json_extract(data_json, '$.mode')=?
-          ORDER BY updated_ms DESC,id LIMIT ? OFFSET ?""",
+          ORDER BY CAST(json_extract(data_json, '$.close_ms') AS INTEGER) DESC,id LIMIT ? OFFSET ?""",
           (uid, mode, min(max(limit, 1), 2000), max(cursor, 0))).fetchall()
     return [json.loads(row[0]) for row in rows]
 

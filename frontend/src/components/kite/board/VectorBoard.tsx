@@ -4,6 +4,7 @@ import {api} from '../../../utils/api';
 import {useKiteStatus} from '../../../hooks/useKite';
 import {VectorSignalCard,type VectorSignalView} from './VectorSignalCard';
 import './ApexBoard.css';
+import {sessionDayKey,sessionDayLabel} from './boardTypes';
 import {PanelCard,PanelSectionHeading,ConfigNote} from '../config/ConfigPrimitives';
 
 type Status={mode:'RESEARCH'|'SIGNALS';live_execution:false;publication_ready:boolean;
@@ -34,19 +35,22 @@ export function VectorBoard({research=false}:{research?:boolean}={}){
     s.live_execution===false&&!!s.account_scope&&s.capture_connected===true&&
     Number.isFinite(s.server_now_ms)&&typeof s.max_quote_age_ms==='number'&&
     Number.isFinite(s.max_quote_age_ms)&&s.max_quote_age_ms>0;
-  const sourceRows=research?(s?.mode==='RESEARCH'?s.research_references:[]):ready?s?.signals:[];
+  const [history,setHistory]=useState(false);
+  const observing=research||history;
+  const sourceRows=observing?s?.research_references:ready?s?.signals:[];
   const rows=Array.isArray(sourceRows)?sourceRows.filter(x=>
-    x.accountScope===s?.account_scope&&(research?x.researchOnly===true:x.researchOnly!==true)&&
+    x.accountScope===s?.account_scope&&(observing?x.researchOnly===true:x.researchOnly!==true)&&
     (asset==='ALL'||x.asset===asset)&&(horizon==='ALL'||x.horizon===horizon)):[];
-  return <section className="apex-board" aria-label={research?"Vector research observations":"Vector option signals"}>
-    <header className="apx-header">
-      <div className="apx-header-top"><div><div className="apx-eyebrow">Stock &amp; index options</div>
-        <h2 className="apx-title">{research?'Research observations':'Vector signals'}</h2></div>
-        <span className="apx-status" data-tone={ready?'good':'neutral'}>{ready?'Signals active':research&&s?.phase==='RUNNING'?'Research running':'Not active'}</span>
-      </div>
-      <p className="apx-mode-note">{research?'Research only · no orders':'Signals only · No automatic orders'}</p>
-    </header>
+  const days=new Map<string,VectorSignalView[]>();
+  for(const row of [...rows].sort((a,b)=>b.timestampMs-a.timestampMs)){
+    const key=sessionDayKey(row.timestampMs);
+    if(!days.has(key)) days.set(key,[]);
+    days.get(key)!.push(row);
+  }
+  return <section className="apex-board" aria-label={observing?"Vector research observations":"Vector option signals"}>
     <div className="apx-section" style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      {!research&&<button type="button" className="sb-tool" aria-pressed={history}
+        onClick={()=>setHistory(value=>!value)}>{history?'Signals':'Research history'}</button>}
       <label>Market <select aria-label="Filter market" value={asset} onChange={e=>setAsset(e.target.value as typeof asset)}>
         <option value="ALL">All</option><option value="STOCK">Stocks</option><option value="INDEX">Indices</option>
       </select></label>
@@ -55,13 +59,18 @@ export function VectorBoard({research=false}:{research?:boolean}={}){
       </select></label>
     </div>
     <div className="apx-section">
-      {!research&&!ready&&<div className="apx-empty" role="status"><strong>{q.isError?'Signal service unavailable':!accountId?'Select a market-data account.':s?reasons[s.reason??'']??'Signal publication unavailable.':'Checking signal status…'}</strong><span>No actionable signals published.{s?.history_state==='UNAVAILABLE'?' Research history unavailable.':''}</span></div>}
-      {!research&&ready&&!rows.length&&<div className="apx-empty" role="status"><strong>No qualifying signals</strong></div>}
-      {research&&rows.length>0&&<p className="apx-mode-note">Recorded research references · not live instructions</p>}
-      {research&&<p role="status">{q.isError?'Research service unavailable':!accountId?'Select a market-data account.':s?`Scanner: ${s.phase??'Unknown'} · Capture: ${s.capture_connected?'Connected':'Not connected'} · Publication: ${s.publication_ready?'Ready':'Not ready'} · History: ${s.history_state??'Unknown'}${s.reason?' · '+s.reason:''}`:'Checking research status…'}</p>}
-      {research&&!rows.length&&<p>No recorded research references available.</p>}
-      {rows.map(row=><VectorSignalCard key={row.signalId} signal={row} accountScope={s!.account_scope!}
+      {!rows.length&&<div className="apx-empty" role="status">
+        {q.isError?'Signal service unavailable':!accountId?'Select a market-data account.':
+          observing?'No recorded research references available.':
+          !s?'Loading…':ready?'No qualifying signals':
+          reasons[s.reason??'']??'No actionable signals published.'}
+      </div>}
+      {observing&&rows.length>0&&<small>Research only · Read only</small>}
+      {[...days].map(([day,items])=><section key={day}>
+        <h3 className="apx-eyebrow">{sessionDayLabel(day,s?.server_now_ms)} · {items.length}</h3>
+        {items.map(row=><VectorSignalCard key={row.signalId} signal={row} accountScope={s!.account_scope!}
           serverNowMs={s!.server_now_ms} maxQuoteAgeMs={s!.max_quote_age_ms??0}/>)}
+      </section>)}
     </div>
   </section>;
 }
