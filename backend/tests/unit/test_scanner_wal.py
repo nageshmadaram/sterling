@@ -34,3 +34,23 @@ def test_same_candles_do_not_rewrite_but_restatements_persist(tmp_path, monkeypa
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT close FROM ohlcv").fetchall() == [(13,)]
     conn.close()
+
+
+def test_identical_import_is_read_only_under_active_writer(tmp_path, monkeypatch):
+    from app.services import sqlite_writer
+    path = str(tmp_path / "locked.db")
+    monkeypatch.setattr(ohlcv_store, "_DB_PATH", path)
+    ohlcv_store.init_ohlcv_table()
+    row = dict(time=1000,open=10,high=15,low=9,close=11,volume=1)
+    save = ohlcv_store.upsert_candles
+    assert save("TEST","1m",[row]) == 1
+    conn = sqlite3.connect(path)
+    conn.execute("BEGIN IMMEDIATE")
+    calls = []
+    monkeypatch.setattr(sqlite_writer, "begin", lambda *args: calls.append(True))
+    try:
+        assert save("test","1m",[row]) == 0
+        assert calls == []
+    finally:
+        conn.rollback()
+        conn.close()

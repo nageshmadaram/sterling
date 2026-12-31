@@ -54,7 +54,7 @@ def save(owner, account, grant, guard, rows):
     if len(decisions) > 1024:
         raise store.ResearchError("Invalid board history sweep size")
     store.require_storage_headroom(len(decisions)*2048)
-    with store.connection() as conn:
+    with store.connection(history_write=True) as conn:
         guard(conn)
         if board.permission(owner,account) != grant:
             raise store.ResearchError("Board history authorization changed")

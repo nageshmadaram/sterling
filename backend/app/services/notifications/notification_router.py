@@ -928,7 +928,9 @@ class NotificationRouter:
         return [(_row_to_notification(r), r["d_channel"], int(r["d_attempts"] or 0)) for r in rows]
 
     def _record(self, n: Notification, channel_id: str, attempts: int, result: DeliveryResult, now_ms: int) -> None:
-        with _conn(_DRAIN_TIMEOUT_S) as conn:
+        # Delivery has already happened. Give the background receipt a
+        # storage-stall budget without repeating the network operation.
+        with _conn(60.0) as conn:
             from app.services import sqlite_writer
             sqlite_writer.begin(conn, "notification")
             if result.ok:

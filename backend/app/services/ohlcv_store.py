@@ -84,6 +84,20 @@ def upsert_candles(symbol: str, resolution: str, candles: List[Dict]) -> int:
             )
             for c in candles
         ]
+        # Resolve cold index and data pages before reserving SQLite's only
+        # writer. A completely identical import linearizes at this read.
+        # For any difference, upsert the full input in its original order so
+        # concurrent corrections and duplicate timestamps keep their semantics.
+        if len(rows) <= 800:
+            marks = ",".join("?" for _ in rows)
+            existing = dict((r[0], r[1:]) for r in conn.execute(
+                "SELECT time,open,high,low,close,volume FROM ohlcv "
+                f"WHERE symbol=? AND resolution=? AND time IN ({marks})",
+                (symbol.upper(), resolution, *(r[2] for r in rows)),
+            ))
+            if all(existing.get(r[2]) == r[3:] for r in rows):
+                return 0
+        conn.execute("PRAGMA busy_timeout=60000")
         from app.services import sqlite_writer
         sqlite_writer.begin(conn, "candles")
         conn.executemany(

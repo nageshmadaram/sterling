@@ -215,12 +215,14 @@ def curve_snapshot(contracts, quotes, spot_key, underlying, exchange, now):
 
 
 @contextmanager
-def connection():
+def connection(*, history_write=False):
     if not db.is_available():
         raise ResearchUnavailable("Research storage unavailable; no save was performed")
     try:
         with db.connection() as conn:
-            conn.execute("PRAGMA busy_timeout=1500")
+            # Completed board decisions are written from a worker after quote
+            # evaluation. Keep interactive requests on their short budget.
+            conn.execute("PRAGMA busy_timeout=60000" if history_write else "PRAGMA busy_timeout=1500")
             conn.execute("CREATE TABLE IF NOT EXISTS research_snapshots (owner TEXT, account TEXT, id TEXT, kind TEXT, symbol TEXT, exchange TEXT, asof INTEGER, payload TEXT, PRIMARY KEY(owner,account,id))")
             if "exchange" not in {row[1] for row in conn.execute("PRAGMA table_info(research_snapshots)")}:
                 conn.execute("ALTER TABLE research_snapshots ADD COLUMN exchange TEXT")
