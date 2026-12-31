@@ -270,11 +270,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('NiftyRegimeBoard', () => {
-  it('renders read-only Signal desk and toggles raw STERLING_SIGNAL JSON', async () => {
+  it('renders read-only Signal desk, fixes minus-INR format, and toggles raw STERLING_SIGNAL JSON', async () => {
     renderBoard();
     expect(await screen.findByText('HIGH VOL RANGE')).toBeTruthy();
     expect(screen.getByText('Read-Only')).toBeTruthy();
     expect(screen.getByText('30 Dec 2026 Baseline')).toBeTruthy();
+    expect(screen.getByText('−₹9,848')).toBeTruthy();
+    expect(screen.queryByText('₹-9,848')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show JSON' }));
     expect(screen.getByLabelText('STERLING_SIGNAL raw JSON').textContent).toContain('STERLING_SIGNAL/v1');
@@ -292,14 +294,33 @@ describe('NiftyRegimeBoard', () => {
     expect(await screen.findByText('Price (ATM)')).toBeTruthy();
   });
 
-  it('switches to Guide (20) tab and filters concepts', async () => {
+  it('switches to Guide tab and filters concepts', async () => {
     renderBoard();
     await screen.findByText('HIGH VOL RANGE');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Guide (20)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Guide' }));
     expect(await screen.findByText(/13\. Vanna & Charm Dealer Flows/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Search field guide'), { target: { value: 'vanna' } });
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/v1/nifty-regime/field-guide?q=vanna', expect.any(Object)));
+  });
+
+  it('shows clear banner when previewing a different playbook than the market regime', async () => {
+    mockGet.mockImplementationOnce(() => Promise.resolve({
+      ...MOCK_SIGNAL,
+      active_playbook_id: 'PB1_LOW_VOL_TREND',
+      playbook_override_applied: true,
+      active_playbook: {
+        ...MOCK_SIGNAL.active_playbook,
+        id: 'PB1_LOW_VOL_TREND',
+        code: 'PB1',
+        name: 'Low-Vol Directional Trend',
+        structure_name: 'Bull Call Debit Spread',
+      },
+      playbooks: [MOCK_SIGNAL.active_playbook],
+    }));
+    renderBoard();
+    expect(await screen.findByRole('button', { name: 'Use PB2' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Previewing PB1');
   });
 });
