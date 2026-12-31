@@ -19,9 +19,7 @@ def allowed(stamp, venue):
     t = datetime.fromtimestamp(stamp/1000,store.IST)
     if venue not in ('NFO','BFO') or not regular(t.date(),venue):
         return False
-    if calendar.calendar_covers(t.date()):
-        return t.hour*60+t.minute<930 and calendar.is_market_open(t,exchange=venue,include_special=False)
-    return 555<=t.hour*60+t.minute<930
+    return t.hour*60+t.minute<930 and calendar.is_market_open(t,exchange=venue,include_special=False)
 
 
 def permission(owner,account):

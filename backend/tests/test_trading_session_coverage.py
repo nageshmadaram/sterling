@@ -27,7 +27,7 @@ def test_missing_or_unknown_calendar_and_mixed_releases_do_not_pass():
     assert not audit.session_coverage([],'2026-10-23')['verified']
     rows=samples();rows[100]['release']='b'*40
     assert not audit.session_coverage(rows,'2026-10-23')['verified']
-    assert not audit.session_coverage([], '2027-01-04')['calendar_verified']
+    assert not audit.session_coverage([], '2028-01-04')['calendar_verified']
     assert not audit.session_coverage(samples(), '2026-10-24')['calendar_verified']
 
 
