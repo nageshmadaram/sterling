@@ -103,9 +103,7 @@ function formatGroupHeading(iso: string, todayIso: string): string {
 }
 
 function resolveTodayIso(asOf?: string): string {
-  if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) {
-    return asOf.slice(0, 10);
-  }
+  if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) return asOf.slice(0, 10);
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   } catch {
@@ -129,7 +127,7 @@ function toIsoDate(year: number, month: number, day: number): string {
 }
 
 function compactTime(raw: string): string {
-  return raw.replace(/\s*IST\b/i, '').replace(/\s*\(Watch\)/i, ' watch').trim();
+  return raw.replace(/\s*IST\b/i, '').trim();
 }
 
 function fmtPrice(n: number | null | undefined): string {
@@ -164,28 +162,21 @@ function statusMeta(status: SignalStatus): { label: string; className: string } 
     case 'STOP_HIT':
       return { label: 'STOPPED', className: 'nr-status nr-status--stop' };
     case 'EOD_EXIT':
-      return { label: 'EOD', className: 'nr-status nr-status--eod' };
-    case 'BASELINE_REF':
     default:
-      return { label: 'WATCH', className: 'nr-status nr-status--watch' };
+      return { label: 'EOD', className: 'nr-status nr-status--eod' };
   }
 }
 
 function buyDisabledReason(row: SignalRow): string {
   if (row.order_eligible && !row.historical && row.status === 'ACTIVE') return '';
-  if (row.status === 'BASELINE_REF') {
-    return '30 Dec 2026 PDF baseline watch setup — connect live Kite during market hours to trade active contracts.';
-  }
-  if (row.historical) return 'Historical replay signal — view only.';
-  if (row.status !== 'ACTIVE') return 'Signal is already closed.';
-  return 'Order ticket disabled for non-eligible contract.';
+  if (row.historical) return 'Past session — view only.';
+  if (row.status !== 'ACTIVE') return 'Signal is closed.';
+  return 'Unavailable for live order ticket.';
 }
 
 type DateGroup = {
   date: string;
   rows: SignalRow[];
-  closedCount: number;
-  watchCount: number;
   netPoints: number;
 };
 
@@ -199,12 +190,8 @@ function groupRowsByDate(rows: SignalRow[]): DateGroup[] {
   return Array.from(map.entries())
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, groupRows]) => {
-      const closed = groupRows.filter(
-        (r) => r.status === 'TARGET_HIT' || r.status === 'STOP_HIT' || r.status === 'EOD_EXIT',
-      );
-      const watchCount = groupRows.filter((r) => r.status === 'BASELINE_REF').length;
-      const netPoints = Number(closed.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
-      return { date, rows: groupRows, closedCount: closed.length, watchCount, netPoints };
+      const netPoints = Number(groupRows.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
+      return { date, rows: groupRows, netPoints };
     });
 }
 
@@ -231,14 +218,15 @@ function CalendarIcon() {
 }
 
 /**
- * Single-table Nifty 50 option-buying signal desk grounded in the 20-concept PDF guide.
- * Fetches the full signal history once and filters instantaneously (0ms client-side)
- * across All (date-grouped), Today (when present), ‹ / › date arrows, and a built-in
- * month calendar highlighting every date that has signals.
+ * Clean, uncluttered Nifty 50 option-buying signal list.
+ * Shows only real, triggered trade signals (never static WATCH/BASELINE_REF placeholders)
+ * with Entry, Current (+pts)/(−pts), Stop-Loss, Target, outcome, and instant client-side
+ * calendar filtering. Strictly manual Sterling order ticket handoff.
  */
 export function NiftyRegimeBoard() {
   const [selectedSession, setSelectedSession] = useState<string>('all');
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => parseYearMonth(resolveTodayIso()));
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -251,7 +239,6 @@ export function NiftyRegimeBoard() {
       ? kiteStatus.data.account_id
       : '';
 
-  // Fetch the full feed once so All / Today / Calendar / arrows are 100% instant with zero lag.
   const feedQuery = useQuery<SignalsFeedPayload>({
     queryKey: ['nifty-regime-signals', liveAccountId],
     retry: false,
@@ -265,25 +252,24 @@ export function NiftyRegimeBoard() {
 
   const feed = feedQuery.data;
   const isLiveSource = feed?.source === 'live_kite';
-  const allRows = useMemo(() => feed?.signals ?? [], [feed?.signals]);
+
+  // Only show real triggered signals (never static WATCH / BASELINE_REF placeholders).
+  const allRows = useMemo(
+    () => (feed?.signals ?? []).filter((r) => r.status !== 'BASELINE_REF'),
+    [feed?.signals],
+  );
   const todayIso = resolveTodayIso(feed?.as_of);
 
-  // Build ordered unique session dates (newest first) and counts map straight from the loaded feed.
   const { sessionDates, sessionCounts } = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of allRows) {
       counts.set(r.session_date, (counts.get(r.session_date) ?? 0) + 1);
     }
-    for (const s of feed?.sessions ?? []) {
-      if (!counts.has(s.date)) counts.set(s.date, s.count);
-    }
     const dates = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
     return { sessionDates: dates, sessionCounts: counts };
-  }, [allRows, feed?.sessions]);
+  }, [allRows]);
 
   const hasToday = sessionCounts.has(todayIso);
-
-  // Keep selected date valid if live feed refreshes.
   const activeSession =
     selectedSession !== 'all' && sessionCounts.has(selectedSession) ? selectedSession : 'all';
 
@@ -293,19 +279,15 @@ export function NiftyRegimeBoard() {
   );
 
   const stats = useMemo(() => {
-    const closed = visibleRows.filter(
-      (r) => r.status === 'TARGET_HIT' || r.status === 'STOP_HIT' || r.status === 'EOD_EXIT',
-    );
-    const wins = closed.filter((r) => r.points_diff > 0).length;
-    const losses = closed.filter((r) => r.points_diff < 0).length;
-    const netPoints = Number(closed.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
+    const wins = visibleRows.filter((r) => r.points_diff > 0).length;
+    const losses = visibleRows.filter((r) => r.points_diff < 0).length;
+    const netPoints = Number(visibleRows.reduce((sum, r) => sum + r.points_diff, 0).toFixed(2));
     const activeCount = visibleRows.filter((r) => r.status === 'ACTIVE').length;
     return { total: visibleRows.length, wins, losses, netPoints, activeCount };
   }, [visibleRows]);
 
   const dateGroups = useMemo(() => groupRowsByDate(visibleRows), [visibleRows]);
 
-  // Close calendar on outside click or Escape key.
   useEffect(() => {
     if (!calendarOpen) return;
     const onPointerDown = (ev: MouseEvent) => {
@@ -339,7 +321,6 @@ export function NiftyRegimeBoard() {
     });
   };
 
-  // Dates ordered newest-first: index 0 = newest, length - 1 = oldest.
   const selectedIndex = activeSession === 'all' ? -1 : sessionDates.indexOf(activeSession);
   const canGoPrev =
     sessionDates.length > 0 && (selectedIndex === -1 || selectedIndex < sessionDates.length - 1);
@@ -347,18 +328,13 @@ export function NiftyRegimeBoard() {
 
   const handlePrevDate = () => {
     if (!sessionDates.length) return;
-    if (selectedIndex === -1) {
-      setSelectedSession(sessionDates[0]);
-    } else if (selectedIndex < sessionDates.length - 1) {
-      setSelectedSession(sessionDates[selectedIndex + 1]);
-    }
+    if (selectedIndex === -1) setSelectedSession(sessionDates[0]);
+    else if (selectedIndex < sessionDates.length - 1) setSelectedSession(sessionDates[selectedIndex + 1]);
     setCalendarOpen(false);
   };
 
   const handleNextDate = () => {
-    if (selectedIndex > 0) {
-      setSelectedSession(sessionDates[selectedIndex - 1]);
-    }
+    if (selectedIndex > 0) setSelectedSession(sessionDates[selectedIndex - 1]);
     setCalendarOpen(false);
   };
 
@@ -384,14 +360,11 @@ export function NiftyRegimeBoard() {
     });
   };
 
-  // Calendar grid cells for currently displayed month.
   const calendarCells = useMemo(() => {
     const firstDow = new Date(calMonth.year, calMonth.month, 1).getDay();
     const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
     const cells: Array<{ key: string; day: number | null; iso: string; count: number }> = [];
-    for (let i = 0; i < firstDow; i++) {
-      cells.push({ key: `pad-${i}`, day: null, iso: '', count: 0 });
-    }
+    for (let i = 0; i < firstDow; i++) cells.push({ key: `pad-${i}`, day: null, iso: '', count: 0 });
     for (let d = 1; d <= daysInMonth; d++) {
       const iso = toIsoDate(calMonth.year, calMonth.month, d);
       cells.push({ key: iso, day: d, iso, count: sessionCounts.get(iso) ?? 0 });
@@ -406,26 +379,22 @@ export function NiftyRegimeBoard() {
   return (
     <section className="nifty-regime-board" aria-label="Nifty Signals desk">
       <header className="nr-header">
-        <div className="nr-header-top">
-          <div className="nr-title-row">
-            <span className="nr-title">Nifty Signals</span>
-            {feed && (
-              <span className={`nr-badge ${isLiveSource ? 'nr-badge--live' : 'nr-badge--archive'}`}>
-                {isLiveSource ? 'LIVE KITE' : 'ARCHIVE REPLAY'}
-              </span>
-            )}
-            {feed && !feed.market_open && <span className="nr-badge">Market Closed</span>}
-          </div>
-          <button
-            type="button"
-            className="nr-btn"
-            disabled={feedQuery.isFetching}
-            onClick={() => void feedQuery.refetch()}
-          >
-            {feedQuery.isFetching ? 'Loading…' : 'Refresh'}
-          </button>
+        <div className="nr-title-row">
+          <span className="nr-title">Nifty Signals</span>
+          {feed && (
+            <span className={`nr-badge ${isLiveSource ? 'nr-badge--live' : 'nr-badge--archive'}`}>
+              {isLiveSource ? 'LIVE' : 'HISTORY'}
+            </span>
+          )}
         </div>
-        <div className="nr-muted">BUY CE / BUY PE · 2:1 R:R (−20% SL / +40% Target)</div>
+        <button
+          type="button"
+          className="nr-btn"
+          disabled={feedQuery.isFetching}
+          onClick={() => void feedQuery.refetch()}
+        >
+          {feedQuery.isFetching ? 'Loading…' : 'Refresh'}
+        </button>
       </header>
 
       {feed && sessionDates.length > 0 && (
@@ -457,7 +426,6 @@ export function NiftyRegimeBoard() {
                 type="button"
                 className="nr-step-btn"
                 aria-label="Previous date"
-                title="Previous date"
                 disabled={!canGoPrev}
                 onClick={handlePrevDate}
               >
@@ -478,7 +446,6 @@ export function NiftyRegimeBoard() {
                 type="button"
                 className="nr-step-btn"
                 aria-label="Next date"
-                title="Next date"
                 disabled={!canGoNext}
                 onClick={handleNextDate}
               >
@@ -490,23 +457,13 @@ export function NiftyRegimeBoard() {
           {calendarOpen && (
             <div className="nr-calendar" role="dialog" aria-label="Select signal date">
               <div className="nr-cal-head">
-                <button
-                  type="button"
-                  className="nr-cal-nav-btn"
-                  aria-label="Previous month"
-                  onClick={() => shiftMonth(-1)}
-                >
+                <button type="button" className="nr-cal-nav-btn" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
                   ‹
                 </button>
                 <span className="nr-cal-month">
                   {FULL_MONTHS[calMonth.month]} {calMonth.year}
                 </span>
-                <button
-                  type="button"
-                  className="nr-cal-nav-btn"
-                  aria-label="Next month"
-                  onClick={() => shiftMonth(1)}
-                >
+                <button type="button" className="nr-cal-nav-btn" aria-label="Next month" onClick={() => shiftMonth(1)}>
                   ›
                 </button>
               </div>
@@ -519,9 +476,7 @@ export function NiftyRegimeBoard() {
 
               <div className="nr-cal-grid">
                 {calendarCells.map((cell) => {
-                  if (cell.day == null) {
-                    return <span key={cell.key} className="nr-cal-pad" aria-hidden="true" />;
-                  }
+                  if (cell.day == null) return <span key={cell.key} className="nr-cal-pad" aria-hidden="true" />;
                   const hasData = cell.count > 0;
                   const isSelected = activeSession === cell.iso;
                   const isToday = cell.iso === todayIso;
@@ -589,41 +544,32 @@ export function NiftyRegimeBoard() {
         </div>
       )}
 
-      {feed && (
-        <div className="nr-stats" aria-label="Signal summary">
-          <div className="nr-stat">
-            <span className="nr-stat-label">Signals</span>
-            <span className="nr-stat-value">{stats.total}</span>
-          </div>
-          <div className="nr-stat">
-            <span className="nr-stat-label">W / L</span>
-            <span className="nr-stat-value">{stats.wins}W / {stats.losses}L</span>
-          </div>
-          <div className="nr-stat">
-            <span className="nr-stat-label">Net Pts</span>
-            <span className={`nr-stat-value ${netTone}`}>{fmtSignedPts(stats.netPoints)}</span>
-          </div>
-          <div className="nr-stat">
-            <span className="nr-stat-label">Active</span>
-            <span className="nr-stat-value">{stats.activeCount}</span>
-          </div>
+      {feed && visibleRows.length > 0 && (
+        <div className="nr-summary-line" aria-label="Signal summary">
+          <span>{stats.total} signal{stats.total === 1 ? '' : 's'}</span>
+          <span aria-hidden="true">·</span>
+          <span>{stats.wins}W / {stats.losses}L</span>
+          <span aria-hidden="true">·</span>
+          <span className={netTone}>{fmtSignedPts(stats.netPoints)} pts</span>
+          {stats.activeCount > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="nr-active-txt">{stats.activeCount} active</span>
+            </>
+          )}
         </div>
       )}
 
-      {feedQuery.isLoading && (
-        <div className="nr-muted nr-state" role="status">Loading Nifty signals…</div>
-      )}
+      {feedQuery.isLoading && <div className="nr-muted nr-state" role="status">Loading signals…</div>}
 
       {feedQuery.isError && (
         <div className="nr-alert nr-state" role="alert">
-          Unable to load Nifty signals: {feedQuery.error instanceof Error ? feedQuery.error.message : 'Request failed'}
+          Unable to load signals: {feedQuery.error instanceof Error ? feedQuery.error.message : 'Request failed'}
         </div>
       )}
 
       {feed && !feedQuery.isLoading && visibleRows.length === 0 && (
-        <div className="nr-muted nr-state" role="status">
-          No signals for this date.
-        </div>
+        <div className="nr-muted nr-state" role="status">No signals for this date.</div>
       )}
 
       {feed && dateGroups.length > 0 && (
@@ -648,14 +594,8 @@ export function NiftyRegimeBoard() {
                     >
                       {formatGroupHeading(group.date, todayIso)}
                     </button>
-                    <span className="nr-group-meta">
-                      {group.closedCount > 0 ? (
-                        <span className={`nr-group-pts ${groupTone}`}>
-                          {fmtSignedPts(group.netPoints)} pts
-                        </span>
-                      ) : (
-                        <span>{group.watchCount} watch</span>
-                      )}
+                    <span className={`nr-group-pts ${groupTone}`}>
+                      {fmtSignedPts(group.netPoints)} pts
                     </span>
                   </div>
                 )}
@@ -668,7 +608,7 @@ export function NiftyRegimeBoard() {
                           <th>Contract</th>
                           <th>Entry</th>
                           <th>Current (Δ)</th>
-                          <th>SL / Target</th>
+                          <th>SL / TGT</th>
                           <th>Status</th>
                           <th>Buy</th>
                         </tr>
@@ -679,58 +619,59 @@ export function NiftyRegimeBoard() {
                           const canBuy = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
                           const deltaClass =
                             row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
+                          const isExpanded = expandedId === row.id;
                           const disabledHint = buyDisabledReason(row);
 
                           return (
-                            <tr key={row.id} className={canBuy ? 'nr-row--active' : undefined}>
+                            <tr
+                              key={row.id}
+                              className={[
+                                canBuy ? 'nr-row--active' : '',
+                                isExpanded ? 'nr-row--expanded' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                            >
                               <td className="nr-col-contract">
                                 <div className="nr-contract-top">
                                   <div className="nr-contract-id">
                                     <span className="nr-contract-name">{row.display_contract}</span>
                                     <span className={`nr-side ${row.side === 'CE' ? 'nr-side--ce' : 'nr-side--pe'}`}>
-                                      BUY {row.side}
+                                      BUY
+                                    </span>
+                                    <span className="nr-time">
+                                      {compactTime(row.signal_time)}
+                                      {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
                                     </span>
                                   </div>
                                   <span className={`${st.className} nr-status--mobile`}>{st.label}</span>
                                 </div>
-                                <div className="nr-contract-meta">
-                                  <span className="nr-trigger-time">{compactTime(row.signal_time)}</span>
-                                  {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
-                                </div>
-                                <div className="nr-contract-reason">{row.reason}</div>
-                                {row.pdf_concepts.length > 0 && (
-                                  <div className="nr-concepts">
-                                    {row.pdf_concepts.slice(0, 4).map((c) => (
-                                      <span key={c} className="nr-concept-chip">{c}</span>
-                                    ))}
-                                  </div>
-                                )}
                               </td>
 
                               <td className="nr-num nr-col-entry" data-label="Entry">
-                                <div className="nr-price-main">{fmtPrice(row.entry_price)}</div>
-                                <div className="nr-sub">Spot {row.spot_at_entry.toFixed(0)}</div>
+                                <span className="nr-price-main">{fmtPrice(row.entry_price)}</span>
                               </td>
 
-                              <td className="nr-num nr-col-current" data-label="Current (Δ)">
-                                <div className={`nr-price-main nr-delta-pair ${deltaClass}`}>
-                                  <span>{fmtPrice(row.current_price)}</span>{' '}
-                                  <span className="nr-delta-bracket">({fmtSignedPts(row.points_diff)})</span>
-                                </div>
-                                <div className={`nr-sub ${deltaClass}`}>
-                                  {row.status === 'BASELINE_REF'
-                                    ? 'Watch ref'
-                                    : `${fmtInrSigned(row.pnl_per_lot_inr)} / lot`}
-                                </div>
+                              <td className="nr-num nr-col-current" data-label="Current">
+                                <span className={`nr-price-main nr-delta-pair ${deltaClass}`}>
+                                  {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
+                                </span>
                               </td>
 
-                              <td className="nr-num nr-col-sl" data-label="SL / Target">
-                                <div className="nr-sl-line">
-                                  <span className="nr-neg">{fmtPrice(row.stop_loss)}</span>
-                                  <span className="nr-flat"> / </span>
-                                  <span className="nr-pos">{fmtPrice(row.target)}</span>
-                                </div>
-                                <div className="nr-sub">Lot {row.lot_size}</div>
+                              <td className="nr-num nr-col-sl">
+                                <span className="nr-sl-line">
+                                  <span className="nr-neg">SL {fmtPrice(row.stop_loss)}</span>
+                                  <span className="nr-sep">·</span>
+                                  <span className="nr-pos">TGT {fmtPrice(row.target)}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="nr-detail-toggle"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => setExpandedId(isExpanded ? null : row.id)}
+                                >
+                                  {isExpanded ? 'Hide' : 'Details'}
+                                </button>
                               </td>
 
                               <td className="nr-col-status">
@@ -749,6 +690,17 @@ export function NiftyRegimeBoard() {
                                   Buy
                                 </button>
                               </td>
+
+                              {isExpanded && (
+                                <td className="nr-col-details" colSpan={6}>
+                                  <div className="nr-details-box">
+                                    <span>{row.reason}</span>
+                                    <span className="nr-details-meta">
+                                      Spot {row.spot_at_entry.toFixed(0)} · Lot {row.lot_size} · {fmtInrSigned(row.pnl_per_lot_inr)} / lot
+                                    </span>
+                                  </div>
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
@@ -765,19 +717,14 @@ export function NiftyRegimeBoard() {
       {feed && (
         <footer className="nr-footer">
           <details className="nr-rules">
-            <summary>Signal rules (PDF logic)</summary>
+            <summary>Rules</summary>
             <div className="nr-rules-body">
-              <div><strong>Style:</strong> {feed.rules_summary.style}</div>
-              <div>
-                <strong>Risk / Reward:</strong> −{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target
-              </div>
-              <div>
-                <strong>Timing:</strong> Entry {feed.rules_summary.entry_window} · Exit {feed.rules_summary.eod_exit}
-              </div>
-              <div><strong>Filters:</strong> {feed.rules_summary.pdf_filters}</div>
+              <div>{feed.rules_summary.style}</div>
+              <div>−{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target · Entry {feed.rules_summary.entry_window} · Exit {feed.rules_summary.eod_exit}</div>
+              <div>{feed.rules_summary.pdf_filters}</div>
             </div>
           </details>
-          <div className="nr-disclaimer">{feed.disclaimer}</div>
+          <div className="nr-disclaimer">Manual order ticket only — never auto-executes.</div>
         </footer>
       )}
     </section>
@@ -789,7 +736,7 @@ export function NiftyRegimeSettingsPanel() {
     <PanelCard>
       <PanelSectionHeading
         title="Nifty Signals"
-        description="Single-table option-buying signals (BUY CE / BUY PE, 2:1 R:R) with instant client-side calendar filtering, date-grouped history, and manual Sterling order ticket handoff."
+        description="Clean option-buying signals (BUY CE / BUY PE, 2:1 R:R) showing only real triggered trades with instant calendar filtering and manual order ticket handoff."
       />
       <NiftyRegimeBoard />
       <ConfigNote>

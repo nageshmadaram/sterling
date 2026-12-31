@@ -15,12 +15,6 @@
 
 .nr-header {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nr-header-top {
-  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -29,8 +23,7 @@
 .nr-title-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -50,9 +43,9 @@
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
   background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
@@ -67,9 +60,9 @@
 }
 
 .nr-badge--archive {
-  border-color: color-mix(in srgb, var(--k-brand, #0369a1) 45%, transparent);
+  border-color: color-mix(in srgb, var(--k-brand, #0369a1) 40%, transparent);
   color: var(--k-brand, #0369a1);
-  background: color-mix(in srgb, var(--k-brand, #0369a1) 10%, transparent);
+  background: color-mix(in srgb, var(--k-brand, #0369a1) 8%, transparent);
 }
 
 /* Specificity (0,3,3) defeats global pointer:coarse min-height:44px & radius overrides */
@@ -80,8 +73,8 @@ html:root body .nifty-regime-board button.nr-btn {
   min-height: 28px !important;
   height: 28px !important;
   border-radius: 7px !important;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.08)));
   color: var(--k-text, var(--su-ink, inherit));
   padding: 0 10px !important;
   font: inherit;
@@ -107,7 +100,6 @@ html:root body .nifty-regime-board button.nr-btn:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: nowrap;
 }
 
 .nr-date-quick {
@@ -121,10 +113,10 @@ html:root body .nifty-regime-board button.nr-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px !important;
-  height: 30px !important;
+  min-height: 28px !important;
+  height: 28px !important;
   border-radius: 999px !important;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.32)));
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.28)));
   background: transparent;
   color: var(--k-dim, var(--su-secondary, #52606d));
   padding: 0 12px !important;
@@ -134,14 +126,12 @@ html:root body .nifty-regime-board button.nr-chip {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
   color: var(--k-brand, #0369a1);
   border-color: var(--k-brand, #0369a1);
-  background: color-mix(in srgb, var(--k-brand, #0369a1) 12%, transparent);
+  background: color-mix(in srgb, var(--k-brand, #0369a1) 10%, transparent);
 }
 
 .nr-cal-control {
@@ -150,30 +140,28 @@ html:root body .nifty-regime-board button.nr-chip[aria-pressed='true'] {
   gap: 1px;
   padding: 2px;
   border-radius: 999px;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.06)));
-  min-width: 0;
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.28)));
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.05)));
 }
 
 html:root body .nifty-regime-board button.nr-step-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px !important;
-  min-width: 26px !important;
-  height: 26px !important;
-  min-height: 26px !important;
+  width: 24px !important;
+  min-width: 24px !important;
+  height: 24px !important;
+  min-height: 24px !important;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent;
   color: var(--k-text, var(--su-ink, #172026));
   font: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  flex-shrink: 0;
 }
 
 html:root body .nifty-regime-board button.nr-step-btn:hover:not(:disabled) {
@@ -182,7 +170,7 @@ html:root body .nifty-regime-board button.nr-step-btn:hover:not(:disabled) {
 }
 
 html:root body .nifty-regime-board button.nr-step-btn:disabled {
-  opacity: 0.28;
+  opacity: 0.26;
   cursor: not-allowed;
 }
 
@@ -191,16 +179,16 @@ html:root body .nifty-regime-board button.nr-cal-trigger {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 26px !important;
-  height: 26px !important;
-  padding: 0 9px !important;
+  min-height: 24px !important;
+  height: 24px !important;
+  padding: 0 8px !important;
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent;
   color: var(--k-text, var(--su-ink, #172026));
   font: inherit;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
@@ -215,7 +203,7 @@ html:root body .nifty-regime-board button.nr-cal-trigger:hover {
 
 .nr-cal-icon {
   flex-shrink: 0;
-  opacity: 0.85;
+  opacity: 0.8;
 }
 
 /* Interactive month calendar popover */
@@ -224,13 +212,13 @@ html:root body .nifty-regime-board button.nr-cal-trigger:hover {
   top: calc(100% + 6px);
   right: 0;
   z-index: 40;
-  width: min(296px, 100%);
+  width: min(292px, 100%);
   box-sizing: border-box;
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.32)));
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
   background: var(--k-bg, var(--su-paper, #ffffff));
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
 }
 
 .nr-cal-head {
@@ -243,7 +231,6 @@ html:root body .nifty-regime-board button.nr-cal-trigger:hover {
 .nr-cal-month {
   font-size: 12px;
   font-weight: 700;
-  color: var(--k-text, var(--su-ink, #172026));
 }
 
 html:root body .nifty-regime-board button.nr-cal-nav-btn {
@@ -382,8 +369,8 @@ html:root body .nifty-regime-board button.nr-cal-foot-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px !important;
-  height: 28px !important;
+  min-height: 26px !important;
+  height: 26px !important;
   padding: 0 10px !important;
   border-radius: 7px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.28))) !important;
@@ -401,43 +388,27 @@ html:root body .nifty-regime-board button.nr-cal-foot-btn--accent {
   background: color-mix(in srgb, var(--k-brand, #0369a1) 8%, transparent);
 }
 
-.nr-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.nr-stat {
-  padding: 5px 7px;
-  border-radius: 8px;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.22)));
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.06)));
-  min-width: 0;
-}
-
-.nr-stat-label {
-  display: block;
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+/* Single calm summary line instead of 4 noisy KPI boxes */
+.nr-summary-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--k-dim, var(--su-secondary, #52606d));
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
 }
 
-.nr-stat-value {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.nr-active-txt {
+  color: var(--k-brand, #0369a1);
 }
 
 .nr-state {
-  padding: 12px;
+  padding: 14px;
   border-radius: 8px;
-  border: 1px dashed var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
+  border: 1px dashed var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.28)));
   text-align: center;
 }
 
@@ -455,7 +426,7 @@ html:root body .nifty-regime-board button.nr-cal-foot-btn--accent {
 .nr-date-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .nr-date-group-head {
@@ -463,8 +434,7 @@ html:root body .nifty-regime-board button.nr-cal-foot-btn--accent {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 2px 3px;
-  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.2)));
+  padding: 2px 2px 2px;
 }
 
 html:root body .nifty-regime-board button.nr-group-date-btn {
@@ -476,10 +446,11 @@ html:root body .nifty-regime-board button.nr-group-date-btn {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent;
-  color: var(--k-text, var(--su-ink, #172026));
+  color: var(--k-dim, var(--su-secondary, #52606d));
   font: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
@@ -489,21 +460,16 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
   color: var(--k-brand, #0369a1);
 }
 
-.nr-group-meta {
-  font-size: 10.5px;
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .nr-group-pts {
+  font-size: 11px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .nr-table-card {
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.25)));
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.2)));
   border-radius: 10px;
-  background: var(--k-surface, var(--su-paper, rgba(100, 116, 139, 0.03)));
+  background: var(--k-surface, var(--su-paper, rgba(100, 116, 139, 0.02)));
   overflow: hidden;
 }
 
@@ -516,14 +482,14 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
 .nr-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .nr-table th,
 .nr-table td {
-  padding: 8px 7px;
-  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.16)));
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.14)));
   vertical-align: middle;
 }
 
@@ -532,12 +498,12 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
 }
 
 .nr-table th {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  background: var(--k-bg, var(--su-well, rgba(100, 116, 139, 0.06)));
+  letter-spacing: 0.04em;
+  color: var(--k-dim, var(--su-secondary, #64748b));
+  background: var(--k-bg, var(--su-well, rgba(100, 116, 139, 0.05)));
   text-align: right;
   white-space: nowrap;
 }
@@ -552,11 +518,6 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
   text-align: center;
 }
 
-.nr-table th:last-child,
-.nr-table td:last-child {
-  padding-right: 10px;
-}
-
 .nr-row--active td {
   background: color-mix(in srgb, var(--k-green, #15803d) 6%, transparent);
 }
@@ -564,7 +525,6 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
 .nr-col-contract {
   text-align: left;
   padding-left: 10px !important;
-  min-width: 180px;
 }
 
 .nr-contract-top {
@@ -580,10 +540,6 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
   gap: 5px;
   flex-wrap: wrap;
   min-width: 0;
-}
-
-.nr-status--mobile {
-  display: none;
 }
 
 .nr-contract-name {
@@ -605,47 +561,23 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
 
 .nr-side--ce {
   color: var(--k-green, #15803d);
-  background: color-mix(in srgb, var(--k-green, #15803d) 14%, transparent);
+  background: color-mix(in srgb, var(--k-green, #15803d) 12%, transparent);
 }
 
 .nr-side--pe {
   color: var(--k-red, #b91c1c);
-  background: color-mix(in srgb, var(--k-red, #b91c1c) 14%, transparent);
+  background: color-mix(in srgb, var(--k-red, #b91c1c) 12%, transparent);
 }
 
-.nr-contract-meta {
+.nr-time {
   font-size: 10.5px;
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  margin-top: 2px;
+  color: var(--k-dim, var(--su-secondary, #64748b));
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.nr-trigger-time {
-  font-weight: 600;
-  color: var(--k-text, var(--su-ink, #172026));
-}
-
-.nr-contract-reason {
-  font-size: 10.5px;
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  margin-top: 2px;
-  line-height: 1.32;
-}
-
-.nr-concepts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 3px;
-}
-
-.nr-concept-chip {
-  font-size: 9px;
-  padding: 0 4px;
-  border-radius: 3px;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.25)));
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.nr-status--mobile {
+  display: none;
 }
 
 .nr-num {
@@ -658,23 +590,53 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
   font-size: 11.5px;
 }
 
-.nr-delta-pair {
+.nr-sl-line {
+  font-size: 10.5px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.nr-delta-bracket {
-  font-weight: 700;
+.nr-sep {
+  margin: 0 5px;
+  color: var(--k-dim, var(--su-secondary, #94a3b8));
 }
 
-.nr-sl-line {
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.nr-sub {
+html:root body .nifty-regime-board button.nr-detail-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin-left: 8px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent;
+  color: var(--k-brand, #0369a1);
+  font: inherit;
   font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nr-col-details {
+  padding-top: 4px !important;
+  padding-bottom: 8px !important;
+}
+
+.nr-details-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.06)));
+  font-size: 10.5px;
   color: var(--k-dim, var(--su-secondary, #52606d));
-  margin-top: 1px;
+}
+
+.nr-details-meta {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .nr-pos {
@@ -700,7 +662,7 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
   align-items: center;
   padding: 2px 6px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -709,45 +671,39 @@ html:root body .nifty-regime-board button.nr-group-date-btn:hover {
 
 .nr-status--active {
   color: var(--k-brand, #0369a1);
-  border-color: color-mix(in srgb, var(--k-brand, #0369a1) 45%, transparent);
-  background: color-mix(in srgb, var(--k-brand, #0369a1) 12%, transparent);
+  border-color: color-mix(in srgb, var(--k-brand, #0369a1) 40%, transparent);
+  background: color-mix(in srgb, var(--k-brand, #0369a1) 10%, transparent);
 }
 
 .nr-status--target {
   color: var(--k-green, #15803d);
-  border-color: color-mix(in srgb, var(--k-green, #15803d) 45%, transparent);
-  background: color-mix(in srgb, var(--k-green, #15803d) 12%, transparent);
+  border-color: color-mix(in srgb, var(--k-green, #15803d) 40%, transparent);
+  background: color-mix(in srgb, var(--k-green, #15803d) 10%, transparent);
 }
 
 .nr-status--stop {
   color: var(--k-red, #b91c1c);
-  border-color: color-mix(in srgb, var(--k-red, #b91c1c) 45%, transparent);
-  background: color-mix(in srgb, var(--k-red, #b91c1c) 12%, transparent);
+  border-color: color-mix(in srgb, var(--k-red, #b91c1c) 40%, transparent);
+  background: color-mix(in srgb, var(--k-red, #b91c1c) 10%, transparent);
 }
 
 .nr-status--eod {
   color: var(--k-dim, var(--su-secondary, #475569));
-  border-color: var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
-}
-
-.nr-status--watch {
-  color: var(--k-amber, #b45309);
-  border-color: color-mix(in srgb, var(--k-amber, #b45309) 45%, transparent);
-  background: color-mix(in srgb, var(--k-amber, #b45309) 12%, transparent);
+  border-color: var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.08)));
 }
 
 html:root body .nifty-regime-board button.nr-buy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px !important;
-  height: 30px !important;
+  min-height: 28px !important;
+  height: 28px !important;
   border-radius: 7px !important;
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.35)));
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.1)));
-  color: var(--k-dim, var(--su-secondary, #52606d));
-  padding: 0 13px !important;
+  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.3)));
+  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.08)));
+  color: var(--k-dim, var(--su-secondary, #64748b));
+  padding: 0 12px !important;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -762,22 +718,22 @@ html:root body .nifty-regime-board button.nr-buy-btn--ready {
 }
 
 html:root body .nifty-regime-board button.nr-buy-btn:disabled {
-  opacity: 0.48;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .nr-footer {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
 }
 
 .nr-rules {
-  border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.22)));
-  border-radius: 8px;
-  padding: 6px 9px;
-  background: var(--k-surface, var(--su-well, rgba(100, 116, 139, 0.04)));
-  font-size: 11px;
+  font-size: 10.5px;
+  color: var(--k-dim, var(--su-secondary, #52606d));
 }
 
 .nr-rules summary {
@@ -786,19 +742,18 @@ html:root body .nifty-regime-board button.nr-buy-btn:disabled {
 }
 
 .nr-rules-body {
-  margin-top: 6px;
+  margin-top: 4px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  color: var(--k-dim, var(--su-secondary, #52606d));
+  gap: 2px;
 }
 
 .nr-disclaimer {
   font-size: 10px;
-  color: var(--k-dim, var(--su-secondary, #52606d));
+  color: var(--k-dim, var(--su-secondary, #64748b));
 }
 
-/* Narrow viewports (phones & right-hand sidebar): zero horizontal scroll card rows */
+/* Narrow viewports (phones & right-hand sidebar): calm, minimal card rows */
 @container nr-desk (max-width: 600px) {
   .nr-table-card {
     border: 0;
@@ -815,7 +770,7 @@ html:root body .nifty-regime-board button.nr-buy-btn:disabled {
   .nr-table tbody {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     width: 100%;
   }
 
@@ -830,22 +785,23 @@ html:root body .nifty-regime-board button.nr-buy-btn:disabled {
 
   .nr-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr) auto;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr) auto;
     grid-template-areas:
       'contract contract contract'
       'entry current buy'
-      'sl sl buy';
-    gap: 6px 8px;
+      'sl sl buy'
+      'details details details';
+    gap: 5px 8px;
     align-items: center;
     padding: 9px 10px;
-    border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.25)));
+    border: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.22)));
     border-radius: 10px;
-    background: var(--k-surface, var(--su-paper, rgba(100, 116, 139, 0.04)));
+    background: var(--k-surface, var(--su-paper, rgba(100, 116, 139, 0.03)));
   }
 
   .nr-table tbody tr.nr-row--active {
     border-color: color-mix(in srgb, var(--k-green, #15803d) 45%, transparent);
-    background: color-mix(in srgb, var(--k-green, #15803d) 6%, transparent);
+    background: color-mix(in srgb, var(--k-green, #15803d) 5%, transparent);
   }
 
   .nr-table td {
@@ -856,9 +812,6 @@ html:root body .nifty-regime-board button.nr-buy-btn:disabled {
 
   .nr-col-contract {
     grid-area: contract;
-    padding-left: 0 !important;
-    padding-bottom: 5px !important;
-    border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(100, 116, 139, 0.14))) !important;
   }
 
   .nr-status--mobile {
@@ -884,42 +837,35 @@ html:root body .nifty-regime-board button.nr-buy-btn:disabled {
     grid-area: sl;
     text-align: left;
     display: flex;
-    align-items: baseline;
-    gap: 6px;
+    align-items: center;
+    gap: 4px;
     flex-wrap: wrap;
   }
 
   .nr-col-action {
     grid-area: buy;
-    align-self: center;
     justify-self: end;
-    text-align: right;
+  }
+
+  .nr-col-details {
+    grid-area: details;
+    padding-top: 3px !important;
+    padding-bottom: 0 !important;
   }
 
   .nr-col-entry::before,
-  .nr-col-current::before,
-  .nr-col-sl::before {
+  .nr-col-current::before {
     content: attr(data-label);
     display: block;
     font-size: 9px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    color: var(--k-dim, var(--su-secondary, #52606d));
+    color: var(--k-dim, var(--su-secondary, #64748b));
     margin-bottom: 1px;
   }
 
-  .nr-col-sl::before {
-    display: inline;
-    margin-bottom: 0;
-    margin-right: 4px;
-  }
-
-  .nr-col-sl .nr-sub {
-    margin-top: 0;
-  }
-
   .nr-delta-pair {
-    white-space: normal;
+    white-space: nowrap;
   }
 }

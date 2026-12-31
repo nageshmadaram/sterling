@@ -261,8 +261,12 @@ def test_signals_feed_archive_and_baseline_watch():
     assert feed["source"] == "historical_archive"
     assert feed["read_only"] is True
     assert feed["auto_execution"] is False
-    assert feed["total_signals"] == len(archive) + len(watch)
-    assert len(feed["sessions"]) >= 4
+    assert feed["total_signals"] == len(archive)
+    assert all(r["status"] != "BASELINE_REF" for r in feed["signals"])
+    assert len(feed["sessions"]) >= 3
+
+    feed_with_watch = build_signals_feed(include_watch=True)
+    assert feed_with_watch["total_signals"] == len(archive) + len(watch)
 
     aug24 = build_signals_feed(session_date="2026-08-24")
     assert aug24["total_signals"] >= 1
