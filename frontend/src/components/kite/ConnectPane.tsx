@@ -47,6 +47,7 @@ import { GammaMoveSettingsPanel } from './GammaMoveSettingsPanel';
 import { ApexSettingsPanel } from './board/ApexBoard';
 import { StepUpSettingsPanel } from './board/StepUpNextPane';
 import { VectorSettingsPanel } from './board/VectorBoard';
+import { NiftyRegimeSettingsPanel } from './board/NiftyRegimeBoard';
 import { ArchivedStrategiesPanel } from './ArchivedStrategiesPanel';
 import { SnapbackSettings } from '../SnapbackSettings';
 import { EmaTrendSettings } from '../EmaTrendSettings';
@@ -1149,6 +1150,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   manualRules: <Icons.Filter />,
   autoRules: <Icons.Pulse />,
   engine: <Icons.Chart />,
+  niftyRegime: <Icons.Chart />,
   gammaMove: <Icons.Pulse />,
   snapback: <Icons.Chart />,
   apex: <Icons.Pulse />,
@@ -1184,6 +1186,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'What happens when the algo places an order.' },
   { id: 'engine', label: 'SuperTrend', eyebrow: 'Scan, entry & exit', group: 'Signal engines',
     pageDescription: 'Scan, entry and exit for the SuperTrend engine.' },
+  { id: 'niftyRegime', label: 'Nifty Regime', eyebrow: 'Read-only · Black-76 & 4 playbooks', group: 'Signal engines',
+    pageDescription: 'Nifty 50 Options Regime Strategy desk with 30 Dec 2026 baseline, Black-76 pricing, 4 playbooks, 20-concept field guide, and STERLING_SIGNAL/v1 JSON.' },
   { id: 'gammaMove', label: 'Gamma Unwind', eyebrow: 'Zones, E2, E1 & gates', group: 'Signal engines',
     pageDescription: 'Daily zones, HOI-1 watchlists, 5-minute E2, E1 breakout and four-gate tiering.' },
   { id: 'snapback', label: 'Snapback', eyebrow: 'Stretched-breakout fade', group: 'Signal engines',
@@ -1274,7 +1278,7 @@ export function ConnectPane() {
   }, [section, integrationSettings]);
   const page = SECTION_DEFS.find((s) => s.id === section) ?? SECTION_DEFS[0];
   const displayPageLabel=studio&&section==='experience'?(ARC_PREFERENCE_VIEWS.find(view=>view.id===experienceView)?.title||'Appearance'):page.label;
-  useArcPageTitle('connect',studio&&section==='experience'?displayPageLabel:({gammaMove:'Gamma Unwind settings',snapback:'Snapback settings',emaTrend:'EMA Trend settings',engine:'SuperTrend settings',apex:'APEX settings',stepup:'StepUp settings',mode:'Trading config',manualRules:'Manual rules',autoRules:'Algorithm rules'} as Record<string,string>)[section]||page.label);
+  useArcPageTitle('connect',studio&&section==='experience'?displayPageLabel:({gammaMove:'Gamma Unwind settings',snapback:'Snapback settings',emaTrend:'EMA Trend settings',engine:'SuperTrend settings',niftyRegime:'Nifty Regime desk',apex:'APEX settings',stepup:'StepUp settings',mode:'Trading config',manualRules:'Manual rules',autoRules:'Algorithm rules'} as Record<string,string>)[section]||page.label);
   const mainRef = React.useRef<HTMLDivElement>(null);
 
   const select = (next: ConnectSection) => {
@@ -1461,6 +1465,8 @@ export function ConnectPane() {
                 <SuperTrendEnginePanel />
               </>
             )}
+
+            {section === 'niftyRegime' && <NiftyRegimeSettingsPanel />}
 
             {section === 'gammaMove' && (
               <>

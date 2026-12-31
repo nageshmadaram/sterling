@@ -266,7 +266,10 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           active={engine}
           onSelect={selectEngine}
           afterSupertrend={
-            <><button
+            <><button type="button" role="tab" aria-selected={engine === 'nifty_regime'} aria-label="Open Nifty Regime strategy"
+              title="Nifty 50 Options Regime Strategy (read-only research desk)" onClick={() => { touched.current = true; setEngine('nifty_regime'); }}
+              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='nifty_regime'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:engine==='nifty_regime'?k.text:k.dim,fontSize:9.5,fontWeight:engine==='nifty_regime'?700:600,cursor:'pointer',whiteSpace:'nowrap'}}>{stellar ? 'Nifty Regime' : 'NIFTY REGIME'}</button>
+            <button
               type="button"
               role="tab"
               aria-selected={engine === 'stepup'}
@@ -297,10 +300,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             </button>
             <button type="button" role="tab" aria-selected={engine === 'gti_approx'} aria-label="Open GTI-Approx strategy"
               title="GTI-Approx unofficial index research" onClick={() => { touched.current = true; setEngine('gti_approx'); }}
-              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='gti_approx'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>{stellar ? 'GTI-Approx' : 'GTI-APPROX'}</button>
-            <button type="button" role="tab" aria-selected={engine === 'nifty_regime'} aria-label="Open Nifty Regime strategy"
-              title="Nifty 50 Options Regime Strategy (read-only research desk)" onClick={() => { touched.current = true; setEngine('nifty_regime'); }}
-              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='nifty_regime'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>{stellar ? 'Nifty Regime' : 'NIFTY REGIME'}</button></>
+              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='gti_approx'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:k.text,fontSize:9.5,fontWeight:600,cursor:'pointer'}}>{stellar ? 'GTI-Approx' : 'GTI-APPROX'}</button></>
           }
           trailingTab={<>{priceRulesOn ? (
         <button type="button" role="tab" aria-selected={engine === 'price_rules'} title="Price Rules signals — published and armed entry plans"
@@ -349,7 +349,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             </ToolbarButton>
           ))}
           <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
-            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' || engine === 'gti_approx' || engine === 'nifty_regime' ? undefined : engine})}>
+            onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' || engine === 'vector' || engine === 'gti_approx' ? undefined : engine})}>
             <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
               <Glyph name="info" size={14} weight={1.8} />
               {Object.values(priority.stages).includes('error')&&<span aria-hidden="true"
