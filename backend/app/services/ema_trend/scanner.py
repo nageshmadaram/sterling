@@ -157,17 +157,34 @@ async def fetch_bars(client, meta, minutes: int, now: datetime) -> list[Bar]:
     return normalize_history(raw, minutes, asof_ms=int(now.timestamp()*1000), exchange=meta.exchange)
 
 
-def anchored_tape(uid: str, key: str, bars: list[Bar], instrument_meta: dict|None=None) -> list[Bar]:
+def anchored_tape(uid: str, key: str, bars: list[Bar], instrument_meta: dict|None=None, *, tick_changes=None) -> list[Bar]:
     try:
         old = repo.get(uid, "tape", key)
     except repo.NotFound:
         old = None
     current = {b.open_ms: b for b in bars}
+    changes = list(old.get("tick_changes", [])) if old else []
     if old:
-        original_meta=old.get("instrument")
-        keys=("exchange","tradingsymbol","instrument_token","lot_size","tick_size","expiry","instrument_type")
-        if original_meta and instrument_meta and any(original_meta.get(k)!=instrument_meta.get(k) for k in keys):
-            raise ValueError("INSTRUMENT_METADATA_CHANGED_RECONCILIATION_REQUIRED")
+        original_meta = old.get("instrument")
+        if original_meta and instrument_meta:
+            keys = ("exchange", "tradingsymbol", "instrument_token", "lot_size", "expiry", "instrument_type")
+            if any(original_meta.get(k) != instrument_meta.get(k) for k in keys):
+                raise ValueError("INSTRUMENT_METADATA_CHANGED_RECONCILIATION_REQUIRED")
+            if original_meta.get("tick_size") != instrument_meta.get("tick_size"):
+                # Only the scanner's verified NSE equity path may roll a tick.
+                # No inference about when the exchange changed its price grid.
+                if not (tick_changes is not None and instrument_meta.get("instrument_type") == "EQ"
+                        and instrument_meta.get("exchange") == "NSE"
+                        and original_meta.get("segment") == instrument_meta.get("segment") == "NSE"
+                        and instrument_meta.get("instrument_token", 0) > 0
+                        and instrument_meta.get("lot_size") == 1
+                        and not instrument_meta.get("expiry")
+                        and key.startswith("NSE:" + instrument_meta["tradingsymbol"] + ":")
+                        and old["bars"] and current
+                        and all(0 < float(m["tick_size"]) < float("inf") for m in (original_meta, instrument_meta))):
+                    raise ValueError("INSTRUMENT_METADATA_CHANGED_RECONCILIATION_REQUIRED")
+                changes.append({"previous": original_meta["tick_size"], "current": instrument_meta["tick_size"],
+                                "observed_ms": repo.now_ms(), "last_prior_close_ms": old["bars"][-1]["close_ms"]})
         anchor = old["anchor"]
         prior = {int(b["open_ms"]): Bar.model_validate(b) for b in old["bars"]}
         restatements = list(old.get("restatements") or [])
@@ -191,7 +208,9 @@ def anchored_tape(uid: str, key: str, bars: list[Bar], instrument_meta: dict|Non
     if len(current) > 20000:
         raise ValueError("TAPE_CAPACITY_REQUIRES_EXPLICIT_REBASE")
     result = sorted(current.values(), key=lambda b: b.open_ms)
-    repo.put(uid, "tape", key, {"anchor": result[0].open_ms,
+    if tick_changes is not None:
+        tick_changes.extend(changes)
+    repo.put(uid, "tape", key, {"anchor": result[0].open_ms, "tick_changes": changes,
              "instrument":instrument_meta or (old or {}).get("instrument"),
              "restatements": (restatements if old else [])[-200:],
              "bars": [b.model_dump(mode="json") for b in result]}, old["revision"] if old else 0)
@@ -211,11 +230,13 @@ async def scan_symbol(uid: str, symbol: str, mode: str, *, client=None, now=None
             if index_watch else await equity_metadata(uid, symbol, client))
     bars = await fetch_bars(client, meta, profile.signal_minutes, now)
     context_base = 1440 if profile.context_minutes == 10080 else profile.context_minutes
-    context = await fetch_bars(client, meta, context_base, now)
+    context = bars if context_base == profile.signal_minutes else await fetch_bars(client, meta, context_base, now)
     from app.engines.ema_trend.features import aggregate_completed_bars, build_features
     from app.engines.ema_trend.setups import evaluate_setups
-    bars = await _off_loop(anchored_tape, uid, f"{symbol}:{mode}:signal", bars,{**meta.as_meta(),"instrument_token":meta.token})
-    context = await _off_loop(anchored_tape, uid, f"{symbol}:{mode}:context", context,{**meta.as_meta(),"instrument_token":meta.token})
+    changes = []
+    instrument = {**meta.as_meta(), "instrument_token": meta.token}
+    bars = await _off_loop(anchored_tape, uid, f"{symbol}:{mode}:signal", bars, instrument, tick_changes=changes)
+    context = await _off_loop(anchored_tape, uid, f"{symbol}:{mode}:context", context, instrument, tick_changes=[])
     if profile.context_minutes == 10080:
         context = await asyncio.to_thread(aggregate_completed_bars, context, 10080, asof_ms=int(now.timestamp()*1000), exchange=meta.exchange)
     audit=await asyncio.to_thread(pair_manifest, symbol,profile.signal_minutes,profile.context_minutes,bars,context,asof_ms=int(now.timestamp()*1000))
@@ -230,8 +251,13 @@ async def scan_symbol(uid: str, symbol: str, mode: str, *, client=None, now=None
     # No result from a superseded scan is actionable.
     if (await _off_loop(config_store.get, uid))["revision"] != current["revision"]:
         raise repo.Conflict("SCAN_CONFIG_SUPERSEDED")
+    pending = []
     for setup in setups[-100:]:
+        if changes and setup.close_ms <= changes[-1]["last_prior_close_ms"]:
+            continue  # Never reprice previously recorded setups on a new grid.
         value = setup.model_dump(mode="json")
+        if changes:
+            value["tick_change"] = changes[-1]
         value["metadata"] = {**meta.as_meta(),"instrument_token":meta.token}
         value["contract"]=(None if index_watch else
             contract({**meta.as_meta(),"instrument_token":meta.token},mode))
@@ -240,9 +266,12 @@ async def scan_symbol(uid: str, symbol: str, mode: str, *, client=None, now=None
             value["watch_only"]=True
         value["dataset_id"]=dataset_id
         value["dataset_sha256"]=audit["content_sha256"]
-        value["activation_eligible"] = not index_watch and setup.close_ms > current["activation_ms"]
+        value["activation_eligible"] = (not index_watch and setup.close_ms > current["activation_ms"]
+                                        and (not changes or setup.close_ms >= changes[-1]["observed_ms"]))
         value["scan_asof_ms"] = int(now.timestamp()*1000)
-        (await _off_loop(repo.put, uid, "signal", setup.id, value))
+        pending.append((setup.id, value))
+    for offset in range(0, len(pending), 20):
+        await _off_loop(repo.save_signal_batch, uid, pending[offset:offset+20])
     return {"symbol": symbol, "mode": mode, "bars": len(bars), "context_bars": len(context),
             "ready": bool(features and features[-1].ready), "rows": len(setups),
             "latest_close_ms": bars[-1].close_ms if bars else None,"dataset_id":dataset_id,"dataset_manifest":audit}

@@ -175,3 +175,11 @@ async def test_admin_registers_new_connection_for_regular_sterling_user(profiles
     assert accounts.get('owner',response.id) is not None
     assert accounts.get('other',response.id) is None
     assert accounts.get('default',response.id) is None
+
+
+def test_polling_does_not_need_a_writer_lease(profiles, monkeypatch):
+    expected = login_preference.read("owner")
+    monkeypatch.setattr(accounts, "_init_table", lambda: pytest.fail("schema write while polling"))
+    with db._conn() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert login_preference.read("owner") == expected

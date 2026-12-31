@@ -374,10 +374,11 @@ async def set_preferred_login(body: PreferredLoginRequest,
 # ─── Account credentials CRUD (user-scoped) ──────────────────────────────────
 @router.get("/accounts")
 async def list_accounts(user: UserContext = Depends(get_current_user)) -> KiteAccountListResponse:
+    from app.core.async_work import run_blocking
+    from app.services.exchanges.kite import login_preference
+    preferred = await run_blocking(login_preference.read, user.user_id)
     accts = kite_accounts.list_accounts(user.user_id)
     active = kite_accounts.get_active(user.user_id)
-    from app.services.exchanges.kite import login_preference
-    preferred=login_preference.read(user.user_id)
     return KiteAccountListResponse(
         accounts=[kite_accounts.to_response(a) for a in accts],
         active_id=active.id if active else None,

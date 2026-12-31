@@ -1105,3 +1105,36 @@ async def test_refused_signed_accounting_does_not_advance_paper_campaign(virtual
     assert action["projected_quantity"]==0
     assert order_journal.get(action["intent_key"]).projection_pending
     assert len(await client.get_orders())==1 and real.writes==[]
+
+
+def test_verified_cash_tick_roll_preserves_anchor_and_contract_guards():
+    key = "NSE:INFY:swing:signal"
+    before = dict(exchange="NSE", segment="NSE", instrument_type="EQ", tradingsymbol="INFY",
+                  instrument_token=408065, lot_size=1, expiry="", tick_size=.05)
+    after = dict(before, tick_size=.1)
+    bar = Bar(open_ms=1000, close_ms=61000, available_ms=61000,
+              open=100, high=101, low=99, close=100, volume=100)
+    scanner.anchored_tape("alice", key, [bar], before)
+    with pytest.raises(ValueError, match="METADATA_CHANGED"):
+        scanner.anchored_tape("alice", key, [bar], after)
+    changes = []
+    assert scanner.anchored_tape("alice", key, [bar], after, tick_changes=changes) == [bar]
+    assert changes[0]["last_prior_close_ms"] == 61000
+    assert changes[0]["previous"] == .05 and changes[0]["current"] == .1
+    again = []
+    scanner.anchored_tape("alice", key, [bar], after, tick_changes=again)
+    assert again == changes
+    for mutation in (dict(instrument_token=1), dict(lot_size=2), dict(tick_size=0)):
+        with pytest.raises(ValueError, match="METADATA_CHANGED"):
+            scanner.anchored_tape("alice", key, [bar], dict(after, **mutation), tick_changes=[])
+
+
+def test_setup_batch_preserves_session_order_and_rolls_back_on_error():
+    rows = [("new", {"mode":"swing", "close_ms":3000}), ("old", {"mode":"swing", "close_ms":1000})]
+    repo.save_signal_batch("alice", rows)
+    repo.save_signal_batch("alice", rows[1:])
+    assert [v["id"] for v in repo.list_signals_by_mode("alice","swing")] == ["new","old"]
+    assert not repo.list_signals_by_mode("bob","swing")
+    with pytest.raises(TypeError):
+        repo.save_signal_batch("alice", [rows[0], ("broken", None)])
+    assert repo.get("alice","signal","new")["revision"] == 1

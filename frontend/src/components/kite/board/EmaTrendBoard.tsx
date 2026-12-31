@@ -12,7 +12,6 @@ import { useBoardView } from './useBoardView';
 import { EmaTrendTicket } from './EmaTrendTicket';
 import { EmaTrendOperations } from './EmaTrendOperations';
 import { selectEmaViewport } from './emaTrendViewport';
-import { useTodaySignalPriority } from './TodaySignalPriority';
 import { openSettingsSection } from '../config/registry';
 import { EMA_TREND_MODE_LABEL, type EmaTrendMode } from '../../../types/emaTrend';
 import { EMA_TREND_QUICKSTART } from '../../../config/emaTrendPreset';
@@ -23,41 +22,18 @@ const INITIAL_FETCH_ROWS_PER_MODE = 200;
 const INITIAL_RENDER_ROWS = 80;
 const ROW_INCREMENT = 80;
 
-/** Completed-bar evidence view; selecting profiles never arms a broker order. */
-/**
- * EMA Trend checks each stock under several internal profiles. The board shows one row per
- * stock: the one closest to a trade (ready first, then the newest), so a stock is not listed
- * three times. Open campaigns are listed separately and are never merged away.
- */
-const RANK: Record<string, number> = { armed: 0, running: 1, weakening: 2, watching: 3, error: 4, ended: 5 };
-function oneRowPerStock<T extends { underlying: string; status: string; atMs: number | null; executionEligible?: boolean }>(rows: T[]): T[] {
-  const best = new Map<string, T>();
-  for (const row of rows) {
-    const cur = best.get(row.underlying);
-    const score = (r: T) => [r.executionEligible ? 0 : 1, RANK[r.status] ?? 9, -(r.atMs ?? 0)];
-    if (!cur) { best.set(row.underlying, row); continue; }
-    const a = score(row), b = score(cur);
-    if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) best.set(row.underlying, row);
-  }
-  return [...best.values()];
-}
-
 export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
   onOpenDetail?: (signal: BoardSignal) => void;
   onOpenChart?: (quoteKey: string, mode: EmaTrendMode, signal: BoardSignal) => void;
 }) {
   const historical = useSimNowMs() !== null;
-  const priority = useTodaySignalPriority();
   const config = useEmaTrendConfig();
   // New scans use only the original Daily/Weekly profile. All held campaigns
   // remain visible below, including historical retired profiles.
   const [selectedModes, setSelectedModes] = React.useState<EmaTrendMode[]>([...MODES]);
   const [fetchLimit, setFetchLimit] = React.useState(INITIAL_FETCH_ROWS_PER_MODE);
   const [renderLimit, setRenderLimit] = React.useState(INITIAL_RENDER_ROWS);
-  const snapshot = useEmaTrendSnapshot(
-    selectedModes, fetchLimit,
-    historical || priority.olderReady ? undefined : priority.day,
-  );
+  const snapshot = useEmaTrendSnapshot(selectedModes, fetchLimit);
   const scan = useRunEmaTrendScan();
   // Prefer the just-requested job over a stale last-scan id from a snapshot.
   // Otherwise the UI can claim an old scan is complete while a new one runs.
@@ -100,13 +76,13 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
 
   const adaptedSignals = React.useMemo(() => historical ? [] : [
     ...emaTrendCampaignsToBoard(snapshot.data?.campaigns || []),
-    ...oneRowPerStock(emaTrendSetupsToBoard(snapshot.data?.rows || []).map(row => ({
+    ...emaTrendSetupsToBoard(snapshot.data?.rows || [], historical).map(row => ({
       ...row,
       executionEligible: row.executionEligible &&
         row.emaTrend?.configRevision === snapshot.data?.revision &&
         snapshot.data?.config.enabled === true &&
         snapshot.data.paused !== true && snapshot.data.capabilities?.paper === true,
-    }))),
+    })),
   ], [snapshot.data, historical]);
   // Live price and today's change for every listed stock (display only).
   const signals = useSignalMarketData(adaptedSignals, historical);
@@ -140,16 +116,12 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
     });
   };
   const selectedEnabled = selectedModes.filter(mode => activeModes.includes(mode));
-  const unavailableSelected = selectedModes.filter(mode => !activeModes.includes(mode));
   const resetProfiles = () => { setSelectedModes([...MODES]); setOpenId(null); setRenderLimit(INITIAL_RENDER_ROWS); };
   const currentScan = job.data || snapshot.data?.scan || null;
   const scanError = (currentScan?.errors || []).map(error => {
     if (typeof error === 'string') return error;
     return [error.mode, error.symbol, error.reason || 'Unknown scan failure'].filter(Boolean).join(' · ');
   });
-  const scanResults = currentScan?.results || [];
-  const processedPairs = scanResults.length;
-  const providerBars = scanResults.reduce((sum, result) => sum + result.bars, 0);
   const safetyBlockers = (config.data?.blockers || [])
     .filter((reason, index, all) => all.indexOf(reason) === index);
   const status = historical ? 'Historical view — trading disabled' : scanning ? 'Scanning completed bars…' :
@@ -172,7 +144,6 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
         {scanning && <button type="button" className="sb-tool"
           disabled={cancel.isPending || !job.data?.id}
           onClick={() => { if (job.data?.id) cancel.mutate(job.data.id); }}>Stop scan</button>}
-        <span style={{ fontSize: 11 }}>Original · Daily / Weekly</span>
         <span role="status" style={{ fontSize: 11, color: 'var(--k-dim)' }}>{status}</span>
         <a href="#" className="sb-tool" onClick={(e) => { e.preventDefault(); openSettingsSection('emaTrend'); }}>Settings</a>
         {signals.some(row => row.emaTrend?.campaignId && row.status !== 'ended') &&
@@ -201,11 +172,7 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
           supervision={snapshot.data?.supervision}
           unavailable={snapshot.isLoading || snapshot.isError}
           readOnly={historical} />}
-      {historical && <p role="status" style={{ padding: 12 }}>Past day, view only. Go back to today for live signals.</p>}
-      {!historical && !priority.olderReady && <p role="status" style={{ padding: 12 }}>
-        Today's EMA Trend signals load first. Older saved records will load after SuperTrend,
-        Snapback, Gamma-Unwind and EMA Trend finish their current-day reads.
-      </p>}
+      {historical && <p role="status" style={{ padding: 12 }}>History · Read only</p>}
       {operation.isSuccess && operation.variables === 'flatten' &&
         <p role="status" style={{ padding: 12 }}>Close requested for practice trades. Real Kite positions are not affected.</p>}
       {[snapshot.error, config.error, scan.error, cancel.error, operation.error, quickstart.error].filter(Boolean).map((error, index) =>
@@ -221,7 +188,7 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
         </details>}
       {snapshot.data?.failedModes?.length ? <p role="alert" style={{ padding: 12 }}>
         Could not load saved signals for {snapshot.data.failedModes.map(mode => EMA_TREND_MODE_LABEL[mode]).join(', ')}.
-        Other profiles remain visible. Check the EMA API and refresh.
+
       </p> : null}
       {!historical && snapshot.isLoading && <p style={{ padding: 12 }}>Loading EMA Trend signals…</p>}
       {!historical && !snapshot.isLoading && !hasSymbols && !config.isLoading && !config.isError &&
@@ -240,23 +207,7 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
           </div>
         </div>}
       {!historical && !snapshot.isLoading && !signals.length && !snapshot.error && hasSymbols &&
-        <p role="status" style={{ padding: 12 }}>
-          {selectedEnabled.length === 0 ? 'No mode is on. Turn one on in EMA Trend settings.' :
-            !scannerEnabled ? 'Scanning is off. Turn it on in Settings.' :
-            scanning ? 'Scanning your names…' :
-            currentScan?.status === 'FAILED' ? 'Last scan failed. See the errors above.' :
-            currentScan?.status === 'IDLE' || !currentScan?.id ? 'No scan yet. Press Refresh signals or leave scanning on.' :
-            scanResults.length > 0
-              ? `Last scan processed ${processedPairs} symbol/profile pairs and ${providerBars} source candles, but no setup records are available for these profiles. Review scanner errors or data gaps.`
-              : 'No signals yet. Checked on each finished candle.'}
-        </p>}
-      {snapshot.data?.truncatedModes?.length ? <p role="status" style={{ padding: 12 }}>
-        Showing the newest {fetchLimit} signals. Older ones are kept in the history.
-      </p> : null}
-      {unavailableSelected.length > 0 && signals.length > 0 &&
-        <p role="status" style={{ padding: '4px 12px', fontSize: 11 }}>
-          Not enabled for new scans: {unavailableSelected.map(mode => EMA_TREND_MODE_LABEL[mode]).join(', ')}. Any existing history is still shown.
-        </p>}
+        <p role="status" style={{ padding: 12 }}>{scanning ? 'Scanning…' : 'No saved signals'}</p>}
       {visible.length > 0 ? <SignalBoard signals={visible} columns={commonColumns.columns} hidden={new Set<ColumnId>([...commonColumns.hidden, 'trade'])}
         onReorderColumn={commonColumns.onReorderColumn} rowScroll={commonColumns.rowScroll}
         isHistoricalSim={historical} strategyDetailsInExpansion openId={openId}
@@ -266,7 +217,7 @@ export function EmaTrendBoard({ onOpenDetail, onOpenChart }: {
           disabled={historical || signal.historical} aria-label={`Chart ${signal.instrument.symbol}`}
           onClick={event => { event.stopPropagation(); onOpenChart(signal.instrument.quoteKey!, signal.emaTrend!.mode, signal); }}>↗</button>}
         renderDetail={signal => <EmaTrendTicket signal={signal} readOnly={historical} />}
-      /> : signals.length > 0 ? <p role="status" style={{ padding: 12 }}>Nothing matches these filters. Reset the view to see all.</p> : null}
+      /> : signals.length > 0 ? <p role="status" style={{ padding: 12 }}>No matches</p> : null}
       {signals.length > 0 && (hasMoreRendered || hasOlderServerRows) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 12px' }}>
           <span role="status" style={{ fontSize: 11, opacity: 0.8 }}>
