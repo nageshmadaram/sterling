@@ -1710,7 +1710,8 @@ async def _board_sample(body, user, session_check, disconnected):
     complete=False
     lease=None
     try:
-        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(owner,account)))
+        lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(owner,account,True)))
+        await check(scope)
         cycle=s.cycles+1
         async def read(client):
             if s.frames and s.frames[0]["date"]!=datetime.now(store.IST).date().isoformat():
@@ -1753,7 +1754,7 @@ async def _board_sample(body, user, session_check, disconnected):
         if not complete:
             monitor.close(owner,account,identity)
         if lease is not None:
-            await run_in_threadpool(lambda:store.cancel_record(owner,account,lease))
+            await run_in_threadpool(lambda:store.cancel_record(owner,account,lease,True))
 
 
 class BoardSchedule(PcrAutomaticStart):
