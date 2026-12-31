@@ -16,6 +16,7 @@ export type SignalRow = {
   symbol: string;
   display_contract: string;
   underlying: string;
+  asset_class?: 'index' | 'stock';
   strike: number;
   side: 'CE' | 'PE';
   action: 'BUY';
@@ -51,6 +52,12 @@ export type SessionSummary = {
 export type SignalsFeedPayload = {
   source: string;
   source_note?: string | null;
+  scan_state?: 'idle' | 'scanning' | 'ready' | 'error' | 'fallback';
+  scanned_count?: number;
+  universe_count?: number;
+  total_fno_underlyings?: number;
+  index_count?: number;
+  stock_count?: number;
   market_open: boolean;
   as_of: string;
   total_signals: number;
@@ -258,6 +265,7 @@ function ChevronIcon({ open }: { open: boolean }) {
  * - Minimal 2-line rows with tap-to-expand details; manual order ticket on live ACTIVE rows only.
  */
 export function NiftyRegimeBoard() {
+  const [scope, setScope] = useState<'all' | 'indices' | 'stocks'>('all');
   const [filter, setFilter] = useState<FilterMode>({ kind: 'all' });
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => parseYearMonth(resolveTodayIso()));
@@ -281,21 +289,47 @@ export function NiftyRegimeBoard() {
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    refetchInterval: (q) => (q.state.data?.scan_state === 'scanning' ? 2500 : false),
     queryFn: ({ signal }) => {
       const qs = liveAccountId ? `?account_id=${encodeURIComponent(liveAccountId)}` : '';
       return api.get<SignalsFeedPayload>(`/api/v1/nifty-regime/signals${qs}`, { signal });
     },
   });
 
+  const handleForceRefresh = async () => {
+    const params = new URLSearchParams();
+    if (liveAccountId) params.set('account_id', liveAccountId);
+    params.set('force', 'true');
+    try {
+      await api.get<SignalsFeedPayload>(`/api/v1/nifty-regime/signals?${params.toString()}`);
+    } catch {
+      // refetch below will surface any persistent error
+    }
+    void feedQuery.refetch();
+  };
+
   const feed = feedQuery.data;
   const isLiveSource = feed?.source === 'live_kite';
+  const isScanning = feed?.scan_state === 'scanning';
   const todayIso = resolveTodayIso(feed?.as_of);
 
   // Only real triggered trade signals — never static WATCH/BASELINE_REF rows.
-  const allRows = useMemo(
+  const baseRows = useMemo(
     () => (feed?.signals ?? []).filter((r) => r.status !== 'BASELINE_REF'),
     [feed?.signals],
   );
+
+  const hasStocks = useMemo(
+    () => baseRows.some((r) => r.asset_class === 'stock') || (feed?.stock_count ?? 0) > 0,
+    [baseRows, feed?.stock_count],
+  );
+  const showScopePills = isLiveSource || isScanning || hasStocks;
+
+  const allRows = useMemo(() => {
+    if (scope === 'indices') return baseRows.filter((r) => (r.asset_class ?? 'index') === 'index');
+    if (scope === 'stocks') return baseRows.filter((r) => r.asset_class === 'stock');
+    return baseRows;
+  }, [baseRows, scope]);
 
   const allGroups = useMemo(() => groupByDate(allRows), [allRows]);
 
@@ -462,13 +496,36 @@ export function NiftyRegimeBoard() {
             <button
               type="button"
               className="nr-pill"
-              aria-pressed={filter.kind === 'all'}
-              onClick={() => applyPreset('all')}
+              aria-pressed={scope === 'all' && filter.kind === 'all'}
+              onClick={() => {
+                setScope('all');
+                applyPreset('all');
+              }}
             >
               All
             </button>
+            {showScopePills && (
+              <>
+                <button
+                  type="button"
+                  className="nr-pill"
+                  aria-pressed={scope === 'indices'}
+                  onClick={() => setScope('indices')}
+                >
+                  Indices
+                </button>
+                <button
+                  type="button"
+                  className="nr-pill"
+                  aria-pressed={scope === 'stocks'}
+                  onClick={() => setScope('stocks')}
+                >
+                  Stocks
+                </button>
+              </>
+            )}
             {isLiveSource && <span className="nr-live-dot" title="Live Kite feed" aria-label="Live feed" />}
-            {feed && (
+            {feed && !showScopePills && (
               <span className="nr-stats-inline" aria-label="Signal summary">
                 <span>{stats.wins}W {stats.losses}L</span>
                 <span className="nr-dot">·</span>
@@ -492,11 +549,11 @@ export function NiftyRegimeBoard() {
             </button>
             <button
               type="button"
-              className={`nr-icon-btn ${feedQuery.isFetching ? 'nr-spin' : ''}`}
+              className={`nr-icon-btn ${feedQuery.isFetching || isScanning ? 'nr-spin' : ''}`}
               aria-label="Refresh signals"
               title="Refresh"
               disabled={feedQuery.isFetching}
-              onClick={() => void feedQuery.refetch()}
+              onClick={() => void handleForceRefresh()}
             >
               <RefreshIcon />
             </button>
@@ -683,7 +740,7 @@ export function NiftyRegimeBoard() {
                       const deltaClass =
                         row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
                       const isRowOpen = expandedSignalId === row.id;
-                      const shortContract = row.display_contract.replace(/^NIFTY\s+/i, '');
+                      const shortContract = row.display_contract;
 
                       return (
                         <div key={row.id} className={`nr-row ${canBuy ? 'nr-row--live' : ''}`}>
@@ -798,9 +855,11 @@ export function NiftyRegimeBoard() {
       {feed && (
         <footer className="nr-foot">
           <span>
-            {isLiveSource
-              ? 'Live Kite · Manual ticket only'
-              : feed.source_note || 'Sample archive (Aug 2026) · Connect Kite for live signals'}
+            {isScanning
+              ? `Scanning ${feed.scanned_count ?? 0}/${feed.universe_count ?? 0} underlyings…`
+              : isLiveSource
+                ? `Live Kite · ${feed.universe_count || 1} underlyings · ${stats.wins}W ${stats.losses}L · ${fmtSignedPts(stats.netPoints)} pts`
+                : feed.source_note || 'Sample archive (Aug 2026) · Connect Kite for live F&O signals'}
           </span>
           <details className="nr-rules">
             <summary>Rules</summary>
@@ -819,8 +878,8 @@ export function NiftyRegimeSettingsPanel() {
   return (
     <PanelCard>
       <PanelSectionHeading
-        title="Nifty Signals"
-        description="Minimal, feed-style option-buying signals with date/range calendar, auto-collapsed older days, infinite scroll, and manual Sterling order ticket handoff."
+        title="Options Signals"
+        description="Universal option-buying signals across all 4 NSE indices (NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY) and liquid F&O stocks with date/range calendar, progressive scanning, and manual order ticket handoff."
       />
       <NiftyRegimeBoard />
       <ConfigNote>

@@ -263,7 +263,8 @@ def scan_archive_sessions(
                     "signal_time": f"{bar['hhmm']} IST",
                     "symbol": f"NIFTY{expiry.replace('-', '')[2:]}{strike}{side}",
                     "display_contract": f"NIFTY {strike} {side}",
-                    "underlying": "NIFTY 50",
+                    "underlying": "NIFTY",
+                    "asset_class": "index",
                     "strike": strike,
                     "side": side,
                     "action": "BUY",
@@ -332,7 +333,8 @@ def build_pdf_baseline_watch_signals() -> list[dict[str, Any]]:
             "signal_time": "15:30 IST (Watch)",
             "symbol": f"NIFTY27105{atm}CE",
             "display_contract": f"NIFTY {atm} CE",
-            "underlying": "NIFTY 50",
+            "underlying": "NIFTY",
+            "asset_class": "index",
             "strike": atm,
             "side": "CE",
             "action": "BUY",
@@ -364,7 +366,8 @@ def build_pdf_baseline_watch_signals() -> list[dict[str, Any]]:
             "signal_time": "15:30 IST (Watch)",
             "symbol": f"NIFTY27105{atm}PE",
             "display_contract": f"NIFTY {atm} PE",
-            "underlying": "NIFTY 50",
+            "underlying": "NIFTY",
+            "asset_class": "index",
             "strike": atm,
             "side": "PE",
             "action": "BUY",
@@ -396,12 +399,17 @@ def build_pdf_baseline_watch_signals() -> list[dict[str, Any]]:
 def build_signals_feed(
     *,
     session_date: str | None = None,
+    scope: str | None = None,
     live_signals: Sequence[dict[str, Any]] | None = None,
     source_label: str = "historical_archive",
     source_note: str | None = None,
     market_open: bool = False,
     as_of: str | None = None,
     include_watch: bool = False,
+    scan_state: str = "fallback",
+    scanned_count: int = 0,
+    universe_count: int = 0,
+    total_fno_underlyings: int = 0,
 ) -> dict[str, Any]:
     """Combine live/recent Kite signals (if supplied) with real archive history.
 
@@ -418,17 +426,27 @@ def build_signals_feed(
         combined.extend(scan_archive_sessions())
 
     # Sort newest session first, then latest signal time first.
-    combined.sort(key=lambda s: (s["session_date"], s["signal_time"]), reverse=True)
+    combined.sort(key=lambda s: (s["session_date"], s["signal_time"], s.get("underlying", "")), reverse=True)
+
+    index_count = sum(1 for s in combined if s.get("asset_class", "index") == "index")
+    stock_count = sum(1 for s in combined if s.get("asset_class") == "stock")
+
+    if scope == "indices":
+        scoped = [s for s in combined if s.get("asset_class", "index") == "index"]
+    elif scope == "stocks":
+        scoped = [s for s in combined if s.get("asset_class") == "stock"]
+    else:
+        scoped = combined
 
     counts: dict[str, int] = defaultdict(int)
-    for row in combined:
+    for row in scoped:
         counts[row["session_date"]] += 1
     sessions = [
         {"date": d, "count": counts[d], "label": d}
         for d in sorted(counts.keys(), reverse=True)
     ]
 
-    filtered = [s for s in combined if (not session_date or session_date == "all" or s["session_date"] == session_date)]
+    filtered = [s for s in scoped if (not session_date or session_date == "all" or s["session_date"] == session_date)]
     closed = [s for s in filtered if s["status"] in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT")]
     wins = sum(1 for s in closed if float(s["points_diff"]) > 0)
     losses = sum(1 for s in closed if float(s["points_diff"]) < 0)
@@ -438,6 +456,12 @@ def build_signals_feed(
     return {
         "source": source_label,
         "source_note": source_note,
+        "scan_state": scan_state,
+        "scanned_count": scanned_count,
+        "universe_count": universe_count,
+        "total_fno_underlyings": total_fno_underlyings,
+        "index_count": index_count,
+        "stock_count": stock_count,
         "market_open": market_open,
         "as_of": as_of or datetime.now(timezone.utc).isoformat(),
         "total_signals": len(filtered),
@@ -454,7 +478,7 @@ def build_signals_feed(
             "target_pct": int(TGT_PCT * 100),
             "entry_window": f"{ENTRY_START_HHMM}–{ENTRY_END_HHMM} IST",
             "eod_exit": f"{EOD_EXIT_HHMM} IST",
-            "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target",
+            "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target across NSE indices & F&O stocks",
         },
         "read_only": True,
         "auto_execution": False,

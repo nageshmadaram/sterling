@@ -41,6 +41,14 @@ from app.engines.nifty_regime.signals_feed import (
     build_signals_feed,
     scan_archive_sessions,
 )
+from app.engines.nifty_regime.universal_scanner import (
+    INDEX_SPECS,
+    PRIORITY_FNO_STOCKS,
+    build_universe_from_master,
+    ensure_background_scan,
+    pick_nearest_option_row,
+    scan_spot_bars_for_setups,
+)
 
 __all__ = [
     "BASELINE_DATE",
@@ -49,10 +57,12 @@ __all__ = [
     "CONCEPT_FIELD_GUIDE",
     "EXPOST_VRP_2026",
     "FIELD_GUIDE_CATEGORIES",
+    "INDEX_SPECS",
     "MarketInputs",
     "NIFTY_LOT_SIZE",
     "OptionLegSpec",
     "PLAYBOOK_IDS",
+    "PRIORITY_FNO_STOCKS",
     "SIGNAL_SCHEMA",
     "SMILE_2026_12_30",
     "STRATEGY_ID",
@@ -63,14 +73,18 @@ __all__ = [
     "build_playbook",
     "build_signals_feed",
     "build_sterling_signal",
+    "build_universe_from_master",
     "classify_regime",
     "daily_gamma_scalp_breakeven",
+    "ensure_background_scan",
     "evaluate_all_playbooks",
     "expected_move",
     "get_baseline_snapshot",
     "get_field_guide",
     "multi_leg_analytics",
+    "pick_nearest_option_row",
     "put_call_parity_check",
     "resolve_inputs",
     "scan_archive_sessions",
+    "scan_spot_bars_for_setups",
 ]

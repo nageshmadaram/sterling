@@ -6,6 +6,7 @@ import pytest
 from app.engines.nifty_regime import (
     BASELINE_DATE,
     CONCEPT_FIELD_GUIDE,
+    INDEX_SPECS,
     NIFTY_LOT_SIZE,
     PLAYBOOK_IDS,
     SIGNAL_SCHEMA,
@@ -14,6 +15,7 @@ from app.engines.nifty_regime import (
     build_pdf_baseline_watch_signals,
     build_signals_feed,
     build_sterling_signal,
+    build_universe_from_master,
     classify_regime,
     daily_gamma_scalp_breakeven,
     evaluate_all_playbooks,
@@ -21,6 +23,7 @@ from app.engines.nifty_regime import (
     get_baseline_snapshot,
     get_field_guide,
     multi_leg_analytics,
+    pick_nearest_option_row,
     put_call_parity_check,
     resolve_inputs,
     scan_archive_sessions,
@@ -275,4 +278,39 @@ def test_signals_feed_archive_and_baseline_watch():
         round(sum(r["points_diff"] for r in aug24["signals"] if r["status"] in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT")), 2),
         abs=0.01,
     )
+
+
+def test_universal_scanner_universe_and_scope_filter():
+    assert {s.option_name for s in INDEX_SPECS} == {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"}
+    master = [
+        {"name": "NIFTY", "instrument_type": "CE", "expiry": "2027-01-05", "strike": 25100, "instrument_token": 101, "tradingsymbol": "NIFTY2710525100CE", "lot_size": 65},
+        {"name": "BANKNIFTY", "instrument_type": "PE", "expiry": "2027-01-28", "strike": 51200, "instrument_token": 201, "tradingsymbol": "BANKNIFTY27JAN51200PE", "lot_size": 30},
+        {"name": "FINNIFTY", "instrument_type": "CE", "expiry": "2027-01-28", "strike": 24000, "instrument_token": 301, "tradingsymbol": "FINNIFTY27JAN24000CE", "lot_size": 40},
+        {"name": "MIDCPNIFTY", "instrument_type": "PE", "expiry": "2027-01-28", "strike": 12425, "instrument_token": 401, "tradingsymbol": "MIDCPNIFTY27JAN12425PE", "lot_size": 75},
+        {"name": "RELIANCE", "instrument_type": "CE", "expiry": "2027-01-28", "strike": 1280, "instrument_token": 501, "tradingsymbol": "RELIANCE27JAN1280CE", "lot_size": 500},
+        {"name": "RELIANCE", "instrument_type": "CE", "expiry": "2027-01-28", "strike": 1300, "instrument_token": 502, "tradingsymbol": "RELIANCE27JAN1300CE", "lot_size": 500},
+        # Expired row & malformed strike row must be ignored safely.
+        {"name": "TCS", "instrument_type": "CE", "expiry": "2026-12-01", "strike": 4000, "instrument_token": 601, "tradingsymbol": "TCS26DEC4000CE", "lot_size": 175},
+        {"name": "INFY", "instrument_type": "CE", "expiry": "2027-01-28", "strike": "bad", "instrument_token": 701, "tradingsymbol": "INFYBAD", "lot_size": 400},
+    ]
+    universe, total_fno = build_universe_from_master(master, "2027-01-01")
+    names = [spec.option_name for spec, _, _ in universe]
+    assert names == ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "RELIANCE"]
+    assert total_fno == 6  # TCS expired excluded; INFY present in master before bad strike skip
+
+    rel_chain = next(chain for spec, _, chain in universe if spec.option_name == "RELIANCE")
+    picked = pick_nearest_option_row(rel_chain, 1294.0, "CE")
+    assert picked is not None and picked["tradingsymbol"] == "RELIANCE27JAN1300CE"
+
+    mixed = [
+        {"id": "1", "session_date": "2027-01-01", "signal_time": "10:00 IST", "underlying": "NIFTY", "asset_class": "index", "status": "TARGET_HIT", "points_diff": 30.0},
+        {"id": "2", "session_date": "2027-01-01", "signal_time": "10:15 IST", "underlying": "RELIANCE", "asset_class": "stock", "status": "STOP_HIT", "points_diff": -12.0},
+    ]
+    all_feed = build_signals_feed(live_signals=mixed, source_label="live_kite", scan_state="ready", scanned_count=5, universe_count=5)
+    assert all_feed["index_count"] == 1
+    assert all_feed["stock_count"] == 1
+    assert all_feed["scan_state"] == "ready"
+    assert build_signals_feed(live_signals=mixed, scope="indices")["total_signals"] == 1
+    assert build_signals_feed(live_signals=mixed, scope="stocks")["signals"][0]["underlying"] == "RELIANCE"
+
 

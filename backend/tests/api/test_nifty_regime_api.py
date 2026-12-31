@@ -139,10 +139,19 @@ def test_signals_feed_archive_filter_and_fallback():
     assert all(r["session_date"] == first_date for r in fdata["signals"])
 
     # Unknown/disconnected account_id falls back gracefully to archive without failing.
-    fallback = client.get("/api/v1/nifty-regime/signals", params={"account_id": "missing-acct"})
+    fallback = client.get("/api/v1/nifty-regime/signals", params={"account_id": "missing-acct", "force": "true"})
     assert fallback.status_code == 200
-    assert fallback.json()["source"] == "historical_archive"
-    assert all(r["order_eligible"] is False for r in fallback.json()["signals"])
+    fb = fallback.json()
+    assert fb["source"] == "historical_archive"
+    assert fb["scan_state"] in ("fallback", "idle", "error")
+    assert fb["index_count"] == fb["total_signals"]
+    assert fb["stock_count"] == 0
+    assert all(r["order_eligible"] is False for r in fb["signals"])
+
+    # Scope filter works cleanly.
+    stocks_only = client.get("/api/v1/nifty-regime/signals", params={"scope": "stocks"})
+    assert stocks_only.status_code == 200
+    assert stocks_only.json()["total_signals"] == 0
 
 
 def test_all_nifty_regime_routes_require_current_user():
