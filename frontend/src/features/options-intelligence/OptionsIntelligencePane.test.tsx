@@ -101,3 +101,19 @@ it('allows history while the broker is disconnected and rejects foreign data',as
  await screen.findByText(/Unable to load saved signals/);
  expect(screen.queryByText('NIFTY · 100 CE')).toBeNull();
 });
+
+it('loads the preceding saved session automatically across empty days',async()=>{
+ state.get.mockImplementation(async(path:string)=>{
+  if(path.includes('/signal-status?'))return {account_id:state.account,market:'closed',connected:true,board_history:true,board_configured:true,board_auto:true,scanner_configured:true,live_entry_authorized:false};
+  if(path.includes('/board-history?')){
+   const day=new URLSearchParams(path.split('?')[1]).get('day')!;
+   return day==='2025-12-24'?saved(day):{...saved(day),previous_day:'2025-12-24'};
+  }
+  if(path.includes('/automatic-scan?'))return {account_id:state.account,job:null};
+  throw Error('No other history');
+ });
+ mount();
+ await screen.findByText('2025-12-24 · Research');
+ await waitFor(()=>expect(screen.getAllByText('NIFTY · 100 CE')).toHaveLength(2));
+ expect(screen.getAllByText('XYZ · 100 CE')).toHaveLength(2);
+});

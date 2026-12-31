@@ -85,6 +85,15 @@ def read(owner,account,day,*,symbol="",index_page=0,stock_page=0):
             conn.execute("BEGIN")
             exists = conn.execute("""SELECT 1 FROM sqlite_master
                 WHERE type='table' AND name='pcr_board_signals'""").fetchone()
+            if exists:
+                prior = "SELECT day FROM pcr_board_signals WHERE owner=? AND account=? AND day<?"
+                params = (owner,account,reply["day"])
+                if symbol.strip():
+                    prior += " AND (instr(upper(underlying),?) OR instr(upper(symbol),?))"
+                    params += (symbol.strip().upper(),)*2
+                previous = conn.execute(prior+" ORDER BY day DESC LIMIT 1",params).fetchone()
+                if previous:
+                    reply["previous_day"] = previous[0]
             for asset,page in (("index",index_page),("stock",stock_page)):
                 part = reply[asset] = dict(total=0,rows=[],page=page)
                 if not exists:

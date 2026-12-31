@@ -98,14 +98,14 @@ export function PcrSignalWorkspace({account}:{account:string}){
   <h2 className="pcr-screen-reader">PCR Signals</h2>
   <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>{if(h!==horizon){setManual(false);setHorizon(h);}}}>{h}</button>)}</nav>
   </div>
-  {!sessionReady&&historyPane}
+  {historyPane}
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
     <PcrMarketBoard key={JSON.stringify([account,venues])} account={account} venues={venues}
       automatic={status.data.board_auto===true} configured={status.data.board_configured===true}
       open={venues.length>0&&venues.every(v=>status.data?.board_open?.includes(v))}
       occupied={busy||job?.state==='running'||manual} now={clock} onRunning={setBatch}
       renderCard={(card,expired)=><SignalCard card={card} now={clock} historical={expired}/>}/>}
-  {sessionReady&&historyPane}
+
   <div className="pcr-feed-status">{!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>

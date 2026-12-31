@@ -7,7 +7,7 @@ type Asset='index'|'stock';
 type Signal={id:number;underlying:string;symbol:string;side:'call'|'put';strike:number;expiry:string;
  exchange:'NFO'|'BFO';signal_ms:number;entry_reference:number;max_entry:number};
 type Group={rows:Signal[];total:number;page:number};
-type History=Record<Asset,Group>&{account_id:string;day:string;provider:'kite';page_size:number;
+type History=Record<Asset,Group>&{account_id:string;day:string;previous_day?:string;provider:'kite';page_size:number;
  qualified:false;live_entry_authorized:false};
 const dateIST=(ms:number)=>new Date(ms+19800000).toISOString().slice(0,10);
 const groups=['index','stock'] as const;
@@ -30,6 +30,14 @@ export function PcrBoardHistory({account,now,open}:{account:string;now:number;op
  const today=dateIST(now);
  const [selected,setSelected]=useState('');
  const [search,setSearch]=useState('');
+ return <HistoryDay key={JSON.stringify([account,selected||today])} {...{account,today,open,search,setSearch,selected,setSelected}} depth={0}/>;
+}
+
+type DayProps={account:string;today:string;open:boolean;search:string;setSearch:(s:string)=>void;
+ selected:string;setSelected:(s:string)=>void;depth:number};
+function HistoryDay(props:DayProps){
+ const {account,today,open,search,setSearch,selected,setSelected,depth}=props;
+ const [more,setMore]=useState(false);
  const [pages,setPages]=useState({index:0,stock:0});
  const day=selected||today;
  const symbol=search.trim().toUpperCase();
@@ -44,19 +52,21 @@ export function PcrBoardHistory({account,now,open}:{account:string;now:number;op
   retry:false,gcTime:0,refetchInterval:open&&day===today&&!pages.index&&!pages.stock?30000:false,
  });
  const data=result.isError?undefined:result.data;
+ const prior=data?.previous_day;
+ const older=prior&&/^\d{4}-\d{2}-\d{2}$/.test(prior)&&prior<day?prior:null;
  function reset(){setPages({index:0,stock:0});}
- return <section className="pcr-market pcr-day" aria-label="Extended PCR signal history">
-  <header><strong>Signal history · {selected||'Today'} · IST</strong>
+ return <><section className="pcr-market pcr-day" aria-label={depth?day:"Extended PCR signal history"}>
+  <header><strong>{day===today?'Today':day} · Research</strong>
    <button type="button" disabled={result.isFetching} onClick={()=>void result.refetch()}>Refresh</button>
   </header>
-  <div className="pcr-day-filters">
+  {!depth&&<div className="pcr-day-filters">
    <input aria-label="Signal date in India" type="date" max={today} value={day}
     onChange={e=>{setSelected(e.target.value===today?'':e.target.value);reset();}}/>
    <input aria-label="Search saved signals" type="search" maxLength={64} placeholder="Search symbol" value={search}
     onChange={e=>{setSearch(e.target.value);reset();}}/>
-  </div>
-  <small>Zerodha · Saved research candidates only. Prices are historical references.</small>
-  {result.isError?<p role="alert">Unable to load saved signals. Try Refresh.</p>:!data?<p>Loading saved signals…</p>:
+  </div>}
+  {result.isError?<p role="alert">Unable to load saved signals. Try Refresh.</p>:null}
+  {!data?result.isError?null:<p>Loading saved signals…</p>:
   <div className="pcr-market-columns">{groups.map(asset=>{
     const group=data[asset],title=asset==='index'?'Indices':'Stocks';
     const offset=group.page*data.page_size;
@@ -76,5 +86,8 @@ export function PcrBoardHistory({account,now,open}:{account:string;now:number;op
      </header>}
     </section>;
   })}</div>}
- </section>;
+ </section>
+ {older&&(depth<2||more?<HistoryDay {...props} key={older} selected={older} depth={depth+1}/>:
+   <button type="button" onClick={()=>setMore(true)}>Show older signals</button>)}
+ </>;
 }

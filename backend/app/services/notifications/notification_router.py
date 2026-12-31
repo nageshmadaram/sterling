@@ -912,7 +912,7 @@ class NotificationRouter:
                 # Preserve each critical notification and retry, but bound DB work
                 # and log volume when a long outage leaves a large stale backlog.
                 log.error(
-                    "CRITICAL notification escalation batch: count=%s oldest_age_s=%s; "
+                    "CRITICAL alert undelivered on every channel. CRITICAL notification escalation batch: count=%s oldest_age_s=%s; "
                     "remaining backlog is retained for subsequent passes",
                     len(stale), max(0, (now_ms - oldest_created_ms) // 1000),
                 )
@@ -929,6 +929,8 @@ class NotificationRouter:
 
     def _record(self, n: Notification, channel_id: str, attempts: int, result: DeliveryResult, now_ms: int) -> None:
         with _conn(_DRAIN_TIMEOUT_S) as conn:
+            from app.services import sqlite_writer
+            sqlite_writer.begin(conn, "notification")
             if result.ok:
                 conn.execute(
                     f"""UPDATE {_DELIVERIES} SET state='delivered', delivered_ms=?, last_error='',
