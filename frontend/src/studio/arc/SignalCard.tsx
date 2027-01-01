@@ -40,10 +40,19 @@ function compactTitle(row: BoardSignal): string {
   return row.underlying;
 }
 
+function shortExpiry(expiry: string | null | undefined): string | null {
+  if (!expiry) return null;
+  const m = expiry.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mo = Number(m[2]);
+  if (mo < 1 || mo > 12) return null;
+  return `${Number(m[3])} ${months[mo - 1]}`;
+}
+
 /**
  * Unified 10/10 compact signal feed row shared by SuperTrend, EMA Trend,
- * Gamma Move, and Snapback. Keeps strategy-specific details cleanly inside
- * the expanded drawer while preserving exact source values and read-only safety.
+ * Gamma Move, and Snapback — matching Nifty Regime's exact 3-line visual grammar.
  */
 export function SignalCard({
   row,
@@ -70,6 +79,7 @@ export function SignalCard({
     </div>
   );
   const delta = row.levels.ltp !== null && row.levels.ltp > 0 ? fmtSignedDelta(row.levels.ltp, row.levels.entry) : null;
+  const priceTone = delta ? s[delta.tone] : '';
   const badgeText = row.instrument.optionType
     ? row.instrument.optionType
     : row.direction === 'long'
@@ -79,32 +89,41 @@ export function SignalCard({
     row.instrument.optionType === 'CE' || (!row.instrument.optionType && row.direction === 'long')
       ? 'ce'
       : 'pe';
+  const expLabel = shortExpiry(row.instrument.expiry);
 
   return (
     <article
       className={`${s.card} ${row.status === 'ended' ? s.ended : ''} ${expanded ? s.open : ''}`}
       aria-label={`${row.underlying} ${STATUS_LABEL[row.status]}`}
     >
-      {/* Line 1: Contract / underlying (left) | LTP & signed delta (right) */}
+      {/* Line 1: Contract / underlying (left) | ₹LTP (±delta) tinted together (right) */}
       <div className={s.lineTop}>
         <h3 className={s.title}>{compactTitle(row)}</h3>
-        <div className={s.priceWrap}>
-          <strong className={s.price}>{fmtPx(row.levels.ltp)}</strong>
+        <div className={`${s.priceWrap} ${priceTone}`}>
+          <strong className={s.price}>
+            {row.levels.ltp !== null ? `₹${fmtPx(row.levels.ltp)}` : fmtPx(row.levels.ltp)}
+          </strong>
           {delta && (
-            <span className={`${s.delta} ${s[delta.tone]}`}>({delta.text})</span>
+            <span className={s.delta}>({delta.text})</span>
           )}
         </div>
       </div>
 
-      {/* Line 2: Side badge + time + Entry (left) | compact status + actions (right) */}
+      {/* Line 2: Side pill + time + short expiry + entry (left) | status + Detail + visible chevron (right) */}
       <div className={s.lineMeta}>
         <div className={s.metaLeft}>
           <span className={`${s.sidePill} ${s[badgeTone]}`}>{badgeText}</span>
           <span className={s.time}>{row.timeLabel || stamp(row.atMs, nowMs)}</span>
+          {expLabel && (
+            <>
+              <span className={s.dot}>·</span>
+              <span className={s.exp}>{expLabel}</span>
+            </>
+          )}
           {row.levels.entry !== null && (
             <>
               <span className={s.dot}>·</span>
-              <span className={s.entry}>In {fmtPx(row.levels.entry)}</span>
+              <span className={s.entry}>In ₹{fmtPx(row.levels.entry)}</span>
             </>
           )}
         </div>
@@ -117,13 +136,13 @@ export function SignalCard({
           )}
           <button
             type="button"
-            className={s.expandBtn}
+            className={`${s.expandBtn} sb-card-expand`}
             aria-expanded={expanded}
             aria-controls={body}
             onClick={onExpand}
           >
             <span className="st-sr-only">{expanded ? 'Collapse' : 'Expand'} details</span>
-            <Glyph name="kebab" size={16} />
+            <Glyph name="chevron-down" size={14} />
           </button>
         </div>
       </div>
@@ -131,10 +150,10 @@ export function SignalCard({
       {/* Line 3: Quiet compact levels + exit rule / order actions */}
       <div className={s.lineSub}>
         <div className={s.levelsInline}>
-          <span>Stop {fmtPx(row.levels.stop)}</span>
+          <span>SL {row.levels.stop !== null ? `₹${fmtPx(row.levels.stop)}` : '—'}</span>
           <span className={s.dot}>·</span>
           <span>
-            Tgt {row.levels.target === null ? '—' : fmtPx(row.levels.target)}
+            TGT {row.levels.target === null ? '—' : `₹${fmtPx(row.levels.target)}`}
           </span>
           {row.exitProgress && (
             <>

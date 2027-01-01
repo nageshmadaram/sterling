@@ -1,5 +1,5 @@
 import {useStudioPageScroll} from '../../studio/arc/useStudioPageScroll';
-import {StudioStatus} from '../../studio/arc/StudioStatus';
+import {StudioStatus,StudioStatusBadge} from '../../studio/arc/StudioStatus';
 import {PreviewHeader,PreviewNavigation,PreviewDock,type Navigation} from '../../studio/previewParity/PreviewLayout';
 import '../../studio/previewParity/integration.css';
 import {useWorkbench,readWorkbench} from '../../studio/workbench';
@@ -22,7 +22,8 @@ import {StudioNavigationDialog} from '../../studio/arc/StudioNavigationDialog';
 import {isControlPreset} from '../../styles/controlTheme';
 import {ControlNavigation} from '../../control/ControlNavigation';
 import {controlDestinations,type ControlDestination,readControlPage} from '../../control/navigation';
-import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {QueryClientContext} from '@tanstack/react-query';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -30,7 +31,8 @@ import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useAppearance} from '../../appearance/store';
 import {useSetTheme} from '../../store/useStore';
-import {DEFAULT_EXPERIENCE_OPTIONS,useExperienceOptions,canOpenKiteNavigation} from '../../store/useExperienceOptions';
+import {DEFAULT_EXPERIENCE_OPTIONS,EXPERIENCE_KEY,useExperienceOptions,canOpenKiteNavigation,type MobileBarId} from '../../store/useExperienceOptions';
+import {KiteFooterPnl} from '../kite/KiteFooterPnl';
 import {useKiteSettings} from '../../store/useKiteSettings';
 import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {AccountMenu} from '../AccountMenu';
@@ -74,6 +76,9 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [studioNavigation,setStudioNavigation]=useState(false);
+  const [studioStatusOpen,setStudioStatusOpen]=useState(false);
+  const queryClient=useContext(QueryClientContext);
+  const expOptions=useExperienceOptions(state=>state.options);
   const openStudioCommands=()=>{if(studio&&!enabled&&current==='kite')window.dispatchEvent(new CustomEvent('kite-open-command-palette'));else setPalette(true);};
   const [mediaView,setMediaView]=useState('home');
   useEffect(()=>setMediaView('home'),[current]);
@@ -98,7 +103,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const destinations = controlDestinations(session,githubAllowed,[],order);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
-  useEffect(()=>{if(!studio||!allowed||!canKite||current!=='kite')setStudioNavigation(false);},[studio,allowed,canKite,current]);
+  useEffect(()=>{if(!studio||!allowed||!canKite||current!=='kite'){setStudioNavigation(false);setStudioStatusOpen(false);}},[studio,allowed,canKite,current]);
   const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'SterlingHQ';
   const workspaceIdentity = current==='kite'?(canKite&&allowed?WORKSPACE_NAMES.kite:'Access restricted'):current==='home'?'Workspaces':current==='github'?'Releases':title;
   const routeKey = `${enabled}:${current}:${activeModule}:${preferences.view}:${detailTitle}:${releasesView}:${utilityInfoPage||''}`;
@@ -294,7 +299,45 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const previewWorkspaces=[...granted].sort((a,b)=>['kite','tv','radio'].indexOf(a)-['kite','tv','radio'].indexOf(b));
   const mediaRoute=(value:string)=>{setMediaView(value);window.dispatchEvent(new CustomEvent(`sterling-${current}-command`,{detail:{action:'navigate',value}}));};
   if(allowed&&(current==='tv'||current==='radio'))previewItems=(current==='tv'?[['home','Discover','home'],['live','Live TV','tv'],['epg','Guide','list'],['library','Favorites','heart'],['history','Recently watched','clock']]:[['home','Listen now','home'],['search','Search','search'],['library','Library','layers'],['playing','Now playing','play'],['podcasts','Podcasts','radio'],['shortwave','Shortwave','radio']]).map(([id,label,icon])=>({id,label,icon:<Glyph name={icon} size={20}/>,active:mediaView===id,onOpen:()=>mediaRoute(id)}));
-  const previewMobile=[{id:'home',label:'Overview',icon:<Glyph name="home" size={20}/>,active:preferences.view==='overview'&&activeModule==='dashboard',onOpen:()=>goModule('dashboard')},{id:'signals',label:'Signals',icon:<Glyph name="signals" size={20}/>,active:preferences.view==='signals',onOpen:()=>focusView('signals')},{id:'watchlist',label:'Watchlist',icon:<Glyph name="watchlist" size={20}/>,active:preferences.view==='watchlist',onOpen:()=>focusView('watchlist')},{id:'orders',label:'Orders',icon:<Glyph name="orders" size={20}/>,active:activeModule==='orders',onOpen:()=>goModule('orders')},{id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setStudioNavigation(true)}];
+  const mobileCatalog:Partial<Record<MobileBarId,Navigation>>={
+    dashboard:{id:'home',label:'Overview',icon:<Glyph name="home" size={20}/>,active:preferences.view==='overview'&&activeModule==='dashboard',onOpen:()=>goModule('dashboard')},
+    signals:{id:'signals',label:'Signals',icon:<Glyph name="signals" size={20}/>,active:preferences.view==='signals',onOpen:()=>focusView('signals')},
+    watchlist:{id:'watchlist',label:'Watchlist',icon:<Glyph name="watchlist" size={20}/>,active:preferences.view==='watchlist',onOpen:()=>focusView('watchlist')},
+    terminal:{id:'terminal',label:'Terminal',icon:<Glyph name="terminal" size={20}/>,active:preferences.view==='terminal',onOpen:()=>focusView('terminal' as 'overview')},
+    replay:{id:'replay',label:'Replay',icon:<Glyph name="replay" size={20}/>,active:preferences.view==='replay',onOpen:()=>focusView('replay' as 'overview')},
+    orders:{id:'orders',label:'Orders',icon:<Glyph name="orders" size={20}/>,active:activeModule==='orders',onOpen:()=>goModule('orders')},
+    positions:{id:'positions',label:'Positions',icon:<Glyph name="positions" size={20}/>,active:activeModule==='positions',onOpen:()=>goModule('positions')},
+    holdings:{id:'holdings',label:'Holdings',icon:<Glyph name="holdings" size={20}/>,active:activeModule==='holdings',onOpen:()=>goModule('holdings')},
+    pcr:{id:'pcr',label:'PCR',icon:<Glyph name="pcr" size={20}/>,active:activeModule==='pcr',onOpen:()=>goModule('pcr')},
+    backtest:{id:'backtest',label:'Backtest',icon:<Glyph name="backtest" size={20}/>,active:activeModule==='backtest',onOpen:()=>goModule('backtest')},
+    data:{id:'data',label:'Data',icon:<Glyph name="data" size={20}/>,active:activeModule==='data',onOpen:()=>goModule('data')},
+    astro:{id:'astro',label:'Astro',icon:<Glyph name="astro" size={20}/>,active:activeModule==='astro',onOpen:()=>goModule('astro')},
+    connect:{id:'connect',label:'Settings',icon:<Glyph name="settings" size={20}/>,active:activeModule==='connect',onOpen:()=>goModule('connect')},
+    help:{id:'help',label:'Help',icon:<Glyph name="help" size={20}/>,active:activeModule==='help',onOpen:()=>goModule('help')},
+  };
+  let hasSavedMobileBar=false;
+  try{
+    const raw=JSON.parse(localStorage.getItem(EXPERIENCE_KEY)||'null');
+    hasSavedMobileBar=Boolean(raw&&Array.isArray(raw.mobileBarHidden));
+  }catch{}
+  const dockIds:MobileBarId[]=hasSavedMobileBar
+    ? expOptions.mobileBarOrder.filter(id=>id!=='more'&&!expOptions.mobileBarHidden.includes(id))
+    : ['dashboard','signals','watchlist','orders'];
+  const dockItems:Navigation[]=dockIds
+    .filter(id=>id==='signals'||id==='watchlist'?canKite:canOpenKiteNavigation(id,expOptions))
+    .map(id=>mobileCatalog[id])
+    .filter((item):item is Navigation=>Boolean(item));
+  const statusDockItem:Navigation={
+    id:'status',
+    label:'Status',
+    icon:<Glyph name="info" size={20}/>,
+    active:studioStatusOpen,
+    ariaExpanded:studioStatusOpen,
+    badge:<StudioStatusBadge/>,
+    onOpen:()=>setStudioStatusOpen(open=>!open),
+  };
+  const moreDockItem:Navigation={id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setStudioNavigation(true)};
+  const previewMobile:Navigation[]=[...dockItems,statusDockItem,moreDockItem];
   return <div data-studio-preview={studio?'v1':undefined} data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} data-studio-font={studio&&appearance.settings.font!=='preset'?'custom':undefined} className={enabled||studio ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !overlayNavigation} data-light-v2={lightV2 || undefined} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
     {enabled && <a href={lightV2 ? '#sterling-lightv2-stage' : '#sterling-main'} className="st-skip-link">Skip to workspace</a>}
 
@@ -308,9 +351,9 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     </header> : legacyHeader)}
     <div className={`studio-layout-owner${studio?' layout':''}`}>
     {studio ? <PreviewNavigation workspace={previewWorkspace} primary={allowed?previewItems.slice(0,6):[]} secondary={!allowed?[]:current==='tv'||current==='radio'?[{id:'sources',label:'Sources',icon:<Glyph name="layers" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent(`sterling-${current}-command`,{detail:{action:'sources'}}))},{id:'appearance',label:'Appearance',icon:<Glyph name="settings" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}}))}]:previewItems.slice(6)}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
-    <div data-studio-preserve ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled||studio ? "st-stage" : "workspace-content-owner"}>{studio&&current==='kite'&&allowed&&<StudioStatus/>}{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
+    <div data-studio-preserve ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled||studio ? "st-stage" : "workspace-content-owner"}>{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
     </div>
-    {studio&&allowed&&(current==='kite'||current==='tv'||current==='radio')&&<PreviewDock items={current==='kite'?previewMobile.filter(item=>item.id==='more'||item.id==='home'&&canOpenKiteNavigation('dashboard',useExperienceOptions.getState().options)||['signals','watchlist'].includes(item.id)&&canKite||item.id==='orders'&&canOpenKiteNavigation('orders',useExperienceOptions.getState().options)):[...previewItems.slice(0,4),{id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setPalette(true)}]}/>}
+    {studio&&allowed&&(current==='kite'||current==='tv'||current==='radio')&&<PreviewDock items={current==='kite'?previewMobile:[...previewItems.slice(0,4),{id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setPalette(true)}]} statusOpen={current==='kite'&&studioStatusOpen} statusTray={current==='kite'?<StudioStatus open={studioStatusOpen} onOpenChange={setStudioStatusOpen}/>:undefined} pnlSlot={current==='kite'&&expOptions.mobilePnlVisible&&queryClient?<KiteFooterPnl compact onOpenPositions={()=>goModule('positions')}/>:undefined}/>}
     {/* One persistent footer for standalone protected pages and Stellar KITE.
         Classic/LightV2 KITE keeps its native dock; denied pages get no nav. */}
     {!studio&&session&&allowed&&((current==='github'&&githubAllowed)||

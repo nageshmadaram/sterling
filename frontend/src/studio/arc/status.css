@@ -1,109 +1,209 @@
-/* Unified compact Status drawer (mobile-first card) + desktop bottom strip. */
-.stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status {
-  margin: 0 24px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--su-edge);
-  color: var(--su-muted);
-  font: 400 12px/1.4 var(--su-font);
-}
+/* Unified bottom dock with horizontally scrollable nav, unread badge on Status,
+ * single-row horizontally scrollable Status tray BELOW the nav bar (mobile),
+ * and fixed bottom strip (desktop). Removes dead white space above page titles.
+ */
 
-.su-system-status > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  min-height: 34px;
-  padding: 2px 4px;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--su-secondary);
-}
-
-.su-system-status > summary::-webkit-details-marker {
-  display: none;
-}
-
-.su-system-status[open] > summary > svg:last-child {
-  transform: rotate(180deg);
-}
-
-.su-system-status > summary:focus-visible {
-  outline: 2px solid var(--su-ink);
-  outline-offset: 2px;
-  border-radius: 8px;
-}
-
+/* Dock shell (mobile floating rounded container) */
 @media (max-width: 900px) {
-  .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status {
-    margin: 0 8px 6px;
-    border-bottom: 0;
-  }
-
-  .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status[open] {
-    border-radius: 14px;
-    background: var(--su-paper);
-    border: 1px solid var(--su-edge);
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-    padding: 4px 10px 10px;
-  }
-
-  .su-system-status .su-status-body {
+  .stellar-app[data-edition="studio"] .su-dock-shell {
+    position: fixed;
+    left: 6px;
+    right: 6px;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    z-index: 160;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 4px;
-    border-top: 1px solid var(--su-edge);
+    border-radius: 22px;
+    background: var(--su-paper, #ffffff);
+    border: 1px solid var(--su-edge, rgba(15, 23, 42, 0.1));
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+    overflow: hidden;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-bar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock {
+    position: static !important;
+    transform: none !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock > button {
+    flex: 1 0 60px;
+    min-width: 58px;
+    max-width: 96px;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 8px !important;
+    min-height: 46px;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    color: var(--su-muted, #64748b);
+    font: 600 10.5px/1.15 var(--su-font, inherit);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock > button.black,
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock > button[aria-current="page"],
+  .stellar-app[data-edition="studio"] .su-dock-shell .dock > button[aria-expanded="true"] {
+    background: var(--su-well, rgba(15, 23, 42, 0.06));
+    color: var(--su-ink, #111827);
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-pnl {
+    flex: 0 0 auto;
+    padding-left: 4px;
+    border-left: 1px solid var(--su-edge, rgba(15, 23, 42, 0.08));
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-pnl button {
+    min-height: 36px !important;
+    padding: 2px 8px !important;
+    border-radius: 12px !important;
+    border: 0 !important;
+    background: transparent !important;
+    font: 700 11px/1.15 var(--su-font, inherit) !important;
+    white-space: nowrap;
+  }
+
+  /* Collapsed status tray stays mounted (portal targets preserved) with zero height. */
+  .stellar-app[data-edition="studio"] .su-system-status[data-open="false"] {
+    display: none !important;
+  }
+
+  /* Expanded status tray: single horizontally scrollable strip BELOW the nav row. */
+  .stellar-app[data-edition="studio"] .su-system-status[data-open="true"] {
+    display: block;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0;
+    border-top: 1px solid var(--su-edge, rgba(15, 23, 42, 0.09));
+    background: color-mix(in srgb, var(--su-ink, #111827) 2.5%, var(--su-paper, #fff));
+  }
+
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-body {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 6px 10px 7px !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-body::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stellar-app[data-edition="studio"] .su-system-status .su-system-pulse:not([hidden]),
+  .stellar-app[data-edition="studio"] .su-system-status #studio-status-actions,
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-actions,
+  .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer,
+  .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer > div,
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-customize,
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-engine {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    gap: 6px !important;
+    position: static !important;
+    overflow: visible !important;
+    white-space: nowrap !important;
+  }
+
+  /* Float Update ready pill cleanly above the dock (and higher when Status tray is open). */
+  body:has(.stellar-app[data-edition="studio"] .su-dock-shell) .sterling-release-update {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body:has(.stellar-app[data-edition="studio"] .su-dock-shell[data-status-open="true"]) .sterling-release-update {
+    bottom: calc(122px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
-.stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status .su-system-pulse:not([hidden]) {
-  position: static;
-  display: flex;
-  flex-wrap: wrap;
+/* Unread notification count badge perched on the Status icon */
+.su-dock-icon {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  padding: 0 !important;
-  min-height: 0 !important;
-  gap: 6px 10px;
-  visibility: visible;
-  font-size: 11px !important;
-  line-height: 1.3;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
 }
 
-.su-system-status .sterling-workspace-footer,
-.su-system-status .su-status-actions {
-  position: static !important;
-  display: flex;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  height: auto !important;
-  margin: 0;
-  padding: 0 !important;
-  gap: 6px !important;
-  border: 0 !important;
-  background: transparent !important;
-  min-width: 0;
-  z-index: auto !important;
+.su-dock-badge {
+  position: absolute;
+  top: -5px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font: 700 9.5px/16px var(--su-font, system-ui, sans-serif);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px var(--su-paper, #ffffff);
+  pointer-events: none;
 }
 
-.su-system-status .sterling-workspace-footer > div {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  flex: 1 1 auto !important;
-  max-width: 100% !important;
-  overflow: visible !important;
-  white-space: normal !important;
-  margin-left: 0 !important;
-  gap: 6px !important;
+.su-dock-badge[data-critical="true"] {
+  background: #b91c1c;
 }
 
-.su-system-status .sterling-workspace-footer [aria-label="Workspace and engine status"] {
-  flex-basis: 100% !important;
-}
-
+/* Shared compact pill styling for controls inside Status tray/bar */
 .su-system-status .sterling-workspace-footer [aria-label="Workspace and engine status"] > div:first-child,
 .su-system-status :is(.mobile-footer-interface-switch, [aria-label="Restore all panes"], [title^="Restore "]) {
   display: none !important;
@@ -113,96 +213,111 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
 }
 
 .su-system-status button {
-  min-height: 30px !important;
-  height: 30px !important;
-  min-width: 30px;
-  border: 1px solid var(--su-edge) !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  min-width: 28px;
+  border: 1px solid var(--su-edge, rgba(15, 23, 42, 0.12)) !important;
   border-radius: 999px !important;
-  padding: 0 10px !important;
-  font: 600 11px/1 var(--su-font) !important;
-  background: var(--su-well);
-  color: var(--su-ink);
+  padding: 0 9px !important;
+  font: 600 10.5px/1 var(--su-font, inherit) !important;
+  background: var(--su-paper, #ffffff);
+  color: var(--su-ink, #111827);
   cursor: pointer;
   white-space: nowrap;
   box-shadow: none !important;
 }
 
+.su-system-status .mobile-bar-settings-trigger {
+  padding: 0 9px !important;
+  gap: 4px;
+}
+
 .su-system-status .kite-status-chip.sdl-chip--critical {
-  color: var(--su-down) !important;
-  background: var(--su-down-bg) !important;
-  border-color: color-mix(in srgb, var(--su-down) 25%, transparent) !important;
+  color: var(--su-down, #b91c1c) !important;
+  background: var(--su-down-bg, rgba(185, 28, 28, 0.1)) !important;
+  border-color: color-mix(in srgb, var(--su-down, #b91c1c) 25%, transparent) !important;
 }
 
 .su-system-status .kite-status-chip.sdl-chip--warn {
-  color: var(--su-warn) !important;
-  background: var(--su-warn-bg) !important;
-  border-color: color-mix(in srgb, var(--su-warn) 25%, transparent) !important;
+  color: var(--su-warn, #92400e) !important;
+  background: var(--su-warn-bg, rgba(245, 158, 11, 0.12)) !important;
+  border-color: color-mix(in srgb, var(--su-warn, #92400e) 25%, transparent) !important;
 }
 
-.su-system-status .su-status-engine {
-  display: flex;
+.su-system-status .su-system-pulse:not([hidden]) {
+  position: static;
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font: 500 11px/1.3 var(--su-font);
-  color: var(--su-muted);
-  margin-left: auto;
+  gap: 8px;
+  padding: 0 !important;
+  min-height: 0 !important;
+  font-size: 11px !important;
+  line-height: 1.2;
+  color: var(--su-muted, #64748b);
+  white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .su-system-status .su-status-engine {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-}
-
+/* Desktop (>= 901px): hide mobile dock row, keep slim fixed bottom Status bar. */
 @media (min-width: 901px) {
-  .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status {
+  .stellar-app[data-edition="studio"] .su-dock-bar {
+    display: none !important;
+  }
+
+  .stellar-app[data-edition="studio"] .su-dock-shell {
     position: fixed;
     left: 200px;
     right: 0;
     bottom: 0;
     z-index: 160;
     margin: 0;
-    padding: 4px 20px;
-    background: var(--su-paper);
-    border-top: 1px solid var(--su-edge);
-    border-bottom: 0;
+    padding: 0;
+    background: var(--su-paper, #ffffff);
+    border-top: 1px solid var(--su-edge, rgba(15, 23, 42, 0.1));
   }
 
-  .su-system-status > summary {
-    display: none;
+  .stellar-app[data-edition="studio"] .su-system-status {
+    display: block !important;
+    margin: 0;
+    padding: 4px 20px;
+    border: 0;
+    background: transparent;
   }
 
   .su-system-status .su-status-body {
     display: flex;
     align-items: center;
-    gap: 14px;
-    min-height: 36px;
-  }
-
-  .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status .su-system-pulse:not([hidden]) {
-    flex: 0 1 auto;
-    gap: 10px;
+    gap: 12px;
+    min-height: 34px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .su-system-status #studio-status-actions {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .su-system-status .su-status-customize {
+    display: none;
+  }
+
+  .su-system-status .su-status-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
   }
 
   .su-system-status .sterling-workspace-footer [aria-label="Workspace and engine status"] {
-    flex-basis: auto !important;
     flex: 0 1 auto !important;
     margin-left: auto !important;
-  }
-}
-
-@media (min-width: 901px) and (max-width: 1200px) {
-  .su-system-status .su-system-pulse {
-    display: none !important;
   }
 }
