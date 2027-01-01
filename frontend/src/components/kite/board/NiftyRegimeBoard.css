@@ -1,17 +1,26 @@
 .nifty-regime-board {
   height: 100%;
   overflow: auto;
-  padding: 8px 6px 16px;
+  padding: 6px 4px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   color: var(--k-text, var(--su-ink, #111827));
   font-size: 12px;
-  line-height: 1.38;
+  line-height: 1.35;
   box-sizing: border-box;
   container-type: inline-size;
   container-name: nr-desk;
 }
+
+/*
+ * Global mobile touch rules in control.css:101 use:
+ *   html:root:is([data-appearance=...]) :is(button, .st-app-header .account-menu-trigger)
+ * which has specificity (0,4,1) with min-height: 44px !important.
+ * Prefixing our compact button rules with:
+ *   html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.<cls>
+ * gives specificity (0,5,3) so pills, icon buttons, C/F tags, and Buy render crisply.
+ */
 
 /* ── Top toolbar ─────────────────────────────────────────────────────────── */
 .nr-bar-wrap {
@@ -36,6 +45,7 @@
 .nr-live-dot {
   width: 6px;
   height: 6px;
+  margin-left: 2px;
   border-radius: 999px;
   background: var(--k-green, #15803d);
   flex-shrink: 0;
@@ -45,6 +55,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  margin-left: 2px;
   font-size: 11px;
   font-weight: 600;
   color: var(--k-dim, var(--su-secondary, #64748b));
@@ -56,13 +67,13 @@
   opacity: 0.45;
 }
 
-/* Specificity (0,3,3) cleanly beats global pointer:coarse 44px & peach theme overrides */
-html:root body .nifty-regime-board button.nr-pill {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 30px !important;
   height: 30px !important;
+  min-width: 0 !important;
   padding: 0 13px !important;
   border-radius: 999px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.14))) !important;
@@ -74,15 +85,16 @@ html:root body .nifty-regime-board button.nr-pill {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: none !important;
 }
 
-html:root body .nifty-regime-board button.nr-pill[aria-pressed='true'] {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-pill[aria-pressed='true'] {
   background: var(--k-text, var(--su-ink, #111827)) !important;
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
   color: var(--k-bg, var(--su-paper, #ffffff)) !important;
 }
 
-html:root body .nifty-regime-board button.nr-icon-btn {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -101,16 +113,17 @@ html:root body .nifty-regime-board button.nr-icon-btn {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: none !important;
 }
 
-html:root body .nifty-regime-board button.nr-icon-btn--active,
-html:root body .nifty-regime-board button.nr-icon-btn[aria-expanded='true'] {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-icon-btn--active,
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-icon-btn[aria-expanded='true'] {
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
   background: var(--k-text, var(--su-ink, #111827)) !important;
   color: var(--k-bg, var(--su-paper, #ffffff)) !important;
 }
 
-html:root body .nifty-regime-board button.nr-icon-btn:disabled {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-icon-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -150,13 +163,13 @@ html:root body .nifty-regime-board button.nr-icon-btn:disabled {
   flex-wrap: wrap;
 }
 
-html:root body .nifty-regime-board button.nr-preset {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-preset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 26px !important;
   height: 26px !important;
-  padding: 0 9px !important;
+  padding: 0 10px !important;
   border-radius: 999px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.14))) !important;
   background: transparent !important;
@@ -168,7 +181,7 @@ html:root body .nifty-regime-board button.nr-preset {
   white-space: nowrap;
 }
 
-html:root body .nifty-regime-board button.nr-preset[aria-pressed='true'] {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-preset[aria-pressed='true'] {
   background: var(--k-text, var(--su-ink, #111827)) !important;
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
   color: var(--k-bg, var(--su-paper, #ffffff)) !important;
@@ -186,14 +199,14 @@ html:root body .nifty-regime-board button.nr-preset[aria-pressed='true'] {
   font-weight: 700;
 }
 
-html:root body .nifty-regime-board button.nr-cal-nav {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px !important;
-  min-width: 26px !important;
-  height: 26px !important;
-  min-height: 26px !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 999px !important;
@@ -224,7 +237,7 @@ html:root body .nifty-regime-board button.nr-cal-nav {
   height: 32px;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day {
   position: relative;
   display: inline-flex;
   flex-direction: column;
@@ -247,27 +260,27 @@ html:root body .nifty-regime-board button.nr-cal-day {
   cursor: default;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day--data {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day--data {
   color: var(--k-text, var(--su-ink, #0f172a)) !important;
   font-weight: 700;
   cursor: pointer;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day--data:hover {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day--data:hover {
   background: color-mix(in srgb, var(--k-text, #111827) 8%, transparent) !important;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day--in-range {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day--in-range {
   background: color-mix(in srgb, var(--k-text, #111827) 10%, transparent) !important;
   border-radius: 0 !important;
   color: var(--k-text, var(--su-ink, #0f172a)) !important;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day--today {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day--today {
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
 }
 
-html:root body .nifty-regime-board button.nr-cal-day--selected {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-day--selected {
   background: var(--k-text, var(--su-ink, #111827)) !important;
   color: var(--k-bg, var(--su-paper, #ffffff)) !important;
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
@@ -292,7 +305,7 @@ html:root body .nifty-regime-board button.nr-cal-day--selected {
   color: var(--k-dim, var(--su-secondary, #64748b));
 }
 
-html:root body .nifty-regime-board button.nr-cal-link {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cal-link {
   border: 0 !important;
   background: transparent !important;
   padding: 0 !important;
@@ -323,14 +336,14 @@ html:root body .nifty-regime-board button.nr-cal-link {
   gap: 8px;
 }
 
-html:root body .nifty-regime-board button.nr-foot-btn {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-foot-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 28px !important;
   height: 28px !important;
   padding: 0 12px !important;
-  border-radius: 8px !important;
+  border-radius: 999px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.14))) !important;
   background: transparent !important;
   color: var(--k-text, var(--su-ink, #111827)) !important;
@@ -340,7 +353,7 @@ html:root body .nifty-regime-board button.nr-foot-btn {
   cursor: pointer;
 }
 
-html:root body .nifty-regime-board button.nr-foot-btn--done {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-foot-btn--done {
   background: var(--k-text, var(--su-ink, #111827)) !important;
   border-color: var(--k-text, var(--su-ink, #111827)) !important;
   color: var(--k-bg, var(--su-paper, #ffffff)) !important;
@@ -359,14 +372,14 @@ html:root body .nifty-regime-board button.nr-foot-btn--done {
   gap: 4px;
 }
 
-html:root body .nifty-regime-board button.nr-day-head {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-day-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 30px !important;
-  height: 30px !important;
+  min-height: 28px !important;
+  height: 28px !important;
   padding: 0 4px !important;
   border: 0 !important;
   border-radius: 6px !important;
@@ -375,9 +388,10 @@ html:root body .nifty-regime-board button.nr-day-head {
   font: inherit;
   cursor: pointer;
   text-align: left;
+  box-shadow: none !important;
 }
 
-html:root body .nifty-regime-board button.nr-day-head:hover {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-day-head:hover {
   background: color-mix(in srgb, var(--k-text, #111827) 4%, transparent) !important;
 }
 
@@ -437,19 +451,33 @@ html:root body .nifty-regime-board button.nr-day-head:hover {
   background: color-mix(in srgb, var(--k-green, #15803d) 4%, transparent);
 }
 
+.nr-row--cf {
+  box-shadow: inset 2.5px 0 0 rgba(217, 119, 6, 0.55);
+}
+
+.nr-row--highlight {
+  animation: nr-flash 2.1s ease-out;
+}
+
+@keyframes nr-flash {
+  0% { background: rgba(245, 158, 11, 0.18); }
+  100% { background: transparent; }
+}
+
+/* Zero-overlap 3-line card layout */
 .nr-row-main {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 5px;
   padding: 10px 12px;
 }
 
-html:root body .nifty-regime-board button.nr-row-toggle {
-  flex: 1 1 auto;
-  min-width: 0;
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-row-head {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
   min-height: 0 !important;
   height: auto !important;
   padding: 0 !important;
@@ -460,47 +488,74 @@ html:root body .nifty-regime-board button.nr-row-toggle {
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.nr-line-top,
-.nr-line-sub {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
-.nr-contract-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  white-space: nowrap;
+  box-shadow: none !important;
 }
 
 .nr-contract {
-  font-size: 13.5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nr-price-delta {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nr-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-meta-tap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--k-dim, var(--su-secondary, #64748b)) !important;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: none !important;
 }
 
 .nr-side-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 9.5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.1;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nr-side-pill--ce {
   color: #15803d;
-  background: rgba(21, 128, 61, 0.11);
+  background: rgba(21, 128, 61, 0.12);
 }
 
 .nr-side-pill--pe {
@@ -509,31 +564,46 @@ html:root body .nifty-regime-board button.nr-row-toggle {
 }
 
 .nr-time {
-  color: var(--k-dim, var(--su-secondary, #64748b));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.nr-price-delta {
-  font-size: 12.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   flex-shrink: 0;
 }
 
-.nr-levels {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  color: var(--k-dim, var(--su-secondary, #64748b));
+.nr-entry {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.nr-meta-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-row-levels {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--k-dim, var(--su-secondary, #94a3b8)) !important;
+  font: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+/* Status tags & compact C/F directional tags */
 .nr-tag {
   font-size: 9.5px;
   font-weight: 700;
@@ -541,6 +611,7 @@ html:root body .nifty-regime-board button.nr-row-toggle {
   text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
+  line-height: 1;
 }
 
 .nr-tag--win { color: var(--k-green, #15803d); }
@@ -549,83 +620,136 @@ html:root body .nifty-regime-board button.nr-row-toggle {
 .nr-tag--active { color: var(--k-brand, #0369a1); }
 .nr-tag--cf { color: #b45309; }
 
-.nr-status-wrap {
+/* ↩ C/F = carried FROM an earlier day (amber filled) */
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cf-tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
-.nr-row--cf {
-  border-left: 2.5px solid rgba(180, 83, 9, 0.45);
-}
-
-.nr-row--highlight {
-  animation: nr-flash 2.1s ease-out;
-}
-
-@keyframes nr-flash {
-  0% { background: rgba(180, 83, 9, 0.16); }
-  100% { background: transparent; }
-}
-
-.nr-cf-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 12px 9px;
-  margin-top: -3px;
-}
-
-html:root body .nifty-regime-board button.nr-cf-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 22px !important;
-  height: 22px !important;
-  padding: 0 8px !important;
-  border-radius: 999px !important;
-  border: 1px solid rgba(180, 83, 9, 0.28) !important;
-  background: rgba(245, 158, 11, 0.09) !important;
-  color: #92400e !important;
+  justify-content: center;
+  min-height: 19px !important;
+  height: 19px !important;
+  min-width: 0 !important;
+  padding: 0 6px !important;
+  border-radius: 4px !important;
   font: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cf-tag--in {
+  border: 1px solid rgba(217, 119, 6, 0.35) !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+  color: #92400e !important;
+}
+
+/* C/F → = carried forward TO next day (cool slate-blue outline) */
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cf-tag--out {
+  border: 1px solid rgba(51, 65, 85, 0.24) !important;
+  background: rgba(100, 116, 139, 0.08) !important;
+  color: #475569 !important;
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-buy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px !important;
+  height: 26px !important;
+  min-width: 0 !important;
+  padding: 0 13px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--k-green, #15803d) !important;
+  color: #ffffff !important;
+  font: inherit;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.01em;
   cursor: pointer;
-  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none !important;
 }
 
-html:root body .nifty-regime-board button.nr-cf-pill:hover {
-  background: rgba(245, 158, 11, 0.16) !important;
+/* Expanded row drawer */
+.nr-row-drawer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.08)));
+  background: var(--k-surface, var(--su-well, rgba(15, 23, 42, 0.025)));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
 }
 
-html:root body .nifty-regime-board button.nr-cf-next {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px !important;
-  height: 20px !important;
-  padding: 0 4px !important;
-  border: 0 !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  color: var(--k-dim, var(--su-secondary, #64748b)) !important;
-  font: inherit;
-  font-size: 10px;
+.nr-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.nr-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.nr-kv dt {
+  font-size: 9.5px;
   font-weight: 600;
-  line-height: 1;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--k-dim, var(--su-secondary, #94a3b8));
+}
+
+.nr-kv dd {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--k-text, var(--su-ink, #111827));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.nr-drawer-reason {
+  padding-top: 6px;
+  border-top: 1px dashed var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  font-size: 11px;
+  color: var(--k-dim, var(--su-secondary, #475569));
 }
 
 .nr-drawer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-cf-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px !important;
+  height: 24px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(217, 119, 6, 0.35) !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #92400e !important;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nr-drawer-note {
+  font-size: 10px;
+  color: var(--k-dim, var(--su-secondary, #94a3b8));
 }
 
 /* ── Original Signal modal ───────────────────────────────────────────────── */
@@ -678,7 +802,7 @@ html:root body .nifty-regime-board button.nr-cf-next {
   flex-wrap: wrap;
 }
 
-html:root body .nifty-regime-board button.nr-modal-close {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-modal-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -712,78 +836,7 @@ html:root body .nifty-regime-board button.nr-modal-close {
   border-top: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.08)));
 }
 
-html:root body .nifty-regime-board button.nr-buy-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 30px !important;
-  height: 30px !important;
-  padding: 0 14px !important;
-  border: 0 !important;
-  border-radius: 8px !important;
-  background: var(--k-green, #15803d) !important;
-  color: #ffffff !important;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.nr-row-drawer {
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.08)));
-  background: var(--k-surface, var(--su-well, rgba(15, 23, 42, 0.025)));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 11.5px;
-}
-
-.nr-kv-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.nr-kv {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.nr-kv dt {
-  font-size: 9.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--k-dim, var(--su-secondary, #94a3b8));
-}
-
-.nr-kv dd {
-  margin: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--k-text, var(--su-ink, #111827));
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.nr-drawer-reason {
-  padding-top: 6px;
-  border-top: 1px dashed var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
-  font-size: 11px;
-  color: var(--k-dim, var(--su-secondary, #475569));
-}
-
-.nr-drawer-note {
-  font-size: 10px;
-  color: var(--k-dim, var(--su-secondary, #94a3b8));
-}
-
+/* ── Tone & states ───────────────────────────────────────────────────────── */
 .nr-pos { color: var(--k-green, #15803d); }
 .nr-neg { color: var(--k-red, #b91c1c); }
 .nr-flat { color: var(--k-dim, var(--su-secondary, #64748b)); }
@@ -874,14 +927,11 @@ html:root body .nifty-regime-board button.nr-buy-btn {
   transition: width 0.35s ease;
 }
 
-.nr-state-card button.nr-retry-btn {
-  margin-top: 6px;
-}
-
-html:root body .nifty-regime-board button.nr-retry-btn {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-retry-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  margin-top: 6px;
   min-height: 30px !important;
   height: 30px !important;
   padding: 0 14px !important;
@@ -901,13 +951,13 @@ html:root body .nifty-regime-board button.nr-retry-btn {
   padding: 2px 0;
 }
 
-html:root body .nifty-regime-board button.nr-more-btn {
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-more-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 28px !important;
   height: 28px !important;
-  padding: 0 12px !important;
+  padding: 0 14px !important;
   border-radius: 999px !important;
   border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.14))) !important;
   background: transparent !important;
@@ -940,7 +990,7 @@ html:root body .nifty-regime-board button.nr-more-btn {
   gap: 2px;
 }
 
-@container nr-desk (max-width: 400px) {
+@container nr-desk (max-width: 390px) {
   .nr-toolbar {
     gap: 5px;
   }
@@ -950,36 +1000,24 @@ html:root body .nifty-regime-board button.nr-more-btn {
     gap: 4px;
   }
 
-  html:root body .nifty-regime-board button.nr-pill {
-    padding: 0 9px !important;
+  html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-pill {
+    padding: 0 10px !important;
     font-size: 11px;
   }
 
   .nr-row-main {
-    padding: 11px 12px;
-    gap: 6px;
+    padding: 9px 11px;
   }
 
   .nr-contract {
-    font-size: 12px;
-  }
-
-  .nr-contract-wrap {
-    gap: 4px;
+    font-size: 12.5px;
   }
 
   .nr-price-delta {
     font-size: 11.5px;
   }
 
-  .nr-levels {
+  .nr-row-levels {
     font-size: 10px;
-    gap: 3px;
-  }
-
-  html:root body .nifty-regime-board button.nr-buy-btn {
-    padding: 0 11px !important;
-    min-height: 28px !important;
-    height: 28px !important;
   }
 }
