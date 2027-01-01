@@ -980,28 +980,28 @@ export function NiftyRegimeBoard() {
                                   <button
                                     type="button"
                                     className="nr-cf-tag nr-cf-tag--in"
-                                    title={`From ${formatDayShort(row.origin_date)}${row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''} — tap for original signal`}
+                                    title={`Carried from ${formatDayShort(row.origin_date)}${row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''} — tap for original signal`}
                                     aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
                                     onClick={(ev) => {
                                       ev.stopPropagation();
                                       setOriginPreview(row);
                                     }}
                                   >
-                                    ↩ C/F
+                                    FROM {formatDayShort(row.origin_date).toUpperCase()}
                                   </button>
                                 )}
                                 {hasForward && row.carried_to_date && row.carried_to_id && (
                                   <button
                                     type="button"
                                     className="nr-cf-tag nr-cf-tag--out"
-                                    title={`Carried forward to ${formatDayShort(row.carried_to_date)}`}
+                                    title={`Carried to ${formatDayShort(row.carried_to_date)}`}
                                     aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
                                     onClick={(ev) => {
                                       ev.stopPropagation();
                                       jumpToSignal(row.carried_to_id!, row.carried_to_date!);
                                     }}
                                   >
-                                    C/F →
+                                    TO {formatDayShort(row.carried_to_date).toUpperCase()}
                                   </button>
                                 )}
                                 {canBuy ? (

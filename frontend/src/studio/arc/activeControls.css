@@ -50,11 +50,13 @@
 [data-edition="studio"] .instrument-search-dialog :is(input,button){font:400 13px/1.5 var(--su-font)}
 @media(max-width:900px){
  @scope (.stellar-app[data-edition="studio"][data-workspace="kite"],.sterling-workspace-shell[data-edition="studio"],[data-edition="studio"].instrument-search-backdrop) {
-  :scope[data-edition="studio"][data-tone] .pcr-feed-controls>summary{min-height:44px!important}
-  :scope[data-edition="studio"][data-tone] :is(.pcr-signal-workspace,:is(.sterling-signal-board,.signals-workspace),.apex-board,.orders-page,.portfolio-pane,.positions-page) :is(button,input:not([type=checkbox]),select){min-height:44px!important}
-  :scope[data-edition="studio"][data-tone] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:44px!important}
-  :scope[data-edition="studio"][data-tone] .pcr-version-row select{min-height:44px!important;font-size:16px!important}
-  :scope[data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab{min-height:44px!important}
+  :scope[data-edition="studio"][data-tone] .pcr-feed-controls>summary{min-height:36px!important}
+  :scope[data-edition="studio"][data-tone] :is(.pcr-signal-workspace,:is(.sterling-signal-board,.signals-workspace),.orders-page,.portfolio-pane,.positions-page) :is(button,input:not([type=checkbox]),select){min-height:34px!important}
+  :scope[data-edition="studio"][data-tone] .apex-board :is(button,input:not([type=checkbox]),select){min-height:44px!important}
+  :scope[data-edition="studio"][data-tone] :is(.sterling-signal-board,.signals-workspace,.nifty-regime-board,.gti-approx-board,.price-rules-board,.stepup-board,.pcr-signal-workspace){padding-inline:4px!important;margin-inline:0!important;border-radius:12px!important}
+  :scope[data-edition="studio"][data-tone] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:36px!important}
+  :scope[data-edition="studio"][data-tone] .pcr-version-row select{min-height:38px!important;font-size:15px!important}
+  :scope[data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab{min-height:34px!important}
  }
  [data-edition="studio"].instrument-search-backdrop{padding:0!important;align-items:stretch}
  [data-edition="studio"] .instrument-search-dialog{width:100%!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important}
