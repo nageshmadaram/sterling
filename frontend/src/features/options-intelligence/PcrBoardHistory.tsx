@@ -198,7 +198,7 @@ function HistoryDay(props: DayProps) {
                 <section
                   key={asset}
                   aria-label={'Saved ' + title.toLowerCase()}
-                  style={{ padding: '10px 10px', borderRadius: 12, gap: 6 }}
+                  className="pcr-history-group"
                 >
                   <h3 style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span>{title}</span>

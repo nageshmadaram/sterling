@@ -11,7 +11,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {PcrVersionSelector} from './FeatureVersionSettings';
+import {PcrVersionToggle} from './FeatureVersionSettings';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -368,7 +368,7 @@ export function KiteTab() {
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr' || nav === 'options-intelligence') {
       content = <section aria-label="PCR workspace">
-        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><header style={{padding:'12px 16px'}}><PcrVersionSelector/></header><PcrPane key="default-pcr" /></>}
+        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><header className="pcr-workspace-header"><PcrVersionToggle/></header><PcrPane key="default-pcr" /></>}
       </section>;
     }
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
