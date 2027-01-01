@@ -88,6 +88,7 @@ export function GtiApproxBoard() {
     staleTime: 60000,
     refetchOnWindowFocus: false,
     refetchInterval: date === today() ? 300000 : false,
+    refetchIntervalInBackground: false,
     queryFn: ({ signal }) => {
       if (!enabled || !account) throw new Error('Active Kite account required');
       const qs = new URLSearchParams({ account_id: account, session_date: date, interval: String(interval) });

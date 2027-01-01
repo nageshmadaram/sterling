@@ -20,7 +20,12 @@ export function StellarKitePulse() {
   const health = useFeedHealth();
   const view = useView();
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer);}, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
   if (!host) return null;
   const statusFresh = !status.isError && isObservationFresh(status.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS, now);
   const connected = statusFresh && status.data?.connected === true;

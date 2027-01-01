@@ -16,3 +16,8 @@ it('renders exact source trail and recorded exit without deriving missing values
  render(<SignalCard row={{...row,historical:true,levels:{...row.levels,exit:118.2}}} expanded onExpand={()=>{}} nowMs={row.atMs!}/>);
  expect(screen.getByText('Recorded')).toBeVisible();expect(screen.getByText('Realised exit: 118.20')).toBeVisible();expect(screen.getByText('110.00')).toBeVisible();expect(within(screen.getByRole('article')).getByRole('button',{name:'Collapse details'})).toHaveAttribute('aria-expanded','true');
 });
+it('strips weekly and monthly NSE expiry digits from option titles',()=>{
+ render(<SignalCard row={{...row,underlying:'NIFTY 50',instrument:{...row.instrument,symbol:'NIFTY2710525300CE'}}} expanded={false} onExpand={()=>{}} nowMs={row.atMs!}/>);
+ expect(screen.getByRole('heading',{name:'NIFTY 25300 CE'})).toBeVisible();
+});
+

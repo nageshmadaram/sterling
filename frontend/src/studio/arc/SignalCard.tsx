@@ -16,11 +16,26 @@ function fmtSignedDelta(ltp: number | null, entry: number | null): { text: strin
   return { text: '0.00', tone: 'flat' };
 }
 
+function formatOptionRoot(underlying: string): string {
+  const cleaned = underlying.trim();
+  if (cleaned === 'NIFTY 50' || cleaned === 'NIFTY50') return 'NIFTY';
+  if (cleaned === 'NIFTY BANK') return 'BANKNIFTY';
+  if (cleaned === 'NIFTY FIN SERVICE') return 'FINNIFTY';
+  if (cleaned === 'NIFTY MID SELECT') return 'MIDCPNIFTY';
+  return cleaned;
+}
+
 function compactTitle(row: BoardSignal): string {
   const sym = row.instrument.symbol || '';
   if (row.instrument.kind === 'option' && row.instrument.optionType) {
+    // Weekly NSE format (e.g. NIFTY2710525300CE, NIFTY26O0825300PE)
+    // and monthly NSE format (e.g. NIFTY24DEC24000CE, BANKNIFTY27JAN63000CE).
+    const parsed = sym.match(/^([A-Z0-9&_-]+?)(?:\d{2}[A-Z]{3}|\d{2}[1-9OND]\d{2})(\d+(?:\.\d+)?)(CE|PE)$/);
+    if (parsed) {
+      return `${formatOptionRoot(parsed[1] || row.underlying)} ${parsed[2]} ${parsed[3]}`;
+    }
     const strikeMatch = sym.match(/(\d+(?:\.\d+)?)(CE|PE)$/);
-    if (strikeMatch) return `${row.underlying} ${strikeMatch[1]} ${strikeMatch[2]}`;
+    if (strikeMatch) return `${formatOptionRoot(row.underlying)} ${strikeMatch[1]} ${strikeMatch[2]}`;
   }
   return row.underlying;
 }
