@@ -275,11 +275,6 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       </div>
       {show("print") || show("play") || show("stamp") ? (
         <div className="kp-tile-hero">
-          {show("print") ? (
-            <div className={`kp-tile-pcr kp-band-${row.band}`}>
-              {row.pcr != null ? formatPcr(row.pcr) : "—"}
-            </div>
-          ) : null}
           {show("play") || show("stamp") ? (
             <div className="kp-tile-side">
               {show("play") ? (
@@ -298,6 +293,11 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
                   ) : null}
                 </div>
               ) : null}
+            </div>
+          ) : null}
+          {show("print") ? (
+            <div className={`kp-tile-pcr kp-band-${row.band}`}>
+              {row.pcr != null ? formatPcr(row.pcr) : "—"}
             </div>
           ) : null}
         </div>

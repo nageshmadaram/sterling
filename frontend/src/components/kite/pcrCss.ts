@@ -349,12 +349,12 @@ export const PCR_CSS = `
 .kite-pcr .kp-tile-top { min-height:22px; align-items:start; }
 .kite-pcr .kp-tile-name { font-size:14px; font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
 .kite-pcr .kp-tile-hero {
-  display:grid; grid-template-columns:max-content minmax(0,1fr);
+  display:grid; grid-template-columns:minmax(0,1fr) max-content;
   align-items:center; justify-content:start; column-gap:clamp(14px,1.7vw,24px);
   margin:0; min-height:64px;
 }
 .kite-pcr .kp-tile-pcr {
-  align-self:center; min-width:0; max-width:100%; font-size:clamp(30px,3vw,38px);
+  grid-column:2; justify-self:end; white-space:nowrap; align-self:center; min-width:0; max-width:100%; font-size:clamp(30px,3vw,38px);
   font-weight:650; line-height:1.1; letter-spacing:-.025em;
 }
 .kite-pcr .kp-tile-side {
@@ -464,7 +464,8 @@ export const PCR_CSS = `
   .kite-pcr .kp-read-play { padding:10px; }
 }
 @container (max-width:300px) {
-  .kite-pcr .kp-tile-hero { grid-template-columns:minmax(0,1fr); gap:7px; }
+  .kite-pcr .kp-tile-hero { column-gap:7px; }
+  .kite-pcr .kp-tile-pcr { font-size:26px; }
   .kite-pcr .kp-tile-side { gap:2px; }
   .kite-pcr .kp-stats { grid-template-columns:minmax(0,1fr); }
   .kite-pcr .kp-tabs { width:100%; }
