@@ -82,7 +82,24 @@ def resolve_contract(cash,deriv,account,underlying,expiry,symbol):
     return c,cash_token,strike
 
 
-async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,session_allowed,grant):
+def decision_window(rows,cash_token,option_token):
+    """Start once at the first cash tick. Never retry or skip an option after it."""
+    start=None
+    count=0
+    for i,row in enumerate(rows):
+        token=row["tick"]["instrument_token"]
+        if start is None:
+            if token==cash_token:
+                start=i
+        elif token==option_token:
+            count+=1
+            if count==3:
+                return rows[start:i+1]
+    return []
+
+
+async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,session_allowed,grant,
+                  decision_only=False):
     engine.validate_contract(contract)
     engine.validate_rules(rules)
     scalar(strike)
@@ -117,6 +134,9 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
                 "provider_entitlement_verified":False,"exchange_sequence_verified":False,
                 "wire_arrival_verified":False,"new_subscriptions":0,"retention":"transient_memory_only",
                 "market_wide":False,"performance_verified":False}
+        if decision_only:
+            # consume_transient has already checked continuity for the whole tap.
+            rows=decision_window(rows,cash_token,contract.token)
         if not rows:
             return result
         try:

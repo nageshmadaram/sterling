@@ -560,6 +560,21 @@ async def subscribe(user_id: str, tokens: List[int], mode: str = K.MODE_QUOTE,
     return {"ok": True, **ticker.status()}
 
 
+def pcr_full_tokens(user_id: str, account_id: str, now_ms: int) -> set[int]:
+    """Consider only already flowing, recent full ticks on the actual owner's feed."""
+    ticker = _tickers.get(user_id)
+    if (ticker is None or _sim_identity.is_sim_uid(user_id)
+            or _ticker_accounts.get(user_id) != account_id or not ticker.connected):
+        return set()
+    return {
+        tick["instrument_token"] for tick in ticker.snapshot()
+        if tick.get("mode") == "full" and tick.get("tradable") is True
+        and type(tick.get("instrument_token")) is int
+        and type(tick.get("exchange_timestamp")) is int
+        and 0 <= now_ms - tick["exchange_timestamp"] * 1000 <= 3000
+    }
+
+
 async def start_pcr_capture(user_id: str, account_id: str, tokens: List[int],
                             *, capacity=2048, duration_ms=300000, transient=False) -> dict:
     """Internal opt-in only: reuse an existing feed without changing its modes.

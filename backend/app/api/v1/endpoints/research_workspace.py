@@ -1227,7 +1227,8 @@ async def _capture_scalp(body,user,scheduled=None):
                 await guard()
             check_account()
             result=await scalp.capture(user.user_id,body.account_id,contract,cash_token,strike,
-                rules=rules,duration_ms=body.duration_ms,session_allowed=allowed,grant=grant)
+                rules=rules,duration_ms=body.duration_ms,session_allowed=allowed,grant=grant,
+                **({"decision_only":True} if scheduled else {}))
             check_account()
             if safe(lambda:scalp.permission(user.user_id,body.account_id,scalp.now_ms()))!=grant:
                 raise HTTPException(403,"Transient stream authorization changed")
@@ -1971,7 +1972,7 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
             # Freeze a hypothetical exit before observing any streaming ticks.
             target=max(1.,a["target_rupees"]/(a["lots"]*lot))
             body=PcrTransientScalp(account_id=account,underlying=name,exchange="NFO",expiry=expiry,
-                symbol=symbol,duration_ms=8000,lots=a["lots"],round_trip_cost=a["cost_rupees"],
+                symbol=symbol,duration_ms=12000,lots=a["lots"],round_trip_cost=a["cost_rupees"],
                 target_points=target,loss_budget=a["loss_budget"],max_spread_points=a["max_spread_points"],
                 scenario_exit_price=target,  # refreshed under the recorder lease
                 max_source_lag_ms=3000,max_gap_ms=3000,min_entry_delay_ms=1000,max_entry_delay_ms=3000,
@@ -1983,7 +1984,7 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
                 await run_in_threadpool(modes.save_scalp,owner,account,contract,result,write_guard,permission)
                 return True
             if result["option_observations"]<3:
-                raise store.ResearchError("Insufficient stream observations")
+                raise modes.StreamGap("Insufficient stream observations")
             return False
 
         await rotation.run(choice,owner=owner,account=account,lane=lane,check=check,read=read,
