@@ -108,7 +108,10 @@
     display: none !important;
   }
 
-  /* Expanded status tray: single horizontally scrollable strip BELOW the nav row. */
+  /* Expanded status tray: single flat horizontally scrollable strip BELOW the nav row.
+   * Order (first visible screen): Basket -> Notification -> Info -> KITE -> Settings.
+   * Next scroll: Broker connected / Live -> Live state (Safe Mode) -> Replay.
+   */
   .stellar-app[data-edition="studio"] .su-system-status[data-open="true"] {
     display: block;
     margin: 0 !important;
@@ -123,8 +126,8 @@
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
-    gap: 6px !important;
-    padding: 6px 10px 7px !important;
+    gap: 8px !important;
+    padding: 7px 12px 8px !important;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -136,30 +139,68 @@
     display: none;
   }
 
-  .stellar-app[data-edition="studio"] .su-system-status .su-system-pulse:not([hidden]),
+  /* Flatten wrappers so all controls share one flex ordering context. */
   .stellar-app[data-edition="studio"] .su-system-status #studio-status-actions,
   .stellar-app[data-edition="studio"] .su-system-status .su-status-actions,
   .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer,
   .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer > div,
-  .stellar-app[data-edition="studio"] .su-system-status .su-status-customize,
-  .stellar-app[data-edition="studio"] .su-system-status .su-status-engine {
+  .stellar-app[data-edition="studio"] .su-system-status .kite-status-chips,
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-customize {
+    display: contents !important;
+  }
+
+  /* Hide stray 1px vertical divider spans inside KiteLayout footer. */
+  .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer [aria-label="Minimized panes and Kite status"] > span[style*="width: 1"] {
+    display: none !important;
+  }
+
+  /* Hide duplicate Settings gear when KiteLayout already renders one. */
+  .stellar-app[data-edition="studio"] .su-system-status:has(#studio-status-actions .mobile-bar-settings-trigger) .su-status-customize,
+  .stellar-app[data-edition="studio"] .su-system-status:has(#studio-status-actions .mobile-bar-settings-trigger) .su-status-customize button {
+    display: none !important;
+  }
+
+  /* Remove "48 setups", "SuperTrend", and Layout menu from the mobile Status tray. */
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-engine,
+  .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer [aria-label="Workspace and engine status"] {
+    display: none !important;
+  }
+
+  /* Default order for secondary controls (Replay wrappers, extra items) => second scroll. */
+  .stellar-app[data-edition="studio"] .su-system-status button,
+  .stellar-app[data-edition="studio"] .su-system-status .su-status-body > *,
+  .stellar-app[data-edition="studio"] .su-system-status .sterling-workspace-footer [aria-label="Minimized panes and Kite status"] > * {
+    order: 12;
+  }
+
+  /* First visible screen: Basket -> Notification -> Info -> KITE -> Settings. */
+  .stellar-app[data-edition="studio"] .su-system-status button[aria-label="Open basket"] {
+    order: 1 !important;
+  }
+  .stellar-app[data-edition="studio"] .su-system-status button[aria-label^="Notifications"] {
+    order: 2 !important;
+  }
+  .stellar-app[data-edition="studio"] .su-system-status button[aria-label="Data and strategy information"] {
+    order: 3 !important;
+  }
+  .stellar-app[data-edition="studio"] .su-system-status .kite-status-chips > button:not([data-testid="footer-live-state"]) {
+    order: 4 !important;
+  }
+  .stellar-app[data-edition="studio"] .su-system-status .mobile-bar-settings-trigger {
+    order: 5 !important;
+  }
+
+  /* Second horizontal scroll: Broker connected/Live -> Safe Mode/Live state -> Replay. */
+  .stellar-app[data-edition="studio"] .su-system-status #studio-pulse-slot:not([hidden]) {
+    order: 10 !important;
     display: inline-flex !important;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    align-items: center !important;
     flex: 0 0 auto !important;
-    width: auto !important;
-    max-width: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    gap: 6px !important;
-    position: static !important;
-    overflow: visible !important;
-    white-space: nowrap !important;
+    margin-left: 8px !important;
+    padding-left: 10px !important;
+    border-left: 1px solid var(--su-edge, rgba(15, 23, 42, 0.12)) !important;
+  }
+  .stellar-app[data-edition="studio"] .su-system-status button[data-testid="footer-live-state"] {
+    order: 11 !important;
   }
 
   /* Float Update ready pill cleanly above the dock (and higher when Status tray is open). */
@@ -167,7 +208,7 @@
     bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
   }
   body:has(.stellar-app[data-edition="studio"] .su-dock-shell[data-status-open="true"]) .sterling-release-update {
-    bottom: calc(122px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

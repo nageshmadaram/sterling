@@ -204,8 +204,10 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
 
 /* Tighter ARC header spacing & edge-to-edge white sheet inside the cream outer margin on phones. */
 @media(max-width:900px){
- [data-edition="studio"].sterling-workspace-shell{padding:6px 6px calc(92px + env(safe-area-inset-bottom,0px))!important}
- .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 6px calc(92px + env(safe-area-inset-bottom,0px))!important}
+ [data-edition="studio"].sterling-workspace-shell{padding:6px 6px calc(108px + env(safe-area-inset-bottom,0px))!important}
+ .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 6px calc(108px + env(safe-area-inset-bottom,0px))!important}
+ .stellar-app[data-edition="studio"]:has(.su-dock-shell[data-status-open="true"]) .sterling-workspace-shell,
+ .stellar-app[data-studio-preview="v1"]:has(.su-dock-shell[data-status-open="true"]) .st-kite{padding-bottom:calc(154px + env(safe-area-inset-bottom,0px))!important}
  .stellar-app[data-edition="studio"] .control-page-header{margin-bottom:8px!important;gap:8px!important}
  .stellar-app[data-edition="studio"] .control-page-header h1,
  [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading h1{font-size:22px!important;line-height:1.18!important;letter-spacing:-0.03em!important}
