@@ -93,6 +93,44 @@ export function SuperTrendSharedBoard({
     }),
     [rows, quotes, originalEntryMs, spotOf, s.chgType, signalMode, nowMs, isHistoricalSim, stMode],
   );
+  const { visibleSignals, visibleRows } = React.useMemo(() => {
+    const byKey = new Map<string, number>();
+    const outSignals: BoardSignal[] = [];
+    const outRows: EngineSignalRow[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const sig = signals[i];
+      const leg = r.legs?.[0];
+      if (!leg?.option_symbol) {
+        outSignals.push(sig);
+        outRows.push(r);
+        continue;
+      }
+      const entry = typeof leg.premium_spot === 'number' && Number.isFinite(leg.premium_spot) ? leg.premium_spot.toFixed(2) : '';
+      const stop = typeof leg.entry_sl === 'number' && Number.isFinite(leg.entry_sl)
+        ? leg.entry_sl.toFixed(2)
+        : typeof leg.premium_sl === 'number' && Number.isFinite(leg.premium_sl)
+          ? leg.premium_sl.toFixed(2)
+          : '';
+      const key = `${sessionDayKey(r.timestamp_ms)}|${r.underlying}|${r.direction}|${r.option_type}|${r.timestamp_ms}|${leg.option_symbol}|${entry}|${stop}`;
+      const existingIdx = byKey.get(key);
+      if (existingIdx == null) {
+        byKey.set(key, outRows.length);
+        outSignals.push(sig);
+        outRows.push(r);
+        continue;
+      }
+      const existing = outRows[existingIdx];
+      // Prefer actionable (non-view_only) and active rows over view-only/stale duplicates.
+      const rRank = (r.view_only ? 0 : 2) + (r.is_active ? 1 : 0);
+      const exRank = (existing.view_only ? 0 : 2) + (existing.is_active ? 1 : 0);
+      if (rRank > exRank) {
+        outSignals[existingIdx] = sig;
+        outRows[existingIdx] = r;
+      }
+    }
+    return { visibleSignals: outSignals, visibleRows: outRows };
+  }, [rows, signals]);
 
   const replaceMarkers = useSignalMarkers(state => state.replaceRows);
   const markerOwner = React.useId();
@@ -132,22 +170,22 @@ export function SuperTrendSharedBoard({
 
   const hasToday = React.useMemo(() => {
     const todayKey = sessionDayKey(nowMs);
-    return rows.some((r) => sessionDayKey(r.timestamp_ms) === todayKey);
-  }, [rows, nowMs]);
+    return visibleRows.some((r) => sessionDayKey(r.timestamp_ms) === todayKey);
+  }, [visibleRows, nowMs]);
 
   return (
     <>
       <SignalBoard
         strategyDetailsInExpansion
-        signals={signals}
+        signals={visibleSignals}
         columns={commonColumns.columns}
         hidden={commonColumns.hidden}
         openId={openId}
         onToggle={(id) => setOpenId((prev) => (prev === id ? null : id))}
         renderDetail={signal => <BoardTicket signal={signal} tag="SUPER_TREND" allowTrade={!isHistoricalSim} />}
         onOpenDetail={(sig) => {
-          const index = signals.findIndex(parent => parent.id === sig.id || parent.children?.some(leg => leg.id === sig.id));
-          const row = rows[index];
+          const index = visibleSignals.findIndex(parent => parent.id === sig.id || parent.children?.some(leg => leg.id === sig.id));
+          const row = visibleRows[index];
           if (row) onSelectSignal({ token: row.token, underlying: row.underlying, timestamp_ms: row.timestamp_ms, source: row.source });
         }}
         sort={sort}
@@ -168,8 +206,8 @@ export function SuperTrendSharedBoard({
         renderTrade={isHistoricalSim ? undefined : rowActions.renderTrade}
         renderChart={(signal) => {
           if (!onOpenChart || !signal.instrument.quoteKey) return null;
-          const index = signals.findIndex(parent => parent.id === signal.id || parent.children?.some(leg => leg.id === signal.id));
-          const row = rows[index];
+          const index = visibleSignals.findIndex(parent => parent.id === signal.id || parent.children?.some(leg => leg.id === signal.id));
+          const row = visibleRows[index];
           const leg = row?.legs.find(item => item.option_symbol === signal.instrument.symbol);
           return <KiteActionButtons onChart={() => onOpenChart(signal.instrument.quoteKey!, 'chart', row && leg ? signalChartDataForPremiumLeg(row, leg) : undefined)} />;
         }}
