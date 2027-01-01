@@ -35,3 +35,32 @@ require spot coverage, and freeze the resulting set for all observations.
 A smaller basket changes which open interest is aggregated. Later gaps
 require whole-family reacquisition. Each final batch has its own decision
 clock. The UI applies the original 30-second quote limit to each card.
+
+### Exchange deliveries for scheduled BTST
+
+The private review path also accepts a normalized exchange delivery from an
+authorized publisher. This is a Sterling import format. It is not a public NSE
+or BSE API. Only use a publisher authorized for the underlying data that verifies
+completeness, source timestamps, index membership and coverage through exit.
+Do not build it from RSS headlines or a list of tradable symbols.
+
+The root JSON object has schema `sterling-btst-exchange-v1` and a
+`deliveries` array. Include exactly one entry per supplied index.
+
+- `index` and `exchange` must be NIFTY/NSE or SENSEX/BSE. Include a source
+  delivery identifier in `source_id` and the reviewed comparison sector in
+  `sector`. Use exact Kite cash symbols without exchange prefixes.
+- `membership` has `effective_date` (YYYY-MM-DD in India), `complete` (boolean)
+  and `rows` (50 or 30 unique symbol and sector objects). All members must
+  resolve uniquely to the current authenticated Kite cash master.
+- `calendar` has `asof_ms`, `from_ms`, `through_ms`, `complete` (boolean),
+  `scope` equal to `index_and_all_members`, `count` and `events`. Each event
+  has `symbol`, `start_ms` and `end_ms`. Use the index name for index events,
+  or * for market-wide events. Timestamps are Unix milliseconds. Treat undated
+  times on known dates as the entire local day. Do not assert complete coverage
+  for missing records, failed requests or a partial calendar.
+
+A matching authorization is required independently of the file. Any overlapping
+event blocks the evaluation. Rotating a file during a scan invalidates that
+scan's review. The next scheduled evaluation loads the new file. No subscription
+or web scraping is performed. Existing reviewed lists remain supported.

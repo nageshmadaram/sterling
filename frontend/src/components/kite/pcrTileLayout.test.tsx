@@ -29,6 +29,9 @@ describe("PCR index tile responsive structure", () => {
     const card = container.querySelector(".kp-tile");
     expect(card).toBeInTheDocument();
     const hero = card!.querySelector(".kp-tile-hero")!;
+    expect(hero.firstElementChild).toHaveClass("kp-tile-side");
+    expect(hero.lastElementChild).toHaveClass("kp-tile-pcr");
+    expect(PCR_CSS).toContain("grid-column:2; justify-self:end");
     expect(within(hero as HTMLElement).getByText("1.52")).toBeInTheDocument();
     expect(within(hero as HTMLElement).getByText("Slot 15:30 · observed 15:30")).toBeInTheDocument();
     expect(within(hero as HTMLElement).getByText("extreme positive")).toBeInTheDocument();

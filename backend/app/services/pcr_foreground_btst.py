@@ -87,6 +87,9 @@ def grant(owner,account,underlying,exchange,plan,now):
         raise ReplayError("Reviewed BTST event and breadth evidence not configured")
     try:
         rows=json.loads(raw)
+        if isinstance(rows,dict):
+            from app.services.pcr_btst_exchange import resolve
+            return resolve(rows,owner,account,underlying,exchange,plan,now)
         if not isinstance(rows,list) or not 1<=len(rows)<=8:
             raise ValueError()
         matches=[g for g in rows if isinstance(g,dict) and
@@ -115,11 +118,18 @@ def grant(owner,account,underlying,exchange,plan,now):
                 or len(set(sector))!=len(sector)):
             raise ValueError()
         return g
+    except ReplayError:
+        raise
     except (ValueError,TypeError,KeyError):
         raise ReplayError("Scoped reviewed BTST event/breadth evidence missing, stale or invalid") from None
 
 
 async def acquire(client,underlying,exchange,plan,g):
+    if "exchange_symbols" in g:
+        from app.services.pcr_btst_exchange import map_members
+        venue="NSE" if exchange=="NFO" else "BSE"
+        cash=await client.get_pcr_instrument_master(venue)
+        g=dict(g,market_members=map_members(cash,venue,g["exchange_symbols"]))
     master=await client.get_research_futures_universe(exchange)
     # Reuse the existing master validator and deterministic expiry ordering.
     name="NIFTY" if underlying=="NIFTY 50" else underlying
