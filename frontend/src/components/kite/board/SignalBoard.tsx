@@ -876,7 +876,16 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           )}
         </span>
 
-        {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={modePillTitle(signal)}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</Pill>}
+        {signal.mode && MODE_ENGINES.has(signal.engine) && (
+          <Pill tone={k.dim} title={modePillTitle(signal)}>
+            <span className="sb-mode-full">{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</span>
+            <span className="sb-mode-short">
+              {signal.mode === 'intraday' ? 'IN' : MODE_LABEL[signal.mode].slice(0, 2).toUpperCase()}
+              {signal.viewOnly ? ' · VIEW' : ''}
+              {signal.directionPolicy === 'long_only' ? ' · CE' : ''}
+            </span>
+          </Pill>
+        )}
         {/* Right-aligned and tabular so the decimal points line up down the
             column, the same rule the leg cells follow. */}
         <span className="sb-parent-price" style={{

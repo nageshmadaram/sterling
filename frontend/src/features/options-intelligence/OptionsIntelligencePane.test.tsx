@@ -83,11 +83,11 @@ it('places the day’s index and stock signals above the closed board and loads 
   throw Error('No other history');
  });
  mount();
- await screen.findByText('NIFTY · 100 CE');
- expect(screen.getByText('XYZ · 100 CE')).toBeTruthy();
+ await screen.findByText('NIFTY 100 CE');
+ expect(screen.getByText('XYZ 100 CE')).toBeTruthy();
  expect(screen.getAllByText('10:30:00')).toHaveLength(2);
  fireEvent.change(screen.getByLabelText('Signal date in India'),{target:{value:'2026-11-13'}});
- await screen.findByText('NIFTY · 100 CE');
+ await screen.findByText('NIFTY 100 CE');
  expect(state.get.mock.calls.some(([url])=>url.includes('day=2026-11-13'))).toBe(true);
  expect(state.get.mock.calls.every(([url])=>!url.includes('/market-schedule'))).toBe(true);
 });
@@ -95,11 +95,11 @@ it('allows history while the broker is disconnected and rejects foreign data',as
  state.connected=false;
  state.get.mockImplementation(async(path:string)=>saved(new URLSearchParams(path.split('?')[1]).get('day')!));
  mount();
- await screen.findByText('NIFTY · 100 CE');
+ await screen.findByText('NIFTY 100 CE');
  state.get.mockImplementation(async(path:string)=>saved(new URLSearchParams(path.split('?')[1]).get('day')!,'someone-else'));
  fireEvent.change(screen.getByLabelText('Search saved signals'),{target:{value:'ABC'}});
  await screen.findByText(/Unable to load saved signals/);
- expect(screen.queryByText('NIFTY · 100 CE')).toBeNull();
+ expect(screen.queryByText('NIFTY 100 CE')).toBeNull();
 });
 
 it('loads the preceding saved session automatically across empty days',async()=>{
@@ -114,6 +114,6 @@ it('loads the preceding saved session automatically across empty days',async()=>
  });
  mount();
  await screen.findByText('2025-12-24 · Research');
- await waitFor(()=>expect(screen.getAllByText('NIFTY · 100 CE')).toHaveLength(2));
- expect(screen.getAllByText('XYZ · 100 CE')).toHaveLength(2);
+ await waitFor(()=>expect(screen.getAllByText('NIFTY 100 CE')).toHaveLength(2));
+ expect(screen.getAllByText('XYZ 100 CE')).toHaveLength(2);
 });

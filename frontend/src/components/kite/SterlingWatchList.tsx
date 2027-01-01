@@ -5,6 +5,7 @@ import { Glyph } from '../../art/glyphs/Glyph';
 import { useKiteInstrumentSearch, useKiteInstrumentLots, useKiteInstrumentExpiries, useKiteLtp, useKiteQuote, useKiteWatchlist, useSyncKiteWatchlist, useKitePositions, watchLtpSymbols } from '../../hooks/useKite';
 import type { KiteInstrument, WatchItem } from '../../types/kite';
 import { InstrumentLabel, parseInstrument } from './InstrumentLabel';
+import { formatInstrument } from '../../lib/instrument';
 import { SignalMarker } from './SignalMarker';
 import { KiteActionButtons } from './KiteActionButtons';
 import { PriceCell } from './PriceCell';
@@ -1079,8 +1080,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                         const extraTag = tag && tag.trim().toUpperCase() !== exch.toUpperCase() ? ` · ${tag}` : '';
                         return (
                           <button type="button" className="su-watch-instrument" aria-label={`${w.symbol} quote details`} aria-expanded={isExp} onClick={event => { event.stopPropagation(); toggleExpand(w.symbol); }}>
-                            <span className="su-watch-icon" aria-hidden="true"><Glyph name="chart" size={16} /></span>
-                            <span className="su-watch-copy"><strong>{rawTs}</strong><small>{exch}{extraTag}</small></span>
+                            <span className="su-watch-copy"><strong>{formatInstrument(rawTs) || rawTs}</strong><small>{exch}{extraTag}</small></span>
                           </button>
                         );
                       })() : <span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>}
@@ -1099,22 +1099,32 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                       onBasket={(e) => { e.stopPropagation(); addWatchItemToBasket(w.symbol, w.lot_size); }}
                     />
                     
-                    <div className="mw-prices" style={{ opacity: isExp ? 0 : 1, transition: 'opacity 0.2s', pointerEvents: isExp ? 'none' : 'auto' }}>
-                      {s.showPriceChange && <span className="mw-chg mw-chg-absolute"><PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} /></span>}
-                      {s.showPriceChangePct && <span className="mw-chg"><PriceCell text={chgVal != null ? `${chgVal.toFixed(2)}%` : '—'} value={chgVal ?? null} color={t.text} style={{ fontSize: 11, marginLeft: 4, minWidth: 48, textAlign: 'right' }} /></span>}
-                      {s.showPriceDirection && (
-                        <span className="mw-dir" style={{ color: chgColor, display: 'flex', alignItems: 'center', marginTop: 1, margin: '0 2px' }}>
-                          {chgAbs != null && chgAbs !== 0 ? (chgAbs > 0 ? <Icons.ChevronUp /> : <Icons.ChevronDown />) : null}
-                          {chgAbs === 0 && <span style={{fontSize:14, padding:'0 2px', lineHeight:1}}>∘</span>}
-                        </span>
-                      )}
-                      <PriceCell
-                        text={lastPx != null ? formatPrice(lastPx) : '—'}
-                        value={lastPx ?? null}
-                        color={chgColor}
-                        style={{ fontWeight: 500, fontSize: 13, minWidth: 50, justifyContent: 'flex-end', textAlign: 'right' }}
-                      />
-                    </div>
+                    {studio ? (
+                      <div className="mw-prices su-watch-prices" style={{ opacity: isExp ? 0 : 1, transition: 'opacity 0.15s', pointerEvents: isExp ? 'none' : 'auto' }}>
+                        <strong className="su-watch-ltp" style={{ color: chgColor }}>{lastPx != null ? formatPrice(lastPx) : '—'}</strong>
+                        <small className="su-watch-chg">
+                          {chgAbs != null ? `${chgAbs >= 0 ? '+' : ''}${chgAbs.toFixed(2)}` : '—'}
+                          {chgVal != null ? ` (${chgVal >= 0 ? '+' : ''}${chgVal.toFixed(2)}%)` : ''}
+                        </small>
+                      </div>
+                    ) : (
+                      <div className="mw-prices" style={{ opacity: isExp ? 0 : 1, transition: 'opacity 0.2s', pointerEvents: isExp ? 'none' : 'auto' }}>
+                        {s.showPriceChange && <span className="mw-chg mw-chg-absolute"><PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} /></span>}
+                        {s.showPriceChangePct && <span className="mw-chg"><PriceCell text={chgVal != null ? `${chgVal.toFixed(2)}%` : '—'} value={chgVal ?? null} color={t.text} style={{ fontSize: 11, marginLeft: 4, minWidth: 48, textAlign: 'right' }} /></span>}
+                        {s.showPriceDirection && (
+                          <span className="mw-dir" style={{ color: chgColor, display: 'flex', alignItems: 'center', marginTop: 1, margin: '0 2px' }}>
+                            {chgAbs != null && chgAbs !== 0 ? (chgAbs > 0 ? <Icons.ChevronUp /> : <Icons.ChevronDown />) : null}
+                            {chgAbs === 0 && <span style={{fontSize:14, padding:'0 2px', lineHeight:1}}>∘</span>}
+                          </span>
+                        )}
+                        <PriceCell
+                          text={lastPx != null ? formatPrice(lastPx) : '—'}
+                          value={lastPx ?? null}
+                          color={chgColor}
+                          style={{ fontWeight: 500, fontSize: 13, minWidth: 50, justifyContent: 'flex-end', textAlign: 'right' }}
+                        />
+                      </div>
+                    )}
                   </div>
                   {isExp && <QuoteDetail sym={w.symbol} q={depthQuotes?.[w.symbol] ?? quotes?.[w.symbol]} expiry={w.expiry} greeks={computeGreeksFromSymbol(w.symbol, depthQuotes?.[w.symbol] ?? quotes?.[w.symbol], ltp) ?? undefined} onBuy={() => handleOpenOrder(w.symbol, 'BUY', lastPx ?? null, w.lot_size)} onSell={() => handleOpenOrder(w.symbol, 'SELL', lastPx ?? null, w.lot_size)} />}
                 </div>

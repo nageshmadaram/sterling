@@ -50,6 +50,18 @@ function shortExpiry(expiry: string | null | undefined): string | null {
   return `${Number(m[3])} ${months[mo - 1]}`;
 }
 
+function compactSignalTime(row: BoardSignal, nowMs: number): string {
+  if (row.timeLabel) return row.timeLabel;
+  if (row.atMs == null) return '';
+  const d = new Date(row.atMs);
+  const n = new Date(nowMs);
+  const sameDay = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  return stamp(row.atMs, nowMs);
+}
+
 /**
  * Unified 10/10 compact signal feed row shared by SuperTrend, EMA Trend,
  * Gamma Move, and Snapback — matching Nifty Regime's exact 3-line visual grammar.
@@ -109,17 +121,11 @@ export function SignalCard({
         </div>
       </div>
 
-      {/* Line 2: Side pill + time + short expiry + entry (left) | status + Detail + visible chevron (right) */}
+      {/* Line 2: Side pill + time + full entry (left) | status + subtle Detail + crisp chevron (right) */}
       <div className={s.lineMeta}>
         <div className={s.metaLeft}>
           <span className={`${s.sidePill} ${s[badgeTone]}`}>{badgeText}</span>
-          <span className={s.time}>{row.timeLabel || stamp(row.atMs, nowMs)}</span>
-          {expLabel && (
-            <>
-              <span className={s.dot}>·</span>
-              <span className={s.exp}>{expLabel}</span>
-            </>
-          )}
+          <span className={s.time}>{compactSignalTime(row, nowMs)}</span>
           {row.levels.entry !== null && (
             <>
               <span className={s.dot}>·</span>
@@ -130,7 +136,7 @@ export function SignalCard({
         <div className={s.actions}>
           <span className={s.status} data-status={row.status}>{STATUS_LABEL[row.status]}</span>
           {onDetail && (
-            <button type="button" className={s.actionBtn} onClick={onDetail}>
+            <button type="button" className={`${s.actionBtn} sb-card-detail`} onClick={onDetail}>
               Detail
             </button>
           )}
@@ -142,12 +148,14 @@ export function SignalCard({
             onClick={onExpand}
           >
             <span className="st-sr-only">{expanded ? 'Collapse' : 'Expand'} details</span>
-            <Glyph name="chevron-down" size={14} />
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         </div>
       </div>
 
-      {/* Line 3: Quiet compact levels + exit rule / order actions */}
+      {/* Line 3: Quiet compact levels + expiry + exit rule / order actions */}
       <div className={s.lineSub}>
         <div className={s.levelsInline}>
           <span>SL {row.levels.stop !== null ? `₹${fmtPx(row.levels.stop)}` : '—'}</span>
@@ -155,6 +163,12 @@ export function SignalCard({
           <span>
             TGT {row.levels.target === null ? '—' : `₹${fmtPx(row.levels.target)}`}
           </span>
+          {expLabel && (
+            <>
+              <span className={s.dot}>·</span>
+              <span className={s.exp}>{expLabel}</span>
+            </>
+          )}
           {row.exitProgress && (
             <>
               <span className={s.dot}>·</span>

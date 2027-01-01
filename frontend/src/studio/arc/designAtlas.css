@@ -154,8 +154,7 @@
 }
 /* Keep source-owned status visible without adding a second chrome row. */
 .stellar-app[data-edition="studio"][data-workspace="kite"]>header .brand{padding:0!important}
-.stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-pulse:not([hidden]){position:absolute;left:auto;right:164px;top:-48px;padding:0!important;min-height:0!important;z-index:5;font-size:11px!important;gap:12px}
-@media(max-width:700px){.stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-pulse:not([hidden]){left:20px;right:20px;top:0;font-size:10px!important;gap:10px}}
+/* Pulse now lives strictly inside StudioStatus (#studio-status-tray); never float over content or dock. */
 
 @scope (.stellar-app[data-edition="studio"]:not([data-workspace="tv"]):not([data-workspace="radio"]), .sterling-workspace-shell[data-edition="studio"]) {
  :scope[data-edition="studio"][data-tone] .st-chart-area{fill:color-mix(in srgb,var(--su-up) 9%,transparent)!important}
