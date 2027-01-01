@@ -1,21 +1,163 @@
-import {useId,type ReactNode} from 'react';
-import {ENGINE_LABEL,STATUS_LABEL,stamp,type BoardSignal} from '../../components/kite/board/boardTypes';
-import {fmtPx} from '../../lib/format';
+import { useId, type ReactNode } from 'react';
+import { ENGINE_LABEL, STATUS_LABEL, stamp, type BoardSignal } from '../../components/kite/board/boardTypes';
+import { fmtPx } from '../../lib/format';
 import s from './signalCard.module.css';
-import {Glyph} from '../../art/glyphs/Glyph';
-/** Read-only view over the existing adapter. Actions stay with their strategy owner. */
-export function SignalCard({row,expanded,onExpand,onDetail,actions,chart,nowMs}:{row:BoardSignal;expanded:boolean;onExpand:()=>void;onDetail?:()=>void;actions?:ReactNode;chart?:ReactNode;nowMs:number}){
- const body=useId();
- const level=(label:string,value:number|null)=><div><dt>{label}</dt><dd aria-label={value===null?`${label}: Unavailable`:undefined}>{fmtPx(value)}</dd></div>;
- return <article className={s.card} aria-label={`${row.underlying} ${STATUS_LABEL[row.status]}`}>
-  <div className={s.heading}><h3>{row.underlying}</h3><strong className={s.price}>{fmtPx(row.levels.ltp)}</strong></div>
-  <div className={s.meta}><span>{row.instrument.symbol}</span><span>{row.instrument.exchange}</span>{row.instrument.optionType&&<span className={s.contract} data-type={row.instrument.optionType}>{row.instrument.optionType}</span>}<span>{row.direction==='long'?'Long':'Short'}</span><span>{row.instrument.expiry||'Expiry unavailable'}</span></div>
-  <div className={s.meta}><span>{row.timeLabel||stamp(row.atMs,nowMs)}</span>{row.historical&&<span>Recorded</span>}{row.quoteAgeS!=null&&<span>Quote age {row.quoteAgeS}s</span>}</div>
-  <dl className={s.levels}>{level('Entry',row.levels.entry)}{level('Stop',row.levels.stop)}{level('Target',row.levels.target)}</dl>
-  {row.exitProgress&&<p className={s.note}>Exit rule: {row.exitProgress}</p>}
-  {row.levels.exit!==null&&<p className={s.note}>Realised exit: {fmtPx(row.levels.exit)}</p>}
-  {(row.status==='error'||row.status==='watching')&&row.reason&&<p className={s.note}>{row.reason}</p>}
-  <div className={s.actions}><span className={s.status}>{STATUS_LABEL[row.status]}</span>{chart}{onDetail&&<button type="button" onClick={onDetail}>Detail</button>}<button type="button" aria-expanded={expanded} aria-controls={body} onClick={onExpand}><span className="st-sr-only">{expanded?'Collapse':'Expand'} details</span><Glyph name="kebab" size={18}/></button>{actions}</div>
-  <div id={body} hidden={!expanded}><p className={s.note}>{ENGINE_LABEL[row.engine]}</p><dl className={s.levels}>{level('Trailing stop',row.levels.trail)}<div><dt>Quantity</dt><dd>{row.sizing.quantity??'—'}</dd></div><div><dt>Source timestamp</dt><dd>{stamp(row.sourceTimestampMs??row.atMs,nowMs)}</dd></div></dl></div>
- </article>;
+import { Glyph } from '../../art/glyphs/Glyph';
+
+function fmtSignedDelta(ltp: number | null, entry: number | null): { text: string; tone: 'pos' | 'neg' | 'flat' } | null {
+  if (typeof ltp !== 'number' || typeof entry !== 'number' || !Number.isFinite(ltp) || !Number.isFinite(entry)) {
+    return null;
+  }
+  if (ltp === 0 && entry === 0) return null;
+  const diff = ltp - entry;
+  if (!Number.isFinite(diff)) return null;
+  if (diff > 0) return { text: `+${diff.toFixed(2)}`, tone: 'pos' };
+  if (diff < 0) return { text: `−${Math.abs(diff).toFixed(2)}`, tone: 'neg' };
+  return { text: '0.00', tone: 'flat' };
+}
+
+function compactTitle(row: BoardSignal): string {
+  const sym = row.instrument.symbol || '';
+  if (row.instrument.kind === 'option' && row.instrument.optionType) {
+    const strikeMatch = sym.match(/(\d+(?:\.\d+)?)(CE|PE)$/);
+    if (strikeMatch) return `${row.underlying} ${strikeMatch[1]} ${strikeMatch[2]}`;
+  }
+  return row.underlying;
+}
+
+/**
+ * Unified 10/10 compact signal feed row shared by SuperTrend, EMA Trend,
+ * Gamma Move, and Snapback. Keeps strategy-specific details cleanly inside
+ * the expanded drawer while preserving exact source values and read-only safety.
+ */
+export function SignalCard({
+  row,
+  expanded,
+  onExpand,
+  onDetail,
+  actions,
+  chart,
+  nowMs,
+}: {
+  row: BoardSignal;
+  expanded: boolean;
+  onExpand: () => void;
+  onDetail?: () => void;
+  actions?: ReactNode;
+  chart?: ReactNode;
+  nowMs: number;
+}) {
+  const body = useId();
+  const level = (label: string, value: number | null) => (
+    <div>
+      <dt>{label}</dt>
+      <dd aria-label={value === null ? `${label}: Unavailable` : undefined}>{fmtPx(value)}</dd>
+    </div>
+  );
+  const delta = row.levels.ltp !== null && row.levels.ltp > 0 ? fmtSignedDelta(row.levels.ltp, row.levels.entry) : null;
+  const badgeText = row.instrument.optionType
+    ? row.instrument.optionType
+    : row.direction === 'long'
+      ? 'LONG'
+      : 'SHORT';
+  const badgeTone =
+    row.instrument.optionType === 'CE' || (!row.instrument.optionType && row.direction === 'long')
+      ? 'ce'
+      : 'pe';
+
+  return (
+    <article
+      className={`${s.card} ${row.status === 'ended' ? s.ended : ''} ${expanded ? s.open : ''}`}
+      aria-label={`${row.underlying} ${STATUS_LABEL[row.status]}`}
+    >
+      {/* Line 1: Contract / underlying (left) | LTP & signed delta (right) */}
+      <div className={s.lineTop}>
+        <h3 className={s.title}>{compactTitle(row)}</h3>
+        <div className={s.priceWrap}>
+          <strong className={s.price}>{fmtPx(row.levels.ltp)}</strong>
+          {delta && (
+            <span className={`${s.delta} ${s[delta.tone]}`}>({delta.text})</span>
+          )}
+        </div>
+      </div>
+
+      {/* Line 2: Side badge + time + Entry (left) | compact status + actions (right) */}
+      <div className={s.lineMeta}>
+        <div className={s.metaLeft}>
+          <span className={`${s.sidePill} ${s[badgeTone]}`}>{badgeText}</span>
+          <span className={s.time}>{row.timeLabel || stamp(row.atMs, nowMs)}</span>
+          {row.levels.entry !== null && (
+            <>
+              <span className={s.dot}>·</span>
+              <span className={s.entry}>In {fmtPx(row.levels.entry)}</span>
+            </>
+          )}
+        </div>
+        <div className={s.actions}>
+          <span className={s.status} data-status={row.status}>{STATUS_LABEL[row.status]}</span>
+          {onDetail && (
+            <button type="button" className={s.actionBtn} onClick={onDetail}>
+              Detail
+            </button>
+          )}
+          <button
+            type="button"
+            className={s.expandBtn}
+            aria-expanded={expanded}
+            aria-controls={body}
+            onClick={onExpand}
+          >
+            <span className="st-sr-only">{expanded ? 'Collapse' : 'Expand'} details</span>
+            <Glyph name="kebab" size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* Line 3: Quiet compact levels + exit rule / order actions */}
+      <div className={s.lineSub}>
+        <div className={s.levelsInline}>
+          <span>Stop {fmtPx(row.levels.stop)}</span>
+          <span className={s.dot}>·</span>
+          <span>
+            Tgt {row.levels.target === null ? '—' : fmtPx(row.levels.target)}
+          </span>
+          {row.exitProgress && (
+            <>
+              <span className={s.dot}>·</span>
+              <span className={s.exitRule}>Exit rule: {row.exitProgress}</span>
+            </>
+          )}
+        </div>
+        {(actions || chart) && <div className={s.inlineTools}>{chart}{actions}</div>}
+      </div>
+
+      {(row.status === 'error' || row.status === 'watching') && row.reason && (
+        <p className={s.note}>{row.reason}</p>
+      )}
+
+      {/* Expanded drawer: ALL strategy-specific metadata lives cleanly here */}
+      <div id={body} hidden={!expanded} className={s.drawer}>
+        <div className={s.drawerHead}>
+          <span>{ENGINE_LABEL[row.engine]}</span>
+          {row.historical && <span className={s.tagMuted}>Recorded</span>}
+          {row.quoteAgeS != null && <span className={s.tagMuted}>Quote age {row.quoteAgeS}s</span>}
+        </div>
+        <dl className={s.kvGrid}>
+          <div><dt>Contract</dt><dd>{row.instrument.symbol || '—'}</dd></div>
+          <div><dt>Exchange</dt><dd>{row.instrument.exchange || '—'}</dd></div>
+          <div><dt>Expiry</dt><dd>{row.instrument.expiry || 'Expiry unavailable'}</dd></div>
+          <div><dt>Side</dt><dd>{row.direction === 'long' ? 'Long' : 'Short'}</dd></div>
+          {level('Entry', row.levels.entry)}
+          {level('Stop', row.levels.stop)}
+          {level('Trailing stop', row.levels.trail)}
+          {level('Target', row.levels.target)}
+          <div><dt>Quantity</dt><dd>{row.sizing.quantity ?? '—'}</dd></div>
+          <div><dt>Source timestamp</dt><dd>{stamp(row.sourceTimestampMs ?? row.atMs, nowMs)}</dd></div>
+        </dl>
+        {row.levels.exit !== null && (
+          <p className={s.drawerNote}>Realised exit: {fmtPx(row.levels.exit)}</p>
+        )}
+      </div>
+    </article>
+  );
 }

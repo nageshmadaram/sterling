@@ -79,8 +79,9 @@
  :scope[data-edition="studio"][data-tone] :is(.pcr-research-tools>nav,.pcr-signal-workspace nav){display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;scrollbar-width:none;max-width:100%;margin:0 0 24px}
  :scope[data-edition="studio"][data-tone] :is(.pcr-research-tools>nav,.pcr-signal-workspace nav) button{white-space:nowrap;flex:none;background:transparent;color:var(--su-muted)}
  :scope[data-edition="studio"][data-tone] :is(.pcr-research-tools>nav,.pcr-signal-workspace nav) button[aria-pressed=true]{background:var(--su-paper);color:var(--su-ink);font-weight:400}
- :scope[data-edition="studio"][data-tone] :is(.pcr-feed-controls,.pcr-signal-status,.pcr-signal-empty,.pcr-signal-card,.pcr-coverage,.pcr-replay-result,.pcr-readiness,.pcr-job-metadata){padding:24px;border:0!important;background:var(--su-paper);border-radius:20px;min-width:0;margin-bottom:20px}
- :scope[data-edition="studio"][data-tone] :is(.pcr-signal-levels,.pcr-intel-levels){border:0!important;gap:20px;padding:0;margin:24px 0}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-feed-controls,.pcr-signal-status,.pcr-signal-empty,.pcr-coverage,.pcr-replay-result,.pcr-readiness,.pcr-job-metadata){padding:14px 12px;border:0!important;background:var(--su-paper);border-radius:14px;min-width:0;margin-bottom:10px}
+ :scope[data-edition="studio"][data-tone] .pcr-signal-card{padding:10px 12px!important;border:1px solid var(--su-edge)!important;background:var(--su-paper);border-radius:12px!important;min-width:0;margin-bottom:8px}
+ :scope[data-edition="studio"][data-tone] :is(.pcr-signal-levels,.pcr-intel-levels){border:0!important;gap:10px;padding:0;margin:10px 0}
  :scope[data-edition="studio"][data-tone] :is(.pcr-signal-levels dd,.pcr-intel-quote){font-weight:400!important}
  :scope[data-edition="studio"][data-tone] .research-table{overflow:auto;max-width:100%;border:0;border-radius:20px;background:var(--su-paper);padding:0 24px;contain:paint}
  :scope[data-edition="studio"][data-tone] .research-table table{width:100%;font:400 13px/1.5 var(--su-font);font-variant-numeric:tabular-nums}
