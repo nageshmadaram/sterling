@@ -1,6 +1,8 @@
 """Account-scoped Extended PCR decisions. Never store chains, quotes or broker payloads."""
 from datetime import datetime
 import sqlite3
+import logging
+import time
 
 from app.services import db, pcr_market_board as board, research_workspace as store
 from app.services.pcr_durable_recorder import _storage
@@ -42,6 +44,29 @@ def _decision(row):
 
 
 def save(owner, account, grant, guard, rows):
+    """One bounded retry of the same decisions after a transient storage failure."""
+    count = sum(r["state"] == "candidate" for r in rows)
+    logger = logging.getLogger(__name__)
+    for attempt in (1, 2):
+        started = time.monotonic()
+        try:
+            saved = _save_once(owner, account, grant, guard, rows)
+        except store.ResearchError as exc:
+            transient = isinstance(exc, store.ResearchUnavailable)
+            retry = transient and attempt == 1 and time.monotonic() - started < 5
+            logger.warning("PCR board history candidates=%d failure=%s retry=%s", count,
+                           "storage" if transient else "validation_or_access", retry)
+            if not retry:
+                raise
+            time.sleep(.5)
+        else:
+            if count:
+                logger.info("PCR board history candidates=%d inserted=%d existing=%d attempt=%d",
+                            count, saved, count - saved, attempt)
+            return saved
+
+
+def _save_once(owner, account, grant, guard, rows):
     policy = grant.get("board_history")
     if not valid_policy(policy) or not callable(guard):
         raise store.ResearchError("Board history permission required")

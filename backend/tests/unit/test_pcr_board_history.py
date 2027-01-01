@@ -105,3 +105,29 @@ def test_status_remains_readable_while_writer_is_busy(grant):
     finally:
         conn.rollback()
         conn.close()
+
+
+def test_temporary_failure_rechecks_guard_and_commits_once(grant,monkeypatch):
+    calls=[]
+    def guard(conn):
+        calls.append(1)
+        if len(calls)==2:
+            raise store.ResearchUnavailable("Temporary failure before commit")
+    monkeypatch.setattr(history.time,"sleep",lambda _:None)
+    assert save(grant,[row(T)],guard)==1
+    assert len(calls)==4
+    assert history.read("owner","acct",DAY)["stock"]["total"]==1
+
+
+def test_retry_refuses_revoked_session(grant,monkeypatch):
+    calls=[]
+    def guard(conn):
+        calls.append(1)
+        if len(calls)==1:
+            raise store.ResearchUnavailable("Temporary failure")
+        raise store.ResearchError("Session changed")
+    monkeypatch.setattr(history.time,"sleep",lambda _:None)
+    with pytest.raises(store.ResearchError,match="Session changed"):
+        save(grant,[row(T)],guard)
+    assert len(calls)==2
+    assert history.read("owner","acct",DAY)["stock"]["total"]==0
