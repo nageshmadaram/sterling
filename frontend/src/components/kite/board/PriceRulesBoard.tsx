@@ -86,7 +86,7 @@ export function PriceRulesBoard() {
           ) : (
             <div
               className="price-rule-signal-list"
-              style={{ border: '1px solid var(--k-border, rgba(15,23,42,.1))', borderRadius: 12, overflow: 'hidden', background: 'var(--k-bg, #fff)' }}
+              style={{ borderTop: '1px solid var(--k-border, rgba(15,23,42,.1))', borderBottom: '1px solid var(--k-border, rgba(15,23,42,.1))', background: 'var(--k-bg, #fff)' }}
             >
               {rows.map((r, idx) => {
                 const remaining = r.filled - Object.values(r.exits || {}).reduce((n, e) => n + e.filled, 0);

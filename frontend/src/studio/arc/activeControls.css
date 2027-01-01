@@ -215,12 +215,12 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
 [data-edition="studio"] .kite-pcr .kp-body{padding:0!important;overflow:visible!important}
 [data-edition="studio"] .pcr-history-group{padding:10px 12px;border-radius:12px;display:grid;gap:6px}
 
-/* Strategy tabs: unmistakably highlight selected tab, fade unselected, smooth horizontal scroll */
-[data-edition="studio"] .signal-engine-tabs>[role="tablist"]{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none!important;gap:6px!important;padding:2px 2px 4px!important;-webkit-overflow-scrolling:touch}
-[data-edition="studio"] .signal-engine-tabs>[role="tablist"]::-webkit-scrollbar{display:none}
-[data-edition="studio"] .signal-engine-tabs .sb-tab{flex:0 0 auto!important;min-height:32px!important;height:32px!important;padding:0 12px!important;border-radius:999px!important;border:0!important;background:transparent!important;color:var(--su-muted,#64748b)!important;font:500 12px/1 var(--su-font)!important;opacity:0.65!important;box-shadow:none!important;border-bottom:0!important}
-[data-edition="studio"] .signal-engine-tabs .sb-tab[aria-selected="true"]{background:var(--su-ink,#111827)!important;color:var(--su-paper,#ffffff)!important;font-weight:700!important;opacity:1!important}
-[data-edition="studio"] .signal-engine-tabs .sb-tab[aria-selected="true"] .su-engine-tab-count{background:rgba(255,255,255,.2)!important;color:#ffffff!important;border-color:transparent!important}
+/* Strategy tabs: beat designAtlas.css (0,5,0) specificity so selected tab is unmistakably solid dark pill */
+html body [data-edition="studio"][data-tone] .signal-engine-tabs>[role="tablist"]{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none!important;gap:6px!important;padding:2px 2px 4px!important;-webkit-overflow-scrolling:touch}
+html body [data-edition="studio"][data-tone] .signal-engine-tabs>[role="tablist"]::-webkit-scrollbar{display:none}
+html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab{flex:0 0 auto!important;min-height:30px!important;height:30px!important;padding:0 12px!important;border-radius:999px!important;border:0!important;background:transparent!important;color:var(--su-muted,#64748b)!important;font:500 12px/1 var(--su-font)!important;opacity:0.65!important;box-shadow:none!important;border-bottom:0!important}
+html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab[aria-selected="true"]{background:var(--su-ink,#111827)!important;color:var(--su-paper,#ffffff)!important;font-weight:700!important;opacity:1!important}
+html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab[aria-selected="true"] .su-engine-tab-count{background:rgba(255,255,255,.22)!important;color:#ffffff!important;border-color:transparent!important}
 
 /* Zerodha Kite Watchlist style: clean 2-line quotes, zero icon squares, tabular right-aligned LTP + change/% */
 [data-edition="studio"] .su-watch-instrument{gap:0!important;min-height:36px!important;padding:0!important}
@@ -239,11 +239,20 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
 [data-edition="studio"] .sterling-watchlist .watchlist-search-toolbar{min-height:42px!important;padding:6px 10px!important;gap:6px!important;border-bottom:1px solid var(--su-edge)!important}
 [data-edition="studio"] .sterling-watchlist .watchlist-search-toolbar input{font-size:13px!important;min-height:32px!important;border-radius:10px!important}
 
-/* Understated Detail link & crisp visible expand chevron */
-[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-detail{border:0!important;background:transparent!important;padding:0 5px!important;min-height:24px!important;height:24px!important;color:var(--su-secondary)!important;font-weight:600!important;font-size:10.5px!important}
-[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-ink,#111827)!important}
+/* Borderless understated Detail & chevron matching Nifty Regime's calm grammar */
+[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-detail{border:0!important;background:transparent!important;padding:0 4px!important;min-height:22px!important;height:22px!important;color:var(--su-muted,#64748b)!important;font-weight:600!important;font-size:10px!important;box-shadow:none!important}
+[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:22px!important;min-width:22px!important;height:22px!important;min-height:22px!important;flex:0 0 22px!important;border:0!important;border-radius:6px!important;background:transparent!important;color:var(--su-muted,#94a3b8)!important;box-shadow:none!important}
 
-/* Mobile-first true edge-to-edge white sheet & compact 2-line SuperTrend parent rows. */
+/* Unified PCR workspace wrapper so Extended <-> Default switches with zero CSS shift */
+[data-edition="studio"] .pcr-workspace{width:100%;min-width:0;display:flex;flex-direction:column;gap:6px}
+[data-edition="studio"] .pcr-workspace .kite-pcr{background:transparent!important;min-height:0!important;height:auto!important;width:100%!important}
+[data-edition="studio"] .pcr-workspace .kp-desk{width:100%!important;min-width:0!important}
+[data-edition="studio"] .pcr-workspace .kite-pcr .kp-gear{border:0!important;background:var(--su-well,rgba(15,23,42,.06))!important;box-shadow:none!important}
+[data-edition="studio"] .pcr-workspace .pcr-workspace-header .pcr-analysis-btn{border:0!important;background:var(--su-well,rgba(15,23,42,.06))!important;box-shadow:none!important}
+[data-edition="studio"] .pcr-workspace .pcr-version-toggle{border:0!important}
+[data-edition="studio"] .pcr-workspace .kite-pcr .kp-tabs{border:0!important}
+
+/* Mobile-first true edge-to-edge white sheet & Nifty Regime-identical flat hairline rows across all active strategies. */
 @media(max-width:900px){
  [data-edition="studio"].sterling-workspace-shell{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
  .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
@@ -258,32 +267,40 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
  [data-edition="studio"].sterling-workspace-shell .kw-pane-header{padding:0 10px 6px!important}
  [data-edition="studio"].sterling-workspace-shell .kw-pane-title{font-size:18px!important;line-height:1.25!important}
  [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace,.nifty-regime-board,.gti-approx-board,.price-rules-board,.stepup-board,.pcr-signal-workspace){padding-inline:0!important;margin-inline:0!important}
- [data-edition="studio"] .signal-engine-tabs{margin:0 6px 8px!important;gap:6px!important}
+ [data-edition="studio"] .signal-engine-tabs{margin:0 8px 6px!important;gap:6px!important}
  [data-edition="studio"] .su-workspace-ticker{margin-bottom:8px!important}
- [data-edition="studio"] .pcr-workspace-header{padding:0 4px 8px!important}
- [data-edition="studio"] .kite-pcr .kp-head{padding:0 4px 4px!important;margin:0 0 8px!important}
+ [data-edition="studio"] .pcr-workspace{padding-inline:0!important}
+ [data-edition="studio"] .pcr-workspace-header{padding:0 10px 4px!important}
+ [data-edition="studio"] .kite-pcr .kp-head{padding:0 10px 4px!important;margin:0 0 6px!important}
  [data-edition="studio"] .kite-pcr .kp-head-row{flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important}
  [data-edition="studio"] .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:12.5px!important;font-weight:650!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
  [data-edition="studio"] .kite-pcr .kp-tabs button{padding:0 9px!important;font-size:11.5px!important}
- [data-edition="studio"] .kite-pcr :is(.kp-card,.kp-tile,.kp-sheet){padding:14px 12px!important;border-radius:16px!important;box-shadow:none!important;border:1px solid var(--su-edge,rgba(15,23,42,.08))!important}
- [data-edition="studio"] .pcr-feed-toolbar{padding-inline:6px!important}
- [data-edition="studio"] .pcr-signal-workspace{gap:8px!important}
- [data-edition="studio"] .pcr-market-columns{gap:8px!important}
- [data-edition="studio"] .pcr-day{padding:10px 10px!important;border-radius:0!important;border-inline:0!important}
+ [data-edition="studio"] .kite-pcr :is(.kp-card,.kp-tile,.kp-sheet){padding:12px 12px!important;border-radius:0!important;border:0!important;border-bottom:1px solid var(--su-edge,rgba(15,23,42,.08))!important;box-shadow:none!important}
+ [data-edition="studio"] .pcr-feed-toolbar{padding-inline:8px!important;border-bottom-color:var(--su-edge,rgba(15,23,42,.08))!important}
+ [data-edition="studio"] .pcr-signal-workspace{gap:6px!important}
+ [data-edition="studio"] .pcr-market-columns{gap:4px!important}
+ [data-edition="studio"] .pcr-day{padding:8px 10px!important;border-radius:0!important;border-inline:0!important}
  [data-edition="studio"] .pcr-day .pcr-market-columns>section{border:0!important;border-radius:0!important;padding:6px 0!important;gap:6px!important;background:transparent!important}
- [data-edition="studio"] .pcr-day-filters input{min-height:36px!important;padding:6px 10px!important;border-radius:10px!important}
+ [data-edition="studio"] .pcr-day-filters input{min-height:34px!important;padding:6px 10px!important;border-radius:10px!important;border-color:var(--su-edge,rgba(15,23,42,.08))!important;background:var(--su-well,rgba(15,23,42,.04))!important}
+ /* Strip noisy outer borders from Orders / Positions / Portfolio cards too */
+ [data-edition="studio"] :is(.orders-page,.positions-page,.portfolio-pane) :is(.st-card,.st-panel){border-inline:0!important;border-radius:0!important;box-shadow:none!important}
+ [data-edition="studio"] :is(.orders-page,.positions-page,.portfolio-pane) :is(.st-button,.st-segmented){border-color:transparent!important;box-shadow:none!important}
  /* Short pills on mobile parent rows: IN · VIEW · CE */
  .sterling-signal-board .sb-mode-full{display:none!important}
- .sterling-signal-board .sb-mode-short{display:inline!important;font-size:9.5px!important;font-weight:700!important;letter-spacing:0.02em!important}
- /* Calm unified SuperTrend/EMA parent group header inside ARC white card */
- [data-edition="studio"] .sterling-signal-board .sb-parent{background:color-mix(in srgb,var(--su-ink,#111827) 2.5%,var(--su-paper,#fff))!important;border:0!important;border-top:1px solid var(--su-edge)!important;border-bottom:1px solid var(--su-edge)!important;border-radius:0!important;padding:8px 10px!important;margin-top:6px!important;box-shadow:none!important}
- [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:13.5px!important;font-weight:700!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
- [data-edition="studio"] .sterling-signal-board .sb-parent-price{display:inline-block!important;visibility:visible!important}
- /* Unified Nifty Regime card styling across StepUp, Price Rules, GTI */
- [data-edition="studio"] :is(.stepup-qualified-card,.price-rule-signal-list){border-radius:12px!important;border-color:var(--su-edge)!important;background:var(--su-paper)!important;box-shadow:none!important}
+ .sterling-signal-board .sb-mode-short{display:inline!important;font-size:9px!important;font-weight:700!important;letter-spacing:0.02em!important}
+ /* Flat hairline SuperTrend/EMA parent strip matching Nifty Regime's "Today" bar — zero rounded box, zero truncated price */
+ html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent,
+ [data-edition="studio"] .sterling-signal-board .sb-parent{background:color-mix(in srgb,var(--su-ink,#111827) 2.5%,var(--su-paper,#fff))!important;border:0!important;border-top:1px solid var(--su-edge)!important;border-bottom:1px solid var(--su-edge)!important;border-radius:0!important;padding:7px 12px!important;margin:0!important;box-shadow:none!important}
+ html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name,
+ [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:13px!important;font-weight:700!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
+ html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent-price,
+ [data-edition="studio"] .sterling-signal-board .sb-parent-price{display:inline-block!important;visibility:visible!important;width:auto!important;flex:0 0 auto!important;white-space:nowrap!important;overflow:visible!important}
+ html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent>span:last-child{display:none!important}
+ /* Unified Nifty Regime flat hairline rows across StepUp, Price Rules, GTI */
+ [data-edition="studio"] :is(.stepup-qualified-card,.price-rule-signal-list,.gti-signal-list){border-inline:0!important;border-radius:0!important;border-color:var(--su-edge)!important;background:var(--su-paper)!important;box-shadow:none!important}
+ [data-edition="studio"] .stepup-qualified-card{border:0!important;border-bottom:1px solid var(--su-edge)!important}
  [data-edition="studio"] .nifty-regime-board .nr-day-card{border-inline:0!important;border-radius:0!important}
  [data-edition="studio"] .nifty-regime-board :is(.nr-toolbar,.nr-day-head){padding-inline:10px!important}
  /* Keep Apex buttons untouched at 44px */
  [data-edition="studio"] .apex-board :is(button,input:not([type=checkbox]),select){min-height:44px!important}
 }
-
