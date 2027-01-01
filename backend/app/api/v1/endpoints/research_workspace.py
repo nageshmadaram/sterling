@@ -1419,7 +1419,12 @@ async def pcr_signal_status(account_id:str=Query(min_length=1,max_length=128),
     states={m:rotation.states.get(m,"pending") for m in enabled} if rotation else {}
     if _board_pauses.get(key)==now.date():
         states=dict.fromkeys(enabled,"paused")
-    return {"background_modes":enabled,"mode_states":states,
+    reference=None
+    if "BTST" in enabled:
+        from app.services import pcr_btst_public
+        pcr_btst_public.refresh()
+        reference=pcr_btst_public.summary(now)
+    return {"background_modes":enabled,"mode_states":states,"btst_reference":reference,
             "schedule_revision":rotation.revision if rotation else 0,
             "active_mode":rotation.current if rotation else None,
             "account_id":account_id,"market":market,"connected":connected,
@@ -1922,6 +1927,9 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
         if not hasattr(lane,"rotation"):
             lane.rotation = modes.Rotation()
         rotation = lane.rotation
+        if "BTST" in enabled and "NFO" in venues:
+            from app.services import pcr_btst_public
+            pcr_btst_public.refresh()
         batch = await _scheduled_board_sweep(lane,user,account,venues,grant,session,generation)
         if not batch or not enabled or not lane.active():
             return batch

@@ -115,8 +115,10 @@ class Rotation:
     revision: int = 0
     series: list = field(default_factory=list)
     contracts: list = field(default_factory=list)
+    public_check: str | None = None
 
     def observe(self,basket):
+        self.public_check=basket.get("btst_check")
         self.series = basket.get("series",[])
         self.contracts = []
         for item in basket["items"]:
@@ -147,7 +149,10 @@ class Rotation:
                 try:
                     btst.grant(owner,account,p.underlying,p.exchange,p.btst,now)
                 except ReplayError:
-                    self.states[mode]="evidence"
+                    if p.underlying=="NIFTY" and self.public_check:
+                        self.states[mode]=self.public_check
+                    elif self.states[mode]=="window":
+                        self.states[mode]="evidence"
                     continue
             choices.append(((mode,p.exchange,p.underlying), mode, p))
         if "Scalp" in enabled and "NFO" in venues:
