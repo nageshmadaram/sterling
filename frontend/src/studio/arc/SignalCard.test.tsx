@@ -6,7 +6,7 @@ const row:BoardSignal={id:'source-1',engine:'supertrend',underlying:'NIFTY',inst
 afterEach(cleanup);
 it('keeps real zero, absent target and exit-rule progress distinct',()=>{
  render(<SignalCard row={row} expanded={false} onExpand={()=>{}} nowMs={row.atMs!}/>);
- expect(screen.getByText('0.00')).toBeVisible();expect(screen.getByLabelText('Target: Unavailable')).toHaveTextContent('—');expect(screen.getByText('Exit rule: 1/3 red')).toBeVisible();expect(screen.queryByText(/Realised exit/)).toBeNull();
+ expect(screen.getByText('₹0.00')).toBeVisible();expect(screen.getByLabelText('Target: Unavailable')).toHaveTextContent('—');expect(screen.getByText('Exit rule: 1/3 red')).toBeVisible();expect(screen.queryByText(/Realised exit/)).toBeNull();
 });
 it('does not invoke a transaction or detail from the card body',()=>{
  const order=vi.fn(),detail=vi.fn(),expand=vi.fn();render(<SignalCard row={row} expanded={false} onExpand={expand} onDetail={detail} actions={<button onClick={order}>Review order</button>} nowMs={row.atMs!}/>);

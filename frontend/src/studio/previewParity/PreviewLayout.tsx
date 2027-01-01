@@ -7,6 +7,8 @@ export type Navigation = Readonly<{
   label: string
   icon: Content
   active: boolean
+  badge?: Content
+  ariaExpanded?: boolean
   onOpen: () => void
 }>
 type FrameProps = Readonly<{
@@ -28,8 +30,10 @@ type FrameProps = Readonly<{
 function entry(item: Navigation) {
   return <button key={item.id} type="button" aria-label={item.label}
     className={item.active ? 'black' : undefined}
-    aria-current={item.active ? 'page' : undefined} onClick={item.onOpen}>
-    {item.icon}<span>{item.label}</span>
+    aria-current={item.active ? 'page' : undefined}
+    aria-expanded={item.ariaExpanded}
+    onClick={item.onOpen}>
+    <span className="su-dock-icon">{item.icon}{item.badge}</span><span>{item.label}</span>
   </button>
 }
 
@@ -40,7 +44,15 @@ export function PreviewHeader(p:{brand:Content;workspaces:Content;tools:Content}
 export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[]}) {
  return <aside aria-label="Workspace navigation"><small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</aside>
 }
-export function PreviewDock({items}:{items:readonly Navigation[]}) {return <nav className="dock" aria-label="Mobile navigation">{items.map(entry)}</nav>}
+export function PreviewDock({items,statusTray,statusOpen,pnlSlot}:{items:readonly Navigation[];statusTray?:Content;statusOpen?:boolean;pnlSlot?:Content}) {
+ return <div className="su-dock-shell" data-status-open={statusOpen?'true':undefined}>
+   <div className="su-dock-bar">
+     <nav className="dock" aria-label="Mobile navigation">{items.map(entry)}</nav>
+     {pnlSlot&&<div className="su-dock-pnl">{pnlSlot}</div>}
+   </div>
+   {statusTray}
+ </div>
+}
 
 /** Supply only visible, permitted destinations from the current workspace. */
 export function PreviewLayout(p: FrameProps) {

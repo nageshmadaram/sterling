@@ -222,9 +222,13 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
  [data-edition="studio"] .pcr-market-columns{gap:8px!important}
  [data-edition="studio"] .pcr-day{padding:8px 6px!important;border-radius:12px!important}
  /* Calm unified SuperTrend/EMA parent group header inside ARC white card */
- [data-edition="studio"] .sterling-signal-board .sb-parent{background:var(--su-well)!important;border:1px solid var(--su-edge)!important;border-radius:12px 12px 0 0!important;padding:10px 10px 9px!important;margin-top:8px!important;box-shadow:none!important}
+ [data-edition="studio"] .sterling-signal-board .sb-parent{background:color-mix(in srgb,var(--su-ink,#111827) 2.5%,var(--su-paper,#fff))!important;border:1px solid var(--su-edge)!important;border-radius:12px 12px 0 0!important;padding:9px 11px!important;margin-top:8px!important;box-shadow:none!important}
  [data-edition="studio"] .sterling-signal-board .sb-parent[aria-expanded=false]{border-radius:12px!important}
- [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:14px!important;font-weight:700!important}
+ [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:13.5px!important;font-weight:700!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
+ /* Ensure SignalCard chevron button is NEVER clipped by generic button padding */
+ [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-secondary)!important}
+ /* Unified Nifty Regime card styling across StepUp, PCR, Price Rules, GTI */
+ [data-edition="studio"] :is(.stepup-qualified-card,.pcr-day,.price-rule-signal-list){border-radius:12px!important;border-color:var(--su-edge)!important;background:var(--su-paper)!important;box-shadow:none!important}
  /* Keep rows sleek & edge-to-edge inside the white card */
  [data-edition="studio"] .sterling-watchlist .mw-item{padding:9px 4px!important}
  [data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:28px!important;height:28px!important;padding:0 12px!important}
@@ -233,4 +237,7 @@ body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notif
  /* Keep Apex buttons untouched at 44px */
  [data-edition="studio"] .apex-board :is(button,input:not([type=checkbox]),select){min-height:44px!important}
 }
+
+/* Global unclipped expand chevron on desktop too */
+[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-secondary)!important}
 
