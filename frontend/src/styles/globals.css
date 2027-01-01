@@ -2275,14 +2275,14 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
 }
 
 
-/* Published UI update pill — positioned cleanly above mobile bottom nav, swipe-dismissible. */
+/* Published UI update pill — comfortable mobile tap targets above the bottom dock, swipe-dismissible. */
 .sterling-release-update {
   position:fixed;inset:auto calc(12px + env(safe-area-inset-right,0px))
-    calc(14px + env(safe-area-inset-bottom,0px)) auto;
-  display:flex;align-items:center;gap:8px;max-width:min(320px,calc(100vw - 24px));
-  z-index:1900;padding:6px 8px 6px 14px;border:1px solid color-mix(in srgb,var(--k-text,#111827) 14%,transparent);
+    calc(16px + env(safe-area-inset-bottom,0px)) auto;
+  display:flex;align-items:center;gap:10px;max-width:min(360px,calc(100vw - 24px));
+  z-index:1900;padding:6px 6px 6px 16px;border:1px solid color-mix(in srgb,var(--k-bg,#ffffff) 14%,transparent);
   border-radius:999px;background:var(--k-text,#111827);color:var(--k-bg,#ffffff);
-  box-shadow:0 10px 28px rgba(15,23,42,.22);font:600 12px/1.2 inherit;
+  box-shadow:0 12px 32px rgba(15,23,42,.26);font:600 13px/1.2 inherit;
   box-sizing:border-box;
 }
 .sterling-release-update span {min-width:0;flex:1 1 auto;white-space:nowrap;}
@@ -2297,48 +2297,48 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
 .sterling-backend-skew > span {flex:1 1 100%}
 .sterling-backend-skew button:first-of-type {flex:1 1 auto}
 .sterling-release-update button {
-  flex:0 0 auto;min-width:28px;min-height:28px;height:28px;padding:0 11px;
-  border:0;background:color-mix(in srgb,var(--k-bg,#ffffff) 18%,transparent);
-  color:inherit;border-radius:999px;cursor:pointer;font:700 11.5px/1 inherit;
+  flex:0 0 auto;min-width:34px;min-height:34px;height:34px;padding:0 16px;
+  border:0;background:color-mix(in srgb,var(--k-bg,#ffffff) 16%,transparent);
+  color:inherit;border-radius:999px;cursor:pointer;font:700 12.5px/1 inherit;
+  display:inline-flex;align-items:center;justify-content:center;
 }
 .sterling-release-update button.sterling-release-update-btn {
   background:var(--k-bg,#ffffff);color:var(--k-text,#111827);
 }
 .sterling-release-update button.sterling-release-update-close {
-  width:26px;min-width:26px;height:26px;min-height:26px;padding:0;
-  background:transparent;font-size:16px;font-weight:500;opacity:.78;
+  width:34px;min-width:34px;height:34px;min-height:34px;padding:0;
+  background:color-mix(in srgb,var(--k-bg,#ffffff) 14%,transparent);
+  font-size:18px;font-weight:500;opacity:.92;
 }
 .sterling-release-update button:focus-visible {
   outline:2px solid var(--k-brand);outline-offset:2px;
 }
 
-/* Clean swipeable Live data paused notice (never overlaps status controls). */
+/* Clean swipeable Live data paused / Back to live banner (never clips or overlaps status). */
 .sterling-feed-toast-stack {
-  inset:max(10px,env(safe-area-inset-top,0px)) 10px auto 10px !important;
+  inset:calc(env(safe-area-inset-top,0px) + 8px) 10px auto 10px !important;
+  transform:none !important;width:auto !important;max-width:none !important;
   display:flex !important;justify-content:center !important;
   pointer-events:none;z-index:2100 !important;
 }
 .sterling-swipe-toast {
-  width:min(420px,100%);pointer-events:auto;
+  width:min(420px,100%);pointer-events:auto;display:flex;justify-content:center;
 }
 .sterling-feed-toast {
-  width:100% !important;max-width:100% !important;
-  border-radius:14px !important;
-  border:1px solid color-mix(in srgb,var(--k-border,#cbd5e1) 85%,transparent) !important;
-  box-shadow:0 12px 32px rgba(15,23,42,.18) !important;
-  background:var(--k-bg,#ffffff) !important;
-  padding:10px 12px !important;
-  box-sizing:border-box !important;
+  width:100%;max-width:100%;box-sizing:border-box;
+  border-radius:14px;border:1px solid color-mix(in srgb,var(--k-border,#cbd5e1) 85%,transparent);
+  box-shadow:0 10px 28px rgba(15,23,42,.16);background:var(--k-bg,#ffffff);
+  padding:10px 12px;
 }
 @media(max-width:900px){
   /* Always sit cleanly above the bottom navigation tab bar. */
   .sterling-release-update {
-    inset:auto 12px calc(78px + env(safe-area-inset-bottom,0px)) 12px;
+    inset:auto 12px calc(80px + env(safe-area-inset-bottom,0px)) 12px;
     max-width:none;width:fit-content;margin-inline:auto;
   }
   .sterling-backend-skew {
     max-width:min(340px,calc(100vw - 24px));
-    bottom:calc(78px + env(safe-area-inset-bottom,0px));
+    bottom:calc(80px + env(safe-area-inset-bottom,0px));
     inset-inline:12px auto;
   }
 }

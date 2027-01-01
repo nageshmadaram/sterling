@@ -76,12 +76,17 @@
 [data-edition="studio"][data-studio-font="custom"]{--su-font:var(--appearance-font,Inter,Arial,sans-serif);--st-font:var(--appearance-font,Inter,Arial,sans-serif);--sdl-font-sans:var(--appearance-font,Inter,Arial,sans-serif)}
 [data-edition="studio"][data-studio-font="custom"] [data-edition="studio"]{--su-font:var(--appearance-font,Inter,Arial,sans-serif);--st-font:var(--appearance-font,Inter,Arial,sans-serif);--sdl-font-sans:var(--appearance-font,Inter,Arial,sans-serif)}
 
-[data-edition="studio"].su-feed-status{font:400 13px/1.5 var(--su-font);max-width:min(480px,calc(100vw - 40px))}
-[data-edition="studio"].su-feed-status .live-feed-notice{border:0!important;border-radius:20px!important;background:var(--su-paper)!important;color:var(--su-ink)!important;box-shadow:var(--su-float)!important;padding:16px!important}
-[data-edition="studio"].su-feed-status .sdl-toast__title{font:500 14px/1.5 var(--su-font)!important;color:var(--su-ink)!important}
-[data-edition="studio"].su-feed-status :is(.sdl-toast__text,.sdl-toast__meta){font:400 12px/1.5 var(--su-font)!important;color:var(--su-muted)!important}
-[data-edition="studio"].su-feed-status button{min-height:44px;min-width:44px;font:400 13px/1.5 var(--su-font)!important;color:var(--su-ink)!important;border:0!important;border-radius:12px!important}
-[data-edition="studio"].su-feed-status .sdl-toast__dismiss{align-self:start}
+[data-edition="studio"].su-feed-status{font:400 12.5px/1.35 var(--su-font);inset:calc(env(safe-area-inset-top,0px) + 8px) 10px auto 10px!important;transform:none!important;width:auto!important;max-width:none!important;display:flex!important;justify-content:center!important;pointer-events:none}
+[data-edition="studio"].su-feed-status .live-feed-notice{border:1px solid color-mix(in srgb,var(--_tone,var(--su-edge)) 38%,var(--su-edge))!important;border-radius:14px!important;background:var(--su-paper)!important;color:var(--su-ink)!important;box-shadow:0 10px 28px rgba(15,23,42,.16)!important;padding:10px 12px!important;gap:10px!important;align-items:flex-start!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important}
+[data-edition="studio"].su-feed-status .live-feed-notice[data-level="recovered"]{padding:8px 14px!important;border-radius:999px!important;width:fit-content!important;margin-inline:auto!important;align-items:center!important;border-color:color-mix(in srgb,#15803d 35%,var(--su-edge))!important}
+[data-edition="studio"].su-feed-status .sdl-toast__icon{margin-top:3px!important;width:14px!important;height:14px!important;flex:0 0 14px!important}
+[data-edition="studio"].su-feed-status .live-feed-notice[data-level="recovered"] .sdl-toast__icon{margin-top:0!important}
+[data-edition="studio"].su-feed-status .sdl-toast__body{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important;flex:1 1 auto!important}
+[data-edition="studio"].su-feed-status .sdl-toast__title{font:700 13px/1.25 var(--su-font)!important;color:var(--su-ink)!important}
+[data-edition="studio"].su-feed-status :is(.sdl-toast__text,.sdl-toast__meta){font:400 11.5px/1.35 var(--su-font)!important;color:var(--su-muted)!important;margin:0!important}
+[data-edition="studio"].su-feed-status .sdl-toast__foot{margin-top:6px!important;gap:8px!important;align-items:center!important}
+[data-edition="studio"].su-feed-status button{min-height:28px!important;height:28px!important;min-width:28px!important;padding:0 11px!important;font:600 11.5px/1 var(--su-font)!important;color:var(--su-ink)!important;border:1px solid var(--su-edge)!important;border-radius:999px!important;background:var(--su-well)!important;box-shadow:none!important}
+[data-edition="studio"].su-feed-status button.sdl-toast__close{width:28px!important;min-width:28px!important;padding:0!important;border-color:transparent!important;background:transparent!important;color:var(--su-muted)!important;align-self:flex-start!important}
 
 [data-edition="studio"].su-chart-backdrop:has(.su-todo-editor){align-items:center}
 [data-edition="studio"] .su-todo-editor{width:min(560px,calc(100vw - 40px));padding:24px!important;max-height:calc(100dvh - 48px);overflow:auto}

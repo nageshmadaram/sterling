@@ -5,7 +5,12 @@ import {StudioCommandHeader} from '../../studio/arc/StudioNavigationDialog';
 import {NavigationIcon} from './NavigationIcon';
 import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useContext, useMemo } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { useDebounced } from '../../hooks/useDebounced';
+import { useKiteInstrumentSearch } from '../../hooks/useKite';
+import { formatInstrument, parseInstrument } from '../../lib/instrument';
+import type { KiteInstrument } from '../../types/kite';
 import { k } from '../../styles/kiteUI';
 import { NavItem } from './KiteLayout';
 import { toggleKiteStatusCard } from '../../store/useKiteStatusCardStore';
@@ -15,6 +20,7 @@ export interface CommandItem {
   category: 'Symbols' | 'Navigation' | 'Docks' | 'Actions';
   title: string;
   subtitle?: string;
+  badge?: string;
   icon?: string;
   shortcut?: string;
   onSelect: () => void;
@@ -41,6 +47,47 @@ const DEFAULT_SYMBOLS = [
   { symbol: 'NSE:SBIN', name: 'State Bank of India', exchange: 'NSE' },
 ];
 
+function formatLiveInstrument(inst: KiteInstrument): { title: string; subtitle: string; badge: string } {
+  const exch = (inst.exchange || 'NSE').toUpperCase();
+  const ts = inst.tradingsymbol || '';
+  const parsed = parseInstrument(ts);
+  const pretty = formatInstrument(ts) || ts;
+  const expiryBits: string[] = [];
+  if (parsed?.isWeekly && parsed.day && parsed.month) {
+    expiryBits.push(`${String(parsed.day).padStart(2, '0')} ${parsed.month} WEEKLY`);
+  } else if (inst.expiry) {
+    expiryBits.push(inst.expiry);
+  }
+  if (inst.name && inst.name.toUpperCase() !== ts.toUpperCase() && !pretty.startsWith(inst.name.toUpperCase())) {
+    expiryBits.unshift(inst.name);
+  }
+  return {
+    title: pretty,
+    subtitle: expiryBits.join(' · ') || ts,
+    badge: exch,
+  };
+}
+
+/**
+ * Isolated query subscriber so standalone unit tests without QueryClientProvider
+ * never crash while the live app gets full Kite universal search (e.g. "Nifty 24000 ce").
+ */
+function LiveInstrumentResults({
+  query,
+  onResult,
+}: {
+  query: string;
+  onResult: (rows: KiteInstrument[], loading: boolean) => void;
+}) {
+  const debounced = useDebounced(query.trim(), 220);
+  const search = useKiteInstrumentSearch(debounced);
+  useEffect(() => {
+    const waiting = query.trim().length >= 2 && (debounced !== query.trim() || search.isFetching);
+    onResult(search.data?.instruments ?? [], waiting);
+  }, [query, debounced, search.data, search.isFetching, onResult]);
+  return null;
+}
+
 export function KiteCommandPalette({
   open,
   onClose,
@@ -49,14 +96,18 @@ export function KiteCommandPalette({
   onToggleDock,
 }: KiteCommandPaletteProps) {
   const studio=useEditionStore(state=>state.pref.edition==='studio');
+  const queryClient=useContext(QueryClientContext);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-
+  const [liveRows, setLiveRows] = useState<KiteInstrument[]>([]);
+  const [liveLoading, setLiveLoading] = useState(false);
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
+      setLiveRows([]);
+      setLiveLoading(false);
     }
   }, [open]);
 
@@ -73,6 +124,14 @@ export function KiteCommandPalette({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
+
+  const onLiveResult = useMemo(
+    () => (rows: KiteInstrument[], loading: boolean) => {
+      setLiveRows(rows);
+      setLiveLoading(loading);
+    },
+    [],
+  );
 
   const navigation=useExperienceOptions(state=>state.options);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -109,27 +168,59 @@ export function KiteCommandPalette({
     { id: 'act-restore-all', category: 'Actions', title: 'Restore All Workspace Panes', subtitle: 'Expand all minimized workspace docks', icon: '↺', onSelect: () => window.dispatchEvent(new CustomEvent('kite-restore-all-panes')) },
   ];
 
-  // Symbols
-  const symbolCommands: CommandItem[] = (onOpenChart ? DEFAULT_SYMBOLS : []).map((s) => ({
+  // Fallback symbols (used when query is empty or broker search returns nothing yet)
+  const defaultSymbolCommands: CommandItem[] = (onOpenChart ? DEFAULT_SYMBOLS : []).map((s) => ({
     id: `sym-${s.symbol}`,
     category: 'Symbols',
     title: s.symbol,
     subtitle: `${s.name} (${s.exchange})`,
+    badge: s.exchange,
     icon: '📊',
     onSelect: () => onOpenChart?.(s.symbol),
   }));
 
-  const allItems = [...symbolCommands, ...commands.filter(command=>command.category !== 'Docks' || onToggleDock).filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
+  // Live Zerodha Kite instrument search results (options, futures, equities, indices)
+  const liveSymbolCommands: CommandItem[] = (onOpenChart ? liveRows : []).slice(0, 30).map((inst) => {
+    const exch = (inst.exchange || 'NSE').toUpperCase();
+    const key = `${exch}:${inst.tradingsymbol}`;
+    const meta = formatLiveInstrument(inst);
+    return {
+      id: `live-${inst.instrument_token || key}`,
+      category: 'Symbols',
+      title: meta.title,
+      subtitle: meta.subtitle,
+      badge: meta.badge,
+      icon: '📊',
+      onSelect: () => onOpenChart?.(key),
+    };
+  });
+
+  const baseCommands = commands
+    .filter(command=>command.category !== 'Docks' || onToggleDock)
+    .filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation))
+    .map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command);
+
   const q = query.trim().toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const matchesTokens = (item: CommandItem) => {
+    const hay = `${item.title} ${item.subtitle || ''} ${item.category} ${item.badge || ''}`.toLowerCase();
+    return tokens.every(tok => hay.includes(tok));
+  };
 
   const filtered = q === ''
-    ? allItems.slice(0, 12)
-    : allItems.filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
-          item.category.toLowerCase().includes(q)
-      );
+    ? [...defaultSymbolCommands, ...baseCommands].slice(0, 12)
+    : (() => {
+        const seen = new Set<string>();
+        const localMatches = [...baseCommands, ...defaultSymbolCommands].filter(matchesTokens);
+        const combined: CommandItem[] = [];
+        for (const item of [...liveSymbolCommands, ...localMatches]) {
+          const dedupeKey = item.category === 'Symbols' ? item.id : `${item.category}:${item.title}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          combined.push(item);
+        }
+        return combined;
+      })();
 
   const activeIndex = Math.min(selectedIndex, Math.max(0, filtered.length - 1));
 
@@ -236,6 +327,7 @@ export function KiteCommandPalette({
           </button>}
         </div>
 
+        {queryClient && onOpenChart && <LiveInstrumentResults query={query} onResult={onLiveResult} />}
         {/* Results List */}
         <div
           ref={resultsRef}
@@ -248,7 +340,9 @@ export function KiteCommandPalette({
         >
           {filtered.length === 0 ? (
             <div className="sterling-command-empty" role="status" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--k-dim)', fontSize: 12 }}>
-              No matching commands or symbols found for "{query}"
+              {liveLoading
+                ? `Searching instruments for "${query}"…`
+                : `No matching commands or symbols found for "${query}"`}
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -259,6 +353,7 @@ export function KiteCommandPalette({
                   type="button"
                   className="sterling-command-option"
                   data-active={active ? 'true' : undefined}
+                  data-kind={item.category === 'Symbols' ? 'symbol' : 'command'}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => handleSelect(item)}
                   style={{
@@ -287,6 +382,7 @@ export function KiteCommandPalette({
                     )}
                   </div>
                   <span
+                    className="sterling-command-badge"
                     style={{
                       fontSize: 9.5,
                       fontWeight: 700,
@@ -298,7 +394,7 @@ export function KiteCommandPalette({
                       textTransform: 'uppercase',
                     }}
                   >
-                    {item.category}
+                    {item.badge || item.category}
                   </span>
                 </button>
               );
