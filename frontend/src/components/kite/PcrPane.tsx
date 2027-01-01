@@ -44,7 +44,7 @@ import {
 import { Glyph } from '../../art/glyphs/Glyph';
 import {RouteBreadcrumbs} from '../navigation/RouteBreadcrumbs';
 
-export function PcrPane() {
+export function PcrPane({ versionToggle }: { versionToggle?: React.ReactNode } = {}) {
   const [payload, setPayload] = useState<PcrDeskPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState<PcrIndex>("NIFTY");
@@ -370,13 +370,20 @@ export function PcrPane() {
       <div className="kp-desk">
         <header className="kp-head">
           <div className="kp-head-row">
-            <div className="kp-desk-route">
-              <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
-              <RouteBreadcrumbs items={[
-                {label:'Home',onSelect:()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'dashboard'}))},
-                {label:'PCR Desk'},
-              ]}/>
-            </div>
+            {versionToggle ? (
+              <>
+                <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
+                {versionToggle}
+              </>
+            ) : (
+              <div className="kp-desk-route">
+                <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
+                <RouteBreadcrumbs items={[
+                  {label:'Home',onSelect:()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'dashboard'}))},
+                  {label:'PCR Desk'},
+                ]}/>
+              </div>
+            )}
             <div className="kp-tabs" role="tablist" aria-label="PCR metric">
               {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>
