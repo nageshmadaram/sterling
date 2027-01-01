@@ -1755,6 +1755,18 @@ async def _board_sample(body, user, session_check, disconnected):
         lease=await run_in_threadpool(lambda:safe(lambda:store.begin_record(owner,account,True)))
         await check(scope)
         cycle=s.cycles+1
+        def board_plans(basket):
+            plans={}
+            for item in basket["items"]:
+                r=item["row"]
+                plans[r["exchange"],r["underlying"]]=PcrForegroundScan(
+                    **grant["assumptions"],account_id=account,underlying=r["underlying"],
+                    exchange=r["exchange"],expiry=r["expiry"],expiry_ms=r["expiry_ms"])
+            return plans
+
+        if cycle==3 and s.frames:
+            s.frames[0]["_plans"]=board_plans(s.frames[0])
+
         async def read(client):
             if s.frames and s.frames[0]["date"]!=datetime.now(store.IST).date().isoformat():
                 raise HTTPException(409,"Market date changed. Restart the scan.")
@@ -1763,12 +1775,7 @@ async def _board_sample(body, user, session_check, disconnected):
         async with asyncio.timeout(65):
             basket=await _run(user,read,expected_account_id=account)
             await check(scope)
-            plans={}
-            for item in basket["items"]:
-                r=item["row"]
-                plans[r["exchange"],r["underlying"]]=PcrForegroundScan(
-                    **grant["assumptions"],account_id=account,underlying=r["underlying"],
-                    exchange=r["exchange"],expiry=r["expiry"],expiry_ms=r["expiry_ms"])
+            plans=basket.pop("_plans",None) or board_plans(basket)
             now=int(time.time()*1000)
             rows=await run_in_threadpool(board.results,basket,plans,cycle,now)
             await check(scope)

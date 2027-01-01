@@ -1,6 +1,6 @@
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {afterEach,it,expect,vi} from 'vitest';
-import {PcrMarketBoard} from './PcrMarketBoard';
+import {PcrMarketBoard,validBatch} from './PcrMarketBoard';
 const post=vi.hoisted(()=>vi.fn());
 vi.mock('../../utils/api',()=>({api:{post}}));
 afterEach(()=>{cleanup();vi.useRealTimers();post.mockReset();});
@@ -91,4 +91,18 @@ it('shows current progress when a busy reservation has expired and the retry is 
  render(scheduled());
  await screen.findByText('Reading 2 instruments · 1/3 observations complete');
  expect(screen.queryByText(/Broker busy/)).toBeNull();
+});
+
+it('accepts distinct final evaluation times without extending quote freshness',()=>{
+ const x=batch(3);
+ const r=x.rows[0];
+ r.evaluated_ms-=35000;
+ r.card!.signal_ms=r.card!.quote_ms=r.evaluated_ms;
+ const valid=()=>validBatch(x as Parameters<typeof validBatch>[0],'a',['NFO'],null,x.evaluated_ms,true);
+ expect(valid()).toBe(true);
+ r.card!.quote_ms-=31000;
+ expect(valid()).toBe(false);
+ r.evaluated_ms=x.evaluated_ms+1;
+ r.card!.signal_ms=r.card!.quote_ms=r.evaluated_ms;
+ expect(valid()).toBe(false);
 });

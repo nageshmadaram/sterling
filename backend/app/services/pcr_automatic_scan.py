@@ -120,8 +120,15 @@ def get(owner,account):
     if j is None or j.account!=account:
         return None
     # Never disclose a previously captured result after permission expires.
-    if _current_grant(j)!=j.grant:
-        raise store.ResearchError("Automatic research authorization changed")
+    try:
+        if _current_grant(j)!=j.grant:
+            raise store.ResearchError("Automatic research authorization changed")
+    except store.ResearchError:
+        # A rotated review invalidates the transient preview. It must not
+        # prevent the other tabs from opening their own saved history.
+        if j.grant.get("background") and j.grant.get("review"):
+            return None
+        raise
     return public(j)
 
 

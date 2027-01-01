@@ -285,3 +285,49 @@ async def test_expired_early_batch_is_replaced_once_without_inventing_a_fourth_f
     await board.acquire(Reader(), ["NFO"], dict(items=[item]))
     assert item["frames"] == original + [{"asof_ms":T+32000}]
     assert "failure" not in item
+
+
+def test_only_initial_outer_gap_may_reduce_complete_paired_basket():
+    item=family("call")
+    item["frames"]=[]
+    item["selected"].append((110,[("CE","X110CE",7,50,.05),("PE","X110PE",8,50,.05)]))
+    stamp=datetime.fromtimestamp(T/1000,board.store.IST).isoformat()
+    data={item["spot"]:dict(timestamp=stamp,instrument_token=42,last_price=100)}
+    for _,legs in item["selected"]:
+        for _,name,token,_,_ in legs:
+            data["NFO:"+name]=dict(timestamp=stamp,instrument_token=token,last_price=10,oi=100)
+    data["NFO:X110PE"]["timestamp"]=None
+    from copy import deepcopy
+    late=deepcopy(item)
+    late["frames"]=[{}]
+    with pytest.raises(board.MissingReading):board.initial_frame(late,data,T)
+    assert len(late["selected"])==4
+    inner=deepcopy(item)
+    data["NFO:X100CE"]["timestamp"]=None
+    with pytest.raises(board.MissingReading):board.initial_frame(inner,data,T)
+    data["NFO:X100CE"]["timestamp"]=stamp
+    reading=board.initial_frame(item,data,T)
+    assert [r["strike"] for r in reading["expiries"][0]["rows"]]==[95,100,105]
+    assert len(item["selected"])==3 and item["reduced"]
+
+
+@pytest.mark.asyncio
+async def test_evaluate_at_batch_receipt_without_redating_decision(monkeypatch):
+    from app.services.pcr_provider import Scope,Payload
+    item=family("call")
+    final=item["frames"].pop()
+    p=SimpleNamespace(expiry=EXP,expiry_ms=T+9*86400000,scenario_seconds=60,annual_rate=0.,
+        lots=1,cost_rupees=10.,target_rupees=50.,loss_budget=2000.,max_spread_points=2.,
+        max_skew_ms=2000,up_bps=4000.,down_bps=-4000.,iv_shift_pp=0.,min_spot_bps=10.,
+        min_imbalance=.1,planning_stop_rupees=None)
+    basket=dict(items=[item],_plans={("NFO","X"):p})
+    class Reader:
+        scope=Scope("kite","operator","account")
+        async def quote(self,keys):
+            return Payload(self.scope,"quote",{})
+    monkeypatch.setattr(board.universe,"now_ms",lambda:T)
+    monkeypatch.setattr(board,"frame",lambda *args:final)
+    await board.acquire(Reader(),["NFO"],basket)
+    decision,=board.results(basket,basket["_plans"],3,T+35000)
+    assert decision["state"]=="candidate" and decision["evaluated_ms"]==T
+    assert decision["card"]["quote_ms"]<=T

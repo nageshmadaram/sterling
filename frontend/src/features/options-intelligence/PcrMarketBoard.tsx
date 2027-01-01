@@ -22,7 +22,9 @@ export function validBatch(x:Batch,account:string,venues:Venue[],previous:Batch|
  return all.every(r=>r&&venues.includes(r.exchange)&&typeof r.underlying==='string'&&r.underlying.length>0&&
   (r.reason===null||typeof r.reason==='string'))&&new Set(all.map(key)).size===all.length&&
   x.rows.every((r,i)=>['index','stock'].includes(r.instrument_class)&&r.mode==='continuation'&&
-  /^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&r.evaluated_ms===x.evaluated_ms&&
+  /^\d{4}-\d{2}-\d{2}$/.test(r.expiry)&&Number.isSafeInteger(r.evaluated_ms)&&
+  (r.evaluated_ms===x.evaluated_ms||(x.cycle===3&&r.evaluated_ms<x.evaluated_ms&&
+    x.evaluated_ms-r.evaluated_ms<=65000&&(!previous||r.evaluated_ms>previous.evaluated_ms)))&&
   (!previous||(key(r)===key(previous.rows[i])&&r.expiry===previous.rows[i].expiry&&r.instrument_class===previous.rows[i].instrument_class))&&
   (r.state==='candidate'?x.cycle===3&&validDecisionCard(r.card,r)&&r.evaluated_ms-r.card!.quote_ms<=30000:
    r.card===null&&(r.state==='incomplete'||(x.cycle===3?r.state==='wait':r.state==='collecting'))));
