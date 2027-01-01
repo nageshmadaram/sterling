@@ -186,6 +186,8 @@ export function SignalCard({
       <div id={body} hidden={!expanded} className={s.drawer}>
         <div className={s.drawerHead}>
           <span>{ENGINE_LABEL[row.engine]}</span>
+          {row.mode && <span className={s.tagMuted}>{row.mode}</span>}
+          {row.viewOnly && <span className={s.tagMuted}>View only</span>}
           {row.historical && <span className={s.tagMuted}>Recorded</span>}
           {row.quoteAgeS != null && <span className={s.tagMuted}>Quote age {row.quoteAgeS}s</span>}
           {(chart || actions) && <div className={s.inlineTools}>{chart}{actions}</div>}

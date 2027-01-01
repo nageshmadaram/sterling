@@ -295,7 +295,7 @@ html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab[aria-se
  [data-edition="studio"] .sterling-signal-board .sb-parent-fields{display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important;flex:1 1 auto!important}
  html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name,
  [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:12px!important;font-weight:700!important;letter-spacing:-0.01em!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
- html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent-fields>span:nth-child(3):not(.sb-parent-price),
+ html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent-fields>span:nth-child(3):not(.sb-parent-price){display:inline!important;background:transparent!important;border:0!important;padding:0!important;font-size:9px!important;font-weight:600!important;color:var(--su-muted,#94a3b8)!important;opacity:0.85!important;white-space:nowrap!important}
  html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent-fields>.sb-parent-time,
  html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent>span:last-child{display:none!important}
  html body[data-mobile-style=app] [data-edition="studio"] .sterling-signal-board .sb-parent-price,
