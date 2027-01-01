@@ -213,14 +213,15 @@ async def signals_table(
     scope: Optional[Literal["all", "indices", "stocks"]] = Query(None),
     account_id: Optional[str] = Query(None, max_length=128),
     force: bool = Query(False),
+    include_archive: bool = Query(False),
     user: UserContext = Depends(get_current_user),
 ):
     """Universal option-buying signals across NSE indices and liquid F&O stocks.
 
-    Always responds immediately (<20ms) from a strictly tenant-isolated cache
+    Always responds immediately (<20ms) from a strictly tenant-isolated store/cache
     and kicks off a paced background Kite scan when stale or ``force=true``.
-    Falls back transparently to the bundled historical archive when no live
-    Kite data is available. Never places or automates orders.
+    Never silently substitutes the August 2026 sample archive unless
+    ``include_archive=true`` is explicitly requested. Never places orders.
     """
     from app.engines.nifty_regime.universal_scanner import (
         ensure_background_scan,
@@ -231,22 +232,28 @@ async def signals_table(
     now = datetime.now(IST)
     market_open = is_market_open_ist(now)
     live_rows: list[dict[str, Any]] | None = None
-    source_label = "historical_archive"
+    source_label = "live_kite"
     meta: dict[str, Any] = {
-        "scan_state": "fallback",
+        "scan_state": "disconnected",
         "scanned_count": 0,
         "universe_count": 0,
         "total_fno_underlyings": 0,
-        "source_note": None,
+        "source_note": "Connect Kite to load live option signals.",
     }
     try:
         live_rows, meta = ensure_background_scan(user.user_id, account_id, now, force=force)
         if live_rows:
             source_label = "live_kite"
+        elif include_archive:
+            source_label = "historical_archive"
+        else:
+            source_label = str(meta.get("scan_state", "empty"))
     except Exception as exc:  # noqa: BLE001
         log.warning("nifty_regime background scan dispatch failed for user=%s: %s", user.user_id, exc)
         live_rows = None
-        meta["source_note"] = "Live Kite scan unavailable — showing sample archive."
+        source_label = "historical_archive" if include_archive else "error"
+        meta["scan_state"] = "error"
+        meta["source_note"] = "Could not start Kite scan — tap Retry."
     return build_signals_feed(
         session_date=session_date,
         scope=scope,
@@ -255,8 +262,9 @@ async def signals_table(
         source_note=None if live_rows else meta.get("source_note"),
         market_open=market_open,
         as_of=now.isoformat(),
-        scan_state=str(meta.get("scan_state", "fallback")),
+        scan_state=str(meta.get("scan_state", "disconnected")),
         scanned_count=int(meta.get("scanned_count", 0)),
         universe_count=int(meta.get("universe_count", 0)),
         total_fno_underlyings=int(meta.get("total_fno_underlyings", 0)),
+        include_archive=include_archive,
     )

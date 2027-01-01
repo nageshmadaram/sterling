@@ -64,7 +64,7 @@ export type SessionSummary = {
 export type SignalsFeedPayload = {
   source: string;
   source_note?: string | null;
-  scan_state?: 'idle' | 'scanning' | 'ready' | 'error' | 'fallback';
+  scan_state?: 'idle' | 'scanning' | 'ready' | 'error' | 'fallback' | 'disconnected' | 'simulation' | 'account_mismatch' | 'empty';
   scanned_count?: number;
   universe_count?: number;
   total_fno_underlyings?: number;
@@ -313,7 +313,10 @@ export function NiftyRegimeBoard() {
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.scan_state === 'scanning' ? 2500 : false),
+    refetchInterval: (q) => {
+      const st = q.state.data?.scan_state;
+      return st === 'scanning' || st === 'idle' ? 2500 : false;
+    },
     queryFn: ({ signal }) => {
       const qs = liveAccountId ? `?account_id=${encodeURIComponent(liveAccountId)}` : '';
       return api.get<SignalsFeedPayload>(`/api/v1/nifty-regime/signals${qs}`, { signal });
@@ -589,8 +592,8 @@ export function NiftyRegimeBoard() {
                 </button>
               </>
             )}
-            {isLiveSource && <span className="nr-live-dot" title="Live Kite feed" aria-label="Live feed" />}
-            {feed && !showScopePills && (
+            {isLiveSource && baseRows.length > 0 && <span className="nr-live-dot" title="Live Kite feed" aria-label="Live feed" />}
+            {feed && !showScopePills && baseRows.length > 0 && (
               <span className="nr-stats-inline" aria-label="Signal summary">
                 <span>{stats.wins}W {stats.losses}L</span>
                 <span className="nr-dot">·</span>
@@ -765,9 +768,129 @@ export function NiftyRegimeBoard() {
         </div>
       )}
 
-      {feed && !feedQuery.isLoading && displayedGroups.length === 0 && (
-        <div className="nr-empty" role="status">No signals in this range.</div>
-      )}
+      {feed && !feedQuery.isLoading && displayedGroups.length === 0 && (() => {
+        if (allGroups.length > 0 && filter.kind === 'range') {
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge">Filtered</div>
+              <div className="nr-state-title">No signals in this date range</div>
+              <div className="nr-state-note">Pick another date from the calendar or return to all recent signals.</div>
+              <button type="button" className="nr-retry-btn" onClick={() => applyPreset('all')}>
+                Show all dates
+              </button>
+            </div>
+          );
+        }
+
+        const st = feed.scan_state ?? (isLiveSource ? 'ready' : 'disconnected');
+        if (st === 'scanning') {
+          const done = feed.scanned_count ?? 0;
+          const total = feed.universe_count ?? 0;
+          const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 8;
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge nr-state-badge--scanning">Scanning</div>
+              <div className="nr-state-title">
+                {total > 0 ? `Scanning F&O market (${done}/${total})` : 'Scanning F&O market…'}
+              </div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Checking indices and liquid F&O stocks — results appear automatically.'}
+              </div>
+              <div className="nr-progress" aria-hidden="true">
+                <div className="nr-progress-fill" style={{ width: `${Math.max(8, pct)}%` }} />
+              </div>
+            </div>
+          );
+        }
+
+        if (st === 'disconnected') {
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge nr-state-badge--warn">Disconnected</div>
+              <div className="nr-state-title">Kite not connected</div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Connect or sign in to Kite to load live option signals.'}
+              </div>
+              <button type="button" className="nr-retry-btn" onClick={() => void handleForceRefresh()}>
+                Retry
+              </button>
+            </div>
+          );
+        }
+
+        if (st === 'simulation') {
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge">Simulation</div>
+              <div className="nr-state-title">Live Kite account required</div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Switch from Simulation to a connected Kite account to view live signals.'}
+              </div>
+            </div>
+          );
+        }
+
+        if (st === 'account_mismatch') {
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge nr-state-badge--warn">Account changed</div>
+              <div className="nr-state-title">Kite account switched</div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Tap Refresh to load signals for the active account.'}
+              </div>
+              <button type="button" className="nr-retry-btn" onClick={() => void feedQuery.refetch()}>
+                Refresh
+              </button>
+            </div>
+          );
+        }
+
+        if (st === 'error') {
+          return (
+            <div className="nr-state-card nr-state-card--err" role="alert">
+              <div className="nr-state-badge nr-state-badge--err">Error</div>
+              <div className="nr-state-title">Could not scan Kite</div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Kite scan failed temporarily — tap Retry.'}
+              </div>
+              <button type="button" className="nr-retry-btn" onClick={() => void handleForceRefresh()}>
+                Retry scan
+              </button>
+            </div>
+          );
+        }
+
+        if (st === 'idle') {
+          return (
+            <div className="nr-state-card" role="status">
+              <div className="nr-state-badge nr-state-badge--scanning">Waiting</div>
+              <div className="nr-state-title">Scanner is busy</div>
+              <div className="nr-state-note">
+                {feed.source_note || 'Another strategy scan is using Kite right now — retrying shortly.'}
+              </div>
+              <button type="button" className="nr-retry-btn" onClick={() => void handleForceRefresh()}>
+                Retry
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="nr-state-card" role="status">
+            <div className="nr-state-badge">Up to date</div>
+            <div className="nr-state-title">No live signals yet</div>
+            <div className="nr-state-note">
+              {feed.source_note ||
+                (feed.market_open
+                  ? 'No matching setups right now. Auto-checking every 3 min.'
+                  : 'No matching setups in recent sessions. Market is closed — next scan at 09:45 IST.')}
+            </div>
+            <button type="button" className="nr-retry-btn" onClick={() => void handleForceRefresh()}>
+              Scan again
+            </button>
+          </div>
+        );
+      })()}
 
       {feed && displayedGroups.length > 0 && (
         <div className="nr-feed" aria-label="Signals feed">
@@ -1094,14 +1217,14 @@ export function NiftyRegimeBoard() {
         </div>
       )}
 
-      {feed && (
+      {feed && (displayedGroups.length > 0 || feed.source === 'historical_archive') && (
         <footer className="nr-foot">
           <span>
             {isScanning
               ? `Scanning ${feed.scanned_count ?? 0}/${feed.universe_count ?? 0} underlyings…`
               : isLiveSource
                 ? `Live Kite · ${feed.universe_count || 1} underlyings · ${stats.wins}W ${stats.losses}L · ${fmtSignedPts(stats.netPoints)} pts${stats.carried > 0 ? ` · ${stats.carried} C/F` : ''}`
-                : feed.source_note || 'Sample archive (Aug 2026) · Connect Kite for live F&O signals'}
+                : 'Sample archive (opt-in)'}
           </span>
           <details className="nr-rules">
             <summary>Rules</summary>

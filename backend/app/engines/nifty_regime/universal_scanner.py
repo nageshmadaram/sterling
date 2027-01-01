@@ -358,7 +358,16 @@ def _format_strike(strike: float) -> str:
 
 def _describe_error(exc: Exception) -> str:
     log.warning("nifty_regime scan lane error: %s", exc)
-    return "Live Kite scan unavailable — showing sample archive."
+    msg = str(exc).lower()
+    if any(k in msg for k in ("token", "401", "403", "unauth", "session", "expired", "login")):
+        return "Kite session expired — sign in again and tap Retry."
+    if any(k in msg for k in ("429", "rate", "too many")):
+        return "Kite rate limit reached — retrying automatically."
+    if any(k in msg for k in ("timeout", "timed out")):
+        return "Kite request timed out — tap Retry."
+    if "no active f&o" in msg or "instrument" in msg:
+        return "Kite NFO instrument list unavailable — tap Retry."
+    return "Could not scan Kite right now — tap Retry."
 
 
 async def _load_shared_nfo_master(client: Any) -> list[dict[str, Any]]:
@@ -501,6 +510,11 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
         if not universe:
             raise ValueError("No active F&O options in NFO master")
 
+        succeeded = 0
+        failed = 0
+        spot_bars_seen = 0
+        first_error: Exception | None = None
+
         for spec, nearest_expiry, chain_map in universe:
             if not lane.active():
                 break
@@ -514,6 +528,9 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                     spot_payload = await scanner_reads.history(client, int(spot_token), "15minute", start_ts, end_ts)
                     spot_bars = parse_15m_candles(spot_payload)
 
+                if spot_bars:
+                    succeeded += 1
+                    spot_bars_seen += len(spot_bars)
                 spot_by_day: dict[str, float] = {}
                 for sb in spot_bars:
                     spot_by_day[sb["date"]] = sb["close"]
@@ -669,11 +686,19 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                             by_id[str(item["id"])] = item
                             dirty_rows.append(item)
             except Exception as exc:  # noqa: BLE001
-                log.debug("universal_scanner skipped %s: %s", spec.option_name, exc)
+                failed += 1
+                if first_error is None:
+                    first_error = exc
+                log.warning("universal_scanner failed %s: %s", spec.option_name, exc)
 
             lane.progress += 1
             if by_id:
                 _PARTIAL_SNAPSHOTS[state_key] = _sort_signals(list(by_id.values()))
+
+        # Never disguise a total broker outage/auth failure as "0 matching setups".
+        if succeeded == 0 and failed > 0 and not by_id:
+            assert first_error is not None
+            raise first_error
 
         ordered = _sort_signals(list(by_id.values()))
         _PARTIAL_SNAPSHOTS[state_key] = ordered
@@ -690,6 +715,9 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
             "signals": ordered,
             "universe_count": len(universe),
             "total_fno_underlyings": total_fno,
+            "succeeded": succeeded,
+            "failed": failed,
+            "spot_bars_seen": spot_bars_seen,
             "as_of": now.isoformat(),
         }
     finally:
@@ -722,35 +750,35 @@ def ensure_background_scan(
     acct = accounts.get_active(user_id)
     if not acct:
         return None, {
-            "scan_state": "fallback",
+            "scan_state": "disconnected",
             "scanned_count": 0,
             "universe_count": 0,
             "total_fno_underlyings": 0,
-            "source_note": "No active Kite account connected — showing sample archive.",
+            "source_note": "Connect Kite to load live option signals.",
         }
     if acct.is_paper:
         return None, {
-            "scan_state": "fallback",
+            "scan_state": "simulation",
             "scanned_count": 0,
             "universe_count": 0,
             "total_fno_underlyings": 0,
-            "source_note": "Simulation account — showing sample archive.",
+            "source_note": "Switch to a live Kite account to view live option signals.",
         }
     if account_id and str(acct.id) != account_id:
         return None, {
-            "scan_state": "fallback",
+            "scan_state": "account_mismatch",
             "scanned_count": 0,
             "universe_count": 0,
             "total_fno_underlyings": 0,
-            "source_note": "Account mismatch — showing sample archive.",
+            "source_note": "Kite account changed — tap Refresh to reload.",
         }
     if not acct.connected:
         return None, {
-            "scan_state": "fallback",
+            "scan_state": "disconnected",
             "scanned_count": 0,
             "universe_count": 0,
             "total_fno_underlyings": 0,
-            "source_note": "Kite session disconnected — sign in again for live signals.",
+            "source_note": "Kite session disconnected — sign in again and tap Retry.",
         }
 
     lane_key = ("nifty_regime", str(user_id), str(acct.id))
@@ -776,8 +804,7 @@ def ensure_background_scan(
     latest = lane.latest if lane and isinstance(lane.latest, dict) else None
     signals = (latest["signals"] if latest else None) or _PARTIAL_SNAPSHOTS.get(state_key) or []
     persisted_meta: dict[str, Any] | None = None
-    # Cross-restart instant cold load: serve durable SQLite history immediately (<5ms)
-    # so restarting the server never flashes the August 2026 sample archive.
+    # Cross-restart instant cold load: serve durable SQLite history immediately (<5ms).
     if not signals:
         persisted_rows, persisted_meta = signal_store.load_signals(
             scope_id, reference_date=now.date().isoformat()
@@ -787,27 +814,42 @@ def ensure_background_scan(
             _PARTIAL_SNAPSHOTS[state_key] = signals
 
     if not lane:
+        if force:
+            return (signals if signals else None), {
+                "scan_state": "scanning",
+                "scanned_count": 0,
+                "universe_count": (persisted_meta or {}).get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
+                "total_fno_underlyings": (persisted_meta or {}).get("total_fno_underlyings", 0),
+                "source_note": "Starting a fresh Kite scan…",
+            }
         return (signals if signals else None), {
             "scan_state": "ready" if signals else "idle",
             "scanned_count": 0,
             "universe_count": (persisted_meta or {}).get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
             "total_fno_underlyings": (persisted_meta or {}).get("total_fno_underlyings", 0),
-            "source_note": None if signals else "Scanner capacity busy — showing latest snapshot.",
+            "source_note": None if signals else "Another strategy scan is using Kite right now — retrying shortly.",
         }
 
     is_sweeping = state_key in _ACTIVE_SWEEPS or (lane.completed == 0 and lane.reason is None)
     status = "error" if lane.reason and not signals else ("scanning" if is_sweeping else "ready")
     meta_src = latest or persisted_meta or {}
+    u_count = lane.total or meta_src.get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS))
+    note: str | None = lane.reason
+    if not note and status == "scanning" and not signals:
+        note = f"Checking {lane.progress}/{u_count} indices & F&O stocks — results appear automatically."
+    elif not note and status == "ready" and not signals:
+        if latest and int(latest.get("spot_bars_seen", 0)) == 0:
+            note = "Kite returned no 15m candle data — check session status and tap Retry."
+        elif is_market_open_ist(now):
+            note = f"Scanned {u_count} indices & F&O stocks (last {SCAN_LOOKBACK_DAYS} days). Auto-checking every 3 min."
+        else:
+            note = f"Scanned {u_count} indices & F&O stocks (last {SCAN_LOOKBACK_DAYS} days). Market is closed — next scan at 09:45 IST."
 
     meta = {
         "scan_state": status,
         "scanned_count": lane.progress if is_sweeping else meta_src.get("universe_count", 0),
-        "universe_count": lane.total or meta_src.get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
+        "universe_count": u_count,
         "total_fno_underlyings": meta_src.get("total_fno_underlyings", 0),
-        "source_note": lane.reason or (
-            f"No matching setups in the last {SCAN_LOOKBACK_DAYS} days."
-            if status == "ready" and not signals
-            else None
-        ),
+        "source_note": note,
     }
     return (signals if signals else None), meta

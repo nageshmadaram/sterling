@@ -802,6 +802,82 @@ html:root body .nifty-regime-board button.nr-buy-btn {
   gap: 10px;
 }
 
+.nr-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 24px 18px;
+  border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  border-radius: 14px;
+  background: var(--k-bg, var(--su-paper, #ffffff));
+}
+
+.nr-state-card--err {
+  border-color: rgba(185, 28, 28, 0.22);
+}
+
+.nr-state-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k-text, #111827) 7%, transparent);
+  color: var(--k-dim, var(--su-secondary, #475569));
+}
+
+.nr-state-badge--scanning {
+  background: rgba(3, 105, 161, 0.1);
+  color: #0369a1;
+}
+
+.nr-state-badge--warn {
+  background: rgba(245, 158, 11, 0.12);
+  color: #92400e;
+}
+
+.nr-state-badge--err {
+  background: rgba(185, 28, 28, 0.1);
+  color: #b91c1c;
+}
+
+.nr-state-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--k-text, var(--su-ink, #111827));
+}
+
+.nr-state-note {
+  max-width: 300px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--k-dim, var(--su-secondary, #64748b));
+}
+
+.nr-progress {
+  width: min(220px, 80%);
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k-text, #111827) 10%, transparent);
+  overflow: hidden;
+}
+
+.nr-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #0369a1;
+  transition: width 0.35s ease;
+}
+
+.nr-state-card button.nr-retry-btn {
+  margin-top: 6px;
+}
+
 html:root body .nifty-regime-board button.nr-retry-btn {
   display: inline-flex;
   align-items: center;

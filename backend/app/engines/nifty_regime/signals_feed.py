@@ -537,17 +537,20 @@ def build_signals_feed(
     scanned_count: int = 0,
     universe_count: int = 0,
     total_fno_underlyings: int = 0,
+    include_archive: bool = True,
 ) -> dict[str, Any]:
-    """Combine live/recent Kite signals (if supplied) with real archive history.
+    """Combine live/recent Kite signals (if supplied) with optional archive history.
 
     Static PDF baseline watch levels (``BASELINE_REF``) are excluded by default
     so every row shown is a real triggered trade with entry, stop-loss, target,
-    and outcome/live tracking.
+    and outcome/live tracking. Live routes pass ``include_archive=False`` so
+    disconnected, scanning, errored, or genuinely empty states never silently
+    fall back to stale August 2026 sample trades.
     """
     combined: list[dict[str, Any]] = []
     if live_signals:
         combined.extend(live_signals)
-    else:
+    elif include_archive:
         if include_watch:
             combined.extend(build_pdf_baseline_watch_signals())
         combined.extend(scan_archive_sessions())
