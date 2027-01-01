@@ -358,7 +358,8 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     });
 
     renderBoard();
-    expect(await screen.findByText('C/F')).toBeTruthy();
+    expect(await screen.findByText('↩ C/F')).toBeTruthy();
+    expect(screen.getByText('C/F →')).toBeTruthy();
     // Footer stats count trade ONCE using latest carried-forward value (+7.60, not +11.20).
     expect(screen.getByText(/1W 0L · \+7\.60 pts · 1 C\/F/)).toBeTruthy();
     // Forward cue visible on Day 0 row too.

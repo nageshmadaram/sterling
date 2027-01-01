@@ -949,84 +949,89 @@ export function NiftyRegimeBoard() {
                           <div className="nr-row-main">
                             <button
                               type="button"
-                              className="nr-row-toggle"
+                              className="nr-row-head"
                               aria-expanded={isRowOpen}
                               aria-label={`${row.display_contract} details`}
                               onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                             >
-                              <div className="nr-line-top">
-                                <span className="nr-contract-wrap">
-                                  <span className="nr-contract">{shortContract}</span>
-                                  <span className={`nr-side-pill ${row.side === 'CE' ? 'nr-side-pill--ce' : 'nr-side-pill--pe'}`}>
-                                    BUY {row.side}
-                                  </span>
-                                </span>
-                                <span className={`nr-price-delta ${deltaClass}`}>
-                                  {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
-                                </span>
-                              </div>
-
-                              <div className="nr-line-sub">
-                                <span className="nr-levels">
-                                  <span className="nr-time">{compactTime(row.signal_time)}</span>
-                                  <span className="nr-dot">·</span>
-                                  <span>In {fmtPrice(row.entry_price)}</span>
-                                  <span className="nr-dot">·</span>
-                                  <span>SL {fmtPrice(row.stop_loss)}</span>
-                                  <span className="nr-dot">·</span>
-                                  <span>TGT {fmtPrice(row.target)}</span>
-                                </span>
-                                {!canBuy && (
-                                  <span className="nr-status-wrap">
-                                    <span className={st.className}>{st.label}</span>
-                                  </span>
-                                )}
-                              </div>
+                              <span className="nr-contract">{shortContract}</span>
+                              <span className={`nr-price-delta ${deltaClass}`}>
+                                {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
+                              </span>
                             </button>
 
-                            {canBuy && (
+                            <div className="nr-row-meta">
                               <button
                                 type="button"
-                                className="nr-buy-btn"
-                                aria-label={`Buy ${row.display_contract}`}
-                                onClick={() => handleBuy(row)}
+                                className="nr-meta-tap"
+                                tabIndex={-1}
+                                onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                               >
-                                Buy
+                                <span className={`nr-side-pill ${row.side === 'CE' ? 'nr-side-pill--ce' : 'nr-side-pill--pe'}`}>
+                                  BUY {row.side}
+                                </span>
+                                <span className="nr-time">{compactTime(row.signal_time)}</span>
+                                <span className="nr-dot">·</span>
+                                <span className="nr-entry">In {fmtPrice(row.entry_price)}</span>
                               </button>
-                            )}
-                          </div>
 
-                          {(isCarried || hasForward) && (
-                            <div className="nr-cf-strip">
-                              {isCarried && row.origin_date && (
-                                <button
-                                  type="button"
-                                  className="nr-cf-pill"
-                                  aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
-                                  onClick={(ev) => {
-                                    ev.stopPropagation();
-                                    setOriginPreview(row);
-                                  }}
-                                >
-                                  ↪ C/F from {formatDayShort(row.origin_date)}
-                                  {row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''}
-                                </button>
-                              )}
-                              {hasForward && row.carried_to_date && row.carried_to_id && (
-                                <button
-                                  type="button"
-                                  className="nr-cf-next"
-                                  aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
-                                  onClick={(ev) => {
-                                    ev.stopPropagation();
-                                    jumpToSignal(row.carried_to_id!, row.carried_to_date!);
-                                  }}
-                                >
-                                  → Carried to {formatDayShort(row.carried_to_date)}
-                                </button>
-                              )}
+                              <div className="nr-meta-right">
+                                {isCarried && row.origin_date && (
+                                  <button
+                                    type="button"
+                                    className="nr-cf-tag nr-cf-tag--in"
+                                    title={`From ${formatDayShort(row.origin_date)}${row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''} — tap for original signal`}
+                                    aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      setOriginPreview(row);
+                                    }}
+                                  >
+                                    ↩ C/F
+                                  </button>
+                                )}
+                                {hasForward && row.carried_to_date && row.carried_to_id && (
+                                  <button
+                                    type="button"
+                                    className="nr-cf-tag nr-cf-tag--out"
+                                    title={`Carried forward to ${formatDayShort(row.carried_to_date)}`}
+                                    aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      jumpToSignal(row.carried_to_id!, row.carried_to_date!);
+                                    }}
+                                  >
+                                    C/F →
+                                  </button>
+                                )}
+                                {canBuy ? (
+                                  <button
+                                    type="button"
+                                    className="nr-buy-btn"
+                                    aria-label={`Buy ${row.display_contract}`}
+                                    onClick={() => handleBuy(row)}
+                                  >
+                                    Buy
+                                  </button>
+                                ) : (
+                                  (!isCarried || row.status !== 'CARRIED') && (
+                                    <span className={st.className}>{st.label}</span>
+                                  )
+                                )}
+                              </div>
                             </div>
-                          )}
+
+                            <button
+                              type="button"
+                              className="nr-row-levels"
+                              tabIndex={-1}
+                              onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
+                            >
+                              <span>SL {fmtPrice(row.stop_loss)}</span>
+                              <span className="nr-dot">·</span>
+                              <span>TGT {fmtPrice(row.target)}</span>
+                            </button>
+                          </div>
 
                           {isRowOpen && (
                             <div className="nr-row-drawer">
