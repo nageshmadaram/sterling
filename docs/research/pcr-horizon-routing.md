@@ -67,7 +67,7 @@ or web scraping is performed. Existing reviewed lists remain supported.
 
 ### Optional free BTST reference checks
 
-Set STERLING_PCR_BTST_PUBLIC_CHECKS=1 for automatic public checks on BTST status and NFO sweeps.
+Set STERLING_PCR_BTST_PUBLIC_CHECKS=1 for automatic public checks on BTST status and NFO or BFO sweeps.
 Each worker shares an in-memory result for 15 minutes and retries failures after five minutes.
 Only fixed public URLs are requested. No Kite symbols, quotes, tokens or account identifiers are sent.
 [India API](https://api.dharun.dev/docs/indices) supplies the 50-member list published by NSE Indices Limited.
@@ -75,4 +75,11 @@ Nifty is a trademark of NSE Indices Limited. The list must be at most seven days
 [ekdost-nse-data](https://github.com/SandeepMandhan/ekdost-nse-data) supplies board meetings and ex-dates.
 Status and rows use one commit and require both event types and an update within four days.
 These display limits permit weekend reference checks. Neither feed establishes current membership or
-complete overnight event coverage. SENSEX remains outside this check. Existing reviewed BTST requirements still apply.
+complete overnight event coverage. Existing reviewed BTST requirements still apply.
+
+The dated SENSEX reference combines the [September list on pages 38–39](https://portal.amfiindia.com/spages/6846.pdf#page=38)
+and [December 21 reconstitution](https://www.bseindices.com/Downloads/MediaRelease/Reconstitutionofindices20112026_20262011.pdf).
+It expires January 20, 2027 IST. Review new disclosures before replacing it.
+The BFO scan checks all 30 symbols against the BSE cash master and flags known issuer
+events from the shared NSE calendar through the next BSE session. This does not cover
+BSE-only disclosures, index changes or unreported events. Public checks never authorize a signal.

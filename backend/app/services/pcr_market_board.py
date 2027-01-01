@@ -73,7 +73,9 @@ def discover(masters,day,venues):
         raise store.ResearchError('No verified paired options available for these exchanges')
     from app.services.pcr_mode_rotation import discover as mode_series
     from app.services import pcr_btst_public
-    check=pcr_btst_public.precheck(masters.get("NSE"),datetime.now(store.IST)) if "NFO" in venues else None
+    now=datetime.now(store.IST)
+    check={venue:pcr_btst_public.precheck(masters.get(cash),now,venue)
+           for venue,cash in (("NFO","NSE"),("BFO","BSE")) if venue in venues}
     return dict(btst_check=check,series=mode_series(masters,day,venues),items=items,excluded=excluded,universe_id=catalog['universe_id'],date=day.isoformat())
 
 

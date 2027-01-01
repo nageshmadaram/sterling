@@ -17,6 +17,11 @@ import './pcrSignalWorkspace.css';
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
 const modeText:Record<string,string>={
+ sensex_mapping:'SENSEX members could not all be matched to Kite',
+ sensex_known_event:'SENSEX member event in the overnight window',
+ sensex_calendar:'Next BSE session unverified',
+ sensex_event_gap:'SENSEX event calendar unavailable',
+ sensex_unconfirmed:'SENSEX matched · Overnight event coverage unverified',
  mapping:'NIFTY members could not all be matched to Kite',
  known_event:'NIFTY member event in the overnight window',
  event_gap:'NIFTY event calendar unavailable',
@@ -24,7 +29,7 @@ const modeText:Record<string,string>={
  queued:'Queued',paused:'Paused for today',window:'Outside eligible session',calendar:'Next session unverified',evidence:'Waiting for reviewed events and index membership',feed:'Waiting for fresh full-mode stock and option ticks',
  ticks:'Waiting for three aligned option ticks',permission:'Check stream permission',
  changed:'Account or contract changed',unavailable:'Stream or contract unavailable',timeout:'Stream timed out',pending:'Waiting for market scan',scanning:'Scanning',candidate:'Signal saved',wait:'No qualifying signal',incomplete:'Incomplete scan',stopped:'Stopped'};
-type Status={btst_reference?:{members:number;members_asof:string;events_asof:string|null;next_event:string|null;upcoming?:{date:string;symbol:string;kind:string}[];clearance:false}|null;background_modes?:string[];mode_states?:Record<string,string>;schedule_revision?:number;active_mode?:string|null;account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_auto?:boolean;board_history?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
+type Status={btst_reference?:{sensex?:{effective:string;members:string[];upcoming:{date:string;symbol:string;kind:string}[]}|null;members:number;members_asof:string;events_asof:string|null;next_event:string|null;upcoming?:{date:string;symbol:string;kind:string}[];clearance:false}|null;background_modes?:string[];mode_states?:Record<string,string>;schedule_revision?:number;active_mode?:string|null;account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_auto?:boolean;board_history?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
  return Array.isArray(scopes)&&scopes.length<=16&&scopes.every(s=>s&&approvedModes.includes(s.mode)&&['NFO','BFO'].includes(s.exchange))&&new Set(scopes.map(s=>s.mode+':'+s.exchange)).size===scopes.length;
@@ -133,11 +138,17 @@ export function PcrSignalWorkspace({account}:{account:string}){
   {background&&!sessionReady&&status.data?.market!=='closed'&&<p role="status">{message}</p>}
   {background&&sessionReady&&<p role="status">{modeText[modeState??'pending']}</p>}
   {reference&&reference.members===50&&reference.clearance===false&&
-    <details className="pcr-feed-controls"><summary>NIFTY 50 · Public data · Partial coverage</summary>
-      <p>Members as of {reference.members_asof} · India API, sourced from NSE Indices Limited.</p>
+    <details className="pcr-feed-controls"><summary>NIFTY 50{reference.sensex?" & SENSEX":""} · Public data · Partial coverage</summary>
+      <p>NIFTY members as of {reference.members_asof} · India API, sourced from NSE Indices Limited.</p>
       <p>{reference.events_asof?'Board meetings and ex-dates as of '+new Date(reference.events_asof).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Event list unavailable'}
       {reference.next_event?' · Next listed date '+reference.next_event:''}</p>
       {reference.upcoming?.map(e=><div key={e.date+e.symbol+e.kind}>{e.date} · {e.symbol} · {e.kind==='board'?'Board meeting':'Ex-date'}</div>)}
+      {reference.sensex&&<section>
+        <p>SENSEX · Dated list effective {reference.sensex.effective} · AMFI disclosure and BSE reconstitution</p>
+        <details><summary>{reference.sensex.members.length} constituents</summary>{reference.sensex.members.join(', ')}</details>
+        {reference.events_asof&&!reference.sensex.upcoming.length&&<p>No SENSEX member dates listed in this snapshot.</p>}
+        {reference.sensex.upcoming.map(e=><div key={e.date+e.symbol+e.kind}>{e.date} · {e.symbol} · {e.kind==='board'?'Board meeting':'Ex-date'}</div>)}
+      </section>}
       <small>Source: ekdost-nse-data. Public updates cannot confirm overnight clearance.</small>
     </details>}
   {!background&&status.data&&!status.isError&&horizon==='Scalp' &&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
