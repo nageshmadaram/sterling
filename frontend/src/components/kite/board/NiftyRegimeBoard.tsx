@@ -7,7 +7,7 @@ import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import './NiftyRegimeBoard.css';
 
-export type SignalStatus = 'ACTIVE' | 'TARGET_HIT' | 'STOP_HIT' | 'EOD_EXIT' | 'BASELINE_REF';
+export type SignalStatus = 'ACTIVE' | 'TARGET_HIT' | 'STOP_HIT' | 'EOD_EXIT' | 'CARRIED' | 'BASELINE_REF';
 
 export type SignalRow = {
   id: string;
@@ -41,6 +41,18 @@ export type SignalRow = {
   data_source: string;
   historical: boolean;
   order_eligible: boolean;
+  carried_forward?: boolean;
+  days_held?: number;
+  origin_id?: string | null;
+  origin_date?: string | null;
+  origin_time?: string | null;
+  origin_entry_price?: number | null;
+  origin_price_eod?: number | null;
+  origin_status?: SignalStatus | null;
+  origin_spot?: number | null;
+  origin_reason?: string | null;
+  carried_to_date?: string | null;
+  carried_to_id?: string | null;
 };
 
 export type SessionSummary = {
@@ -62,6 +74,7 @@ export type SignalsFeedPayload = {
   as_of: string;
   total_signals: number;
   active_count: number;
+  carried_count?: number;
   closed_count: number;
   wins: number;
   losses: number;
@@ -114,6 +127,12 @@ function formatDayShort(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
   if (!Number.isFinite(m) || !Number.isFinite(d)) return iso;
   return `${d} ${SHORT_MONTHS[m - 1]}`;
+}
+
+function formatDayFull(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return iso;
+  return `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
 }
 
 function formatDayTitle(iso: string, todayIso: string): string {
@@ -189,6 +208,8 @@ function statusMeta(status: SignalStatus): { label: string; className: string } 
       return { label: 'TARGET', className: 'nr-tag nr-tag--win' };
     case 'STOP_HIT':
       return { label: 'STOPPED', className: 'nr-tag nr-tag--loss' };
+    case 'CARRIED':
+      return { label: 'C/F', className: 'nr-tag nr-tag--cf' };
     case 'EOD_EXIT':
     default:
       return { label: 'EOD', className: 'nr-tag nr-tag--muted' };
@@ -272,8 +293,11 @@ export function NiftyRegimeBoard() {
   const [visibleDayLimit, setVisibleDayLimit] = useState<number>(INITIAL_DAYS_SHOWN);
   const [dayToggle, setDayToggle] = useState<Record<string, boolean>>({});
   const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
+  const [originPreview, setOriginPreview] = useState<SignalRow | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const isSimulation = useIsSimulation();
   const kiteStatus = useKiteStatus();
@@ -390,14 +414,55 @@ export function NiftyRegimeBoard() {
     };
   }, [calendarOpen]);
 
+  // Dismiss original signal modal on Escape.
+  useEffect(() => {
+    if (!originPreview) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setOriginPreview(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [originPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current != null) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
   const stats = useMemo(() => {
     const rows = filteredGroups.flatMap((g) => g.rows);
-    const wins = rows.filter((r) => r.points_diff > 0).length;
-    const losses = rows.filter((r) => r.points_diff < 0).length;
-    const netPoints = Number(rows.reduce((s, r) => s + r.points_diff, 0).toFixed(2));
+    // Count each trade once using its latest row (skip superseded carry-forward legs).
+    const terminalRows = rows.filter((r) => !r.carried_to_date);
+    const wins = terminalRows.filter((r) => r.points_diff > 0).length;
+    const losses = terminalRows.filter((r) => r.points_diff < 0).length;
+    const netPoints = Number(terminalRows.reduce((s, r) => s + r.points_diff, 0).toFixed(2));
     const active = rows.filter((r) => r.status === 'ACTIVE').length;
-    return { total: rows.length, wins, losses, netPoints, active };
+    const carried = rows.filter((r) => Boolean(r.carried_forward)).length;
+    return { total: rows.length, wins, losses, netPoints, active, carried };
   }, [filteredGroups]);
+
+  const jumpToSignal = (targetId: string, targetDate: string) => {
+    setOriginPreview(null);
+    if (filter.kind === 'range' && (targetDate < filter.start || targetDate > filter.end)) {
+      setFilter({ kind: 'all' });
+    }
+    const targetIdx = allGroups.findIndex((g) => g.date === targetDate);
+    if (targetIdx >= 0 && targetIdx + 1 > visibleDayLimit) {
+      setVisibleDayLimit(targetIdx + 1);
+    }
+    setDayToggle((prev) => ({ ...prev, [targetDate]: true }));
+    setExpandedSignalId(targetId);
+    setHighlightedId(targetId);
+    if (highlightTimerRef.current != null) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightedId(null), 2200);
+    window.setTimeout(() => {
+      const el = document.getElementById(`nr-sig-${targetId}`);
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+  };
 
   const toggleCalendar = () => {
     if (!calendarOpen) {
@@ -740,10 +805,24 @@ export function NiftyRegimeBoard() {
                       const deltaClass =
                         row.points_diff > 0 ? 'nr-pos' : row.points_diff < 0 ? 'nr-neg' : 'nr-flat';
                       const isRowOpen = expandedSignalId === row.id;
+                      const isHighlighted = highlightedId === row.id;
+                      const isCarried = row.carried_forward === true && Boolean(row.origin_date);
+                      const hasForward = Boolean(row.carried_to_date && row.carried_to_id);
                       const shortContract = row.display_contract;
 
                       return (
-                        <div key={row.id} className={`nr-row ${canBuy ? 'nr-row--live' : ''}`}>
+                        <div
+                          key={row.id}
+                          id={`nr-sig-${row.id}`}
+                          className={[
+                            'nr-row',
+                            canBuy ? 'nr-row--live' : '',
+                            isCarried ? 'nr-row--cf' : '',
+                            isHighlighted ? 'nr-row--highlight' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                        >
                           <div className="nr-row-main">
                             <button
                               type="button"
@@ -774,7 +853,11 @@ export function NiftyRegimeBoard() {
                                   <span className="nr-dot">·</span>
                                   <span>TGT {fmtPrice(row.target)}</span>
                                 </span>
-                                {!canBuy && <span className={st.className}>{st.label}</span>}
+                                {!canBuy && (
+                                  <span className="nr-status-wrap">
+                                    <span className={st.className}>{st.label}</span>
+                                  </span>
+                                )}
                               </div>
                             </button>
 
@@ -790,6 +873,38 @@ export function NiftyRegimeBoard() {
                             )}
                           </div>
 
+                          {(isCarried || hasForward) && (
+                            <div className="nr-cf-strip">
+                              {isCarried && row.origin_date && (
+                                <button
+                                  type="button"
+                                  className="nr-cf-pill"
+                                  aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    setOriginPreview(row);
+                                  }}
+                                >
+                                  ↪ C/F from {formatDayShort(row.origin_date)}
+                                  {row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''}
+                                </button>
+                              )}
+                              {hasForward && row.carried_to_date && row.carried_to_id && (
+                                <button
+                                  type="button"
+                                  className="nr-cf-next"
+                                  aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    jumpToSignal(row.carried_to_id!, row.carried_to_date!);
+                                  }}
+                                >
+                                  → Carried to {formatDayShort(row.carried_to_date)}
+                                </button>
+                              )}
+                            </div>
+                          )}
+
                           {isRowOpen && (
                             <div className="nr-row-drawer">
                               <dl className="nr-kv-grid">
@@ -802,10 +917,11 @@ export function NiftyRegimeBoard() {
                                   <dd className={deltaClass}>{fmtInrSigned(row.pnl_per_lot_inr)}</dd>
                                 </div>
                                 <div className="nr-kv">
-                                  <dt>Time</dt>
+                                  <dt>{isCarried ? 'Day / Held' : 'Time'}</dt>
                                   <dd>
-                                    {compactTime(row.signal_time)}
-                                    {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
+                                    {isCarried && row.origin_date
+                                      ? `Day ${row.days_held ?? 2} · since ${formatDayShort(row.origin_date)}`
+                                      : `${compactTime(row.signal_time)}${row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}`}
                                   </dd>
                                 </div>
                                 <div className="nr-kv">
@@ -813,7 +929,7 @@ export function NiftyRegimeBoard() {
                                   <dd>{row.spot_at_entry.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</dd>
                                 </div>
                                 <div className="nr-kv">
-                                  <dt>Entry</dt>
+                                  <dt>{isCarried ? 'Origin Entry' : 'Entry'}</dt>
                                   <dd>{fmtPrice(row.entry_price)}</dd>
                                 </div>
                                 <div className="nr-kv">
@@ -822,6 +938,17 @@ export function NiftyRegimeBoard() {
                                 </div>
                               </dl>
                               <div className="nr-drawer-reason">{row.reason}</div>
+                              {isCarried && row.origin_date && (
+                                <div className="nr-drawer-actions">
+                                  <button
+                                    type="button"
+                                    className="nr-cf-pill"
+                                    onClick={() => setOriginPreview(row)}
+                                  >
+                                    View original ({formatDayShort(row.origin_date)})
+                                  </button>
+                                </div>
+                              )}
                               {!canBuy && (
                                 <div className="nr-drawer-note">
                                   {row.historical ? 'Past session — view only.' : 'Signal closed.'}
@@ -852,13 +979,128 @@ export function NiftyRegimeBoard() {
         </div>
       )}
 
+      {originPreview && originPreview.origin_date && (
+        <div
+          className="nr-modal-backdrop"
+          role="presentation"
+          onClick={() => setOriginPreview(null)}
+        >
+          <div
+            className="nr-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Original signal from ${formatDayShort(originPreview.origin_date)}`}
+            onClick={(ev) => ev.stopPropagation()}
+          >
+            <div className="nr-modal-head">
+              <div>
+                <div className="nr-modal-kicker">Carried Forward · Day {originPreview.days_held ?? 2}</div>
+                <div className="nr-modal-title-row">
+                  <span className="nr-contract">{originPreview.display_contract}</span>
+                  <span className={`nr-side-pill ${originPreview.side === 'CE' ? 'nr-side-pill--ce' : 'nr-side-pill--pe'}`}>
+                    BUY {originPreview.side}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="nr-modal-close"
+                aria-label="Close original signal details"
+                onClick={() => setOriginPreview(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <dl className="nr-kv-grid nr-modal-grid">
+              <div className="nr-kv">
+                <dt>Original Date</dt>
+                <dd>{formatDayFull(originPreview.origin_date)}</dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Trigger Time</dt>
+                <dd>{originPreview.origin_time ? compactTime(originPreview.origin_time) : '—'} IST</dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Original Entry</dt>
+                <dd>{fmtPrice(originPreview.origin_entry_price ?? originPreview.entry_price)}</dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Day 0 Close (EOD)</dt>
+                <dd>
+                  {(() => {
+                    const entryPx = originPreview.origin_entry_price ?? originPreview.entry_price;
+                    const eodPx = originPreview.origin_price_eod;
+                    if (eodPx == null || !Number.isFinite(eodPx)) return '—';
+                    const d = Number((eodPx - entryPx).toFixed(2));
+                    const tone = d > 0 ? 'nr-pos' : d < 0 ? 'nr-neg' : 'nr-flat';
+                    return (
+                      <span className={tone}>
+                        {fmtPrice(eodPx)} ({fmtSignedPts(d)})
+                      </span>
+                    );
+                  })()}
+                </dd>
+              </div>
+              <div className="nr-kv">
+                <dt>SL / Target</dt>
+                <dd>{fmtPrice(originPreview.stop_loss)} / {fmtPrice(originPreview.target)}</dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Spot at Entry</dt>
+                <dd>
+                  {(originPreview.origin_spot ?? originPreview.spot_at_entry).toLocaleString('en-IN', {
+                    maximumFractionDigits: 0,
+                  })}
+                </dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Latest Price ({formatDayShort(originPreview.session_date)})</dt>
+                <dd className={originPreview.points_diff > 0 ? 'nr-pos' : originPreview.points_diff < 0 ? 'nr-neg' : 'nr-flat'}>
+                  {fmtPrice(originPreview.current_price)} ({fmtSignedPts(originPreview.points_diff)})
+                </dd>
+              </div>
+              <div className="nr-kv">
+                <dt>Status</dt>
+                <dd>
+                  {statusMeta(originPreview.origin_status ?? 'EOD_EXIT').label} → {statusMeta(originPreview.status).label}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="nr-drawer-reason">
+              {originPreview.origin_reason || originPreview.reason}
+            </div>
+
+            <div className="nr-modal-foot">
+              <button
+                type="button"
+                className="nr-foot-btn"
+                onClick={() => setOriginPreview(null)}
+              >
+                Close
+              </button>
+              {originPreview.origin_id && (
+                <button
+                  type="button"
+                  className="nr-foot-btn nr-foot-btn--done"
+                  onClick={() => jumpToSignal(originPreview.origin_id!, originPreview.origin_date!)}
+                >
+                  Jump to {formatDayShort(originPreview.origin_date)}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {feed && (
         <footer className="nr-foot">
           <span>
             {isScanning
               ? `Scanning ${feed.scanned_count ?? 0}/${feed.universe_count ?? 0} underlyings…`
               : isLiveSource
-                ? `Live Kite · ${feed.universe_count || 1} underlyings · ${stats.wins}W ${stats.losses}L · ${fmtSignedPts(stats.netPoints)} pts`
+                ? `Live Kite · ${feed.universe_count || 1} underlyings · ${stats.wins}W ${stats.losses}L · ${fmtSignedPts(stats.netPoints)} pts${stats.carried > 0 ? ` · ${stats.carried} C/F` : ''}`
                 : feed.source_note || 'Sample archive (Aug 2026) · Connect Kite for live F&O signals'}
           </span>
           <details className="nr-rules">

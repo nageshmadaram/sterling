@@ -162,6 +162,131 @@ def _evaluate_trade_lifecycle(
     }
 
 
+def _eval_carry_day_bars(
+    day_bars: Sequence[dict[str, Any]],
+    stop_loss: float,
+    target: float,
+    *,
+    is_live_today: bool = False,
+) -> dict[str, Any]:
+    """Evaluate one subsequent session for a carried-forward long option.
+
+    Checks bar open for overnight gaps first, and checks stop-loss before
+    target if both touch inside the same bar (conservative ordering).
+    """
+    latest_px = float(day_bars[-1]["close"])
+    status = "ACTIVE" if is_live_today else "CARRIED"
+    exit_px: float | None = None
+    exit_time: str | None = None
+
+    for b in day_bars:
+        if b["open"] <= stop_loss:
+            status = "STOP_HIT"
+            exit_px = _r2(b["open"])
+            exit_time = b["hhmm"]
+            break
+        if b["open"] >= target:
+            status = "TARGET_HIT"
+            exit_px = _r2(b["open"])
+            exit_time = b["hhmm"]
+            break
+        if b["low"] <= stop_loss:
+            status = "STOP_HIT"
+            exit_px = _r2(stop_loss)
+            exit_time = b["hhmm"]
+            break
+        if b["high"] >= target:
+            status = "TARGET_HIT"
+            exit_px = _r2(target)
+            exit_time = b["hhmm"]
+            break
+
+    return {
+        "status": status,
+        "current_price": _r2(exit_px if exit_px is not None else latest_px),
+        "exit_price": exit_px,
+        "exit_time": exit_time,
+    }
+
+
+def expand_carry_forward_signals(
+    origin_signal: dict[str, Any],
+    opt_bars_by_day: Mapping[str, Sequence[dict[str, Any]]],
+    *,
+    today_iso: str = "",
+    market_open: bool = False,
+    spot_by_day: Mapping[str, float] | None = None,
+) -> list[dict[str, Any]]:
+    """Carry forward any unresolved ``EOD_EXIT`` signal onto subsequent trading days.
+
+    Preserves the original Day 0 signal untouched (adding ``carried_to_date`` /
+    ``carried_to_id``) and appends one continuation row per following session
+    until ``STOP_HIT``, ``TARGET_HIT``, or the latest available candle.
+    """
+    chain: list[dict[str, Any]] = [origin_signal]
+    if origin_signal.get("status") != "EOD_EXIT":
+        return chain
+
+    origin_date = str(origin_signal["session_date"])
+    entry_px = float(origin_signal["entry_price"])
+    sl_px = float(origin_signal["stop_loss"])
+    tgt_px = float(origin_signal["target"])
+    lot_size = int(origin_signal.get("lot_size") or 1)
+    expiry = str(origin_signal.get("expiry") or "")[:10]
+    future_days = sorted(
+        d
+        for d in opt_bars_by_day.keys()
+        if d > origin_date and opt_bars_by_day[d] and (not expiry or d <= expiry)
+    )
+
+    for offset, next_day in enumerate(future_days, start=1):
+        day_bars = opt_bars_by_day[next_day]
+        is_live_today = bool(today_iso and next_day == today_iso and market_open)
+        outcome = _eval_carry_day_bars(day_bars, sl_px, tgt_px, is_live_today=is_live_today)
+        cur_px = float(outcome["current_price"])
+        pts_diff = _r2(cur_px - entry_px)
+        pts_pct = _r2((pts_diff / entry_px) * 100.0) if entry_px > 0 else 0.0
+        cf_id = f"{origin_signal['id']}-cf-{next_day}"
+
+        prev = chain[-1]
+        prev["carried_to_date"] = next_day
+        prev["carried_to_id"] = cf_id
+
+        cf_row = {
+            **origin_signal,
+            "id": cf_id,
+            "session_date": next_day,
+            "signal_time": f"{day_bars[0]['hhmm']} IST",
+            "current_price": cur_px,
+            "points_diff": pts_diff,
+            "points_pct": pts_pct,
+            "pnl_per_lot_inr": _r2(pts_diff * lot_size),
+            "exit_price": outcome["exit_price"],
+            "exit_time": f"{outcome['exit_time']} IST" if outcome["exit_time"] else None,
+            "status": outcome["status"],
+            "spot_current": _r2(spot_by_day[next_day]) if spot_by_day and next_day in spot_by_day else origin_signal["spot_current"],
+            "carried_forward": True,
+            "days_held": offset + 1,
+            "origin_id": origin_signal["id"],
+            "origin_date": origin_date,
+            "origin_time": origin_signal["signal_time"],
+            "origin_entry_price": origin_signal["entry_price"],
+            "origin_price_eod": origin_signal["current_price"],
+            "origin_status": origin_signal["status"],
+            "origin_spot": origin_signal["spot_at_entry"],
+            "origin_reason": origin_signal["reason"],
+            "carried_to_date": None,
+            "carried_to_id": None,
+            "historical": not (is_live_today and outcome["status"] == "ACTIVE"),
+            "order_eligible": False,
+        }
+        chain.append(cf_row)
+        if outcome["status"] in ("STOP_HIT", "TARGET_HIT"):
+            break
+
+    return chain
+
+
 def scan_archive_sessions(
     *,
     raw_path: Path = _RAW_ARCHIVE_PATH,
@@ -186,6 +311,7 @@ def scan_archive_sessions(
     for idx, b in enumerate(spot_bars_15m):
         day_indices[b["date"]].append(idx)
 
+    spot_by_day = {d: spot_bars_15m[idxs_d[-1]]["close"] for d, idxs_d in day_indices.items()}
     signals: list[dict[str, Any]] = []
     for day in sorted(day_indices.keys(), reverse=True):
         idxs = day_indices[day]
@@ -256,40 +382,41 @@ def scan_archive_sessions(
             pts_pct = _r2((pts_diff / entry_px) * 100.0)
             feasibility = min(92, max(62, int(round(68 + (bar_range / max(or_range, 1.0)) * 22))))
 
-            signals.append(
-                {
-                    "id": f"archive-{day}-{bar['hhmm'].replace(':', '')}-{opt_key}",
-                    "session_date": day,
-                    "signal_time": f"{bar['hhmm']} IST",
-                    "symbol": f"NIFTY{expiry.replace('-', '')[2:]}{strike}{side}",
-                    "display_contract": f"NIFTY {strike} {side}",
-                    "underlying": "NIFTY",
-                    "asset_class": "index",
-                    "strike": strike,
-                    "side": side,
-                    "action": "BUY",
-                    "expiry": expiry,
-                    "lot_size": lot_size,
-                    "entry_price": entry_px,
-                    "current_price": cur_px,
-                    "points_diff": pts_diff,
-                    "points_pct": pts_pct,
-                    "pnl_per_lot_inr": _r2(pts_diff * lot_size),
-                    "stop_loss": sl_px,
-                    "target": tgt_px,
-                    "exit_price": life["exit_price"],
-                    "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
-                    "status": life["status"],
-                    "spot_at_entry": _r2(bar["close"]),
-                    "spot_current": _r2(eod_spot),
-                    "feasibility_score": feasibility,
-                    "setup_name": setup_name,
-                    "pdf_concepts": concepts,
-                    "reason": reason,
-                    "data_source": "archive_raw_json",
-                    "historical": True,
-                    "order_eligible": False,
-                }
+            origin_sig = {
+                "id": f"archive-{day}-{bar['hhmm'].replace(':', '')}-{opt_key}",
+                "session_date": day,
+                "signal_time": f"{bar['hhmm']} IST",
+                "symbol": f"NIFTY{expiry.replace('-', '')[2:]}{strike}{side}",
+                "display_contract": f"NIFTY {strike} {side}",
+                "underlying": "NIFTY",
+                "asset_class": "index",
+                "strike": strike,
+                "side": side,
+                "action": "BUY",
+                "expiry": expiry,
+                "lot_size": lot_size,
+                "entry_price": entry_px,
+                "current_price": cur_px,
+                "points_diff": pts_diff,
+                "points_pct": pts_pct,
+                "pnl_per_lot_inr": _r2(pts_diff * lot_size),
+                "stop_loss": sl_px,
+                "target": tgt_px,
+                "exit_price": life["exit_price"],
+                "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
+                "status": life["status"],
+                "spot_at_entry": _r2(bar["close"]),
+                "spot_current": _r2(eod_spot),
+                "feasibility_score": feasibility,
+                "setup_name": setup_name,
+                "pdf_concepts": concepts,
+                "reason": reason,
+                "data_source": "archive_raw_json",
+                "historical": True,
+                "order_eligible": False,
+            }
+            signals.extend(
+                expand_carry_forward_signals(origin_sig, opt_by_key[opt_key], spot_by_day=spot_by_day)
             )
             taken_today += 1
             last_entry_pos = pos
@@ -447,11 +574,16 @@ def build_signals_feed(
     ]
 
     filtered = [s for s in scoped if (not session_date or session_date == "all" or s["session_date"] == session_date)]
-    closed = [s for s in filtered if s["status"] in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT")]
-    wins = sum(1 for s in closed if float(s["points_diff"]) > 0)
-    losses = sum(1 for s in closed if float(s["points_diff"]) < 0)
-    net_pts = _r2(sum(float(s["points_diff"]) for s in closed))
+    terminal_closed = [
+        s for s in filtered
+        if s["status"] in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT", "CARRIED")
+        and not s.get("carried_to_date")
+    ]
+    wins = sum(1 for s in terminal_closed if float(s["points_diff"]) > 0)
+    losses = sum(1 for s in terminal_closed if float(s["points_diff"]) < 0)
+    net_pts = _r2(sum(float(s["points_diff"]) for s in terminal_closed))
     active_count = sum(1 for s in filtered if s["status"] == "ACTIVE")
+    carried_count = sum(1 for s in filtered if s.get("carried_forward"))
 
     return {
         "source": source_label,
@@ -466,7 +598,8 @@ def build_signals_feed(
         "as_of": as_of or datetime.now(timezone.utc).isoformat(),
         "total_signals": len(filtered),
         "active_count": active_count,
-        "closed_count": len(closed),
+        "carried_count": carried_count,
+        "closed_count": len(terminal_closed),
         "wins": wins,
         "losses": losses,
         "net_points": net_pts,
