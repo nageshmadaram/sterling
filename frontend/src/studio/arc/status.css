@@ -190,17 +190,33 @@
     order: 5 !important;
   }
 
-  /* Second horizontal scroll: Broker connected/Live -> Safe Mode/Live state -> Replay. */
-  .stellar-app[data-edition="studio"] .su-system-status #studio-pulse-slot:not([hidden]) {
-    order: 10 !important;
-    display: inline-flex !important;
-    flex: 0 0 auto !important;
-    margin-left: 8px !important;
-    padding-left: 10px !important;
-    border-left: 1px solid var(--su-edge, rgba(15, 23, 42, 0.12)) !important;
-  }
+  /* Second horizontal scroll (at the very end): Safe Mode -> Replay -> Broker connected/Live/Routing. */
   .stellar-app[data-edition="studio"] .su-system-status button[data-testid="footer-live-state"] {
     order: 11 !important;
+  }
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .su-system-status #studio-pulse-slot,
+  .stellar-app[data-edition="studio"] .su-system-status #studio-pulse-slot:not([hidden]) {
+    position: static !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    order: 20 !important;
+    display: inline-flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    gap: 10px !important;
+    margin: 0 0 0 8px !important;
+    padding: 0 0 0 10px !important;
+    min-height: 0 !important;
+    border: 0 !important;
+    border-left: 1px solid var(--su-edge, rgba(15, 23, 42, 0.12)) !important;
+    background: transparent !important;
+    white-space: nowrap !important;
+    z-index: auto !important;
   }
 
   /* Float Update ready pill cleanly above the dock (and higher when Status tray is open). */

@@ -132,13 +132,20 @@
 }
 
 @container sterling-watchlist (max-width: 540px) {
-  /* Compact docks and phones must expose controls without hover. */
-  .sterling-watchlist .mw-item .mw-actions,
-  .sterling-watchlist .sr-item .sr-actions {
+  /* Zerodha Kite style: keep rows calm 2-line quotes; reveal actions on tap/expand. */
+  .sterling-watchlist .mw-item:not(.expanded) .mw-actions,
+  .sterling-watchlist .sr-item:not(.expanded) .sr-actions {
+    display: none !important;
+  }
+  .sterling-watchlist .mw-item.expanded .mw-actions,
+  .sterling-watchlist .sr-item.expanded .sr-actions {
     display: flex !important;
   }
   .sterling-watchlist .mw-item .mw-prices > :not(:last-child) {
     display: none;
+  }
+  .sterling-watchlist .mw-item .su-watch-prices > :not(:last-child) {
+    display: block;
   }
   .sterling-watchlist .mw-item .mw-prices {
     gap: 0;
@@ -227,9 +234,9 @@
   }
 }
 @media (hover: none) {
-  /* Touch devices have no hover state to reveal actions, including wide tablets. */
-  .sterling-watchlist .mw-item .mw-actions,
-  .sterling-watchlist .sr-item .sr-actions {
+  /* Zerodha Kite style: tap row to expand Buy/Sell/More actions instead of dangling under every row. */
+  .sterling-watchlist .mw-item.expanded .mw-actions,
+  .sterling-watchlist .sr-item.expanded .sr-actions {
     display: flex !important;
   }
 }

@@ -1315,7 +1315,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
     border-radius:12px !important;
   }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields {
-    display:grid !important; grid-template-columns:16px minmax(0,auto) minmax(0,auto) minmax(0,1fr) !important;
+    display:grid !important; grid-template-columns:14px minmax(0,auto) minmax(0,auto) auto minmax(0,1fr) !important;
     align-items:center !important; gap:2px 6px !important; flex:1 1 auto !important;
     width:auto; max-width:100%; min-width:0; overflow:hidden !important;
   }
@@ -1323,6 +1323,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
     width:auto !important; flex:0 1 auto !important; min-width:0; max-width:100%;
   }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span:nth-child(2) {
+    grid-column:2 !important; grid-row:1 !important;
     font-size:13.5px !important; font-weight:700 !important; letter-spacing:-0.015em;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
@@ -1333,20 +1334,24 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges { display:none !important; }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges:empty,
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-spacer { display:none !important; }
-  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>.sb-parent-time {
-    grid-column:2 / -1 !important; white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis;
-    font-size:10.5px !important; line-height:1.25; opacity:0.74; padding-left:0 !important;
-  }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span:nth-child(3):not(.sb-parent-price) {
-    grid-column:2 / -1 !important; grid-row:2 !important; font-size:10.5px !important;
-    white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis; border:0 !important; padding:0 !important;
-    background:transparent !important; opacity:0.76; width:fit-content;
-  }
-  body[data-mobile-style=app] .sterling-signal-board .sb-parent-price {
-    grid-column:4 !important; grid-row:1 !important; justify-self:end; font-size:12px !important; font-weight:700 !important;
+    grid-column:3 !important; grid-row:1 !important; font-size:9.5px !important;
+    white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis;
+    border:0 !important; padding:1px 5px !important; border-radius:4px !important;
+    background:rgba(15,23,42,.06) !important; opacity:0.9; width:fit-content;
   }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent-count {
-    grid-column:3 !important; grid-row:1 !important; font-size:10.5px !important; opacity:0.7;
+    grid-column:4 !important; grid-row:1 !important; font-size:10px !important; opacity:0.65; white-space:nowrap;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-price {
+    grid-column:5 !important; grid-row:1 !important; justify-self:end;
+    display:inline-block !important; visibility:visible !important;
+    font-size:12.5px !important; font-weight:700 !important; white-space:nowrap;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>.sb-parent-time {
+    grid-column:2 / -1 !important; grid-row:2 !important;
+    white-space:nowrap !important; overflow:hidden; text-overflow:ellipsis;
+    font-size:10.5px !important; line-height:1.25; opacity:0.7; padding-left:0 !important;
   }
   body[data-mobile-style=app] .sterling-signal-board .sb-parent>span:last-child {
     display:inline-flex !important; align-items:center !important; gap:4px !important; flex-shrink:0 !important;

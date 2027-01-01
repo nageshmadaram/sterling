@@ -188,58 +188,79 @@ body [data-edition="studio"][data-tone] .sb-strategy-notes{margin:0 0 16px!impor
    Broker order errors retain their foreground warning and acknowledgement. */
 body:has([data-edition="studio"] [role="dialog"][aria-modal="true"]) .kite-notification-stack[data-edition="studio"] .kite-notification-toast[data-context="history"]{display:none!important}
 
-/* Watchlist polish (mobile-first + desktop-responsive): compact icon badge, sleek pill actions, crisp toolbar. */
-[data-edition="studio"] .su-watch-instrument{gap:9px!important;min-height:36px!important}
-[data-edition="studio"] .su-watch-icon{width:30px!important;height:30px!important;border-radius:10px!important;flex:0 0 30px!important}
-[data-edition="studio"] .su-watch-copy strong{font-size:13.5px!important;line-height:1.25!important;letter-spacing:-0.015em;font-weight:650!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-edition="studio"] .su-watch-copy small{font-size:11px!important;line-height:1.25!important;margin-top:1px!important;color:var(--su-muted)!important}
-[data-edition="studio"] .sterling-watchlist .mw-item{min-height:54px!important;padding:9px 8px!important;column-gap:8px!important;row-gap:6px!important;border-color:var(--su-edge)!important}
-[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions){justify-content:flex-end!important;gap:6px!important;padding:0!important}
-[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:28px!important;height:28px!important;padding:0 11px!important;border-radius:999px!important;font:600 11px/1 var(--su-font)!important;border:0!important;box-shadow:none!important}
-[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=buy]{background:var(--su-up-bg)!important;color:var(--su-up)!important;min-width:52px!important}
-[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=sell]{background:var(--su-down-bg)!important;color:var(--su-down)!important;min-width:52px!important}
+/* Desktop default: show full mode pill text, hide short abbreviation */
+.sterling-signal-board .sb-mode-short{display:none}
+.sterling-signal-board .sb-mode-full{display:inline}
+
+/* Modern segmented pill toggle for PCR (Default | Extended) */
+[data-edition="studio"] .pcr-workspace-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;padding:0 4px 10px!important}
+[data-edition="studio"] .pcr-version-toggle{display:inline-flex!important;align-items:center!important;gap:2px!important;padding:3px!important;border-radius:999px!important;background:var(--su-well,rgba(15,23,42,.06))!important;border:1px solid var(--su-edge,rgba(15,23,42,.08))!important}
+[data-edition="studio"] .pcr-version-toggle button{min-height:28px!important;height:28px!important;padding:0 13px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--su-muted,#64748b)!important;font:600 12px/1 var(--su-font)!important;cursor:pointer;box-shadow:none!important}
+[data-edition="studio"] .pcr-version-toggle button[aria-pressed="true"]{background:var(--su-ink,#111827)!important;color:var(--su-paper,#ffffff)!important}
+[data-edition="studio"] .pcr-workspace-header .pcr-analysis-btn{min-height:30px!important;height:30px!important;padding:0 13px!important;border-radius:999px!important;border:1px solid var(--su-edge)!important;background:var(--su-paper)!important;color:var(--su-ink)!important;font:600 12px/1 var(--su-font)!important;box-shadow:none!important}
+
+/* Strategy tabs: unmistakably highlight selected tab, fade unselected, smooth horizontal scroll */
+[data-edition="studio"] .signal-engine-tabs>[role="tablist"]{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none!important;gap:6px!important;padding:2px 2px 4px!important;-webkit-overflow-scrolling:touch}
+[data-edition="studio"] .signal-engine-tabs>[role="tablist"]::-webkit-scrollbar{display:none}
+[data-edition="studio"] .signal-engine-tabs .sb-tab{flex:0 0 auto!important;min-height:32px!important;height:32px!important;padding:0 12px!important;border-radius:999px!important;border:0!important;background:transparent!important;color:var(--su-muted,#64748b)!important;font:500 12px/1 var(--su-font)!important;opacity:0.65!important;box-shadow:none!important;border-bottom:0!important}
+[data-edition="studio"] .signal-engine-tabs .sb-tab[aria-selected="true"]{background:var(--su-ink,#111827)!important;color:var(--su-paper,#ffffff)!important;font-weight:700!important;opacity:1!important}
+[data-edition="studio"] .signal-engine-tabs .sb-tab[aria-selected="true"] .su-engine-tab-count{background:rgba(255,255,255,.2)!important;color:#ffffff!important;border-color:transparent!important}
+
+/* Zerodha Kite Watchlist style: clean 2-line quotes, zero icon squares, tabular right-aligned LTP + change/% */
+[data-edition="studio"] .su-watch-instrument{gap:0!important;min-height:36px!important;padding:0!important}
+[data-edition="studio"] .su-watch-copy{display:flex;flex-direction:column;min-width:0}
+[data-edition="studio"] .su-watch-copy strong{font-size:13.5px!important;line-height:1.25!important;letter-spacing:-0.01em;font-weight:500!important;color:var(--su-ink)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-edition="studio"] .su-watch-copy small{font-size:10.5px!important;line-height:1.25!important;margin-top:2px!important;color:var(--su-muted)!important;text-transform:uppercase;letter-spacing:0.02em}
+[data-edition="studio"] .su-watch-prices{display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:2px!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important}
+[data-edition="studio"] .su-watch-ltp{font:600 13.5px/1.25 var(--su-font)!important}
+[data-edition="studio"] .su-watch-chg{font:400 10.5px/1.25 var(--su-font)!important;color:var(--su-muted)!important}
+[data-edition="studio"] .sterling-watchlist .mw-item{min-height:54px!important;padding:10px 12px!important;column-gap:10px!important;row-gap:6px!important;border-color:var(--su-edge)!important}
+[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions){justify-content:flex-end!important;gap:6px!important;padding:2px 0 0!important}
+[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:28px!important;height:28px!important;padding:0 12px!important;border-radius:999px!important;font:600 11px/1 var(--su-font)!important;border:0!important;box-shadow:none!important}
+[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=buy]{background:var(--su-up-bg)!important;color:var(--su-up)!important;min-width:56px!important}
+[data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=sell]{background:var(--su-down-bg)!important;color:var(--su-down)!important;min-width:56px!important}
 [data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) button:not([data-kite-action]){background:var(--su-well)!important;color:var(--su-ink)!important;min-width:28px!important;padding:0 8px!important}
-[data-edition="studio"] .sterling-watchlist .watchlist-search-toolbar{min-height:42px!important;padding:6px 8px!important;gap:6px!important;border-bottom:1px solid var(--su-edge)!important}
+[data-edition="studio"] .sterling-watchlist .watchlist-search-toolbar{min-height:42px!important;padding:6px 10px!important;gap:6px!important;border-bottom:1px solid var(--su-edge)!important}
 [data-edition="studio"] .sterling-watchlist .watchlist-search-toolbar input{font-size:13px!important;min-height:32px!important;border-radius:10px!important}
 
-/* Tighter ARC header spacing & edge-to-edge white sheet inside the cream outer margin on phones. */
+/* Understated Detail link & crisp visible expand chevron */
+[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-detail{border:0!important;background:transparent!important;padding:0 5px!important;min-height:24px!important;height:24px!important;color:var(--su-secondary)!important;font-weight:600!important;font-size:10.5px!important}
+[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-ink,#111827)!important}
+
+/* Mobile-first true edge-to-edge white sheet & compact 2-line SuperTrend parent rows. */
 @media(max-width:900px){
- [data-edition="studio"].sterling-workspace-shell{padding:6px 6px calc(108px + env(safe-area-inset-bottom,0px))!important}
- .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 6px calc(108px + env(safe-area-inset-bottom,0px))!important}
+ [data-edition="studio"].sterling-workspace-shell{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
+ .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
  .stellar-app[data-edition="studio"]:has(.su-dock-shell[data-status-open="true"]) .sterling-workspace-shell,
  .stellar-app[data-studio-preview="v1"]:has(.su-dock-shell[data-status-open="true"]) .st-kite{padding-bottom:calc(154px + env(safe-area-inset-bottom,0px))!important}
- .stellar-app[data-edition="studio"] .control-page-header{margin-bottom:8px!important;gap:8px!important}
+ .stellar-app[data-edition="studio"] .control-page-header{margin-bottom:8px!important;gap:8px!important;padding-inline:4px!important}
  .stellar-app[data-edition="studio"] .control-page-header h1,
  [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading h1{font-size:22px!important;line-height:1.18!important;letter-spacing:-0.03em!important}
  .stellar-app[data-edition="studio"] .control-page-header p{margin-top:2px!important;font-size:12px!important}
- [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading:not([hidden]){margin:0 2px 8px!important;gap:10px!important}
- [data-edition="studio"].sterling-workspace-shell .kw-pane{padding:10px 8px!important;border-radius:16px!important}
- [data-edition="studio"].sterling-workspace-shell .kw-pane-header{padding:0 2px 8px!important}
+ [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading:not([hidden]){margin:0 4px 8px!important;gap:10px!important}
+ [data-edition="studio"].sterling-workspace-shell .kw-pane{padding:8px 0!important;border-radius:16px!important}
+ [data-edition="studio"].sterling-workspace-shell .kw-pane-header{padding:0 10px 6px!important}
  [data-edition="studio"].sterling-workspace-shell .kw-pane-title{font-size:18px!important;line-height:1.25!important}
- [data-edition="studio"] .signal-engine-tabs{margin-bottom:8px!important;gap:6px!important}
- [data-edition="studio"] .signal-engine-tabs .sb-tab{padding:5px 11px!important;min-height:32px!important;font-size:12px!important;border-radius:999px!important}
+ [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace,.nifty-regime-board,.gti-approx-board,.price-rules-board,.stepup-board,.pcr-signal-workspace){padding-inline:0!important;margin-inline:0!important}
+ [data-edition="studio"] .signal-engine-tabs{margin:0 6px 8px!important;gap:6px!important}
  [data-edition="studio"] .su-workspace-ticker{margin-bottom:8px!important}
- [data-edition="studio"] .pcr-workspace-header{padding:0 0 8px!important;gap:8px!important}
- [data-edition="studio"] .pcr-signal-workspace{gap:10px!important}
+ [data-edition="studio"] .pcr-workspace-header{padding:0 8px 8px!important}
+ [data-edition="studio"] .pcr-feed-toolbar{padding-inline:6px!important}
+ [data-edition="studio"] .pcr-signal-workspace{gap:8px!important}
  [data-edition="studio"] .pcr-market-columns{gap:8px!important}
- [data-edition="studio"] .pcr-day{padding:8px 6px!important;border-radius:12px!important}
+ [data-edition="studio"] .pcr-day{padding:8px 8px!important;border-radius:0!important;border-inline:0!important}
+ /* Short pills on mobile parent rows: IN · VIEW · CE */
+ .sterling-signal-board .sb-mode-full{display:none!important}
+ .sterling-signal-board .sb-mode-short{display:inline!important;font-size:9.5px!important;font-weight:700!important;letter-spacing:0.02em!important}
  /* Calm unified SuperTrend/EMA parent group header inside ARC white card */
- [data-edition="studio"] .sterling-signal-board .sb-parent{background:color-mix(in srgb,var(--su-ink,#111827) 2.5%,var(--su-paper,#fff))!important;border:1px solid var(--su-edge)!important;border-radius:12px 12px 0 0!important;padding:9px 11px!important;margin-top:8px!important;box-shadow:none!important}
- [data-edition="studio"] .sterling-signal-board .sb-parent[aria-expanded=false]{border-radius:12px!important}
+ [data-edition="studio"] .sterling-signal-board .sb-parent{background:color-mix(in srgb,var(--su-ink,#111827) 2.5%,var(--su-paper,#fff))!important;border:0!important;border-top:1px solid var(--su-edge)!important;border-bottom:1px solid var(--su-edge)!important;border-radius:0!important;padding:8px 10px!important;margin-top:6px!important;box-shadow:none!important}
  [data-edition="studio"] .sterling-signal-board .sb-parent .sb-name{font-size:13.5px!important;font-weight:700!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
- /* Ensure SignalCard chevron button is NEVER clipped by generic button padding */
- [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-secondary)!important}
- /* Unified Nifty Regime card styling across StepUp, PCR, Price Rules, GTI */
- [data-edition="studio"] :is(.stepup-qualified-card,.pcr-day,.price-rule-signal-list){border-radius:12px!important;border-color:var(--su-edge)!important;background:var(--su-paper)!important;box-shadow:none!important}
- /* Keep rows sleek & edge-to-edge inside the white card */
- [data-edition="studio"] .sterling-watchlist .mw-item{padding:9px 4px!important}
- [data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) button{min-height:28px!important;height:28px!important;padding:0 12px!important}
- [data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=buy],
- [data-edition="studio"] .sterling-watchlist :is(.mw-actions,.sr-actions) [data-kite-action=sell]{min-width:56px!important}
+ [data-edition="studio"] .sterling-signal-board .sb-parent-price{display:inline-block!important;visibility:visible!important}
+ /* Unified Nifty Regime card styling across StepUp, Price Rules, GTI */
+ [data-edition="studio"] :is(.stepup-qualified-card,.price-rule-signal-list){border-radius:12px!important;border-color:var(--su-edge)!important;background:var(--su-paper)!important;box-shadow:none!important}
+ [data-edition="studio"] .nifty-regime-board .nr-day-card{border-inline:0!important;border-radius:0!important}
+ [data-edition="studio"] .nifty-regime-board :is(.nr-toolbar,.nr-day-head){padding-inline:10px!important}
  /* Keep Apex buttons untouched at 44px */
  [data-edition="studio"] .apex-board :is(button,input:not([type=checkbox]),select){min-height:44px!important}
 }
-
-/* Global unclipped expand chevron on desktop too */
-[data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px!important;border:0!important;border-radius:999px!important;background:var(--su-well)!important;color:var(--su-secondary)!important}
 
