@@ -110,19 +110,40 @@ def test_black76_price_and_iv_solve():
     assert bad.status_code == 422
 
 
-def test_signals_feed_archive_filter_and_fallback():
+def test_signals_feed_no_silent_archive_and_opt_in_archive():
     client = _build_client()
-    resp = client.get("/api/v1/nifty-regime/signals")
+
+    # Default live endpoint NEVER silently falls back to August 2026 sample rows.
+    default_resp = client.get("/api/v1/nifty-regime/signals")
+    assert default_resp.status_code == 200
+    assert default_resp.headers.get("cache-control") == "no-store, private"
+    empty = default_resp.json()
+    assert empty["source"] != "historical_archive"
+    assert empty["total_signals"] == 0
+    assert empty["signals"] == []
+    assert empty["scan_state"] in ("disconnected", "error", "idle")
+    assert isinstance(empty["source_note"], str) and empty["source_note"]
+    assert "archive" not in empty["source_note"].lower()
+    assert empty["read_only"] is True
+    assert empty["auto_execution"] is False
+
+    # Unknown/disconnected account_id also stays honestly empty with clear reason.
+    missing = client.get("/api/v1/nifty-regime/signals", params={"account_id": "missing-acct", "force": "true"})
+    assert missing.status_code == 200
+    mb = missing.json()
+    assert mb["total_signals"] == 0
+    assert mb["scan_state"] in ("disconnected", "account_mismatch", "error", "idle")
+    assert "archive" not in (mb["source_note"] or "").lower()
+
+    # Explicit opt-in include_archive=true preserves archive browsing & filtering.
+    resp = client.get("/api/v1/nifty-regime/signals", params={"include_archive": "true"})
     assert resp.status_code == 200
-    assert resp.headers.get("cache-control") == "no-store, private"
     data = resp.json()
     assert data["source"] == "historical_archive"
-    assert data["read_only"] is True
-    assert data["auto_execution"] is False
     assert data["total_signals"] >= 4
     assert len(data["sessions"]) >= 3
     for row in data["signals"]:
-        assert row["status"] in ("ACTIVE", "TARGET_HIT", "STOP_HIT", "EOD_EXIT")
+        assert row["status"] in ("ACTIVE", "TARGET_HIT", "STOP_HIT", "EOD_EXIT", "CARRIED")
         assert row["historical"] is True
         assert row["order_eligible"] is False
         assert row["action"] == "BUY"
@@ -130,26 +151,20 @@ def test_signals_feed_archive_filter_and_fallback():
         assert row["stop_loss"] < row["entry_price"] < row["target"]
         assert abs(row["points_diff"] - round(row["current_price"] - row["entry_price"], 2)) < 0.02
 
-    # Session filter returns only that session's rows.
     first_date = data["sessions"][0]["date"]
-    filtered = client.get("/api/v1/nifty-regime/signals", params={"session_date": first_date})
+    filtered = client.get(
+        "/api/v1/nifty-regime/signals",
+        params={"include_archive": "true", "session_date": first_date},
+    )
     assert filtered.status_code == 200
     fdata = filtered.json()
     assert fdata["total_signals"] == data["sessions"][0]["count"]
     assert all(r["session_date"] == first_date for r in fdata["signals"])
 
-    # Unknown/disconnected account_id falls back gracefully to archive without failing.
-    fallback = client.get("/api/v1/nifty-regime/signals", params={"account_id": "missing-acct", "force": "true"})
-    assert fallback.status_code == 200
-    fb = fallback.json()
-    assert fb["source"] == "historical_archive"
-    assert fb["scan_state"] in ("fallback", "idle", "error")
-    assert fb["index_count"] == fb["total_signals"]
-    assert fb["stock_count"] == 0
-    assert all(r["order_eligible"] is False for r in fb["signals"])
-
-    # Scope filter works cleanly.
-    stocks_only = client.get("/api/v1/nifty-regime/signals", params={"scope": "stocks"})
+    stocks_only = client.get(
+        "/api/v1/nifty-regime/signals",
+        params={"include_archive": "true", "scope": "stocks"},
+    )
     assert stocks_only.status_code == 200
     assert stocks_only.json()["total_signals"] == 0
 

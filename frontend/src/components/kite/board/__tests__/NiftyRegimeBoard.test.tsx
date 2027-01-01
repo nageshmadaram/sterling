@@ -378,4 +378,74 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     expect(screen.queryByRole('dialog', { name: 'Original signal from 30 Dec' })).toBeNull();
     expect(document.getElementById('nr-sig-infy-d0')?.className).toContain('nr-row--highlight');
   });
+
+  it('shows clear actionable status cards for disconnected, scanning, error, and empty live states without August rows', async () => {
+    const emptyBase = {
+      ...MULTI_DAY_FEED,
+      source: 'disconnected',
+      scan_state: 'disconnected',
+      source_note: 'Connect Kite to load live option signals.',
+      total_signals: 0,
+      closed_count: 0,
+      wins: 0,
+      losses: 0,
+      net_points: 0,
+      sessions: [],
+      signals: [],
+    };
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/api/v1/kite/status') {
+        return Promise.resolve({ connected: false, account_id: null, message: 'Not connected' });
+      }
+      return Promise.resolve(emptyBase);
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <NiftyRegimeBoard />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Kite not connected')).toBeTruthy();
+    expect(screen.getByText('Connect Kite to load live option signals.')).toBeTruthy();
+    expect(screen.queryByText(/Aug 2026/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    cleanup();
+
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/api/v1/kite/status') {
+        return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
+      }
+      return Promise.resolve({
+        ...emptyBase,
+        source: 'error',
+        scan_state: 'error',
+        source_note: 'Kite session expired — sign in again and tap Retry.',
+      });
+    });
+    renderBoard();
+    expect(await screen.findByText('Could not scan Kite')).toBeTruthy();
+    expect(screen.getByText('Kite session expired — sign in again and tap Retry.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry scan' })).toBeTruthy();
+    cleanup();
+
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/api/v1/kite/status') {
+        return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
+      }
+      return Promise.resolve({
+        ...emptyBase,
+        source: 'ready',
+        scan_state: 'ready',
+        scanned_count: 18,
+        universe_count: 18,
+        source_note: 'Scanned 18 indices & F&O stocks (last 14 days). Market is closed — next scan at 09:45 IST.',
+      });
+    });
+    void rerender;
+    renderBoard();
+    expect(await screen.findByText('No live signals yet')).toBeTruthy();
+    expect(screen.getByText(/Scanned 18 indices & F&O stocks/)).toBeTruthy();
+    expect(screen.queryByText(/Aug 2026/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scan again' })).toBeTruthy();
+  });
 });

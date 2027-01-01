@@ -538,3 +538,25 @@ def test_read_shared_spot_15m_reuses_fresh_ohlcv_store(monkeypatch):
     stale_rows = [{**r, "time": int(stale_base.timestamp()) + i * 900} for i, r in enumerate(fresh_rows)]
     monkeypatch.setattr(ohlcv_store, "get_candles", lambda *a, **kw: stale_rows)
     assert _read_shared_spot_15m("NIFTY 50", now, 14) is None
+
+
+def test_describe_error_and_include_archive_false():
+    from app.engines.nifty_regime.universal_scanner import _describe_error
+
+    assert "session expired" in _describe_error(RuntimeError("401 Token expired")).lower()
+    assert "rate limit" in _describe_error(RuntimeError("429 Too Many Requests")).lower()
+    assert "timed out" in _describe_error(RuntimeError("Request timed out")).lower()
+    assert "archive" not in _describe_error(RuntimeError("boom")).lower()
+
+    empty_live = build_signals_feed(
+        live_signals=None,
+        source_label="disconnected",
+        source_note="Connect Kite to load live option signals.",
+        scan_state="disconnected",
+        include_archive=False,
+    )
+    assert empty_live["total_signals"] == 0
+    assert empty_live["signals"] == []
+    assert empty_live["scan_state"] == "disconnected"
+    assert empty_live["source_note"] == "Connect Kite to load live option signals."
+
