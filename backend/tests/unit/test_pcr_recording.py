@@ -370,3 +370,31 @@ def test_stream_persist_transaction_guard_refuses_write():
         archive.persist("u","a",cid,frames,guard=deny)
     assert archive.read_capture("u","a",cid)==[]
     assert tap.binding("u","a").pending is frames
+
+
+def test_pcr_active_feed_filters_stale_or_non_full_ticks():
+    def tick(token,mode,lag):
+        return dict(instrument_token=token,mode=mode,tradable=True,exchange_timestamp=T//1000-lag)
+    manager._tickers["u"].snapshot=lambda:[tick(123,"full",0),tick(456,"quote",0),tick(124,"full",5)]
+    assert manager.pcr_full_tokens("u","a",T)=={123}
+    assert not manager.pcr_full_tokens("u","b",T)
+
+
+@pytest.mark.asyncio
+async def test_scheduled_scalp_waits_for_cash_then_freezes_first_three_options(monkeypatch):
+    import json
+    from app.services import pcr_transient_scalp as scalp
+    g=dict(owner="u",account="a",evidence_id="test",valid_until_ms=T+60000,
+           extended_allowed=True,transient_allowed=True)
+    monkeypatch.setenv(scalp.GRANT_ENV,json.dumps([g]))
+    monkeypatch.setattr(scalp,"now_ms",lambda:T+5000)
+    async def receive(delay):
+        tap.push("u","a",[dict(instrument_token=123,mode="full",tradable=True,
+            exchange_timestamp=T//1000,last_price=10)],received_ms=time.monotonic_ns()//1000000,unix_ms=T)
+        push((10,10.5,11.5,11.5,13.5))
+    monkeypatch.setattr(scalp.asyncio,"sleep",receive)
+    result=await scalp.capture("u","a",C,456,100,rules=R,duration_ms=12000,
+        session_allowed=lambda *a:True,grant=g,decision_only=True)
+    assert result["status"]=="candidate" and result["option_observations"]==3
+    assert result["signal"]["callback_ms"]==T+2100 and result["replay"] is None
+    assert not tap._taps

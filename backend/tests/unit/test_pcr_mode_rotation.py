@@ -79,6 +79,8 @@ def test_scalp_uses_only_connected_tokens_and_saves_no_depth(monkeypatch,enrolle
     monkeypatch.setattr(scalp.ticker,'status',lambda _:info)
     assert not r.choose('u','a',['NFO'],clock(13,0),None)
     info['subscribed'].append(1)
+    assert not r.choose('u','a',['NFO'],clock(13,0),None)
+    monkeypatch.setattr(scalp.ticker,'pcr_full_tokens',lambda *_:{1,2})
     assert r.choose('u','a',['NFO'],clock(13,0),None)[1]=='Scalp'
     monkeypatch.setattr(scalp,'permission',lambda *_:enrolled)
     result=dict(contract=dict(account='a',underlying='XYZ',symbol='XYZCE',token=2,expiry='2027-01-12',side='call'),

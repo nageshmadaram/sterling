@@ -148,6 +148,7 @@ class Rotation:
             from app.services.exchanges.kite import ticker_manager
             info=ticker_manager.status(owner)
             tokens=set(info["subscribed"]) if info.get("connected") and info.get("account_id")==account else set()
+            tokens &= ticker_manager.pcr_full_tokens(owner,account,now)
             eligible=[c for c in self.contracts if c[3] in tokens and c[4] in tokens]
             if eligible:
                 choices.append((("Scalp",),"Scalp",eligible))
@@ -182,10 +183,21 @@ class Rotation:
             self.states[mode] = "stopped"
             raise
         except Exception as exc:
-            self.states[mode] = "incomplete"
-            log.warning("Extended PCR %s incomplete (%s)", mode, type(exc).__name__)
+            state = "incomplete"
+            if mode=="Scalp":
+                if isinstance(exc,StreamGap):
+                    state="ticks"
+                else:
+                    state={403:"permission",409:"changed",422:"unavailable",503:"timeout"}.get(
+                        getattr(exc,"status_code",None),state)
+            self.states[mode] = state
+            log.warning("Extended PCR %s incomplete (%s) stage=%s", mode, type(exc).__name__,state)
         finally:
             self.current = None
+
+
+class StreamGap(store.ResearchError):
+    """No complete decision window on the subscribed pair."""
 
 
 def save_scalp(owner,account,contract,result,guard,permission):

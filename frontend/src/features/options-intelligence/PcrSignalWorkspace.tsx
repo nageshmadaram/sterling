@@ -16,7 +16,9 @@ import './pcrSignalWorkspace.css';
 
 const base='/api/v1/kite/research-workspace/pcr';
 type ApprovedScope={mode:string;exchange:'NFO'|'BFO'};
-const modeText:Record<string,string>={queued:'Queued',paused:'Paused for today',window:'Outside eligible session',calendar:'Next session unverified',evidence:'Waiting for reviewed events and index membership',feed:'Waiting for subscribed stock and option ticks',pending:'Waiting for market scan',scanning:'Scanning',candidate:'Signal saved',wait:'No qualifying signal',incomplete:'Incomplete scan',stopped:'Stopped'};
+const modeText:Record<string,string>={queued:'Queued',paused:'Paused for today',window:'Outside eligible session',calendar:'Next session unverified',evidence:'Waiting for reviewed events and index membership',feed:'Waiting for fresh full-mode stock and option ticks',
+ ticks:'Waiting for three aligned option ticks',permission:'Check stream permission',
+ changed:'Account or contract changed',unavailable:'Stream or contract unavailable',timeout:'Stream timed out',pending:'Waiting for market scan',scanning:'Scanning',candidate:'Signal saved',wait:'No qualifying signal',incomplete:'Incomplete scan',stopped:'Stopped'};
 type Status={background_modes?:string[];mode_states?:Record<string,string>;schedule_revision?:number;active_mode?:string|null;account_id:string;market:'open'|'closed'|'unknown';connected:boolean;scanner_configured:boolean;board_configured?:boolean;board_auto?:boolean;board_history?:boolean;board_open?:('NFO'|'BFO')[];approved_scopes?:ApprovedScope[];approved_rolling_sweeps?:number;scalp_configured?:boolean;scalp_repeat_configured?:boolean;universe_history_configured?:boolean;automatic_history_configured?:boolean;live_entry_authorized:false};
 const approvedModes=['continuation','context_continuation','breakout','reversal','directional','dual','hero_zero','btst'];
 export function validApprovedScopes(scopes:unknown):scopes is ApprovedScope[]{
