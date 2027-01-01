@@ -198,7 +198,7 @@ export function GtiApproxBoard() {
               No qualifying index signals on this session.
             </p>
           ) : (
-            <div style={{ border: '1px solid var(--k-border, rgba(15,23,42,.1))', borderRadius: 12, overflow: 'hidden', background: 'var(--k-bg, #fff)' }}>
+            <div className="gti-signal-list" style={{ borderTop: '1px solid var(--k-border, rgba(15,23,42,.1))', borderBottom: '1px solid var(--k-border, rgba(15,23,42,.1))', background: 'var(--k-bg, #fff)' }}>
               {s.signals.map((x, idx) => {
                 const isCe = x.side === 'CE';
                 return (

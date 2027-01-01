@@ -367,7 +367,7 @@ export function KiteTab() {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr' || nav === 'options-intelligence') {
-      content = <section aria-label="PCR workspace">
+      content = <section aria-label="PCR workspace" className="pcr-workspace">
         {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><header className="pcr-workspace-header"><PcrVersionToggle/></header><PcrPane key="default-pcr" /></>}
       </section>;
     }
