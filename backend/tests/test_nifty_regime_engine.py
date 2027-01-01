@@ -323,3 +323,218 @@ def test_universal_scanner_universe_and_scope_filter():
     assert build_signals_feed(live_signals=mixed, scope="stocks")["signals"][0]["underlying"] == "RELIANCE"
 
 
+def test_expand_carry_forward_gap_expiry_and_deduped_stats():
+    from app.engines.nifty_regime import expand_carry_forward_signals
+
+    origin = {
+        "id": "kite-INFY-2026-12-30-1015-INFY27JAN1880PE",
+        "session_date": "2026-12-30",
+        "signal_time": "10:15 IST",
+        "symbol": "INFY27JAN1880PE",
+        "display_contract": "INFY 1880 PE",
+        "underlying": "INFY",
+        "asset_class": "stock",
+        "strike": 1880.0,
+        "side": "PE",
+        "action": "BUY",
+        "expiry": "2027-01-01",
+        "lot_size": 400,
+        "entry_price": 32.4,
+        "current_price": 36.0,
+        "points_diff": 3.6,
+        "points_pct": 11.11,
+        "pnl_per_lot_inr": 1440.0,
+        "stop_loss": 25.92,
+        "target": 45.36,
+        "exit_price": 36.0,
+        "exit_time": "15:15 IST",
+        "status": "EOD_EXIT",
+        "spot_at_entry": 1882.0,
+        "spot_current": 1874.0,
+        "reason": "Closed < OR low",
+        "historical": True,
+        "order_eligible": False,
+    }
+    bars_by_day = {
+        # Day 1 stays inside SL/TGT -> CARRIED
+        "2026-12-31": [
+            {"date": "2026-12-31", "hhmm": "09:15", "open": 36.5, "high": 40.0, "low": 34.0, "close": 38.4},
+            {"date": "2026-12-31", "hhmm": "15:15", "open": 38.4, "high": 41.0, "low": 37.0, "close": 40.0},
+        ],
+        # Day 2 hits target -> TARGET_HIT
+        "2027-01-01": [
+            {"date": "2027-01-01", "hhmm": "09:15", "open": 41.0, "high": 46.0, "low": 40.5, "close": 44.0},
+        ],
+        # After expiry -> must NOT carry past expiry
+        "2027-01-02": [
+            {"date": "2027-01-02", "hhmm": "09:15", "open": 50.0, "high": 55.0, "low": 49.0, "close": 52.0},
+        ],
+    }
+    chain = expand_carry_forward_signals(
+        dict(origin),
+        bars_by_day,
+        spot_by_day={"2026-12-31": 1865.0, "2027-01-01": 1852.0},
+    )
+    assert len(chain) == 3
+    d0, d1, d2 = chain
+    assert d0["status"] == "EOD_EXIT"
+    assert d0["carried_to_date"] == "2026-12-31"
+    assert d0["carried_to_id"] == d1["id"]
+
+    assert d1["carried_forward"] is True
+    assert d1["status"] == "CARRIED"
+    assert d1["days_held"] == 2
+    assert d1["origin_id"] == d0["id"]
+    assert d1["origin_date"] == "2026-12-30"
+    assert d1["origin_time"] == "10:15 IST"
+    assert d1["origin_entry_price"] == 32.4
+    assert d1["origin_price_eod"] == 36.0
+    assert d1["points_diff"] == pytest.approx(7.6, abs=0.01)
+    assert d1["carried_to_date"] == "2027-01-01"
+    assert d1["order_eligible"] is False
+
+    assert d2["status"] == "TARGET_HIT"
+    assert d2["days_held"] == 3
+    assert d2["exit_price"] == 45.36
+    assert d2["carried_to_date"] is None
+
+    # Stats count each trade exactly once using terminal row (no triple-counting).
+    feed = build_signals_feed(live_signals=chain, source_label="live_kite")
+    assert feed["total_signals"] == 3
+    assert feed["carried_count"] == 2
+    assert feed["closed_count"] == 1
+    assert feed["wins"] == 1
+    assert feed["losses"] == 0
+    assert feed["net_points"] == pytest.approx(d2["points_diff"], abs=0.01)
+
+    # Gap-down below SL fills conservatively at open price.
+    gap_chain = expand_carry_forward_signals(
+        dict(origin),
+        {"2026-12-31": [{"date": "2026-12-31", "hhmm": "09:15", "open": 22.0, "high": 28.0, "low": 21.0, "close": 24.0}]},
+    )
+    assert len(gap_chain) == 2
+    assert gap_chain[1]["status"] == "STOP_HIT"
+    assert gap_chain[1]["exit_price"] == 22.0
+    assert gap_chain[1]["points_diff"] == pytest.approx(-10.4, abs=0.01)
+
+
+def test_signal_store_persistence_isolation_and_cold_load(tmp_path, monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+
+    from app.engines.nifty_regime import signal_store
+    from app.engines.nifty_regime.universal_scanner import ensure_background_scan, reset_scan_cache
+
+    monkeypatch.setenv("STERLING_STATE_ROOT", str(tmp_path))
+    reset_scan_cache()
+
+    s_a = signal_store.scope_key("user-a", "acct-1")
+    s_b = signal_store.scope_key("user-b", "acct-2")
+
+    open_origin = {
+        "id": "kite-INFY-2026-12-30-1015-INFY27JAN1880PE",
+        "session_date": "2026-12-30",
+        "signal_time": "10:15 IST",
+        "symbol": "INFY27JAN1880PE",
+        "option_token": 999001,
+        "underlying": "INFY",
+        "expiry": "2027-01-28",
+        "status": "EOD_EXIT",
+        "entry_price": 32.4,
+        "current_price": 36.0,
+        "points_diff": 3.6,
+    }
+    settled_origin = {
+        "id": "kite-NIFTY-2026-12-29-1000-NIFTY2710525100CE",
+        "session_date": "2026-12-29",
+        "signal_time": "10:00 IST",
+        "symbol": "NIFTY2710525100CE",
+        "option_token": 999002,
+        "underlying": "NIFTY",
+        "expiry": "2027-01-05",
+        "status": "TARGET_HIT",
+        "entry_price": 150.0,
+        "current_price": 210.0,
+        "points_diff": 60.0,
+    }
+    old_pruned = {
+        **settled_origin,
+        "id": "kite-NIFTY-2026-06-01-1000-OLD",
+        "session_date": "2026-06-01",
+    }
+
+    written = signal_store.upsert_signals(
+        s_a,
+        [open_origin, settled_origin, old_pruned],
+        retention_days=90,
+        today_iso="2026-12-31",
+        universe_count=18,
+        total_fno_underlyings=200,
+        spot_coverage={"INFY": "2026-12-30", "NIFTY": "2026-12-29"},
+    )
+    assert written == 3
+
+    loaded_a, meta_a = signal_store.load_signals(s_a, reference_date="2026-12-31")
+    assert {r["id"] for r in loaded_a} == {open_origin["id"], settled_origin["id"]}
+    assert meta_a is not None and meta_a["universe_count"] == 18
+
+    # Strict tenant isolation: user-b sees zero rows from user-a.
+    loaded_b, _ = signal_store.load_signals(s_b, reference_date="2026-12-31")
+    assert loaded_b == []
+
+    # Open vs settled tracking for incremental sweeps.
+    assert [r["id"] for r in signal_store.load_open_origins(s_a, "2026-12-31")] == [open_origin["id"]]
+    assert signal_store.load_settled_origin_ids(s_a) == {settled_origin["id"]}
+    assert signal_store.load_spot_coverage(s_a) == {"INFY": "2026-12-30", "NIFTY": "2026-12-29"}
+
+    # Simulate cold restart: empty in-memory cache + scheduler lane unavailable.
+    from app.services.exchanges.kite import accounts as kite_accounts
+    from app.services.scan_scheduler import scheduler as scan_scheduler
+
+    monkeypatch.setattr(
+        kite_accounts,
+        "get_active",
+        lambda uid: SimpleNamespace(id="acct-1", is_paper=False, connected=True, generation=1) if uid == "user-a" else None,
+    )
+    monkeypatch.setattr(scan_scheduler, "ensure", lambda *a, **kw: None)
+
+    rows, meta = ensure_background_scan("user-a", "acct-1", datetime(2026, 12, 31, 16, 0, tzinfo=ZoneInfo("Asia/Kolkata")))
+    assert rows is not None and len(rows) == 2
+    assert meta["scan_state"] == "ready"
+    assert meta["universe_count"] == 18
+    reset_scan_cache()
+    signal_store.clear_scope()
+
+
+def test_read_shared_spot_15m_reuses_fresh_ohlcv_store(monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.engines.nifty_regime.universal_scanner import _read_shared_spot_15m
+    from app.services import ohlcv_store
+
+    ist = ZoneInfo("Asia/Kolkata")
+    now = datetime(2026, 12, 31, 16, 0, tzinfo=ist)
+    base = datetime(2026, 12, 31, 9, 15, tzinfo=ist)
+    fresh_rows = [
+        {
+            "time": int(base.timestamp()) + i * 900,
+            "open": 25000.0 + i,
+            "high": 25020.0 + i,
+            "low": 24990.0 + i,
+            "close": 25010.0 + i,
+            "volume": 100.0,
+        }
+        for i in range(25)
+    ]
+    monkeypatch.setattr(ohlcv_store, "get_candles", lambda *a, **kw: fresh_rows)
+    parsed = _read_shared_spot_15m("NIFTY 50", now, 14)
+    assert parsed is not None and len(parsed) == 25
+    assert parsed[0]["hhmm"] == "09:15" and parsed[0]["date"] == "2026-12-31"
+
+    # Stale store returns None so scanner falls back cleanly to Kite.
+    stale_base = datetime(2026, 12, 20, 9, 15, tzinfo=ist)
+    stale_rows = [{**r, "time": int(stale_base.timestamp()) + i * 900} for i, r in enumerate(fresh_rows)]
+    monkeypatch.setattr(ohlcv_store, "get_candles", lambda *a, **kw: stale_rows)
+    assert _read_shared_spot_15m("NIFTY 50", now, 14) is None

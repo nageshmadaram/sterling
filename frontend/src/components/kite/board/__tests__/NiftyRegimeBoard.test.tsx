@@ -280,4 +280,102 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
       initialTgtPct: 40.0,
     });
   });
+
+  it('shows C/F origin pill on carried-forward rows, opens original signal modal, jumps to origin, and avoids double-counting stats', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/api/v1/kite/status') {
+        return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
+      }
+      if (url.startsWith('/api/v1/nifty-regime/signals')) {
+        return Promise.resolve({
+          ...MULTI_DAY_FEED,
+          source: 'live_kite',
+          scan_state: 'ready',
+          scanned_count: 18,
+          universe_count: 18,
+          index_count: 0,
+          stock_count: 2,
+          carried_count: 1,
+          signals: [
+            makeRow({
+              id: 'infy-d0-cf-2026-12-31',
+              session_date: '2026-12-31',
+              signal_time: '09:15 IST',
+              display_contract: 'INFY 1880 PE',
+              symbol: 'INFY27JAN1880PE',
+              underlying: 'INFY',
+              asset_class: 'stock',
+              side: 'PE',
+              lot_size: 400,
+              entry_price: 32.4,
+              current_price: 40.0,
+              points_diff: 7.6,
+              pnl_per_lot_inr: 3040,
+              stop_loss: 25.92,
+              target: 45.36,
+              exit_price: null,
+              exit_time: null,
+              status: 'CARRIED',
+              carried_forward: true,
+              days_held: 2,
+              origin_id: 'infy-d0',
+              origin_date: '2026-12-30',
+              origin_time: '10:15 IST',
+              origin_entry_price: 32.4,
+              origin_price_eod: 36.0,
+              origin_status: 'EOD_EXIT',
+              origin_spot: 1882,
+              origin_reason: 'Closed < OR low (1884) with EMA9<EMA21',
+              carried_to_date: null,
+              carried_to_id: null,
+            }),
+            makeRow({
+              id: 'infy-d0',
+              session_date: '2026-12-30',
+              signal_time: '10:15 IST',
+              display_contract: 'INFY 1880 PE',
+              symbol: 'INFY27JAN1880PE',
+              underlying: 'INFY',
+              asset_class: 'stock',
+              side: 'PE',
+              lot_size: 400,
+              entry_price: 32.4,
+              current_price: 36.0,
+              points_diff: 3.6,
+              pnl_per_lot_inr: 1440,
+              stop_loss: 25.92,
+              target: 45.36,
+              exit_price: 36.0,
+              exit_time: '15:15 IST',
+              status: 'EOD_EXIT',
+              carried_to_date: '2026-12-31',
+              carried_to_id: 'infy-d0-cf-2026-12-31',
+            }),
+          ],
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    renderBoard();
+    expect(await screen.findByText('C/F')).toBeTruthy();
+    // Footer stats count trade ONCE using latest carried-forward value (+7.60, not +11.20).
+    expect(screen.getByText(/1W 0L · \+7\.60 pts · 1 C\/F/)).toBeTruthy();
+    // Forward cue visible on Day 0 row too.
+    expect(screen.getByRole('button', { name: 'Jump to carried-forward signal on 31 Dec' })).toBeTruthy();
+
+    // Open original signal modal from carried-forward row pill.
+    fireEvent.click(screen.getByRole('button', { name: 'View original signal from 30 Dec' }));
+    const modal = screen.getByRole('dialog', { name: 'Original signal from 30 Dec' });
+    expect(within(modal).getByText('30 Dec 2026')).toBeTruthy();
+    expect(within(modal).getByText('10:15 IST')).toBeTruthy();
+    expect(within(modal).getByText('₹32.40')).toBeTruthy();
+    expect(within(modal).getByText('₹36.00 (+3.60)')).toBeTruthy();
+    expect(within(modal).getByText('Closed < OR low (1884) with EMA9<EMA21')).toBeTruthy();
+
+    // Jump straight to original signal row & open its drawer.
+    fireEvent.click(within(modal).getByRole('button', { name: 'Jump to 30 Dec' }));
+    expect(screen.queryByRole('dialog', { name: 'Original signal from 30 Dec' })).toBeNull();
+    expect(document.getElementById('nr-sig-infy-d0')?.className).toContain('nr-row--highlight');
+  });
 });

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Literal, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
+from app.engines.nifty_regime import signal_store
 from app.engines.nifty_regime.signals_feed import (
     ENTRY_END_HHMM,
     ENTRY_START_HHMM,
@@ -35,6 +36,7 @@ from app.engines.nifty_regime.signals_feed import (
     TGT_PCT,
     _evaluate_trade_lifecycle,
     _r2,
+    expand_carry_forward_signals,
 )
 from app.services.strategy_universe import expiry_of, family_name, positive, token_of
 
@@ -107,7 +109,7 @@ PRIORITY_FNO_STOCKS: tuple[str, ...] = _load_high_liquidity_stocks()
 SCAN_LOOKBACK_DAYS = 14
 SCAN_INTERVAL_S = 180.0
 SCAN_LEASE_S = 240.0
-MAX_OPT_FETCHES_PER_UNDERLYING = 4
+MAX_OPT_FETCHES_PER_UNDERLYING = 6
 
 # Transient partial snapshots keyed strictly by (user_id, account_id) while a lane sweeps.
 _PARTIAL_SNAPSHOTS: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -370,17 +372,99 @@ async def _load_shared_nfo_master(client: Any) -> list[dict[str, Any]]:
     return await client.get_pcr_instrument_master("NFO")
 
 
+def _group_bars_by_day(bars: Sequence[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for b in bars:
+        grouped.setdefault(b["date"], []).append(b)
+    return grouped
+
+
+def _last_completed_weekday_iso(now: datetime) -> str:
+    d = now.date()
+    if now.weekday() >= 5 or now.time() < time(15, 30):
+        d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.isoformat()
+
+
+def _read_shared_spot_15m(
+    spot_symbol: str,
+    now: datetime,
+    lookback_days: int,
+) -> list[dict[str, Any]] | None:
+    """Read fresh 15m spot bars from Sterling's shared ``ohlcv_store`` (zero API cost).
+
+    Strictly read-only; returns ``None`` whenever the store is missing, thin,
+    or stale so the caller falls back seamlessly to ``scanner_reads.history``.
+    """
+    try:
+        from app.services import ohlcv_store
+
+        since_epoch = int((now - timedelta(days=max(lookback_days, 1))).timestamp())
+        rows = ohlcv_store.get_candles(spot_symbol, "15m", limit=1500, since=since_epoch)
+        if not rows or len(rows) < 25:
+            return None
+
+        parsed: list[dict[str, Any]] = []
+        for r in rows:
+            ts = datetime.fromtimestamp(int(r["time"]), tz=IST)
+            if not (time(9, 15) <= ts.time() <= time(15, 29)):
+                continue
+            parsed.append(
+                {
+                    "date": ts.date().isoformat(),
+                    "hhmm": ts.strftime("%H:%M"),
+                    "open": float(r["open"]),
+                    "high": float(r["high"]),
+                    "low": float(r["low"]),
+                    "close": float(r["close"]),
+                }
+            )
+        if len(parsed) < 25:
+            return None
+
+        latest_ts = datetime.fromtimestamp(int(rows[-1]["time"]), tz=IST)
+        if is_market_open_ist(now):
+            if latest_ts.date() != now.date() or (now - latest_ts) > timedelta(minutes=16):
+                return None
+        else:
+            if parsed[-1]["date"] < _last_completed_weekday_iso(now):
+                return None
+        return parsed
+    except Exception as exc:  # noqa: BLE001
+        log.debug("universal_scanner shared ohlcv_store read skipped for %s: %s", spot_symbol, exc)
+        return None
+
+
+def _sort_signals(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        rows,
+        key=lambda s: (s["session_date"], s["signal_time"], s.get("underlying", "")),
+        reverse=True,
+    )
+
+
 async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, Any]:
     """One paced background sweep executed on Sterling's shared ``ScanScheduler``.
 
-    Marks ``BACKGROUND_CALLS=True`` so Kite's global GCRA rate limiter yields
-    priority cleanly to live orders and interactive UI requests.
+    Architecture:
+    - Marks ``BACKGROUND_CALLS=True`` so Kite's global GCRA limiter yields priority
+      to live orders and interactive UI reads.
+    - Reads fresh 15m spot bars from Sterling's shared ``ohlcv_store`` when available
+      (zero broker requests), falling back to coalesced ``scanner_reads.history``.
+    - Reuses durable multi-week history from ``signal_store`` so already-settled
+      historical signals are never re-fetched on restart.
+    - Expands every unresolved ``EOD_EXIT`` signal day-by-day via
+      ``expand_carry_forward_signals`` (including older persisted open origins even
+      after spot drifts away from the Day 0 strike).
     """
     from app.services import scanner_reads
     from app.services.exchanges.kite import accounts
     from app.services.exchanges.kite.client import BACKGROUND_CALLS
 
     state_key = (str(user_id), str(account_id))
+    scope_id = signal_store.scope_key(user_id, account_id)
     bg_token = BACKGROUND_CALLS.set(True)
     _ACTIVE_SWEEPS.add(state_key)
     try:
@@ -396,6 +480,19 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
         start_ts = f"{start_day} 09:15:00"
         end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
 
+        # Seed from persistent multi-week SQLite history (cross-restart continuity).
+        persisted_rows, _ = signal_store.load_signals(scope_id, reference_date=today_iso)
+        by_id: dict[str, dict[str, Any]] = {str(r["id"]): r for r in persisted_rows if r.get("id")}
+        settled_origins = signal_store.load_settled_origin_ids(scope_id)
+        open_origins = signal_store.load_open_origins(scope_id, today_iso)
+        open_by_underlying: dict[str, list[dict[str, Any]]] = {}
+        for origin in open_origins:
+            u = str(origin.get("underlying") or "").upper()
+            if u:
+                open_by_underlying.setdefault(u, []).append(origin)
+        spot_cov = signal_store.load_spot_coverage(scope_id)
+        dirty_rows: list[dict[str, Any]] = []
+
         client = await accounts.acquire_client(acct)
         master = await _load_shared_nfo_master(client)
         universe, total_fno = build_universe_from_master(master, today_iso, include_stocks=True)
@@ -404,21 +501,56 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
         if not universe:
             raise ValueError("No active F&O options in NFO master")
 
-        collected: list[dict[str, Any]] = []
         for spec, nearest_expiry, chain_map in universe:
             if not lane.active():
                 break
             try:
-                spot_token = await client.resolve_token(spec.spot_symbol, "NSE")
-                if not spot_token:
-                    lane.progress += 1
-                    continue
-                # Shared coalesced read + global KiteClient GCRA rate limiter (no custom sleep loop).
-                spot_payload = await scanner_reads.history(client, int(spot_token), "15minute", start_ts, end_ts)
-                spot_bars = parse_15m_candles(spot_payload)
+                spot_bars = _read_shared_spot_15m(spec.spot_symbol, now, SCAN_LOOKBACK_DAYS)
+                if spot_bars is None:
+                    spot_token = await client.resolve_token(spec.spot_symbol, "NSE")
+                    if not spot_token:
+                        lane.progress += 1
+                        continue
+                    spot_payload = await scanner_reads.history(client, int(spot_token), "15minute", start_ts, end_ts)
+                    spot_bars = parse_15m_candles(spot_payload)
+
+                spot_by_day: dict[str, float] = {}
+                for sb in spot_bars:
+                    spot_by_day[sb["date"]] = sb["close"]
+                if spot_by_day:
+                    spot_cov[spec.option_name] = max(spot_by_day.keys())
+
                 setups = scan_spot_bars_for_setups(spot_bars, today_iso)
                 opt_cache: dict[int, list[dict[str, Any]]] = {}
+                opt_by_day_cache: dict[int, dict[str, list[dict[str, Any]]]] = {}
                 opt_fetches = 0
+                symbol_to_token = {
+                    str(meta.get("tradingsymbol")): token_of(meta)
+                    for meta in chain_map.values()
+                    if meta.get("tradingsymbol") and token_of(meta)
+                }
+
+                async def _get_opt_by_day(tok_val: int, from_ts: str = start_ts) -> dict[str, list[dict[str, Any]]]:
+                    nonlocal opt_fetches
+                    if tok_val in opt_by_day_cache:
+                        return opt_by_day_cache[tok_val]
+                    if opt_fetches >= MAX_OPT_FETCHES_PER_UNDERLYING:
+                        return {}
+                    opt_fetches += 1
+                    try:
+                        opt_payload = await scanner_reads.history(client, tok_val, "15minute", from_ts, end_ts)
+                        bars = parse_15m_candles(opt_payload)
+                        opt_cache[tok_val] = bars
+                        grouped = _group_bars_by_day(bars)
+                        opt_by_day_cache[tok_val] = grouped
+                        return grouped
+                    except Exception as exc:  # noqa: BLE001
+                        log.debug("universal_scanner option history skipped for %s: %s", tok_val, exc)
+                        opt_cache[tok_val] = []
+                        opt_by_day_cache[tok_val] = {}
+                        return {}
+
+                refreshed_origin_ids: set[str] = set()
 
                 for setup in setups:
                     row_meta = pick_nearest_option_row(chain_map, setup["spot_close"], setup["side"])
@@ -427,18 +559,20 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                     tok = token_of(row_meta)
                     if not tok:
                         continue
-                    if tok not in opt_cache:
-                        if opt_fetches >= MAX_OPT_FETCHES_PER_UNDERLYING:
-                            continue
-                        opt_fetches += 1
-                        try:
-                            opt_payload = await scanner_reads.history(client, tok, "15minute", start_ts, end_ts)
-                            opt_cache[tok] = parse_15m_candles(opt_payload)
-                        except Exception as exc:  # noqa: BLE001
-                            log.debug("universal_scanner option history skipped for %s: %s", tok, exc)
-                            opt_cache[tok] = []
+                    origin_id = f"kite-{spec.option_name}-{setup['day']}-{setup['hhmm'].replace(':', '')}-{row_meta['tradingsymbol']}"
+                    # Incremental skip: already-settled past signals need zero broker calls.
+                    if origin_id in settled_origins and setup["day"] < today_iso:
+                        continue
+                    existing_origin = by_id.get(origin_id)
+                    if (
+                        existing_origin is not None
+                        and setup["day"] < today_iso
+                        and existing_origin.get("status") not in ("EOD_EXIT", "ACTIVE")
+                    ):
+                        continue
 
-                    day_opt = [ob for ob in opt_cache[tok] if ob["date"] == setup["day"]]
+                    opt_by_day = await _get_opt_by_day(tok)
+                    day_opt = opt_by_day.get(setup["day"], [])
                     entry_bar = next((ob for ob in day_opt if ob["hhmm"] == setup["hhmm"]), None)
                     if not entry_bar or entry_bar["close"] <= 2.0:
                         continue
@@ -461,61 +595,97 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                     pts_diff = _r2(cur_px - entry_px)
                     pts_pct = _r2((pts_diff / entry_px) * 100.0)
 
-                    collected.append(
-                        {
-                            "id": f"kite-{spec.option_name}-{setup['day']}-{setup['hhmm'].replace(':', '')}-{row_meta['tradingsymbol']}",
-                            "session_date": setup["day"],
-                            "signal_time": f"{setup['hhmm']} IST",
-                            "symbol": str(row_meta["tradingsymbol"]),
-                            "display_contract": f"{spec.display_name} {strike_str} {setup['side']}",
-                            "underlying": spec.display_name,
-                            "asset_class": spec.asset_class,
-                            "strike": strike,
-                            "side": setup["side"],
-                            "action": "BUY",
-                            "expiry": nearest_expiry,
-                            "lot_size": lot_size,
-                            "entry_price": entry_px,
-                            "current_price": cur_px,
-                            "points_diff": pts_diff,
-                            "points_pct": pts_pct,
-                            "pnl_per_lot_inr": _r2(pts_diff * lot_size),
-                            "stop_loss": sl_px,
-                            "target": tgt_px,
-                            "exit_price": life["exit_price"],
-                            "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
-                            "status": life["status"],
-                            "spot_at_entry": _r2(setup["spot_close"]),
-                            "spot_current": _r2(setup["eod_spot"]),
-                            "feasibility_score": min(
-                                92,
-                                max(62, int(round(68 + (setup["bar_range"] / max(setup["or_range"], 1.0)) * 22))),
-                            ),
-                            "setup_name": setup["setup_name"],
-                            "pdf_concepts": setup["concepts"],
-                            "reason": setup["reason"],
-                            "data_source": "live_kite",
-                            "historical": not (setup["is_today"] and life["status"] == "ACTIVE"),
-                            "order_eligible": bool(setup["is_today"] and market_open and life["status"] == "ACTIVE"),
-                        }
+                    origin_sig = {
+                        "id": origin_id,
+                        "session_date": setup["day"],
+                        "signal_time": f"{setup['hhmm']} IST",
+                        "symbol": str(row_meta["tradingsymbol"]),
+                        "option_token": int(tok),
+                        "display_contract": f"{spec.display_name} {strike_str} {setup['side']}",
+                        "underlying": spec.display_name,
+                        "asset_class": spec.asset_class,
+                        "strike": strike,
+                        "side": setup["side"],
+                        "action": "BUY",
+                        "expiry": nearest_expiry,
+                        "lot_size": lot_size,
+                        "entry_price": entry_px,
+                        "current_price": cur_px,
+                        "points_diff": pts_diff,
+                        "points_pct": pts_pct,
+                        "pnl_per_lot_inr": _r2(pts_diff * lot_size),
+                        "stop_loss": sl_px,
+                        "target": tgt_px,
+                        "exit_price": life["exit_price"],
+                        "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
+                        "status": life["status"],
+                        "spot_at_entry": _r2(setup["spot_close"]),
+                        "spot_current": _r2(setup["eod_spot"]),
+                        "feasibility_score": min(
+                            92,
+                            max(62, int(round(68 + (setup["bar_range"] / max(setup["or_range"], 1.0)) * 22))),
+                        ),
+                        "setup_name": setup["setup_name"],
+                        "pdf_concepts": setup["concepts"],
+                        "reason": setup["reason"],
+                        "data_source": "live_kite",
+                        "historical": not (setup["is_today"] and life["status"] == "ACTIVE"),
+                        "order_eligible": bool(setup["is_today"] and market_open and life["status"] == "ACTIVE"),
+                    }
+                    chain = expand_carry_forward_signals(
+                        origin_sig,
+                        opt_by_day,
+                        today_iso=today_iso,
+                        market_open=market_open,
+                        spot_by_day=spot_by_day,
                     )
+                    for item in chain:
+                        by_id[str(item["id"])] = item
+                        dirty_rows.append(item)
+                    refreshed_origin_ids.add(origin_id)
+
+                # Carry forward any older persisted unresolved EOD_EXIT signals even if
+                # spot drifted away from the Day 0 strike.
+                for origin in open_by_underlying.get(spec.option_name, ()):
+                    oid = str(origin.get("id") or "")
+                    if not oid or oid in refreshed_origin_ids:
+                        continue
+                    tok_raw = origin.get("option_token") or symbol_to_token.get(str(origin.get("symbol") or ""))
+                    if not tok_raw:
+                        continue
+                    origin_from = f"{str(origin.get('session_date') or start_day)[:10]} 09:15:00"
+                    opt_by_day = await _get_opt_by_day(int(tok_raw), from_ts=min(start_ts, origin_from))
+                    if not opt_by_day:
+                        continue
+                    chain = expand_carry_forward_signals(
+                        dict(origin),
+                        opt_by_day,
+                        today_iso=today_iso,
+                        market_open=market_open,
+                        spot_by_day=spot_by_day,
+                    )
+                    if len(chain) > 1:
+                        for item in chain:
+                            by_id[str(item["id"])] = item
+                            dirty_rows.append(item)
             except Exception as exc:  # noqa: BLE001
                 log.debug("universal_scanner skipped %s: %s", spec.option_name, exc)
 
             lane.progress += 1
-            if collected:
-                _PARTIAL_SNAPSHOTS[state_key] = sorted(
-                    collected,
-                    key=lambda s: (s["session_date"], s["signal_time"], s["underlying"]),
-                    reverse=True,
-                )
+            if by_id:
+                _PARTIAL_SNAPSHOTS[state_key] = _sort_signals(list(by_id.values()))
 
-        ordered = sorted(
-            collected,
-            key=lambda s: (s["session_date"], s["signal_time"], s["underlying"]),
-            reverse=True,
-        )
+        ordered = _sort_signals(list(by_id.values()))
         _PARTIAL_SNAPSHOTS[state_key] = ordered
+        signal_store.upsert_signals(
+            scope_id,
+            dirty_rows,
+            today_iso=today_iso,
+            universe_count=len(universe),
+            total_fno_underlyings=total_fno,
+            as_of=now.isoformat(),
+            spot_coverage=spot_cov,
+        )
         return {
             "signals": ordered,
             "universe_count": len(universe),
@@ -545,7 +715,7 @@ def ensure_background_scan(
     *,
     force: bool = False,
 ) -> tuple[list[dict[str, Any]] | None, dict[str, Any]]:
-    """Non-blocking entry point backed by Sterling's shared ``ScanScheduler``."""
+    """Non-blocking entry point backed by Sterling's ``ScanScheduler`` + SQLite persistence."""
     from app.services.exchanges.kite import accounts
     from app.services.scan_scheduler import scheduler as scan_scheduler
 
@@ -585,6 +755,7 @@ def ensure_background_scan(
 
     lane_key = ("nifty_regime", str(user_id), str(acct.id))
     state_key = (str(user_id), str(acct.id))
+    scope_id = signal_store.scope_key(user_id, str(acct.id))
     scope = (str(acct.id), int(getattr(acct, "generation", 0) or 0), is_market_open_ist(now))
 
     if force and state_key not in _ACTIVE_SWEEPS:
@@ -601,26 +772,38 @@ def ensure_background_scan(
         interval=SCAN_INTERVAL_S,
         describe=_describe_error,
     )
+
+    latest = lane.latest if lane and isinstance(lane.latest, dict) else None
+    signals = (latest["signals"] if latest else None) or _PARTIAL_SNAPSHOTS.get(state_key) or []
+    persisted_meta: dict[str, Any] | None = None
+    # Cross-restart instant cold load: serve durable SQLite history immediately (<5ms)
+    # so restarting the server never flashes the August 2026 sample archive.
+    if not signals:
+        persisted_rows, persisted_meta = signal_store.load_signals(
+            scope_id, reference_date=now.date().isoformat()
+        )
+        if persisted_rows:
+            signals = _sort_signals(persisted_rows)
+            _PARTIAL_SNAPSHOTS[state_key] = signals
+
     if not lane:
-        partial = _PARTIAL_SNAPSHOTS.get(state_key)
-        return (partial if partial else None), {
-            "scan_state": "idle",
+        return (signals if signals else None), {
+            "scan_state": "ready" if signals else "idle",
             "scanned_count": 0,
-            "universe_count": len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS),
-            "total_fno_underlyings": 0,
-            "source_note": "Scanner capacity busy — showing latest snapshot.",
+            "universe_count": (persisted_meta or {}).get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
+            "total_fno_underlyings": (persisted_meta or {}).get("total_fno_underlyings", 0),
+            "source_note": None if signals else "Scanner capacity busy — showing latest snapshot.",
         }
 
-    latest = lane.latest if isinstance(lane.latest, dict) else None
-    signals = (latest["signals"] if latest else None) or _PARTIAL_SNAPSHOTS.get(state_key) or []
     is_sweeping = state_key in _ACTIVE_SWEEPS or (lane.completed == 0 and lane.reason is None)
     status = "error" if lane.reason and not signals else ("scanning" if is_sweeping else "ready")
+    meta_src = latest or persisted_meta or {}
 
     meta = {
         "scan_state": status,
-        "scanned_count": lane.progress if is_sweeping else (latest.get("universe_count", 0) if latest else 0),
-        "universe_count": lane.total or (latest.get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)) if latest else len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
-        "total_fno_underlyings": latest.get("total_fno_underlyings", 0) if latest else 0,
+        "scanned_count": lane.progress if is_sweeping else meta_src.get("universe_count", 0),
+        "universe_count": lane.total or meta_src.get("universe_count", len(INDEX_SPECS) + len(PRIORITY_FNO_STOCKS)),
+        "total_fno_underlyings": meta_src.get("total_fno_underlyings", 0),
         "source_note": lane.reason or (
             f"No matching setups in the last {SCAN_LOOKBACK_DAYS} days."
             if status == "ready" and not signals
