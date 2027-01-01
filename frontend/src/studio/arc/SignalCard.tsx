@@ -93,9 +93,9 @@ export function SignalCard({
   const delta = row.levels.ltp !== null && row.levels.ltp > 0 ? fmtSignedDelta(row.levels.ltp, row.levels.entry) : null;
   const priceTone = delta ? s[delta.tone] : '';
   const badgeText = row.instrument.optionType
-    ? row.instrument.optionType
+    ? `BUY ${row.instrument.optionType}`
     : row.direction === 'long'
-      ? 'LONG'
+      ? 'BUY'
       : 'SHORT';
   const badgeTone =
     row.instrument.optionType === 'CE' || (!row.instrument.optionType && row.direction === 'long')
@@ -108,7 +108,7 @@ export function SignalCard({
       className={`${s.card} ${row.status === 'ended' ? s.ended : ''} ${expanded ? s.open : ''}`}
       aria-label={`${row.underlying} ${STATUS_LABEL[row.status]}`}
     >
-      {/* Line 1: Contract / underlying (left) | ₹LTP (±delta) tinted together (right) */}
+      {/* Line 1: Contract / underlying (left) | ₹LTP (±delta) tinted together (right) — matches Nifty Regime */}
       <div className={s.lineTop}>
         <h3 className={s.title}>{compactTitle(row)}</h3>
         <div className={`${s.priceWrap} ${priceTone}`}>
@@ -121,7 +121,7 @@ export function SignalCard({
         </div>
       </div>
 
-      {/* Line 2: Side pill + time + full entry (left) | status + subtle Detail + crisp chevron (right) */}
+      {/* Line 2: BUY CE/PE pill + time + entry (left) | quiet status (right) — matches Nifty Regime */}
       <div className={s.lineMeta}>
         <div className={s.metaLeft}>
           <span className={`${s.sidePill} ${s[badgeTone]}`}>{badgeText}</span>
@@ -148,14 +148,14 @@ export function SignalCard({
             onClick={onExpand}
           >
             <span className="st-sr-only">{expanded ? 'Collapse' : 'Expand'} details</span>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </div>
       </div>
 
-      {/* Line 3: Quiet compact levels + expiry + exit rule / order actions */}
+      {/* Line 3: Single crisp line matching Nifty Regime (SL · TGT · expiry · exit rule) */}
       <div className={s.lineSub}>
         <div className={s.levelsInline}>
           <span>SL {row.levels.stop !== null ? `₹${fmtPx(row.levels.stop)}` : '—'}</span>
@@ -176,19 +176,19 @@ export function SignalCard({
             </>
           )}
         </div>
-        {(actions || chart) && <div className={s.inlineTools}>{chart}{actions}</div>}
       </div>
 
       {(row.status === 'error' || row.status === 'watching') && row.reason && (
         <p className={s.note}>{row.reason}</p>
       )}
 
-      {/* Expanded drawer: ALL strategy-specific metadata lives cleanly here */}
+      {/* Expanded drawer: ALL strategy-specific metadata + chart/order buttons live cleanly here */}
       <div id={body} hidden={!expanded} className={s.drawer}>
         <div className={s.drawerHead}>
           <span>{ENGINE_LABEL[row.engine]}</span>
           {row.historical && <span className={s.tagMuted}>Recorded</span>}
           {row.quoteAgeS != null && <span className={s.tagMuted}>Quote age {row.quoteAgeS}s</span>}
+          {(chart || actions) && <div className={s.inlineTools}>{chart}{actions}</div>}
         </div>
         <dl className={s.kvGrid}>
           <div><dt>Contract</dt><dd>{row.instrument.symbol || '—'}</dd></div>

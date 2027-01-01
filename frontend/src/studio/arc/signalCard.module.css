@@ -170,27 +170,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 22px !important;
-  height: 22px !important;
+  min-height: 18px !important;
+  height: 18px !important;
   min-width: 0 !important;
-  padding: 0 4px !important;
+  padding: 0 3px !important;
   border: 0 !important;
-  border-radius: 6px !important;
+  border-radius: 4px !important;
   background: transparent !important;
-  color: var(--su-muted, #64748b) !important;
-  font: 600 10px/1 var(--su-font, inherit) !important;
+  color: var(--su-muted, #94a3b8) !important;
+  font: 500 9.5px/1 var(--su-font, inherit) !important;
   cursor: pointer;
   box-shadow: none !important;
 }
 
 .expandBtn {
-  flex: 0 0 22px !important;
-  width: 22px !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
   color: var(--su-muted, #94a3b8) !important;
-  transition: transform 0.14s ease;
+  opacity: 0.65;
+  transition: transform 0.14s ease, opacity 0.14s ease;
 }
 
 .expandBtn[aria-expanded="true"] svg {
@@ -214,13 +215,17 @@
 .levelsInline {
   flex: 1 1 auto;
   min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 5px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10.5px;
-  color: var(--su-muted, #64748b);
+  color: var(--su-muted, #94a3b8);
   font-variant-numeric: tabular-nums;
+}
+
+.levelsInline > span + span {
+  margin-left: 5px;
 }
 
 .exitRule {
@@ -230,6 +235,7 @@
 
 .inlineTools {
   flex: 0 0 auto;
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
