@@ -65,3 +65,25 @@ async def test_single_refresh(monkeypatch):
     p.refresh()
     await p._job
     assert calls==[True]
+
+
+def test_bse_screen_isolated_and_expires(monkeypatch):
+    assert len(p.SENSEX)==30 and "SHRIRAMFIN" in p.SENSEX and "TRENT" not in p.SENSEX
+    events=((p.date(2027,1,4),"TRENT","ex"),(p.date(2027,1,5),"TCS","board"))
+    snap=p.Snapshot(frozenset(["TRENT"]),now.date(),events,now)
+    monkeypatch.setenv(p.ENV,"1")
+    monkeypatch.setattr(p,"_snapshot",snap)
+    monkeypatch.setattr(p,"_next",p.time.monotonic()+60)
+    master=[dict(exchange="BSE",segment="BSE",instrument_type="EQ",tradingsymbol=name,
+                 instrument_token=i+1) for i,name in enumerate(p.SENSEX)]
+    def session(day,venue):
+        assert venue=="BFO"
+        return "2027-01-04"
+    monkeypatch.setattr(btst,"next_session",session)
+    assert p.precheck(master,now,"BFO")=="unconfirmed"
+    assert p.precheck(master[:-1],now,"BFO")=="mapping"
+    monkeypatch.setattr(btst,"next_session",lambda *_:"2027-01-05")
+    assert p.precheck(master,now,"BFO")=="known_event"
+    assert p.summary(now)["sensex"]["upcoming"]==[dict(date="2027-01-05",symbol="TCS",kind="board")]
+    assert p.summary(now)["clearance"] is False
+    assert p.summary(now+p.timedelta(days=30))["sensex"] is None

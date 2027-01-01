@@ -1,4 +1,4 @@
-"""No-key reference data for NIFTY BTST screening. Never grants event clearance.
+"""No-key reference data for NIFTY and SENSEX BTST screening. Never grants event clearance.
 
 India API credits NSE Indices Limited. The independent event mirror can publish
 one component without the other, so it is only evidence of known events.
@@ -27,6 +27,21 @@ HEAD=f"https://api.github.com/repos/{REPO}/commits/main"
 ROOT=f"https://raw.githubusercontent.com/{REPO}/"
 ENV="STERLING_PCR_BTST_PUBLIC_CHECKS"
 log=logging.getLogger(__name__)
+
+# AMFI 6846 pp.38–39 plus BSE Index Services 20 Nov release (links in routing guide).
+# Public event symbols. Verify independently against the BSE master at discovery.
+SENSEX=frozenset("""
+ADANIPORTS ASIANPAINT AXISBANK BAJFINANCE BEL BAJAJFINSV BHARTIARTL ETERNAL
+HCLTECH HDFCBANK HINDUNILVR ICICIBANK INFY ITC INDIGO KOTAKBANK LT M&M MARUTI
+NTPC POWERGRID RELIANCE SBIN SUNPHARMA TCS SHRIRAMFIN TATASTEEL TECHM TITAN ULTRACEMCO
+""".split())
+EFFECTIVE=date(2026,12,21)
+
+
+def sensex_members(today):
+    # Limit dated reference use to 30 days. Never roll the date forward on refresh.
+    return SENSEX if EFFECTIVE<=today<EFFECTIVE+timedelta(days=30) else frozenset()
+
 
 
 @dataclass(frozen=True)
@@ -103,7 +118,7 @@ async def fetch(client,now):
         # Match status and event rows to the same immutable publication.
         status=await _get(client,base+"status.json")
         data=await _get(client,base+"events/events.csv")
-        events,updated=calendar(status,data,members,now)
+        events,updated=calendar(status,data,members | SENSEX,now)
     except (httpx.HTTPError,ValueError,KeyError,TypeError,csv.Error,AttributeError,OverflowError):
         events,updated=(),None
     return Snapshot(members,asof,events,updated)
@@ -140,32 +155,42 @@ def summary(now):
     if os.getenv(ENV)!="1" or not snap or time.monotonic()>=_next:
         return None
     today=now.astimezone(store.IST).date()
-    ahead=[t for t,_,_ in snap.events if t>=today]
+    def upcoming(names):
+        return [{"date":t.isoformat(),"symbol":symbol,"kind":kind}
+                for t,symbol,kind in snap.events if t>=today and symbol in names][:5]
+    entries=upcoming(snap.members)
+    names=sensex_members(today)
+
     return {"members":len(snap.members),"members_asof":snap.membership_date.isoformat(),
             "events_asof":snap.updated.isoformat() if snap.updated else None,
-            "next_event":min(ahead).isoformat() if ahead else None,
-            "upcoming":[{"date":t.isoformat(),"symbol":symbol,"kind":kind} for t,symbol,kind in snap.events if t>=today][:5],
+            "next_event":entries[0]["date"] if entries else None,
+            "upcoming":entries,
+            "sensex":{"effective":EFFECTIVE.isoformat(),"members":sorted(names),
+                      "upcoming":upcoming(names)} if names else None,
             "clearance":False}
 
 
-def precheck(master,now):
+def precheck(master,now,venue="NFO"):
     """Compare reference members with the verified Kite cash mapping. No quotes leave Sterling."""
     from app.services.pcr_foreground_btst import next_session
     snap=_snapshot
     if not summary(now) or not snap:
         return None
     from app.services.pcr_btst_exchange import map_members
+    today=now.astimezone(store.IST).date()
+    names=sensex_members(today) if venue=="BFO" else snap.members
+    if not names or venue not in ("NFO","BFO"):
+        return None
     try:
-        map_members(master,"NSE",sorted(snap.members))
+        map_members(master,"BSE" if venue=="BFO" else "NSE",sorted(names))
     except (ReplayError,TypeError,ValueError):
         return "mapping"
     if snap.updated is None:
         return "event_gap"
-    today=now.astimezone(store.IST).date()
     try:
-        exit_day=date.fromisoformat(next_session(today.isoformat(),"NFO"))
+        exit_day=date.fromisoformat(next_session(today.isoformat(),venue))
     except (LookupError,ValueError,ReplayError):
         return "calendar"
-    if any(today<=d<=exit_day for d,_,_ in snap.events):
+    if any(symbol in names and today<=d<=exit_day for d,symbol,_ in snap.events):
         return "known_event"
     return "unconfirmed"

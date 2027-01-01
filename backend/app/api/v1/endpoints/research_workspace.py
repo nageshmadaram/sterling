@@ -1927,7 +1927,7 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
         if not hasattr(lane,"rotation"):
             lane.rotation = modes.Rotation()
         rotation = lane.rotation
-        if "BTST" in enabled and "NFO" in venues:
+        if "BTST" in enabled and venues:
             from app.services import pcr_btst_public
             pcr_btst_public.refresh()
         batch = await _scheduled_board_sweep(lane,user,account,venues,grant,session,generation)
