@@ -64,3 +64,15 @@ A matching authorization is required independently of the file. Any overlapping
 event blocks the evaluation. Rotating a file during a scan invalidates that
 scan's review. The next scheduled evaluation loads the new file. No subscription
 or web scraping is performed. Existing reviewed lists remain supported.
+
+### Optional free BTST reference checks
+
+Set STERLING_PCR_BTST_PUBLIC_CHECKS=1 for automatic public checks on BTST status and NFO sweeps.
+Each worker shares an in-memory result for 15 minutes and retries failures after five minutes.
+Only fixed public URLs are requested. No Kite symbols, quotes, tokens or account identifiers are sent.
+[India API](https://api.dharun.dev/docs/indices) supplies the 50-member list published by NSE Indices Limited.
+Nifty is a trademark of NSE Indices Limited. The list must be at most seven days old and match the Kite NSE cash master during discovery.
+[ekdost-nse-data](https://github.com/SandeepMandhan/ekdost-nse-data) supplies board meetings and ex-dates.
+Status and rows use one commit and require both event types and an update within four days.
+These display limits permit weekend reference checks. Neither feed establishes current membership or
+complete overnight event coverage. SENSEX remains outside this check. Existing reviewed BTST requirements still apply.

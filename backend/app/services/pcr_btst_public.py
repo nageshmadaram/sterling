@@ -1,0 +1,171 @@
+"""No-key reference data for NIFTY BTST screening. Never grants event clearance.
+
+India API credits NSE Indices Limited. The independent event mirror can publish
+one component without the other, so it is only evidence of known events.
+"""
+import asyncio
+import contextvars
+import csv
+import io
+import json
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass
+from datetime import date,datetime,timedelta,timezone
+
+import httpx
+
+from app.services import research_workspace as store
+from app.services.pcr_btst_exchange import SYMBOL
+from app.engines.pcr.sampled_replay import ReplayError
+
+MEMBERS="https://api.dharun.dev/v1/indices/nifty-50"
+REPO="SandeepMandhan/ekdost-nse-data"
+HEAD=f"https://api.github.com/repos/{REPO}/commits/main"
+ROOT=f"https://raw.githubusercontent.com/{REPO}/"
+ENV="STERLING_PCR_BTST_PUBLIC_CHECKS"
+log=logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    members: frozenset
+    membership_date: date
+    events: tuple
+    updated: datetime | None
+
+
+def constituents(raw,now):
+    payload=json.loads(raw)
+    data=payload["data"]
+    source=payload["meta"]["source"]
+    retrieved=datetime.fromisoformat(source["retrieved"].replace("Z","+00:00"))
+    if (retrieved.tzinfo is None or not timedelta(0)<=now-retrieved<=timedelta(days=7)
+            or source["name"]!="NSE index constituents" or data["id"]!="nifty-50"
+            or data["count"]!=50 or len(data["members"])!=50):
+        raise ValueError("Membership identity or freshness")
+    members=set()
+    identifiers=set()
+    for row in data["members"]:
+        if (not SYMBOL.fullmatch(row["symbol"]) or row["series"]!="EQ"
+                or not re.fullmatch("IN[A-Z0-9]{10}",row["isin"]) or not row["industry"].strip()):
+            raise ValueError("Unexpected member")
+        identifiers.add(row["isin"])
+        members.add(row["symbol"])
+    if len(members)!=50 or len(identifiers)!=50:
+        raise ValueError("Ambiguous membership")
+    return frozenset(members),retrieved.astimezone(store.IST).date()
+
+
+def calendar(status,raw,members,now):
+    info=json.loads(status)
+    updated=datetime.strptime(info["updated"],"%Y-%m-%d %H:%M IST").replace(tzinfo=store.IST)
+    if info["parts"]["events"]!="ok" or not timedelta(0)<=now-updated<=timedelta(days=4):
+        raise ValueError("Event source unavailable")
+    rows=csv.DictReader(io.StringIO(raw,newline=""),strict=True)
+    if rows.fieldnames!=["date","symbol","kind","text"]:
+        raise ValueError("Calendar columns changed")
+    kinds=set()
+    events=set()
+    for row in rows:
+        when=date.fromisoformat(row["date"])
+        if None in row or not row["symbol"] or not row["text"] or row["kind"] not in ("board","ex"):
+            raise ValueError("Malformed event")
+        kinds.add(row["kind"])
+        if row["symbol"] in members:
+            events.add((when,row["symbol"],row["kind"]))
+    if kinds!={"board","ex"}:
+        raise ValueError("Partial calendar")
+    return tuple(sorted(events)),updated
+
+
+async def _get(client,url):
+    async with client.stream("GET",url) as response:
+        if response.status_code!=200:
+            raise ValueError("Source unavailable")
+        data=bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(data)+len(chunk)>1_048_576:
+                raise ValueError("Oversized response")
+            data.extend(chunk)
+        return data.decode("utf-8-sig")
+
+
+async def fetch(client,now):
+    members,asof=constituents(await _get(client,MEMBERS),now)
+    try:
+        revision=json.loads(await _get(client,HEAD))["sha"]
+        if not re.fullmatch("[0-9a-f]{40}",revision):
+            raise ValueError("Invalid event version")
+        base=ROOT+revision+"/"
+        # Match status and event rows to the same immutable publication.
+        status=await _get(client,base+"status.json")
+        data=await _get(client,base+"events/events.csv")
+        events,updated=calendar(status,data,members,now)
+    except (httpx.HTTPError,ValueError,KeyError,TypeError,csv.Error,AttributeError,OverflowError):
+        events,updated=(),None
+    return Snapshot(members,asof,events,updated)
+
+
+_snapshot=None
+_job=None
+_next=0.
+
+
+async def _refresh():
+    global _snapshot,_next
+    try:
+        async with asyncio.timeout(15):
+            async with httpx.AsyncClient(timeout=5,follow_redirects=False,trust_env=False,
+                    headers={"User-Agent":"SterlingResearch/1.0 (+https://www.sterlinghq.me)"}) as client:
+                _snapshot=await fetch(client,datetime.now(timezone.utc))
+        log.info("BTST public check members=%d calendar=%s",len(_snapshot.members),bool(_snapshot.updated))
+    except Exception as exc:
+        _snapshot=None
+        log.warning("BTST public check unavailable (%s)",type(exc).__name__)
+    finally:
+        _next=time.monotonic()+(900 if _snapshot and _snapshot.updated else 300)
+
+
+def refresh():
+    global _job
+    if (os.getenv(ENV)=="1" and time.monotonic()>=_next and (_job is None or _job.done())):
+        _job=asyncio.create_task(_refresh(),context=contextvars.Context())
+
+
+def summary(now):
+    snap=_snapshot
+    if os.getenv(ENV)!="1" or not snap or time.monotonic()>=_next:
+        return None
+    today=now.astimezone(store.IST).date()
+    ahead=[t for t,_,_ in snap.events if t>=today]
+    return {"members":len(snap.members),"members_asof":snap.membership_date.isoformat(),
+            "events_asof":snap.updated.isoformat() if snap.updated else None,
+            "next_event":min(ahead).isoformat() if ahead else None,
+            "upcoming":[{"date":t.isoformat(),"symbol":symbol,"kind":kind} for t,symbol,kind in snap.events if t>=today][:5],
+            "clearance":False}
+
+
+def precheck(master,now):
+    """Compare reference members with the verified Kite cash mapping. No quotes leave Sterling."""
+    from app.services.pcr_foreground_btst import next_session
+    snap=_snapshot
+    if not summary(now) or not snap:
+        return None
+    from app.services.pcr_btst_exchange import map_members
+    try:
+        map_members(master,"NSE",sorted(snap.members))
+    except (ReplayError,TypeError,ValueError):
+        return "mapping"
+    if snap.updated is None:
+        return "event_gap"
+    today=now.astimezone(store.IST).date()
+    try:
+        exit_day=date.fromisoformat(next_session(today.isoformat(),"NFO"))
+    except (LookupError,ValueError,ReplayError):
+        return "calendar"
+    if any(today<=d<=exit_day for d,_,_ in snap.events):
+        return "known_event"
+    return "unconfirmed"
