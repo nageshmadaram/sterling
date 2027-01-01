@@ -317,6 +317,7 @@ export function NiftyRegimeBoard() {
       const st = q.state.data?.scan_state;
       return st === 'scanning' || st === 'idle' ? 2500 : false;
     },
+    refetchIntervalInBackground: false,
     queryFn: ({ signal }) => {
       const qs = liveAccountId ? `?account_id=${encodeURIComponent(liveAccountId)}` : '';
       return api.get<SignalsFeedPayload>(`/api/v1/nifty-regime/signals${qs}`, { signal });

@@ -45,6 +45,7 @@ export function TickerPcr({ symbol, preview = false, content }: { symbol: string
     queryFn: () => fetchPcrDesk(),
     enabled: !!index && !preview,
     refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     staleTime: 20000,
   });
 
@@ -61,6 +62,7 @@ export function TickerPcr({ symbol, preview = false, content }: { symbol: string
       }>('/api/v1/pcr/instrument?symbol=' + encodeURIComponent(raw)),
     enabled: !index && options.pcrMetric === 'oi' && !preview,
     refetchInterval: 60000,
+    refetchIntervalInBackground: false,
     staleTime: 50000,
   });
 

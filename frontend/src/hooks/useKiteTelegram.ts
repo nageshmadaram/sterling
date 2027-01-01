@@ -17,6 +17,7 @@ export function useKiteTelegramStatus() {
   return useQuery<KiteTelegramStatus>({
     queryKey: [...KEY, 'status'], queryFn: () => api.get<KiteTelegramStatus>(`${K}/status`),
     refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
 }
 

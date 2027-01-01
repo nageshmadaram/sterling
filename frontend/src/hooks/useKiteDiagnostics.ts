@@ -12,6 +12,7 @@ export function useKiteDiagnosticsSummary() {
     queryKey: ['kite-diagnostics-summary'],
     queryFn: () => api.get<KiteDiagnosticsSummary>(`${KITE_DIAG}/summary`),
     refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
 }
 

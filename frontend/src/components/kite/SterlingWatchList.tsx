@@ -1074,7 +1074,16 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     </div>
 
                     <div className="mw-symbol" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
-                      {studio?<button type="button" className="su-watch-instrument" aria-label={`${w.symbol} quote details`} aria-expanded={isExp} onClick={event=>{event.stopPropagation();toggleExpand(w.symbol);}}><span className="su-watch-icon" aria-hidden="true"><Glyph name="chart" size={20}/></span><span><strong>{rawTs}</strong><small>{w.symbol.split(':')[0]}{tag?` · ${tag}`:''}</small></span></button>:<span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>}
+                      {studio ? (() => {
+                        const exch = w.symbol.split(':')[0];
+                        const extraTag = tag && tag.trim().toUpperCase() !== exch.toUpperCase() ? ` · ${tag}` : '';
+                        return (
+                          <button type="button" className="su-watch-instrument" aria-label={`${w.symbol} quote details`} aria-expanded={isExp} onClick={event => { event.stopPropagation(); toggleExpand(w.symbol); }}>
+                            <span className="su-watch-icon" aria-hidden="true"><Glyph name="chart" size={16} /></span>
+                            <span className="su-watch-copy"><strong>{rawTs}</strong><small>{exch}{extraTag}</small></span>
+                          </button>
+                        );
+                      })() : <span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>}
                       <SignalMarker symbol={w.symbol} color={t.dim} />
                     </div>
 
