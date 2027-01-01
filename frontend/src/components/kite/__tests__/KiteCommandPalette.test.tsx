@@ -58,3 +58,39 @@ it('scrolls the keyboard-selected result into view while search retains focus', 
   expect(result).toHaveAttribute('data-active', 'true');
   expect(search).toHaveFocus();
 });
+
+it('searches live Kite option contracts for multi-token queries like "Nifty 24000 ce"', async () => {
+  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+  const { api } = await import('../../../utils/api');
+  const spy = vi.spyOn(api, 'get').mockResolvedValue({
+    exchange: '',
+    query: 'Nifty 24000 ce',
+    count: 1,
+    instruments: [
+      {
+        instrument_token: 991122,
+        tradingsymbol: 'NIFTY27JAN24000CE',
+        name: 'NIFTY',
+        exchange: 'NFO',
+        expiry: '2027-01-28',
+        strike: 24000,
+        instrument_type: 'CE',
+      },
+    ],
+  });
+  const chart = vi.fn();
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <KiteCommandPalette open onOpenChart={chart} onClose={vi.fn()} onNavClick={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  const search = screen.getByRole('textbox');
+  fireEvent.change(search, { target: { value: 'Nifty 24000 ce' } });
+  const option = await screen.findByRole('button', { name: /NIFTY.*24000.*CE/i }, { timeout: 2000 });
+  expect(option).toHaveTextContent('NFO');
+  fireEvent.click(option);
+  expect(chart).toHaveBeenCalledWith('NFO:NIFTY27JAN24000CE');
+  spy.mockRestore();
+});
+
