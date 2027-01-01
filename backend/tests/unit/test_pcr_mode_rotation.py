@@ -89,3 +89,31 @@ def test_scalp_uses_only_connected_tokens_and_saves_no_depth(monkeypatch,enrolle
     modes.save_scalp('u','a',r.contracts[0],result,lambda _:None,enrolled)
     row,=ledger.index('u','a')['rows']
     assert row['strategy']=='Scalp' and 'depth' not in str(row) and 'bid' not in str(row)
+
+
+def test_btst_review_must_stay_identical_across_scheduled_reads(enrolled,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    t=clock(15,5)
+    monkeypatch.setattr(modes.automatic,'now_ms',lambda:t)
+    monkeypatch.setattr(modes.btst,'next_session',lambda *_:'2027-01-01')
+    path=tmp_path/"review.json"
+    monkeypatch.setenv(modes.btst.REVIEW_FILE_ENV,str(path))
+    grant=dict(owner='u',account='a',underlying='NIFTY',exchange='NFO',extended_allowed=True,
+        transient_allowed=True,reviewed_ms=t-1000,valid_until_ms=t+600000,event_status='clear',
+        event_coverage_through_ms=t+86400000,event_evidence_id='event-fixture',
+        membership_evidence_id='membership-fixture',market_members={'NSE:A':11,'NSE:B':12},
+        sector_members=['NSE:A','NSE:B'])
+    path.write_text(json.dumps([grant]))
+    path.chmod(0o600)
+    r=modes.Rotation(series=[('NFO','NIFTY','2027-01-12')])
+    _,mode,p=r.choose('u','a',['NFO'],t,PcrForegroundScan.model_validate)
+    assert mode=='BTST'
+    def current(o,a):
+        return modes.scoped(o,a,p)
+    scope=current('u','a')
+    path.write_text(json.dumps([{**grant,'membership_evidence_id':'different'}]))
+    assert current('u','a')!=scope
+    path.unlink()
+    with pytest.raises(modes.store.ResearchError):current('u','a')
+    modes.automatic._jobs['u']=SimpleNamespace(account='a',owner='u',grant=scope,ended_ms=t,permission_check=current)
+    assert modes.automatic.get('u','a') is None

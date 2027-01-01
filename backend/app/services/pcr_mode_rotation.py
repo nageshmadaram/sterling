@@ -95,7 +95,13 @@ def scoped(owner, account, plan):
     if mode not in enrollment(owner,account):
         raise store.ResearchError("Background mode unavailable")
     g = board.permission(owner,account)
-    return dict(owner=owner,account=account,background=True,valid_until_ms=g["valid_until_ms"],
+    review={}
+    if mode=="BTST":
+        try:
+            review=btst.grant(owner,account,plan.underlying,plan.exchange,plan.btst,automatic.now_ms())
+        except ReplayError:
+            raise store.ResearchError("BTST evidence expired or unavailable") from None
+    return dict(owner=owner,account=account,background=True,review=review,valid_until_ms=g["valid_until_ms"],
                 evidence_id=g["evidence_id"],signal_history=g["board_history"],
                 plans=[plan.model_dump()],profile="zerodha-research-v1")
 

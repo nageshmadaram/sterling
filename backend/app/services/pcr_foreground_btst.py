@@ -11,6 +11,7 @@ from math import exp
 import json
 import os
 import re
+import stat
 import time
 
 from app.engines.pcr import btst_research as engine
@@ -58,8 +59,30 @@ def check_windows(plan,expiry,exchange,rules,now,allowed):
     return nights
 
 
+REVIEW_FILE_ENV="STERLING_PCR_BTST_REVIEW_FILE"
+
+
+def _review_input():
+    """An explicitly configured private file can rotate without a process restart."""
+    path=os.getenv(REVIEW_FILE_ENV)
+    if not path:
+        return os.environ.get(ENV,"")
+    try:
+        if not os.path.isabs(path):
+            raise ValueError()
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd,"rb") as source:
+            meta=os.fstat(fd)
+            if (not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.geteuid()
+                    or meta.st_mode & 0o077 or meta.st_size>131072):
+                raise ValueError()
+            return source.read(131073).decode("utf-8")
+    except (ValueError,OSError):
+        raise ReplayError("Private BTST review unavailable") from None
+
+
 def grant(owner,account,underlying,exchange,plan,now):
-    raw=os.environ.get(ENV,"")
+    raw=_review_input()
     if not raw or len(raw)>131072:
         raise ReplayError("Reviewed BTST event and breadth evidence not configured")
     try:

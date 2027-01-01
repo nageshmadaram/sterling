@@ -270,3 +270,28 @@ def test_current_btst_candidate_requires_daily_evidence_and_overnight_scenarios(
                 {**evidence,"oldest_ms":T-31000}):
         result=btst.evaluate(frames,receipts,curve,evidence=bad,**args)
         assert result["status"]=="wait" and result["card"] is None
+
+
+def test_private_btst_review_live_rotation(monkeypatch,tmp_path):
+    import json
+    from app.services import pcr_foreground_btst as btst
+    from app.engines.pcr.sampled_replay import ReplayError
+    now=T+2100
+    g=reviewed_grant(now)
+    path=tmp_path/"review.json"
+    monkeypatch.setenv(btst.REVIEW_FILE_ENV,str(path))
+    monkeypatch.setenv(btst.ENV,json.dumps([g]))
+    def read():
+        return btst.grant("u","a","NIFTY","NFO",PLAN,now)
+    with pytest.raises(ReplayError):read()
+    path.write_text(json.dumps([g]))
+    path.chmod(0o600)
+    assert read()==g
+    path.write_text(json.dumps([{**g,"event_status":"scheduled"}]))
+    with pytest.raises(ReplayError):read()
+    path.write_text(json.dumps([g]))
+    path.chmod(0o644)
+    with pytest.raises(ReplayError):read()
+    path.unlink()
+    path.symlink_to(tmp_path/"other")
+    with pytest.raises(ReplayError):read()

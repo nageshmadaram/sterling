@@ -110,6 +110,28 @@ def contracts(item):
         for _,legs in item['selected'] for leg in legs]
 
 
+def initial_frame(item, quotes, now):
+    """Freeze a smaller contiguous ATM basket only before any observations exist."""
+    try:
+        return frame(item,quotes,now)
+    except MissingReading:
+        pairs=item["selected"]
+        if item.get("frames") or len(pairs)<=3:
+            raise
+        # The initial selection is ordered by distance to spot. Remove only
+        # peripheral pairs. Never skip an inner strike or join two responses.
+        for length in range(len(pairs)-1,2,-1):
+            reduced=pairs[:length]
+            try:
+                reading=frame(dict(item,selected=reduced),quotes,now)
+            except MissingReading:
+                continue
+            item["selected"]=reduced
+            item["reduced"]=True
+            return reading
+        raise
+
+
 def frame(item,quotes,now):
     r=item['row']
     try:
@@ -206,7 +228,7 @@ async def acquire(reader,venues,basket):
         now = universe.now_ms()
         for item in items:
             try:
-                reading = frame(item, quotes, now)
+                reading = initial_frame(item, quotes, now)
             except MissingReading as exc:
                 item['failure'] = str(exc)
                 if not again:
@@ -219,6 +241,16 @@ async def acquire(reader,venues,basket):
                 item.pop('failure', None)
                 item['last_lag_ms'] = now - reading.get('asof_ms', now)
 
+        if final and basket.get("_plans"):
+            # Evaluate at receipt while the complete set is fresh. Keep the actual
+            # evaluation time, even if later symbols take longer to arrive.
+            complete=[x for x in items if "failure" not in x]
+            if complete:
+                decisions=await asyncio.to_thread(results,{"items":complete},basket["_plans"],
+                                                  3,universe.now_ms(),aggregate=False)
+                for item,row in zip(complete,decisions):
+                    item["_decision"]=row
+
     for keys, items in _groups(active):
         await sample(keys, items)
     # The first batches can expire while the rest of the market loads.
@@ -228,7 +260,7 @@ async def acquire(reader,venues,basket):
     if final:
         now = universe.now_ms()
         for item in active:
-            if 'failure' in item:
+            if 'failure' in item or '_decision' in item:
                 continue
             stamp = item['frames'][-1]['asof_ms']
             if now-stamp>30000:
@@ -241,23 +273,29 @@ async def acquire(reader,venues,basket):
     # At most four paced repair reads in early rounds, two on the last.
     # Leave time for evaluation and avoid aging valid final samples out.
     for i, (keys, items) in enumerate(_groups(retry)):
-        if i >= (2 if final else 4) or time.monotonic()-started >= 50:
+        if i >= (2 if final and not basket.get("_plans") else 4) or time.monotonic()-started >= 50:
             break
         if final and oldest is not None and universe.now_ms()-oldest >= 22000:
             break
         await sample(keys, items, again=True)
         if final:
             for item in items:
-                if 'failure' not in item:
+                if 'failure' not in item and '_decision' not in item:
                     stamp = item['frames'][-1]['asof_ms']
                     oldest = stamp if oldest is None else min(oldest, stamp)
     return basket
 
 
-def results(basket,plans,cycle,now):
+def results(basket,plans,cycle,now,*,aggregate=True):
     rows=[]
     for item in basket['items']:
         r=item['row']
+        if cycle==3 and aggregate and "_decision" in item:
+            decision=item.pop("_decision")
+            if not 0<=now-decision["evaluated_ms"]<=65000:
+                raise store.ResearchError("Invalid market batch chronology")
+            rows.append(decision)
+            continue
         p=plans[(r['exchange'],r['underlying'])]
         row={k:r[k] for k in ('exchange','underlying','instrument_class','expiry')}
         row.update(mode='continuation',state='collecting',reason=None,card=None,evaluated_ms=now)
@@ -292,8 +330,10 @@ def results(basket,plans,cycle,now):
             row.update(state=result['status'],reason=result['reason'],card=card)
         except (ReplayError,EconomicsError) as exc:
             row.update(state='incomplete',reason=str(exc))
-    if cycle == 3:
+    if cycle == 3 and aggregate:
         # Only aggregate counts. Do not log quotes, symbols or account data.
+        reduced=sum(1 for item in basket["items"] if item.get("reduced"))
+        logging.getLogger(__name__).info("PCR initial basket reductions=%d",reduced)
         counts = Counter(r['state'] for r in rows)
         reasons = Counter(r['reason'] if r['reason'] in {
             'Final reading expired before evaluation', 'Missing observation in three-reading window',
