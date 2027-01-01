@@ -97,6 +97,11 @@ const MORE_TABS: { id: MoreTab; label: string }[] = [
   { id: 'price-rules', label: 'Price Rules' },
 ];
 
+function DefaultPcrHeader() {
+  useArcPageTitle('pcr', 'PCR');
+  return <header className="pcr-workspace-header"><PcrVersionToggle/></header>;
+}
+
 function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; onTabChange: (t: MoreTab) => void }) {
   const stellar = useStellarTheme();
   const activeTab = MORE_TABS.some(tab => tab.id === savedTab) ? savedTab : 'bids';
@@ -368,7 +373,7 @@ export function KiteTab() {
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr' || nav === 'options-intelligence') {
       content = <section aria-label="PCR workspace" className="pcr-workspace">
-        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><header className="pcr-workspace-header"><PcrVersionToggle/></header><PcrPane key="default-pcr" /></>}
+        {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <><DefaultPcrHeader/><PcrPane key="default-pcr" /></>}
       </section>;
     }
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
