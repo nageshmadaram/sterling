@@ -25,15 +25,32 @@ from typing import Any, Mapping, Sequence
 
 from app.engines.nifty_regime.baseline import BASELINE_INPUTS, NIFTY_LOT_SIZE
 from app.engines.nifty_regime.pricing import black76_snapshot
+from app.engines.nifty_regime.risk_controls import (
+    BREAKEVEN_BUFFER_PCT,
+    BREAKEVEN_TRIGGER_R,
+    ENTRY_END_HHMM,
+    ENTRY_START_HHMM,
+    EOD_EXIT_HHMM,
+    MIN_INDEX_ENTRY_DTE,
+    MIN_SPOT_RVOL,
+    MIN_STOCK_ENTRY_DTE,
+    TRAIL_DISTANCE_R,
+    TRAIL_TRIGGER_R,
+    compute_dte,
+    compute_dynamic_trade_plan,
+    compute_feed_analytics,
+    empty_gate_stats,
+    evaluate_entry_time_and_dte_gate,
+    evaluate_market_regime_gate,
+    evaluate_spot_rvol_gate,
+)
 
 _RAW_ARCHIVE_PATH = Path(__file__).resolve().parents[3] / "data" / "nifty_options" / "raw.json"
 
-# Defined-risk 2:1 option-buying template (never Max Loss > Max Profit).
+# Legacy fallback ratios kept for baseline watch templates (live/archive scans use
+# premium-tier dynamic sizing from risk_controls.compute_dynamic_trade_plan).
 SL_PCT = 0.20
 TGT_PCT = 0.40
-ENTRY_START_HHMM = "09:45"
-ENTRY_END_HHMM = "14:30"
-EOD_EXIT_HHMM = "15:15"
 MAX_SIGNALS_PER_DAY = 2
 MIN_COOLDOWN_BARS = 3  # 45 minutes on 15m candles
 
@@ -115,6 +132,39 @@ def _build_option_lookup(opt_bars: Sequence[Sequence[Any]]) -> dict[str, list[di
     return by_day
 
 
+def _ratchet_stop(
+    *,
+    entry_price: float,
+    initial_stop: float,
+    active_stop: float,
+    peak_price: float,
+    stop_stage: str,
+) -> tuple[float, str]:
+    """Ratchet stop upward using strictly prior bars (never loosens)."""
+    risk = max(0.05, float(entry_price) - float(initial_stop))
+    new_stop = float(active_stop)
+    new_stage = stop_stage
+    if peak_price >= entry_price + TRAIL_TRIGGER_R * risk:
+        cand = _r2(peak_price - TRAIL_DISTANCE_R * risk)
+        if cand > new_stop:
+            new_stop = cand
+        new_stage = "TRAILING"
+    elif peak_price >= entry_price + BREAKEVEN_TRIGGER_R * risk:
+        be_stop = _r2(entry_price * (1.0 + BREAKEVEN_BUFFER_PCT))
+        if be_stop > new_stop:
+            new_stop = be_stop
+        if new_stage == "INITIAL":
+            new_stage = "BREAKEVEN_LOCK"
+    return _r2(new_stop), new_stage
+
+
+def _compute_r_multiple(entry_price: float, initial_stop: float, ref_price: float) -> float | None:
+    risk = float(entry_price) - float(initial_stop)
+    if risk <= 0.01:
+        return None
+    return _r2((float(ref_price) - float(entry_price)) / risk)
+
+
 def _evaluate_trade_lifecycle(
     day_opt_bars: Sequence[dict[str, Any]],
     entry_hhmm: str,
@@ -123,52 +173,96 @@ def _evaluate_trade_lifecycle(
     target: float,
     *,
     is_live_session: bool = False,
+    enable_trailing: bool = True,
 ) -> dict[str, Any]:
-    """Walk option bars after entry to compute conservative exit & latest price."""
+    """Walk option bars after entry with conservative BE lock & trailing stop.
+
+    Ordering per bar (strictly zero look-ahead):
+      1. Check ``low <= active_stop`` (using stop known BEFORE this bar).
+      2. Check ``high >= target``.
+      3. Only after surviving the bar, update ``peak_price`` and ratchet stop.
+    """
+    init_sl = _r2(stop_loss)
+    active_sl = init_sl
+    stop_stage = "INITIAL"
+    peak_px = _r2(entry_price)
     after = [b for b in day_opt_bars if b["hhmm"] > entry_hhmm]
     if not after:
         return {
             "status": "ACTIVE" if is_live_session else "EOD_EXIT",
             "current_price": _r2(entry_price),
+            "last_price": _r2(entry_price),
             "exit_price": None if is_live_session else _r2(entry_price),
             "exit_time": None if is_live_session else entry_hhmm,
+            "initial_stop_loss": init_sl,
+            "trailing_stop": active_sl,
+            "stop_stage": stop_stage,
+            "peak_price": peak_px,
+            "exit_reason": None if is_live_session else "EOD_TIME_STOP",
+            "r_multiple": 0.0,
         }
 
     latest_px = float(after[-1]["close"])
     status = "ACTIVE" if is_live_session else "EOD_EXIT"
     exit_px: float | None = None
     exit_time: str | None = None
+    exit_reason: str | None = None
 
     for b in after:
         if b["hhmm"] > EOD_EXIT_HHMM and not is_live_session:
             break
         # Conservative ordering: check stop-loss before target if both hit in same bar.
-        if b["low"] <= stop_loss:
+        if b["low"] <= active_sl:
             status = "STOP_HIT"
-            exit_px = _r2(stop_loss)
+            exit_px = _r2(active_sl)
             exit_time = b["hhmm"]
+            exit_reason = (
+                "TRAILING_STOP"
+                if stop_stage == "TRAILING"
+                else ("BREAKEVEN_STOP" if stop_stage == "BREAKEVEN_LOCK" else "INITIAL_STOP")
+            )
             break
         if b["high"] >= target:
             status = "TARGET_HIT"
             exit_px = _r2(target)
             exit_time = b["hhmm"]
+            exit_reason = "TARGET_HIT"
+            peak_px = _r2(max(peak_px, float(b["high"])))
             break
+
+        if enable_trailing:
+            peak_px = _r2(max(peak_px, float(b["high"])))
+            active_sl, stop_stage = _ratchet_stop(
+                entry_price=entry_price,
+                initial_stop=init_sl,
+                active_stop=active_sl,
+                peak_price=peak_px,
+                stop_stage=stop_stage,
+            )
 
     if status == "EOD_EXIT" and exit_px is None:
         eod_candidates = [b for b in after if b["hhmm"] <= EOD_EXIT_HHMM]
         eod_bar = eod_candidates[-1] if eod_candidates else after[-1]
         exit_px = _r2(eod_bar["close"])
         exit_time = eod_bar["hhmm"]
+        exit_reason = "EOD_TIME_STOP"
         # Use actual last traded bar of the session for current_price fallback
         # so unhit EOD rows don't lag behind official close by the 15:15–15:30 move.
         latest_px = float(after[-1]["close"])
 
+    cur_px = _r2(latest_px if status == "EOD_EXIT" else (exit_px if exit_px is not None else latest_px))
     return {
         "status": status,
-        "current_price": _r2(latest_px if status == "EOD_EXIT" else (exit_px if exit_px is not None else latest_px)),
+        "current_price": cur_px,
         "last_price": _r2(latest_px),
         "exit_price": exit_px,
         "exit_time": exit_time,
+        "initial_stop_loss": init_sl,
+        "trailing_stop": _r2(active_sl),
+        "stop_stage": stop_stage,
+        "peak_price": _r2(peak_px),
+        "exit_reason": exit_reason,
+        "r_multiple": _compute_r_multiple(entry_price, init_sl, exit_px if exit_px is not None else cur_px),
     }
 
 
@@ -178,44 +272,85 @@ def _eval_carry_day_bars(
     target: float,
     *,
     is_live_today: bool = False,
+    entry_price: float | None = None,
+    initial_stop: float | None = None,
+    peak_price: float | None = None,
+    stop_stage: str = "INITIAL",
+    enable_trailing: bool = True,
 ) -> dict[str, Any]:
     """Evaluate one subsequent session for a carried-forward long option.
 
-    Checks bar open for overnight gaps first, and checks stop-loss before
-    target if both touch inside the same bar (conservative ordering).
+    Checks bar open for overnight gaps first, checks stop-loss before target
+    if both touch inside the same bar, and ratchets trailing/breakeven stops
+    strictly after surviving each bar.
     """
+    init_sl = _r2(initial_stop if initial_stop is not None else stop_loss)
+    active_sl = _r2(stop_loss)
+    stage = stop_stage or "INITIAL"
+    peak_px = _r2(peak_price if peak_price is not None else (entry_price if entry_price is not None else stop_loss))
     latest_px = float(day_bars[-1]["close"])
     status = "ACTIVE" if is_live_today else "CARRIED"
     exit_px: float | None = None
     exit_time: str | None = None
+    exit_reason: str | None = None
 
     for b in day_bars:
-        if b["open"] <= stop_loss:
+        if b["open"] <= active_sl:
             status = "STOP_HIT"
             exit_px = _r2(b["open"])
             exit_time = b["hhmm"]
+            exit_reason = (
+                "TRAILING_STOP"
+                if stage == "TRAILING"
+                else ("BREAKEVEN_STOP" if stage == "BREAKEVEN_LOCK" else "GAP_STOP")
+            )
             break
         if b["open"] >= target:
             status = "TARGET_HIT"
             exit_px = _r2(b["open"])
             exit_time = b["hhmm"]
+            exit_reason = "GAP_TARGET"
             break
-        if b["low"] <= stop_loss:
+        if b["low"] <= active_sl:
             status = "STOP_HIT"
-            exit_px = _r2(stop_loss)
+            exit_px = _r2(active_sl)
             exit_time = b["hhmm"]
+            exit_reason = (
+                "TRAILING_STOP"
+                if stage == "TRAILING"
+                else ("BREAKEVEN_STOP" if stage == "BREAKEVEN_LOCK" else "INITIAL_STOP")
+            )
             break
         if b["high"] >= target:
             status = "TARGET_HIT"
             exit_px = _r2(target)
             exit_time = b["hhmm"]
+            exit_reason = "TARGET_HIT"
+            peak_px = _r2(max(peak_px, float(b["high"])))
             break
 
+        if enable_trailing and entry_price is not None and entry_price > 0:
+            peak_px = _r2(max(peak_px, float(b["high"])))
+            active_sl, stage = _ratchet_stop(
+                entry_price=entry_price,
+                initial_stop=init_sl,
+                active_stop=active_sl,
+                peak_price=peak_px,
+                stop_stage=stage,
+            )
+
+    cur_px = _r2(exit_px if exit_px is not None else latest_px)
     return {
         "status": status,
-        "current_price": _r2(exit_px if exit_px is not None else latest_px),
+        "current_price": cur_px,
         "exit_price": exit_px,
         "exit_time": exit_time,
+        "initial_stop_loss": init_sl,
+        "trailing_stop": _r2(active_sl),
+        "stop_stage": stage,
+        "peak_price": _r2(peak_px),
+        "exit_reason": exit_reason,
+        "r_multiple": _compute_r_multiple(entry_price, init_sl, cur_px) if entry_price else None,
     }
 
 
@@ -332,7 +467,10 @@ def expand_carry_forward_signals(
         return chain
 
     entry_px = float(origin_signal["entry_price"])
-    sl_px = float(origin_signal["stop_loss"])
+    init_sl = float(origin_signal.get("initial_stop_loss") or origin_signal["stop_loss"])
+    active_sl = float(origin_signal.get("trailing_stop") or init_sl)
+    active_peak = float(origin_signal.get("peak_price") or entry_px)
+    active_stage = str(origin_signal.get("stop_stage") or "INITIAL")
     tgt_px = float(origin_signal["target"])
     lot_size = int(origin_signal.get("lot_size") or 1)
     expiry = str(origin_signal.get("expiry") or "")[:10]
@@ -345,7 +483,19 @@ def expand_carry_forward_signals(
     for offset, next_day in enumerate(future_days, start=1):
         day_bars = opt_bars_by_day[next_day]
         is_live_today = bool(today_iso and next_day == today_iso and market_open)
-        outcome = _eval_carry_day_bars(day_bars, sl_px, tgt_px, is_live_today=is_live_today)
+        outcome = _eval_carry_day_bars(
+            day_bars,
+            active_sl,
+            tgt_px,
+            is_live_today=is_live_today,
+            entry_price=entry_px,
+            initial_stop=init_sl,
+            peak_price=active_peak,
+            stop_stage=active_stage,
+        )
+        active_sl = float(outcome["trailing_stop"])
+        active_peak = float(outcome["peak_price"])
+        active_stage = str(outcome["stop_stage"])
         cur_px = float(outcome["current_price"])
         pts_diff = _r2(cur_px - entry_px)
         pts_pct = _r2((pts_diff / entry_px) * 100.0) if entry_px > 0 else 0.0
@@ -364,6 +514,12 @@ def expand_carry_forward_signals(
             "points_diff": pts_diff,
             "points_pct": pts_pct,
             "pnl_per_lot_inr": _r2(pts_diff * lot_size),
+            "initial_stop_loss": _r2(init_sl),
+            "trailing_stop": _r2(active_sl),
+            "stop_stage": active_stage,
+            "peak_price": _r2(active_peak),
+            "exit_reason": outcome["exit_reason"],
+            "r_multiple": outcome["r_multiple"],
             "exit_price": outcome["exit_price"],
             "exit_time": f"{outcome['exit_time']} IST" if outcome["exit_time"] else None,
             "status": outcome["status"],
@@ -476,9 +632,26 @@ def scan_archive_sessions(
                 continue
 
             entry_px = _r2(entry_bar["close"])
-            sl_px = _r2(entry_px * (1.0 - SL_PCT))
-            tgt_px = _r2(entry_px * (1.0 + TGT_PCT))
             strike = int(opt_key[:-2])
+            dte_gate = evaluate_entry_time_and_dte_gate(
+                session_date=day,
+                hhmm=bar["hhmm"],
+                expiry=expiry,
+                asset_class="index",
+            )
+            if not dte_gate["allowed"]:
+                continue
+            rvol_gate = evaluate_spot_rvol_gate(spot_bars_15m, i, asset_class="index")
+            if not rvol_gate["allowed"]:
+                continue
+            plan = compute_dynamic_trade_plan(
+                entry_price=entry_px,
+                lot_size=lot_size,
+                dte=dte_gate["dte"],
+                dte_size_factor=dte_gate["size_factor"],
+            )
+            sl_px = plan["stop_loss"]
+            tgt_px = plan["target"]
             life = _evaluate_trade_lifecycle(day_opt_bars, bar["hhmm"], entry_px, sl_px, tgt_px, is_live_session=False)
             cur_px = float(life["current_price"])
             pts_diff = _r2(cur_px - entry_px)
@@ -505,6 +678,31 @@ def scan_archive_sessions(
                 "pnl_per_lot_inr": _r2(pts_diff * lot_size),
                 "stop_loss": sl_px,
                 "target": tgt_px,
+                "initial_stop_loss": life["initial_stop_loss"],
+                "trailing_stop": life["trailing_stop"],
+                "stop_stage": life["stop_stage"],
+                "peak_price": life["peak_price"],
+                "exit_reason": life["exit_reason"],
+                "r_multiple": life["r_multiple"],
+                "premium_tier": plan["premium_tier"],
+                "sl_pct": plan["sl_pct"],
+                "tgt_pct": plan["tgt_pct"],
+                "reward_risk": plan["reward_risk"],
+                "risk_per_lot_inr": plan["risk_per_lot_inr"],
+                "suggested_lots": plan["suggested_lots"],
+                "oversized_lot": plan["oversized_lot"],
+                "size_factor": plan["size_factor"],
+                "entry_dte": dte_gate["dte"],
+                "dte_tier": dte_gate["dte_tier"],
+                "rvol": rvol_gate["rvol"],
+                "rvol_status": rvol_gate["status"],
+                "spread_pct": None,
+                "spread_status": "n/a_historical",
+                "spread_checked": False,
+                "vix": None,
+                "vix_checked": False,
+                "iv_checked": False,
+                "event_checked": False,
                 "exit_price": life["exit_price"],
                 "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
                 "status": life["status"],
@@ -641,6 +839,8 @@ def build_signals_feed(
     universe_count: int = 0,
     total_fno_underlyings: int = 0,
     include_archive: bool = True,
+    regime_context: Mapping[str, Any] | None = None,
+    gate_stats: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Combine live/recent Kite signals (if supplied) with optional archive history.
 
@@ -690,6 +890,7 @@ def build_signals_feed(
     net_pts = _r2(sum(float(s["points_diff"]) for s in terminal_closed))
     active_count = sum(1 for s in filtered if s["status"] == "ACTIVE")
     carried_count = sum(1 for s in filtered if s.get("carried_forward"))
+    analytics = compute_feed_analytics(terminal_closed)
 
     return {
         "source": source_label,
@@ -709,20 +910,26 @@ def build_signals_feed(
         "wins": wins,
         "losses": losses,
         "net_points": net_pts,
+        "analytics": analytics,
+        "regime_context": dict(regime_context) if regime_context else evaluate_market_regime_gate(),
+        "gate_stats": dict(gate_stats) if gate_stats else empty_gate_stats(),
         "sessions": sessions,
         "signals": filtered,
         "rules_summary": {
-            "style": "Intraday-first long-option defined-risk (BUY CE / BUY PE) — 2:1 R:R",
+            "style": "Intraday-first long-option defined-risk (BUY CE / BUY PE) — ≥2:1 R:R",
             "stop_loss_pct": int(SL_PCT * 100),
             "target_pct": int(TGT_PCT * 100),
+            "dynamic_tiers": "<₹40: 25/50% · ₹40–200: 18/38% · >₹200: 14/30%",
+            "trailing_policy": f"BE lock at +{BREAKEVEN_TRIGGER_R:.1f}R (+{int(BREAKEVEN_BUFFER_PCT * 100)}%) · Trail {TRAIL_DISTANCE_R:.2f}R behind peak from +{TRAIL_TRIGGER_R:.1f}R",
+            "entry_gates": f"VIX < 26 (½ size ≥20) · DTE ≥{MIN_INDEX_ENTRY_DTE} idx / ≥{MIN_STOCK_ENTRY_DTE} stk · RVOL ≥{MIN_SPOT_RVOL:.1f}× (stk) · Live spread ≤1.5/2.0%",
             "entry_window": f"{ENTRY_START_HHMM}–{ENTRY_END_HHMM} IST",
-            "eod_exit": f"{EOD_EXIT_HHMM} IST (intraday default)",
+            "eod_exit": f"{EOD_EXIT_HHMM} IST (hard intraday time stop)",
             "overnight_policy": (
                 f"Exception C/F only: ≥{MIN_CARRY_DTE} DTE, ≥+{int(MIN_CARRY_RETURN_PCT)}% EOD, "
                 f"top {int(round((1.0 - MIN_CARRY_CLOSE_STRENGTH) * 100))}% close & spot aligned "
                 f"(½ size or debit spread; verify no overnight event)"
             ),
-            "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target across NSE indices & F&O stocks",
+            "pdf_filters": "OR breakout + EMA9/EMA21 + range expansion + VIX/DTE/RVOL/spread gates + dynamic SL/Tgt + BE/trailing stop",
         },
         "read_only": True,
         "auto_execution": False,

@@ -36,6 +36,14 @@ from app.engines.nifty_regime.pricing import (
     multi_leg_analytics,
     put_call_parity_check,
 )
+from app.engines.nifty_regime.risk_controls import (
+    compute_dynamic_trade_plan,
+    compute_feed_analytics,
+    evaluate_bid_ask_spread_gate,
+    evaluate_entry_time_and_dte_gate,
+    evaluate_market_regime_gate,
+    evaluate_spot_rvol_gate,
+)
 from app.engines.nifty_regime.signals_feed import (
     build_pdf_baseline_watch_signals,
     build_signals_feed,
@@ -77,10 +85,16 @@ __all__ = [
     "build_sterling_signal",
     "build_universe_from_master",
     "classify_regime",
+    "compute_dynamic_trade_plan",
+    "compute_feed_analytics",
     "daily_gamma_scalp_breakeven",
     "ensure_background_scan",
     "evaluate_all_playbooks",
+    "evaluate_bid_ask_spread_gate",
+    "evaluate_entry_time_and_dte_gate",
+    "evaluate_market_regime_gate",
     "evaluate_overnight_carry_exception",
+    "evaluate_spot_rvol_gate",
     "expand_carry_forward_signals",
     "expected_move",
     "get_baseline_snapshot",

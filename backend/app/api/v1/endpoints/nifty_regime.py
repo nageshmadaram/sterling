@@ -267,4 +267,6 @@ async def signals_table(
         universe_count=int(meta.get("universe_count", 0)),
         total_fno_underlyings=int(meta.get("total_fno_underlyings", 0)),
         include_archive=include_archive,
+        regime_context=meta.get("regime_context"),
+        gate_stats=meta.get("gate_stats"),
     )
