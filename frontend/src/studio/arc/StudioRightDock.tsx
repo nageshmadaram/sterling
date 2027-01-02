@@ -327,6 +327,37 @@ export function WatchlistMiniTab({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+function parseMetricNum(val: string | undefined): number | null {
+  if (!val) return null;
+  const cleaned = val.replace(/[^0-9.\-]/g, '');
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+function buildRangeGeometry(sig: InspectedSignalPayload): {
+  sl: number;
+  entry: number;
+  target: number;
+  ltp: number;
+  slPct: number;
+  entryPct: number;
+  targetPct: number;
+  ltpPct: number;
+} | null {
+  const sl = parseMetricNum(sig.metrics.find((m) => m.label.toLowerCase().includes('stop'))?.value);
+  const entry = parseMetricNum(sig.metrics.find((m) => m.label.toLowerCase() === 'entry')?.value);
+  const target = parseMetricNum(sig.metrics.find((m) => m.label.toLowerCase().startsWith('target'))?.value);
+  const ltp = parseMetricNum(sig.priceValue);
+  if (sl == null || entry == null || target == null || ltp == null) return null;
+  const min = Math.min(sl, entry, target, ltp);
+  const max = Math.max(sl, entry, target, ltp);
+  const span = max - min;
+  if (!(span > 0)) return null;
+  const pct = (v: number) => Math.max(2, Math.min(98, ((v - min) / span) * 100));
+  return { sl, entry, target, ltp, slPct: pct(sl), entryPct: pct(entry), targetPct: pct(target), ltpPct: pct(ltp) };
+}
+
 function readInnerOpen(): boolean {
   try {
     const raw = localStorage.getItem('sterling.arc.rightInnerSidebarOpen');
@@ -369,6 +400,8 @@ export function StudioRightDock({
 }: StudioRightDockProps) {
   const [inspected, setInspected] = useState<InspectedSignalPayload | null>(null);
   const [launcherQuery, setLauncherQuery] = useState('');
+  const [launcherIdx, setLauncherIdx] = useState(0);
+  const [symbolCopied, setSymbolCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [innerOpen, setInnerOpen] = useState<boolean>(readInnerOpen);
   const [innerWidth, setInnerWidth] = useState<number>(readInnerWidth);
@@ -419,6 +452,17 @@ export function StudioRightDock({
     });
   }, []);
 
+  const resetInnerWidth = useCallback(() => {
+    setInnerWidth(DEFAULT_INNER_SIDEBAR_WIDTH);
+    try { localStorage.setItem('sterling.arc.rightInnerSidebarWidth', String(DEFAULT_INNER_SIDEBAR_WIDTH)); } catch {}
+  }, []);
+
+  const handleCopySymbol = useCallback((text: string) => {
+    try { navigator.clipboard?.writeText(text); } catch {}
+    setSymbolCopied(true);
+    window.setTimeout(() => setSymbolCopied(false), 1200);
+  }, []);
+
   const onInnerSplitterDown = useCallback((ev: React.PointerEvent<HTMLDivElement>) => {
     ev.preventDefault();
     const startX = ev.clientX;
@@ -467,6 +511,22 @@ export function StudioRightDock({
     return items.filter((c) => c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
   }, [leftDockOpen, maximized, onNavigateModule, onToggleLeftDock, onToggleMaximize, onToggleSplit, q, splitOpen]);
 
+  const allLauncherActions = useMemo(() => {
+    const viewActions = filteredViews.map((tabId) => ({
+      key: `view:${tabId}`,
+      run: () => { onAddTab(tabId); onSelectTab(tabId); },
+    }));
+    const sigActions = filteredSignals.slice(0, 8).map((sig) => ({
+      key: `sig:${sig.source}-${sig.id}`,
+      run: () => { setInspected(sig); onSelectRecentSignal(sig); onAddTab('inspector'); onSelectTab('inspector'); },
+    }));
+    const cmdActions = quickCommands.map((cmd) => ({
+      key: `cmd:${cmd.id}`,
+      run: cmd.run,
+    }));
+    return [...viewActions, ...sigActions, ...cmdActions];
+  }, [filteredSignals, filteredViews, onAddTab, onSelectRecentSignal, onSelectTab, quickCommands]);
+
   const activeHeading = activeTab === 'inspector' && inspected
     ? `${inspected.title}${inspected.subtitle ? ` · ${inspected.subtitle.split('·')[0].trim()}` : ''}`
     : TAB_META[activeTab].label;
@@ -483,6 +543,7 @@ export function StudioRightDock({
         <div className="srd-tabs" role="tablist" aria-label="Right dock tabs">
           {tabs.map((tabId) => {
             const isActive = tabId === activeTab;
+            const showDot = tabId === 'inspector' && Boolean(inspected);
             return (
               <div
                 key={tabId}
@@ -496,6 +557,7 @@ export function StudioRightDock({
                   className="srd-tab-btn"
                   onClick={() => onSelectTab(tabId)}
                 >
+                  {showDot && <span className="srd-tab-dot" data-tone={inspected!.sideTone} aria-hidden="true" />}
                   {TAB_META[tabId].label}
                 </button>
                 {tabs.length > 1 && (
@@ -572,7 +634,7 @@ export function StudioRightDock({
       </div>
 
       {/* Sub-heading strip inside Right Dock (Antigravity-style heading + ⋮ + Toggle inner sidebar) */}
-      <div className="srd-subheader">
+      <div className="srd-subheader" onDoubleClick={onToggleMaximize} title="Double-click to maximize or restore">
         <span className="srd-subheader-title" title={activeHeading}>{activeHeading}</span>
         <div className="srd-subheader-actions">
           <div className="srd-popover-wrap" ref={settingsRef}>
@@ -618,10 +680,14 @@ export function StudioRightDock({
                     className="srd-setting-btn"
                     onClick={() => {
                       onResetWidth();
+                      resetInnerWidth();
+                      setInnerOpen(true);
+                      try { localStorage.setItem('sterling.arc.rightInnerSidebarOpen', '1'); } catch {}
+                      if (onToggleLeftDock && !leftDockOpen) onToggleLeftDock();
                       setSettingsOpen(false);
                     }}
                   >
-                    Reset width
+                    Reset layout
                   </button>
                   <button
                     type="button"
@@ -665,19 +731,34 @@ export function StudioRightDock({
               <input
                 type="search"
                 className="srd-launcher-search"
-                placeholder="Search tabs, signals, views, commands…"
+                placeholder="Search tabs, signals, views, commands… (↑↓ Enter)"
                 aria-label="Search tabs, signals, views, and commands"
                 value={launcherQuery}
-                onChange={(e) => setLauncherQuery(e.target.value)}
+                onChange={(e) => { setLauncherQuery(e.target.value); setLauncherIdx(0); }}
+                onKeyDown={(e) => {
+                  if (allLauncherActions.length === 0) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setLauncherIdx((i) => (i + 1) % allLauncherActions.length);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setLauncherIdx((i) => (i - 1 + allLauncherActions.length) % allLauncherActions.length);
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const picked = allLauncherActions[Math.min(launcherIdx, allLauncherActions.length - 1)];
+                    picked?.run();
+                  }
+                }}
                 autoFocus
               />
 
               <div className="srd-launcher-group">
-                {filteredViews.map((tabId) => (
+                {filteredViews.map((tabId, idx) => (
                   <button
                     key={tabId}
                     type="button"
-                    className="srd-launcher-item"
+                    className={`srd-launcher-item${launcherIdx === idx ? ' is-highlighted' : ''}`}
+                    onMouseEnter={() => setLauncherIdx(idx)}
                     onClick={() => {
                       onAddTab(tabId);
                       onSelectTab(tabId);
@@ -697,22 +778,26 @@ export function StudioRightDock({
                 {filteredSignals.length === 0 ? (
                   <p className="srd-muted">No inspected signals yet — click any row in Sector RS or Nifty Regime.</p>
                 ) : (
-                  filteredSignals.slice(0, 8).map((sig) => (
-                    <button
-                      key={`${sig.source}-${sig.id}`}
-                      type="button"
-                      className="srd-launcher-item"
-                      onClick={() => {
-                        setInspected(sig);
-                        onSelectRecentSignal(sig);
-                        onAddTab('inspector');
-                        onSelectTab('inspector');
-                      }}
-                    >
-                      <strong>{sig.title}</strong>
-                      <span>{sig.sideLabel} · {sig.statusLabel}</span>
-                    </button>
-                  ))
+                  filteredSignals.slice(0, 8).map((sig, idx) => {
+                    const flatIdx = filteredViews.length + idx;
+                    return (
+                      <button
+                        key={`${sig.source}-${sig.id}`}
+                        type="button"
+                        className={`srd-launcher-item${launcherIdx === flatIdx ? ' is-highlighted' : ''}`}
+                        onMouseEnter={() => setLauncherIdx(flatIdx)}
+                        onClick={() => {
+                          setInspected(sig);
+                          onSelectRecentSignal(sig);
+                          onAddTab('inspector');
+                          onSelectTab('inspector');
+                        }}
+                      >
+                        <strong>{sig.title}</strong>
+                        <span>{sig.sideLabel} · {sig.statusLabel}</span>
+                      </button>
+                    );
+                  })
                 )}
               </div>
 
@@ -721,27 +806,49 @@ export function StudioRightDock({
                   <span>Quick Commands</span>
                   <span className="srd-count-badge">{quickCommands.length}</span>
                 </div>
-                {quickCommands.map((cmd) => (
-                  <button
-                    key={cmd.id}
-                    type="button"
-                    className="srd-launcher-item"
-                    onClick={cmd.run}
-                  >
-                    <strong>{cmd.label}</strong>
-                    <span>{cmd.desc}</span>
-                  </button>
-                ))}
+                {quickCommands.map((cmd, idx) => {
+                  const flatIdx = filteredViews.length + Math.min(filteredSignals.length, 8) + idx;
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      className={`srd-launcher-item${launcherIdx === flatIdx ? ' is-highlighted' : ''}`}
+                      onMouseEnter={() => setLauncherIdx(flatIdx)}
+                      onClick={cmd.run}
+                    >
+                      <strong>{cmd.label}</strong>
+                      <span>{cmd.desc}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {activeTab === 'inspector' && (
-            inspected ? (
-              <div key={inspected.id} className="srd-panel">
+            inspected ? (() => {
+              const range = buildRangeGeometry(inspected);
+              return (
+              <div key={inspected.id} className={`srd-panel srd-panel--insp srd-panel--${inspected.sideTone}`}>
                 <div className="srd-insp-head">
-                  <div>
-                    <h3 className="srd-insp-title">{inspected.title}</h3>
+                  <div className="srd-insp-title-block">
+                    <div className="srd-insp-title-row">
+                      <h3 className="srd-insp-title">{inspected.title}</h3>
+                      <button
+                        type="button"
+                        className="srd-copy-sym-btn"
+                        aria-label="Copy symbol"
+                        title="Copy symbol"
+                        onClick={() => handleCopySymbol(inspected.orderSymbol || inspected.title)}
+                      >
+                        {symbolCopied ? '✓' : (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="9" y="9" width="13" height="13" rx="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
                     {inspected.subtitle && <div className="srd-insp-sub">{inspected.subtitle}</div>}
                   </div>
                   <button
@@ -773,6 +880,38 @@ export function StudioRightDock({
                     </span>
                   )}
                 </div>
+
+                {range && (
+                  <div className="srd-range-card" aria-label="Stop loss, entry, live price, and target range">
+                    <div className="srd-range-labels">
+                      <span className="srd-neg">SL {range.sl.toFixed(2)}</span>
+                      <span>Entry {range.entry.toFixed(2)}</span>
+                      <span className="srd-pos">TGT {range.target.toFixed(2)}</span>
+                    </div>
+                    <div className="srd-range-track">
+                      <div
+                        className="srd-range-risk"
+                        style={{
+                          left: `${Math.min(range.slPct, range.entryPct)}%`,
+                          width: `${Math.abs(range.entryPct - range.slPct)}%`,
+                        }}
+                      />
+                      <div
+                        className="srd-range-reward"
+                        style={{
+                          left: `${Math.min(range.entryPct, range.targetPct)}%`,
+                          width: `${Math.abs(range.targetPct - range.entryPct)}%`,
+                        }}
+                      />
+                      <span className="srd-range-entry-tick" style={{ left: `${range.entryPct}%` }} title={`Entry ${range.entry.toFixed(2)}`} />
+                      <span
+                        className={`srd-range-ltp-pin srd-range-ltp-pin--${inspected.sideTone}`}
+                        style={{ left: `${range.ltpPct}%` }}
+                        title={`LTP ${range.ltp.toFixed(2)}`}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {inspected.metrics.length > 0 && (
                   <dl className="srd-metrics">
@@ -811,7 +950,8 @@ export function StudioRightDock({
                   </div>
                 )}
               </div>
-            ) : (
+              );
+            })() : (
               <div className="srd-empty">
                 <div className="srd-empty-title">Signal Inspector</div>
                 <p>Select any row in Sector RS or Nifty Regime to inspect entry, stop loss, target, and telemetry here.</p>
@@ -869,8 +1009,10 @@ export function StudioRightDock({
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize right dock sidebar"
+            title="Drag to resize · Double-click to reset"
             className={`srd-inner-splitter${draggingInner ? ' is-dragging' : ''}`}
             onPointerDown={onInnerSplitterDown}
+            onDoubleClick={resetInnerWidth}
           />
         )}
         <nav
