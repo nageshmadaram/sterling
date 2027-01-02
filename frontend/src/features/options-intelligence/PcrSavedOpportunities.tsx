@@ -43,9 +43,9 @@ type AutomaticRow=Omit<ContinuationRow,'strategy'|'subtype'|'result'|'instrument
 };
 type TransientRow=Omit<ContinuationRow,'strategy'|'subtype'|'instrument_class'|'result'> & {
  strategy:'Scalp';subtype:'transient_decision';instrument_class:'stock';
- result:{version:string;evaluated_ms:number;entry_cap:number;quantity:number;qualified:false;
+ result:{version:string;evaluated_ms:number;hit?:'target'|'sl';entry_reference?:number;stop_reference?:number;target_reference?:number;entry_cap:number;quantity:number;qualified:false;
  live_entry_authorized:false;actual_net_pnl:null;performance_verified:false}};
-type Row=(TransientRow|ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{history_ms?:number;history_time_basis?:string};
+type Row=(TransientRow|ContinuationRow|ScalpRow|ContextRow|AutomaticRow)&{hit?:'target'|'sl';history_ms?:number;history_time_basis?:string};
 type Index={account_id:string;rows:Row[];truncated:boolean;coverage:string;qualified_count:number;connected_strategies:string[];market_wide:false;history_days?:number;from_ms?:number;until_ms?:number;strategy?:Strategy;matching_count?:number;next_cursor?:string|null;as_of_ms?:number;archive_count?:number;candidate_count?:number;wait_count?:number;
  history_policy?:string;stored_chain_captures?:number;stored_stream_sessions?:number;stored_chain_receipt_count?:number;archive_record_limit?:number;recovery_status?:'no_chain_or_stream_inputs'|'stored_inputs_require_replay_validation'|'chain_receipt_evidence_missing';view_from_ms?:number;view_until_ms?:number;view_matching?:number;view_candidates?:number;view_wait?:number};
 const base='/api/v1/kite/research-workspace/pcr/opportunities';
@@ -248,8 +248,8 @@ function SavedSignal({row:r}:{row:Row}){
  const live=useObservedLevels(r.exchange,scalpSymbol(r),signalData?.callback_ms??r.created_ms,
    levels.stop&&levels.target?{stop_reference:levels.stop,target_reference:levels.target}:null);
  const common={mode:r.strategy,expiry:r.expiry,state:'Saved research',historical:true};
- if(isAutomatic(r))return r.result.card?<PcrDecisionRow card={r.result.card} reconstructed={r.subtype==='historical_reconstruction'}/>:null;
- if(isTransient(r))return <PcrSignalRow {...common} contract={String(r.request.symbol)} historical={false} ltp={live.price} cap={r.result.entry_cap} quantity={r.result.quantity} time={r.result.evaluated_ms}/>;
+ if(isAutomatic(r))return r.result.card?<PcrDecisionRow hit={r.hit} card={r.result.card} reconstructed={r.subtype==='historical_reconstruction'}/>:null;
+ if(isTransient(r))return <PcrSignalRow {...common} contract={String(r.request.symbol)} historical={false} ltp={live.price} hit={r.result.hit} entry={r.result.entry_reference} stop={r.result.stop_reference} target={r.result.target_reference} cap={r.result.entry_cap} quantity={r.result.quantity} time={r.result.evaluated_ms}/>;
  if(isContext(r)){
   const {strike,side}=r.result.selection;
   return <PcrSignalRow {...common} contract={[r.underlying,strike,side==='dual'?'CE + PE':side==='call'?'CE':side==='put'?'PE':''].join(' ')}
@@ -258,7 +258,7 @@ function SavedSignal({row:r}:{row:Row}){
  if(r.strategy==='Scalp'){
   const signal=r.result.signal;
   return <PcrSignalRow {...common} contract={String((r.request.contract as Record<string,unknown>).symbol)}
-    ltp={live.price} historical={false} hit={live.hit} state={'Replay · '+(r.result.replay?.status??'Incomplete')} time={signal?.callback_ms}
+    ltp={live.price} historical={false} hit={exitHit(r.result.replay)} state={'Replay · '+(r.result.replay?.status??'Incomplete')} time={signal?.callback_ms}
     {...scalpLevels(signal)} cap={signal?.entry_cap} quantity={signal?.quantity}/>;
  }
  const c=r.result.card;

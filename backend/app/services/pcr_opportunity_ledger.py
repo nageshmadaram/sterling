@@ -64,6 +64,8 @@ def _persist(conn,owner,account,payload):
         raise store.ResearchError("Opportunity archive quota reached; prior results retained")
     conn.execute("INSERT INTO pcr_opportunity_results VALUES (?,?,?,?,?)",
                  (owner,account,identity,time.time_ns()//1000000,raw))
+    from app.services import pcr_hits
+    pcr_hits.register(conn,owner,account,identity,payload)
     return _decode(conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? AND id=?",args).fetchone())
 
 
@@ -142,7 +144,8 @@ def index(owner,account):
     with store.connection() as conn:
         _schema(conn)
         rows=conn.execute("SELECT * FROM pcr_opportunity_results WHERE owner=? AND account=? ORDER BY created_ms DESC,id DESC LIMIT 51",(owner,account)).fetchall()
-        return _index_reply(account,[_compact(_decode(r)) for r in rows[:50]],len(rows)>50)
+        from app.services import pcr_hits
+        return _index_reply(account,pcr_hits.attach(conn,owner,account,[_compact(_decode(r)) for r in rows[:50]]),len(rows)>50)
 
 
 def _history_time(item):
@@ -213,6 +216,8 @@ def history(owner,account,*,until_ms=None,cursor='',strategy='All',days=7,as_of_
             item=_compact(_decode(record));t,basis=_history_time(item)
             if (t,basis)!=(d["history_ms"],d["history_time_basis"]):raise store.ResearchError("Archive time changed during history read")
             selected.append({**item,"history_ms":t,"history_time_basis":basis})
+        from app.services import pcr_hits
+        pcr_hits.attach(conn,owner,account,selected)
     return {**_index_reply(account,selected,meta["next_cursor"] is not None),**meta,
             "stored_chain_captures":chain_count,"stored_stream_sessions":stream_count,
             "stored_chain_receipt_count":receipt_count,
