@@ -24,12 +24,18 @@
   --arc-dock-accent: #88d9ae;
 }
 
-/* Header dock toggle buttons */
+/* Header left brand + Ctrl+B left sidebar toggle */
+.arc-header-left-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
 .arc-header-dock-controls {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 6px;
 }
 
 html:root body .stellar-app[data-edition="studio"] button.arc-dock-toggle-btn {
@@ -62,7 +68,6 @@ html:root body .stellar-app[data-edition="studio"] button.arc-dock-toggle-btn.is
   color: var(--arc-dock-ink, #1e241f) !important;
 }
 
-/* Minimized right dock chip inside header when collapsed */
 html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip {
   display: inline-flex;
   align-items: center;
@@ -88,28 +93,51 @@ html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip 
     align-items: stretch !important;
     width: 100% !important;
     max-width: none !important;
-    min-height: calc(100dvh - 56px);
+    min-height: calc(100dvh - 52px);
   }
 
   .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
-    height: 56px !important;
-    padding: 0 16px !important;
+    height: 52px !important;
+    padding: 0 14px !important;
     gap: 14px !important;
     border-bottom: 1px solid var(--arc-dock-border) !important;
     background: var(--arc-dock-left-bg) !important;
   }
 
-  /* Left dock (navigation bar) */
+  /* Left dock (navigation bar) with bottom-pinned Settings */
   .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
     flex: 0 0 212px !important;
     width: 212px !important;
-    padding: 16px 10px !important;
+    padding: 12px 10px 10px !important;
     background: var(--arc-dock-left-bg) !important;
     border-right: 1px solid var(--arc-dock-border) !important;
-    top: 56px !important;
-    max-height: calc(100dvh - 56px);
-    overflow-y: auto;
+    top: 52px !important;
+    height: calc(100dvh - 52px);
+    position: sticky;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden;
     box-sizing: border-box;
+  }
+
+  .arc-left-nav-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .arc-left-nav-footer {
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--arc-dock-border);
+  }
+
+  .arc-left-nav-footer button {
+    width: 100%;
+    margin-bottom: 0 !important;
   }
 
   .stellar-app[data-edition="studio"][data-workspace="kite"][data-left-dock="hidden"] > .layout > aside:not(.srd-dock) {
@@ -121,9 +149,100 @@ html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip 
     flex: 1 1 auto !important;
     min-width: 0 !important;
     background: var(--arc-dock-mid-bg) !important;
+    display: flex;
+    flex-direction: column;
   }
 
-  /* Draggable splitter */
+  .stellar-app[data-edition="studio"][data-workspace="kite"][data-right-maximized="true"] > .layout > .st-stage {
+    display: none !important;
+  }
+
+  /* Middle top bar (breadcrumb + ⋮ Pin/Split + Toggle Overview Panel) */
+  .arc-mid-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 38px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--arc-dock-border);
+    background: var(--arc-dock-mid-bg);
+    position: sticky;
+    top: 52px;
+    z-index: 12;
+    flex: 0 0 auto;
+  }
+
+  .arc-mid-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--arc-dock-muted);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .arc-mid-breadcrumb strong {
+    color: var(--arc-dock-ink);
+    font-weight: 500;
+  }
+
+  .arc-mid-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+  }
+
+  /* Middle split layout */
+  .arc-mid-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .arc-mid-primary {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .arc-mid-split-pane {
+    flex: 0 0 38%;
+    min-width: 280px;
+    max-width: 480px;
+    border-left: 1px solid var(--arc-dock-border);
+    background: var(--arc-dock-right-bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .arc-mid-split-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--arc-dock-border);
+  }
+
+  .arc-mid-split-tabs {
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  .arc-mid-split-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 12px 14px;
+  }
+
+  /* Draggable splitter between middle & right dock */
   .arc-dock-splitter {
     flex: 0 0 5px;
     width: 5px;
@@ -161,22 +280,141 @@ html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip 
     background: var(--arc-dock-right-bg);
     color: var(--arc-dock-ink);
     position: sticky;
-    top: 56px;
-    height: calc(100dvh - 56px);
+    top: 52px;
+    height: calc(100dvh - 52px);
     overflow: hidden;
     box-sizing: border-box;
     min-width: 280px;
-    max-width: 640px;
+    max-width: 680px;
+  }
+
+  .srd-dock.is-maximized {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+    border-left: 0 !important;
   }
 }
 
-/* Hide 3-pane dock & splitter on tablet/mobile */
+/* Hide 3-pane dock, middle bar & splitter on tablet/mobile */
 @media (max-width: 1023px) {
   .arc-dock-splitter,
   .srd-dock,
-  .arc-header-dock-controls {
+  .arc-header-dock-controls,
+  .arc-mid-topbar,
+  .arc-mid-split-pane,
+  .arc-left-toggle-wrap {
     display: none !important;
   }
+}
+
+/* Compact buttons inside middle bar & split header */
+html:root body .stellar-app[data-edition="studio"] button.arc-mid-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  min-width: 26px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-mid-icon-btn:hover,
+html:root body .stellar-app[data-edition="studio"] button.arc-mid-icon-btn.is-active {
+  background: var(--arc-dock-hover) !important;
+  color: var(--arc-dock-ink) !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-split-tab {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-split-tab.is-active {
+  background: var(--arc-dock-active) !important;
+  color: var(--arc-dock-ink) !important;
+  box-shadow: 0 0 0 1px var(--arc-dock-border) !important;
+}
+
+/* Middle bar popovers */
+.arc-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.arc-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 45;
+  min-width: 230px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--arc-dock-border);
+  background: var(--arc-dock-mid-bg);
+  color: var(--arc-dock-ink);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+
+.arc-popover-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--arc-dock-muted);
+  padding: 6px 8px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.arc-popover-sep {
+  height: 1px;
+  background: var(--arc-dock-border);
+  margin: 4px 0;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  padding: 6px 9px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--arc-dock-ink) !important;
+  font-size: 12.5px !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-popover-item:hover {
+  background: var(--arc-dock-hover) !important;
+}
+
+.arc-popover-item kbd {
+  font-size: 10.5px;
+  color: var(--arc-dock-muted);
+  font-family: inherit;
 }
 
 /* Right dock tab header */
@@ -265,6 +503,35 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-clos
   flex: 0 0 auto;
 }
 
+/* Sub-heading strip inside Right Dock (Antigravity heading + ⋮ + toggle sidebar) */
+.srd-subheader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--arc-dock-border);
+  background: var(--arc-dock-right-bg);
+  flex: 0 0 auto;
+}
+
+.srd-subheader-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--arc-dock-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srd-subheader-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
 html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -282,12 +549,13 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn
   box-shadow: none !important;
 }
 
-html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn:hover {
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn:hover,
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn.is-active {
   background: var(--arc-dock-hover) !important;
   color: var(--arc-dock-ink) !important;
 }
 
-/* Popovers (+ add tab & settings) */
+/* Popover settings */
 .srd-popover-wrap {
   position: relative;
   display: inline-flex;
@@ -296,55 +564,15 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn
 .srd-popover {
   position: absolute;
   top: calc(100% + 4px);
+  right: 0;
   z-index: 40;
-  min-width: 210px;
-  padding: 6px;
+  min-width: 240px;
+  padding: 10px;
   border-radius: 8px;
   border: 1px solid var(--arc-dock-border);
   background: var(--arc-dock-mid-bg);
   color: var(--arc-dock-ink);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
-}
-
-.srd-popover--add {
-  left: 0;
-}
-
-.srd-popover--settings {
-  right: 0;
-  min-width: 240px;
-  padding: 10px;
-}
-
-html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-menu-item {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  text-align: left;
-  padding: 7px 9px !important;
-  min-height: 0 !important;
-  border: 0 !important;
-  border-radius: 6px !important;
-  background: transparent !important;
-  color: var(--arc-dock-ink) !important;
-  cursor: pointer;
-  box-shadow: none !important;
-}
-
-html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-menu-item:hover {
-  background: var(--arc-dock-hover) !important;
-}
-
-.srd-menu-item strong {
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.srd-menu-item span {
-  font-size: 11px;
-  color: var(--arc-dock-muted);
 }
 
 .srd-setting-title {
@@ -399,13 +627,212 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-setting-
   box-shadow: none !important;
 }
 
-/* Body */
+/* Split body inside Right Dock: Main content | Resizable inner sidebar */
+.srd-split-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  overflow: hidden;
+}
+
 .srd-body {
   flex: 1 1 auto;
+  min-width: 0;
   overflow-y: auto;
   padding: 12px 14px;
 }
 
+.srd-inner-splitter {
+  flex: 0 0 4px;
+  width: 4px;
+  cursor: col-resize;
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+
+.srd-inner-splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  width: 1px;
+  background: var(--arc-dock-border);
+}
+
+.srd-inner-splitter:hover::after,
+.srd-inner-splitter.is-dragging::after {
+  width: 2px;
+  background: var(--arc-dock-accent);
+}
+
+.srd-inner-sidebar {
+  flex: 0 0 auto;
+  overflow-y: auto;
+  padding: 10px 8px;
+  background: color-mix(in srgb, var(--arc-dock-left-bg) 45%, var(--arc-dock-right-bg));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.srd-inner-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--arc-dock-muted);
+  padding: 2px 8px 4px;
+}
+
+.srd-inner-heading--spaced {
+  margin-top: 10px;
+}
+
+.srd-inner-empty {
+  font-size: 11px;
+  color: var(--arc-dock-muted);
+  padding: 2px 8px;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 5px 8px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--arc-dock-ink) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-item:hover {
+  background: var(--arc-dock-hover) !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-item.is-active {
+  background: var(--arc-dock-active) !important;
+  font-weight: 500 !important;
+}
+
+.srd-inner-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 6px;
+  background: var(--arc-dock-muted);
+}
+
+.srd-inner-dot[data-tone="buy"] {
+  background: #187951;
+}
+
+.srd-inner-dot[data-tone="sell"] {
+  background: #b43648;
+}
+
+.srd-inner-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* New Tab Launcher page (matches Antigravity screenshot #7) */
+.srd-launcher {
+  max-width: 480px;
+  margin: 4px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.srd-launcher-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+  border-radius: 7px !important;
+  background: var(--arc-dock-mid-bg) !important;
+  color: var(--arc-dock-ink) !important;
+  border: 1px solid var(--arc-dock-border) !important;
+  box-sizing: border-box;
+}
+
+.srd-launcher-group,
+.srd-launcher-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.srd-launcher-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--arc-dock-muted);
+  padding: 2px 8px 4px;
+}
+
+.srd-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: var(--arc-dock-hover);
+  color: var(--arc-dock-muted);
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  padding: 7px 10px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--arc-dock-ink) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher-item:hover {
+  background: var(--arc-dock-hover) !important;
+}
+
+.srd-launcher-item strong {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.srd-launcher-item span {
+  font-size: 11px;
+  color: var(--arc-dock-muted);
+}
+
+/* Panels & inspector */
 .srd-panel {
   display: flex;
   flex-direction: column;
@@ -490,7 +917,6 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-link-btn
   color: var(--su-down, #b43648);
 }
 
-/* Inspector details */
 .srd-insp-head {
   display: flex;
   align-items: flex-start;
@@ -666,7 +1092,6 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn--sel
   border-color: #b43648 !important;
 }
 
-/* Empty state */
 .srd-empty {
   padding: 18px 4px;
   display: flex;

@@ -41,8 +41,8 @@ function entry(item: Navigation) {
 export function PreviewHeader(p:{brand:Content;workspaces:Content;tools:Content}) {
  return <header>{p.brand}<div className="switch" role="group" aria-label="Workspaces">{p.workspaces}</div><div className="tools">{p.tools}</div></header>
 }
-export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[]}) {
- return <aside aria-label="Workspace navigation"><small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</aside>
+export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[];footer?:Content}) {
+ return <aside aria-label="Workspace navigation" className={p.footer?'has-dock-footer':undefined}><div className="arc-left-nav-scroll"><small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</div>{p.footer&&<div className="arc-left-nav-footer">{p.footer}</div>}</aside>
 }
 export function PreviewDock({items,statusTray,statusOpen,pnlSlot}:{items:readonly Navigation[];statusTray?:Content;statusOpen?:boolean;pnlSlot?:Content}) {
  return <div className="su-dock-shell" data-status-open={statusOpen?'true':undefined}>

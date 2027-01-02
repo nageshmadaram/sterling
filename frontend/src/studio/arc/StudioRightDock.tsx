@@ -1,8 +1,15 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 
-export type RightDockTabId = 'inspector' | 'orders' | 'positions' | 'watchlist' | 'overview';
+export type RightDockTabId =
+  | 'new-tab'
+  | 'inspector'
+  | 'orders'
+  | 'positions'
+  | 'holdings'
+  | 'watchlist'
+  | 'overview';
 
 export interface InspectedSignalMetric {
   label: string;
@@ -36,26 +43,41 @@ export interface InspectedSignalPayload {
 }
 
 export interface StudioRightDockPrefs {
-  defaultTab: RightDockTabId;
+  defaultTab: Exclude<RightDockTabId, 'new-tab'>;
   autoInspect: boolean;
 }
 
 export const INSPECT_SIGNAL_EVENT = 'sterling-inspect-signal';
 export const CLEAR_INSPECT_EVENT = 'sterling-clear-inspect-signal';
+export const RECENT_SIGNALS_UPDATED_EVENT = 'sterling-recent-signals-updated';
 
 const FALLBACK_CLIENT = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
 
 const TAB_META: Record<RightDockTabId, { label: string; description: string }> = {
+  'new-tab': { label: 'New Tab', description: 'Search tabs, signals, views & commands' },
   inspector: { label: 'Inspector', description: 'Signal levels, telemetry & quick actions' },
   orders: { label: 'Orders', description: 'Live broker order book snapshot' },
   positions: { label: 'Positions', description: 'Open & intraday positions snapshot' },
+  holdings: { label: 'Holdings', description: 'Portfolio holdings snapshot' },
   watchlist: { label: 'Watchlist', description: 'Tracked instruments & quick jump' },
   overview: { label: 'Overview', description: 'Dock shortcuts & quick navigation' },
 };
 
-const ALL_TABS: RightDockTabId[] = ['inspector', 'orders', 'positions', 'watchlist', 'overview'];
+const LAUNCHABLE_TABS: Exclude<RightDockTabId, 'new-tab'>[] = [
+  'inspector',
+  'orders',
+  'positions',
+  'holdings',
+  'watchlist',
+  'overview',
+];
+
+const DEFAULT_INNER_SIDEBAR_WIDTH = 185;
+const MIN_INNER_SIDEBAR_WIDTH = 135;
+const MAX_INNER_SIDEBAR_WIDTH = 300;
+const clampInnerWidth = (v: number) => Math.max(MIN_INNER_SIDEBAR_WIDTH, Math.min(MAX_INNER_SIDEBAR_WIDTH, Math.round(v)));
 
 export function dispatchInspectSignal(payload: InspectedSignalPayload): void {
   if (typeof window === 'undefined') return;
@@ -67,21 +89,27 @@ export function isStudioRightDockActive(): boolean {
   return Boolean(document.querySelector('[data-studio-right-dock]'));
 }
 
-interface StudioRightDockProps {
+export interface StudioRightDockProps {
   open: boolean;
+  maximized: boolean;
   width: number;
   tabs: RightDockTabId[];
   activeTab: RightDockTabId;
   prefs: StudioRightDockPrefs;
+  recentSignals: InspectedSignalPayload[];
+  onSelectRecentSignal: (sig: InspectedSignalPayload) => void;
   onSelectTab: (tab: RightDockTabId) => void;
   onAddTab: (tab: RightDockTabId) => void;
   onCloseTab: (tab: RightDockTabId) => void;
   onMinimize: () => void;
+  onToggleMaximize: () => void;
   onResetWidth: () => void;
   onUpdatePrefs: (patch: Partial<StudioRightDockPrefs>) => void;
   onNavigateModule: (moduleId: string) => void;
   onToggleLeftDock?: () => void;
+  onToggleSplit?: () => void;
   leftDockOpen?: boolean;
+  splitOpen?: boolean;
 }
 
 function fmtNum(v: unknown, digits = 2): string {
@@ -90,7 +118,7 @@ function fmtNum(v: unknown, digits = 2): string {
   return n.toFixed(digits);
 }
 
-function OrdersMiniTab({ onNavigate }: { onNavigate: () => void }) {
+export function OrdersMiniTab({ onNavigate }: { onNavigate: () => void }) {
   const ctxClient = useContext(QueryClientContext);
   const query = useQuery<any>(
     {
@@ -120,7 +148,7 @@ function OrdersMiniTab({ onNavigate }: { onNavigate: () => void }) {
       {!query.isLoading && rows.length === 0 && (
         <p className="srd-muted">No broker orders placed in the current session.</p>
       )}
-      {rows.slice(0, 20).map((ord, idx) => {
+      {rows.slice(0, 25).map((ord, idx) => {
         const side = String(ord.transaction_type || ord.side || '').toUpperCase();
         const status = String(ord.status || '').toUpperCase();
         const price = ord.average_price || ord.price || ord.trigger_price;
@@ -142,7 +170,7 @@ function OrdersMiniTab({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function PositionsMiniTab({ onNavigate }: { onNavigate: () => void }) {
+export function PositionsMiniTab({ onNavigate }: { onNavigate: () => void }) {
   const ctxClient = useContext(QueryClientContext);
   const query = useQuery<any>(
     {
@@ -173,7 +201,7 @@ function PositionsMiniTab({ onNavigate }: { onNavigate: () => void }) {
       {!query.isLoading && rows.length === 0 && (
         <p className="srd-muted">Flat — no open positions right now.</p>
       )}
-      {rows.slice(0, 20).map((pos, idx) => {
+      {rows.slice(0, 25).map((pos, idx) => {
         const pnl = Number(pos.pnl ?? pos.m2m ?? 0);
         const tone = pnl > 0 ? 'srd-pos' : pnl < 0 ? 'srd-neg' : '';
         return (
@@ -196,7 +224,59 @@ function PositionsMiniTab({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function WatchlistMiniTab({ onNavigate }: { onNavigate: () => void }) {
+export function HoldingsMiniTab({ onNavigate }: { onNavigate: () => void }) {
+  const ctxClient = useContext(QueryClientContext);
+  const query = useQuery<any>(
+    {
+      queryKey: ['studio-right-dock-holdings'],
+      queryFn: () => api.get('/api/v1/kite/holdings'),
+      enabled: Boolean(ctxClient),
+      staleTime: 30_000,
+    },
+    ctxClient ?? FALLBACK_CLIENT,
+  );
+  const rows: any[] = useMemo(() => {
+    const raw = query.data;
+    if (Array.isArray(raw)) return raw;
+    if (Array.isArray(raw?.holdings)) return raw.holdings;
+    if (Array.isArray(raw?.data)) return raw.data;
+    return [];
+  }, [query.data]);
+
+  return (
+    <div className="srd-panel">
+      <div className="srd-panel-head">
+        <span>Holdings ({rows.length})</span>
+        <button type="button" className="srd-link-btn" onClick={onNavigate}>Open full →</button>
+      </div>
+      {query.isLoading && <p className="srd-muted">Loading holdings…</p>}
+      {!query.isLoading && rows.length === 0 && (
+        <p className="srd-muted">No holdings returned for this account.</p>
+      )}
+      {rows.slice(0, 25).map((h, idx) => {
+        const pnl = Number(h.pnl ?? 0);
+        const tone = pnl > 0 ? 'srd-pos' : pnl < 0 ? 'srd-neg' : '';
+        return (
+          <div key={`${h.tradingsymbol || h.symbol || idx}-${idx}`} className="srd-mini-row">
+            <div className="srd-mini-left">
+              <strong className="srd-mini-sym">{h.tradingsymbol || h.symbol || '—'}</strong>
+              <span className="srd-mini-sub">
+                Qty {h.quantity ?? 0} · Avg {fmtNum(h.average_price)}
+              </span>
+            </div>
+            <div className="srd-mini-right">
+              <span className={`srd-mini-val ${tone}`}>
+                {pnl > 0 ? '+' : ''}{fmtNum(pnl)}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function WatchlistMiniTab({ onNavigate }: { onNavigate: () => void }) {
   const ctxClient = useContext(QueryClientContext);
   const query = useQuery<any>(
     {
@@ -247,26 +327,52 @@ function WatchlistMiniTab({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+function readInnerOpen(): boolean {
+  try {
+    const raw = localStorage.getItem('sterling.arc.rightInnerSidebarOpen');
+    return raw === null ? true : raw === '1';
+  } catch {
+    return true;
+  }
+}
+
+function readInnerWidth(): number {
+  try {
+    const n = Number(localStorage.getItem('sterling.arc.rightInnerSidebarWidth'));
+    return Number.isFinite(n) && n > 0 ? clampInnerWidth(n) : DEFAULT_INNER_SIDEBAR_WIDTH;
+  } catch {
+    return DEFAULT_INNER_SIDEBAR_WIDTH;
+  }
+}
+
 export function StudioRightDock({
   open,
+  maximized,
   width,
   tabs,
   activeTab,
   prefs,
+  recentSignals,
+  onSelectRecentSignal,
   onSelectTab,
   onAddTab,
   onCloseTab,
   onMinimize,
+  onToggleMaximize,
   onResetWidth,
   onUpdatePrefs,
   onNavigateModule,
   onToggleLeftDock,
+  onToggleSplit,
   leftDockOpen,
+  splitOpen,
 }: StudioRightDockProps) {
   const [inspected, setInspected] = useState<InspectedSignalPayload | null>(null);
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [launcherQuery, setLauncherQuery] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const addRef = useRef<HTMLDivElement>(null);
+  const [innerOpen, setInnerOpen] = useState<boolean>(readInnerOpen);
+  const [innerWidth, setInnerWidth] = useState<number>(readInnerWidth);
+  const [draggingInner, setDraggingInner] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -289,23 +395,81 @@ export function StudioRightDock({
   }, [onAddTab, onSelectTab, prefs.autoInspect]);
 
   useEffect(() => {
-    if (!addMenuOpen && !settingsOpen) return;
+    if (!settingsOpen) return;
     const onDocClick = (ev: MouseEvent) => {
       const t = ev.target as Node;
-      if (addMenuOpen && addRef.current && !addRef.current.contains(t)) setAddMenuOpen(false);
-      if (settingsOpen && settingsRef.current && !settingsRef.current.contains(t)) setSettingsOpen(false);
+      if (settingsRef.current && !settingsRef.current.contains(t)) setSettingsOpen(false);
     };
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
-  }, [addMenuOpen, settingsOpen]);
+  }, [settingsOpen]);
+
+  const toggleInnerSidebar = useCallback(() => {
+    setInnerOpen((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('sterling.arc.rightInnerSidebarOpen', next ? '1' : '0'); } catch {}
+      return next;
+    });
+  }, []);
+
+  const onInnerSplitterDown = useCallback((ev: React.PointerEvent<HTMLDivElement>) => {
+    ev.preventDefault();
+    const startX = ev.clientX;
+    const startW = innerWidth;
+    setDraggingInner(true);
+    const onMove = (moveEv: PointerEvent) => {
+      setInnerWidth(clampInnerWidth(startW + (startX - moveEv.clientX)));
+    };
+    const onUp = (upEv: PointerEvent) => {
+      const next = clampInnerWidth(startW + (startX - upEv.clientX));
+      setInnerWidth(next);
+      try { localStorage.setItem('sterling.arc.rightInnerSidebarWidth', String(next)); } catch {}
+      setDraggingInner(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }, [innerWidth]);
+
+  const q = launcherQuery.trim().toLowerCase();
+  const filteredViews = LAUNCHABLE_TABS.filter((id) => {
+    if (!q) return true;
+    const m = TAB_META[id];
+    return m.label.toLowerCase().includes(q) || m.description.toLowerCase().includes(q);
+  });
+  const filteredSignals = recentSignals.filter((s) => {
+    if (!q) return true;
+    return s.title.toLowerCase().includes(q) || (s.subtitle || '').toLowerCase().includes(q) || s.source.toLowerCase().includes(q);
+  });
+
+  const quickCommands = useMemo(() => {
+    const items = [
+      { id: 'cmd-signals', label: 'Open Signals', desc: 'Go to Sector RS & Nifty Regime board', run: () => onNavigateModule('signals') },
+      { id: 'cmd-orders', label: 'Open Orders Page', desc: 'Navigate full Orders module', run: () => onNavigateModule('orders') },
+      { id: 'cmd-positions', label: 'Open Positions Page', desc: 'Navigate full Positions module', run: () => onNavigateModule('positions') },
+      { id: 'cmd-holdings', label: 'Open Holdings Page', desc: 'Navigate full Holdings module', run: () => onNavigateModule('holdings') },
+      { id: 'cmd-settings', label: 'Open Settings', desc: 'Strategy rules & preferences', run: () => onNavigateModule('connect') },
+      ...(onToggleLeftDock ? [{ id: 'cmd-left', label: leftDockOpen ? 'Hide Left Sidebar (Ctrl+B)' : 'Show Left Sidebar (Ctrl+B)', desc: 'Toggle navigation dock', run: onToggleLeftDock }] : []),
+      ...(onToggleSplit ? [{ id: 'cmd-split', label: splitOpen ? 'Close Split View (Ctrl+\\)' : 'Split Middle View Right (Ctrl+\\)', desc: 'View two workspace panels side by side', run: onToggleSplit }] : []),
+      { id: 'cmd-max', label: maximized ? 'Restore Auxiliary Pane Width' : 'Maximize Auxiliary Pane', desc: 'Expand right dock across middle workspace', run: onToggleMaximize },
+    ];
+    if (!q) return items;
+    return items.filter((c) => c.label.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+  }, [leftDockOpen, maximized, onNavigateModule, onToggleLeftDock, onToggleMaximize, onToggleSplit, q, splitOpen]);
+
+  const activeHeading = activeTab === 'inspector' && inspected
+    ? `${inspected.title}${inspected.subtitle ? ` · ${inspected.subtitle.split('·')[0].trim()}` : ''}`
+    : TAB_META[activeTab].label;
 
   return (
     <aside
-      data-studio-right-dock={open ? 'open' : 'minimized'}
-      className="srd-dock"
+      data-studio-right-dock={open ? (maximized ? 'maximized' : 'open') : 'minimized'}
+      className={`srd-dock${maximized ? ' is-maximized' : ''}`}
       aria-label="Auxiliary dock"
-      style={open ? { width: `${width}px` } : { display: 'none' }}
+      style={open ? (maximized ? undefined : { width: `${width}px` }) : { display: 'none' }}
     >
+      {/* Top tab bar (Antigravity-style) */}
       <div className="srd-header">
         <div className="srd-tabs" role="tablist" aria-label="Right dock tabs">
           {tabs.map((tabId) => {
@@ -342,45 +506,66 @@ export function StudioRightDock({
             );
           })}
 
-          <div className="srd-popover-wrap" ref={addRef}>
-            <button
-              type="button"
-              className="srd-icon-btn"
-              aria-label="Add right dock tab"
-              aria-expanded={addMenuOpen}
-              onClick={() => {
-                setSettingsOpen(false);
-                setAddMenuOpen((v) => !v);
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-            {addMenuOpen && (
-              <div className="srd-popover srd-popover--add" role="menu" aria-label="Add tab">
-                {ALL_TABS.map((tabId) => (
-                  <button
-                    key={tabId}
-                    type="button"
-                    role="menuitem"
-                    className="srd-menu-item"
-                    onClick={() => {
-                      onAddTab(tabId);
-                      onSelectTab(tabId);
-                      setAddMenuOpen(false);
-                    }}
-                  >
-                    <strong>{TAB_META[tabId].label}</strong>
-                    <span>{TAB_META[tabId].description}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            className="srd-icon-btn"
+            aria-label="New right dock tab"
+            title="New Tab"
+            onClick={() => {
+              onAddTab('new-tab');
+              onSelectTab('new-tab');
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </div>
 
         <div className="srd-actions">
+          <button
+            type="button"
+            className={`srd-icon-btn${maximized ? ' is-active' : ''}`}
+            aria-label={maximized ? 'Restore right dock size' : 'Maximize right dock'}
+            title={maximized ? 'Restore Pane' : 'Maximize Pane'}
+            onClick={onToggleMaximize}
+          >
+            {maximized ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="4 14 10 14 10 20" />
+                <polyline points="20 10 14 10 14 4" />
+                <line x1="14" y1="10" x2="21" y2="3" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="srd-icon-btn"
+            aria-label="Toggle Auxiliary Pane (Ctrl+Shift+B)"
+            title="Toggle Auxiliary Pane (Ctrl+Shift+B)"
+            onClick={onMinimize}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <line x1="15" y1="4" x2="15" y2="20" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-heading strip inside Right Dock (Antigravity-style heading + ⋮ + Toggle inner sidebar) */}
+      <div className="srd-subheader">
+        <span className="srd-subheader-title" title={activeHeading}>{activeHeading}</span>
+        <div className="srd-subheader-actions">
           <div className="srd-popover-wrap" ref={settingsRef}>
             <button
               type="button"
@@ -388,14 +573,12 @@ export function StudioRightDock({
               aria-label="Right dock settings"
               aria-expanded={settingsOpen}
               title="Dock settings"
-              onClick={() => {
-                setAddMenuOpen(false);
-                setSettingsOpen((v) => !v);
-              }}
+              onClick={() => setSettingsOpen((v) => !v)}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none" />
+                <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                <circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none" />
               </svg>
             </button>
             {settingsOpen && (
@@ -405,9 +588,9 @@ export function StudioRightDock({
                   <span>Default tab</span>
                   <select
                     value={prefs.defaultTab}
-                    onChange={(e) => onUpdatePrefs({ defaultTab: e.target.value as RightDockTabId })}
+                    onChange={(e) => onUpdatePrefs({ defaultTab: e.target.value as Exclude<RightDockTabId, 'new-tab'> })}
                   >
-                    {ALL_TABS.map((id) => (
+                    {LAUNCHABLE_TABS.map((id) => (
                       <option key={id} value={id}>{TAB_META[id].label}</option>
                     ))}
                   </select>
@@ -439,7 +622,7 @@ export function StudioRightDock({
                       onMinimize();
                     }}
                   >
-                    Minimize dock
+                    Hide pane
                   </button>
                 </div>
               </div>
@@ -448,147 +631,285 @@ export function StudioRightDock({
 
           <button
             type="button"
-            className="srd-icon-btn"
-            aria-label="Minimize right dock"
-            title="Minimize auxiliary dock"
-            onClick={onMinimize}
+            className={`srd-icon-btn${innerOpen ? ' is-active' : ''}`}
+            aria-label="Toggle sidebar inside right dock"
+            aria-pressed={innerOpen}
+            title="Toggle sidebar"
+            onClick={toggleInnerSidebar}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="4" width="18" height="16" rx="2" />
               <line x1="15" y1="4" x2="15" y2="20" />
-              <path d="M9 12h3m-1.5-1.5L12 12l-1.5 1.5" />
+              <line x1="17.5" y1="8.5" x2="19" y2="8.5" />
+              <line x1="17.5" y1="12" x2="19" y2="12" />
+              <line x1="17.5" y1="15.5" x2="19" y2="15.5" />
             </svg>
           </button>
         </div>
       </div>
 
-      <div className="srd-body">
-        {activeTab === 'inspector' && (
-          inspected ? (
-            <div className="srd-panel">
-              <div className="srd-insp-head">
-                <div>
-                  <h3 className="srd-insp-title">{inspected.title}</h3>
-                  {inspected.subtitle && <div className="srd-insp-sub">{inspected.subtitle}</div>}
-                </div>
-                <button
-                  type="button"
-                  className="srd-icon-btn"
-                  aria-label="Clear inspected signal"
-                  onClick={() => setInspected(null)}
-                >
-                  ×
-                </button>
-              </div>
+      {/* Main split container: Content | Resizable Inner Sidebar */}
+      <div className="srd-split-body">
+        <div className="srd-body">
+          {activeTab === 'new-tab' && (
+            <div className="srd-launcher">
+              <input
+                type="search"
+                className="srd-launcher-search"
+                placeholder="Search tabs, signals, views, commands…"
+                aria-label="Search tabs, signals, views, and commands"
+                value={launcherQuery}
+                onChange={(e) => setLauncherQuery(e.target.value)}
+                autoFocus
+              />
 
-              <div className="srd-badges">
-                <span className={`srd-pill srd-pill--${inspected.sideTone}`}>{inspected.sideLabel}</span>
-                <span className={`srd-pill srd-pill--status-${inspected.statusTone ?? 'neutral'}`}>{inspected.statusLabel}</span>
-                {inspected.badges?.map((b) => (
-                  <span key={b} className="srd-pill srd-pill--meta">{b}</span>
+              <div className="srd-launcher-group">
+                {filteredViews.map((tabId) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    className="srd-launcher-item"
+                    onClick={() => {
+                      onAddTab(tabId);
+                      onSelectTab(tabId);
+                    }}
+                  >
+                    <strong>{TAB_META[tabId].label}</strong>
+                    <span>{TAB_META[tabId].description}</span>
+                  </button>
                 ))}
               </div>
 
-              <div className="srd-hero">
-                <div>
-                  <span className="srd-hero-label">{inspected.priceLabel}</span>
-                  <div className="srd-hero-price">{inspected.priceValue}</div>
+              <div className="srd-launcher-section">
+                <div className="srd-launcher-heading">
+                  <span>Recent Signals</span>
+                  <span className="srd-count-badge">{filteredSignals.length}</span>
                 </div>
-                {inspected.deltaText && (
-                  <span className={`srd-hero-delta ${inspected.deltaTone === 'pos' ? 'srd-pos' : inspected.deltaTone === 'neg' ? 'srd-neg' : ''}`}>
-                    {inspected.deltaText}
-                  </span>
+                {filteredSignals.length === 0 ? (
+                  <p className="srd-muted">No inspected signals yet — click any row in Sector RS or Nifty Regime.</p>
+                ) : (
+                  filteredSignals.slice(0, 8).map((sig) => (
+                    <button
+                      key={`${sig.source}-${sig.id}`}
+                      type="button"
+                      className="srd-launcher-item"
+                      onClick={() => {
+                        setInspected(sig);
+                        onSelectRecentSignal(sig);
+                        onAddTab('inspector');
+                        onSelectTab('inspector');
+                      }}
+                    >
+                      <strong>{sig.title}</strong>
+                      <span>{sig.sideLabel} · {sig.statusLabel}</span>
+                    </button>
+                  ))
                 )}
               </div>
 
-              {inspected.metrics.length > 0 && (
-                <dl className="srd-metrics">
-                  {inspected.metrics.map((m) => (
-                    <div key={m.label} className="srd-metric-cell">
-                      <dt>{m.label}</dt>
-                      <dd className={m.tone === 'pos' ? 'srd-pos' : m.tone === 'neg' ? 'srd-neg' : ''}>{m.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-
-              {inspected.reason && (
-                <div className="srd-note">
-                  <div className="srd-note-label">Setup Note</div>
-                  <p>{inspected.reason}</p>
+              <div className="srd-launcher-section">
+                <div className="srd-launcher-heading">
+                  <span>Quick Commands</span>
+                  <span className="srd-count-badge">{quickCommands.length}</span>
                 </div>
-              )}
-
-              {(inspected.onOpenChart || (inspected.canOrder && inspected.onOrder)) && (
-                <div className="srd-insp-actions">
-                  {inspected.onOpenChart && (
-                    <button type="button" className="srd-btn" onClick={inspected.onOpenChart}>
-                      Chart
-                    </button>
-                  )}
-                  {inspected.canOrder && inspected.onOrder && (
-                    <button
-                      type="button"
-                      className={`srd-btn ${inspected.sideTone === 'buy' ? 'srd-btn--buy' : 'srd-btn--sell'}`}
-                      onClick={inspected.onOrder}
-                    >
-                      {inspected.orderLabel || (inspected.sideTone === 'buy' ? 'Manual Buy' : 'Manual Sell')}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="srd-empty">
-              <div className="srd-empty-title">Signal Inspector</div>
-              <p>Select any row in Sector RS or Nifty Regime to inspect entry, stop loss, target, and telemetry here without expanding the list.</p>
-              <div className="srd-empty-links">
-                <button type="button" className="srd-btn" onClick={() => { onAddTab('orders'); onSelectTab('orders'); }}>
-                  View Orders
-                </button>
-                <button type="button" className="srd-btn" onClick={() => { onAddTab('positions'); onSelectTab('positions'); }}>
-                  View Positions
-                </button>
-                <button type="button" className="srd-btn" onClick={() => { onAddTab('watchlist'); onSelectTab('watchlist'); }}>
-                  View Watchlist
-                </button>
+                {quickCommands.map((cmd) => (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    className="srd-launcher-item"
+                    onClick={cmd.run}
+                  >
+                    <strong>{cmd.label}</strong>
+                    <span>{cmd.desc}</span>
+                  </button>
+                ))}
               </div>
             </div>
-          )
-        )}
+          )}
 
-        {activeTab === 'orders' && <OrdersMiniTab onNavigate={() => onNavigateModule('orders')} />}
-        {activeTab === 'positions' && <PositionsMiniTab onNavigate={() => onNavigateModule('positions')} />}
-        {activeTab === 'watchlist' && <WatchlistMiniTab onNavigate={() => onNavigateModule('watchlist')} />}
+          {activeTab === 'inspector' && (
+            inspected ? (
+              <div className="srd-panel">
+                <div className="srd-insp-head">
+                  <div>
+                    <h3 className="srd-insp-title">{inspected.title}</h3>
+                    {inspected.subtitle && <div className="srd-insp-sub">{inspected.subtitle}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    className="srd-icon-btn"
+                    aria-label="Clear inspected signal"
+                    onClick={() => setInspected(null)}
+                  >
+                    ×
+                  </button>
+                </div>
 
-        {activeTab === 'overview' && (
-          <div className="srd-panel">
-            <div className="srd-panel-head">
-              <span>Workspace Docks</span>
+                <div className="srd-badges">
+                  <span className={`srd-pill srd-pill--${inspected.sideTone}`}>{inspected.sideLabel}</span>
+                  <span className={`srd-pill srd-pill--status-${inspected.statusTone ?? 'neutral'}`}>{inspected.statusLabel}</span>
+                  {inspected.badges?.map((b) => (
+                    <span key={b} className="srd-pill srd-pill--meta">{b}</span>
+                  ))}
+                </div>
+
+                <div className="srd-hero">
+                  <div>
+                    <span className="srd-hero-label">{inspected.priceLabel}</span>
+                    <div className="srd-hero-price">{inspected.priceValue}</div>
+                  </div>
+                  {inspected.deltaText && (
+                    <span className={`srd-hero-delta ${inspected.deltaTone === 'pos' ? 'srd-pos' : inspected.deltaTone === 'neg' ? 'srd-neg' : ''}`}>
+                      {inspected.deltaText}
+                    </span>
+                  )}
+                </div>
+
+                {inspected.metrics.length > 0 && (
+                  <dl className="srd-metrics">
+                    {inspected.metrics.map((m) => (
+                      <div key={m.label} className="srd-metric-cell">
+                        <dt>{m.label}</dt>
+                        <dd className={m.tone === 'pos' ? 'srd-pos' : m.tone === 'neg' ? 'srd-neg' : ''}>{m.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                {inspected.reason && (
+                  <div className="srd-note">
+                    <div className="srd-note-label">Setup Note</div>
+                    <p>{inspected.reason}</p>
+                  </div>
+                )}
+
+                {(inspected.onOpenChart || (inspected.canOrder && inspected.onOrder)) && (
+                  <div className="srd-insp-actions">
+                    {inspected.onOpenChart && (
+                      <button type="button" className="srd-btn" onClick={inspected.onOpenChart}>
+                        Chart
+                      </button>
+                    )}
+                    {inspected.canOrder && inspected.onOrder && (
+                      <button
+                        type="button"
+                        className={`srd-btn ${inspected.sideTone === 'buy' ? 'srd-btn--buy' : 'srd-btn--sell'}`}
+                        onClick={inspected.onOrder}
+                      >
+                        {inspected.orderLabel || (inspected.sideTone === 'buy' ? 'Manual Buy' : 'Manual Sell')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="srd-empty">
+                <div className="srd-empty-title">Signal Inspector</div>
+                <p>Select any row in Sector RS or Nifty Regime to inspect entry, stop loss, target, and telemetry here.</p>
+                <div className="srd-empty-links">
+                  <button type="button" className="srd-btn" onClick={() => { onAddTab('new-tab'); onSelectTab('new-tab'); }}>
+                    Open Tab Launcher
+                  </button>
+                  <button type="button" className="srd-btn" onClick={() => { onAddTab('orders'); onSelectTab('orders'); }}>
+                    View Orders
+                  </button>
+                  <button type="button" className="srd-btn" onClick={() => { onAddTab('positions'); onSelectTab('positions'); }}>
+                    View Positions
+                  </button>
+                </div>
+              </div>
+            )
+          )}
+
+          {activeTab === 'orders' && <OrdersMiniTab onNavigate={() => onNavigateModule('orders')} />}
+          {activeTab === 'positions' && <PositionsMiniTab onNavigate={() => onNavigateModule('positions')} />}
+          {activeTab === 'holdings' && <HoldingsMiniTab onNavigate={() => onNavigateModule('holdings')} />}
+          {activeTab === 'watchlist' && <WatchlistMiniTab onNavigate={() => onNavigateModule('watchlist')} />}
+
+          {activeTab === 'overview' && (
+            <div className="srd-panel">
+              <div className="srd-panel-head">
+                <span>Workspace Overview</span>
+              </div>
+              <p className="srd-muted">
+                Use Ctrl+B to toggle the left sidebar, Ctrl+Shift+B to toggle this auxiliary pane, and Ctrl+\ to split the middle workspace.
+              </p>
+              <div className="srd-empty-links">
+                {onToggleLeftDock && (
+                  <button type="button" className="srd-btn" onClick={onToggleLeftDock}>
+                    {leftDockOpen ? 'Hide Left Sidebar (Ctrl+B)' : 'Show Left Sidebar (Ctrl+B)'}
+                  </button>
+                )}
+                {onToggleSplit && (
+                  <button type="button" className="srd-btn" onClick={onToggleSplit}>
+                    {splitOpen ? 'Close Split View' : 'Split Middle View Right'}
+                  </button>
+                )}
+                <button type="button" className="srd-btn" onClick={() => onNavigateModule('signals')}>Go to Signals</button>
+                <button type="button" className="srd-btn" onClick={() => onNavigateModule('orders')}>Go to Orders</button>
+                <button type="button" className="srd-btn" onClick={() => onNavigateModule('positions')}>Go to Positions</button>
+                <button type="button" className="srd-btn" onClick={() => onNavigateModule('holdings')}>Go to Holdings</button>
+              </div>
             </div>
-            <p className="srd-muted">
-              Drag the divider between the middle workspace and this right dock to resize. Use the header toggle to hide or show the left navigation bar.
-            </p>
-            <div className="srd-empty-links">
-              {onToggleLeftDock && (
-                <button type="button" className="srd-btn" onClick={onToggleLeftDock}>
-                  {leftDockOpen ? 'Hide Left Dock' : 'Show Left Dock'}
+          )}
+        </div>
+
+        {/* Resizable inner sub-window (Antigravity's Artifacts-style sidebar inside right dock) */}
+        {innerOpen && (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize right dock sidebar"
+              className={`srd-inner-splitter${draggingInner ? ' is-dragging' : ''}`}
+              onPointerDown={onInnerSplitterDown}
+            />
+            <nav
+              className="srd-inner-sidebar"
+              aria-label="Dock items"
+              style={{ width: `${innerWidth}px` }}
+            >
+              <div className="srd-inner-heading">Views</div>
+              {LAUNCHABLE_TABS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`srd-inner-item${activeTab === id ? ' is-active' : ''}`}
+                  onClick={() => {
+                    onAddTab(id);
+                    onSelectTab(id);
+                  }}
+                >
+                  {TAB_META[id].label}
                 </button>
+              ))}
+
+              <div className="srd-inner-heading srd-inner-heading--spaced">
+                Signals ({recentSignals.length})
+              </div>
+              {recentSignals.length === 0 ? (
+                <div className="srd-inner-empty">Click a signal row</div>
+              ) : (
+                recentSignals.slice(0, 12).map((sig) => (
+                  <button
+                    key={`${sig.source}-${sig.id}`}
+                    type="button"
+                    className={`srd-inner-item${activeTab === 'inspector' && inspected?.id === sig.id ? ' is-active' : ''}`}
+                    title={sig.subtitle || sig.title}
+                    onClick={() => {
+                      setInspected(sig);
+                      onSelectRecentSignal(sig);
+                      onAddTab('inspector');
+                      onSelectTab('inspector');
+                    }}
+                  >
+                    <span className="srd-inner-dot" data-tone={sig.sideTone} />
+                    <span className="srd-inner-label">{sig.title}</span>
+                  </button>
+                ))
               )}
-              <button type="button" className="srd-btn" onClick={() => onNavigateModule('signals')}>
-                Go to Signals
-              </button>
-              <button type="button" className="srd-btn" onClick={() => onNavigateModule('orders')}>
-                Go to Orders
-              </button>
-              <button type="button" className="srd-btn" onClick={() => onNavigateModule('positions')}>
-                Go to Positions
-              </button>
-              <button type="button" className="srd-btn" onClick={() => onNavigateModule('holdings')}>
-                Go to Holdings
-              </button>
-            </div>
-          </div>
+            </nav>
+          </>
         )}
       </div>
     </aside>
