@@ -398,3 +398,26 @@ async def test_scheduled_scalp_waits_for_cash_then_freezes_first_three_options(m
     assert result["status"]=="candidate" and result["option_observations"]==3
     assert result["signal"]["callback_ms"]==T+2100 and result["replay"] is None
     assert not tap._taps
+
+
+@pytest.mark.parametrize("size", [75, 250, 975, 1250, 3000])
+def test_scheduled_scalp_tick_boundary(size):
+    from app.services.pcr_transient_scalp import scheduled_exit_price
+    from app.engines.pcr.execution_economics import entry_cap
+    target = max(1., 500 / size)
+    for ask in (.05, .15, 1.1, 3.95, 5.25):
+        terms = dict(exit_scenario=scheduled_exit_price(ask, target, 100, size),
+                     target_points=target, round_trip_cost=100, size=size, tick_size=.05)
+        assert float(entry_cap(**terms, loss_budget=25000)) == ask
+        assert float(entry_cap(**terms, loss_budget=ask * size + 99)) < ask
+
+
+def test_scalp_stale_startup_only():
+    from app.services.pcr_transient_scalp import aligned_start
+    def row(token, stamp, receipt):
+        return dict(tick=dict(instrument_token=token, exchange_timestamp=stamp),
+                    callback_unix_ms=receipt * 1000)
+    rows = [row(456, 1, 10), row(123, 10, 10), row(456, 11, 11), row(123, 11, 11),
+            row(456, 1, 12), row(123, 12, 12)]
+    assert aligned_start(rows, 456, 123, 3000) == rows[2:]
+    assert not aligned_start(rows[:2], 456, 123, 3000)

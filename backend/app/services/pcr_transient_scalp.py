@@ -8,13 +8,15 @@ import asyncio
 from dataclasses import asdict
 from datetime import date
 import json
+import logging
+import math
 import os
 import time
 
 from app.engines.pcr import passive_stream as tap
 from app.engines.pcr import scalp_research as engine
 from app.engines.pcr.stream_adapter import scalp_ticks
-from app.engines.pcr.execution_economics import EconomicsError, scalar
+from app.engines.pcr.execution_economics import EconomicsError, quantity, scalar
 from app.engines.pcr.sampled_replay import day
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services import research_workspace as store
@@ -82,6 +84,30 @@ def resolve_contract(cash,deriv,account,underlying,expiry,symbol):
     return c,cash_token,strike
 
 
+def scheduled_exit_price(ask, target_points, cost, size):
+    """Round the hypothetical exit up only when float conversion loses value."""
+    required = scalar(ask) + scalar(target_points) + scalar(cost, zero=True) / quantity(size)
+    price = float(required)
+    return math.nextafter(price, math.inf) if scalar(price) < required else price
+
+
+def aligned_start(rows, cash_token, option_token, lag):
+    """Ignore stale stream startup only. Freeze at the first time-aligned pair."""
+    start = None
+    for i, row in enumerate(rows):
+        tick = row["tick"]
+        stamp = tick.get("exchange_timestamp")
+        receipt = row["callback_unix_ms"]
+        if type(stamp) is not int or stamp <= 0 or not 0 <= receipt - stamp * 1000 <= lag:
+            start = None
+            continue
+        if tick["instrument_token"] == cash_token:
+            start, cash_ms = i, stamp * 1000
+        elif start is not None and tick["instrument_token"] == option_token and 0 <= receipt - cash_ms <= lag:
+            return rows[start:]
+    return []
+
+
 def decision_window(rows,cash_token,option_token):
     """Freeze the first option callback per distinct cash second, before reading prices.
 
@@ -144,7 +170,13 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
         all_rows = rows
         if decision_only:
             # consume_transient has already checked continuity for the whole tap.
-            rows=decision_window(rows,cash_token,contract.token)
+            aligned = aligned_start(rows, cash_token, contract.token, rules.max_source_lag_ms)
+            rows = decision_window(aligned, cash_token, contract.token)
+            if not rows:
+                cash = sum(r["tick"]["instrument_token"] == cash_token for r in all_rows)
+                logging.getLogger(__name__).info(
+                    "Extended PCR Scalp cash=%d options=%d first_pair=%s insufficient_window",
+                    cash, len(all_rows) - cash, bool(aligned))
         if not rows:
             return result
         try:
@@ -172,6 +204,11 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
                     result["reason"]="Insufficient later observations for sampled outcome"
             return result
         except EconomicsError as exc:
+            if decision_only:
+                category = next((k for k in ("stale", "depth", "aligned", "regressing", "tradable",
+                                             "discontinuity", "gap", "session", "tick grid")
+                                 if k in str(exc).lower()), "validation")
+                logging.getLogger(__name__).info("Extended PCR Scalp rejected=%s", category)
             result.update(status="wait",reason=str(exc),decision=None,signal=None,replay=None)
             return result
     except ValueError as exc:
