@@ -320,3 +320,64 @@ def test_foreground_contextual_hypotheses_keep_gates_and_atm_cap(mode,spots,low,
         assert result["status"]=="wait" and result["card"] is None
     result=evaluate(frames,curve,market_context=m,**{**args,"rules":replace(R,loss_budget=419)})
     assert result["status"]=="wait" and result["card"] is None
+
+
+@pytest.mark.asyncio
+async def test_exact_chain_replay_uses_archived_receipts_and_later_quotes(tmp_path,monkeypatch):
+    import sqlite3
+    import json
+    import hashlib
+    from app.services import db, pcr_exact_replay as exact
+    path = tmp_path/"exact.db"
+    monkeypatch.setattr(db,"_DB_PATH",str(path))
+    monkeypatch.setattr(exact,"allowed",lambda *args:True)
+    frames,_ = continuation_frames()
+    parity_chain(frames[-1])
+    future = deepcopy(frames[-1])
+    future.update(asof_ms=T+1000,spot_asof_ms=T+1000)
+    for row in future["expiries"][0]["rows"]:
+        row.update(call_asof_ms=T+1000,put_asof_ms=T+1000,call_price=.05)
+    ids = []
+    with sqlite3.connect(path) as con:
+        con.execute("CREATE TABLE research_snapshots(owner,account,id,payload)")
+        con.execute("CREATE TABLE pcr_capture_receipts(owner,account,id,requested_ms,payload_available_ms,ready_ms,persisted_ms)")
+        for frame in frames+[future]:
+            raw = json.dumps(frame)
+            key = hashlib.sha256(raw.encode()).hexdigest()
+            ids.append(key)
+            t = frame["asof_ms"]
+            con.execute("INSERT INTO research_snapshots VALUES('u','a',?,?)",(key,raw))
+            con.execute("INSERT INTO pcr_capture_receipts VALUES('u','a',?,?,?,?,?)",(key,t-1,t,t+1,t+2))
+    settings = dict(expiry=EXP,rules=R,now=T+100,min_spot_bps=10,min_imbalance=.1,forward_method="parity")
+    trial = exact.Trial("u","a","Intraday",tuple(ids),settings)
+    result = await exact.run("u","a",lambda:None,[trial,replace(trial,ids=tuple(ids[::-1]))])
+    assert result["Intraday"][0]["observed"] == dict(hit="sl",hit_ms=T+1000)
+    assert result["Intraday"][1]["status"] == "invalid_or_missing_evidence"
+
+
+@pytest.mark.parametrize("mode", ["BTST","Expiry","Dual"])
+def test_exact_replay_exit_windows_and_pairing(monkeypatch,mode):
+    from app.services import pcr_exact_replay as exact
+    from app.engines.pcr.recorder import Receipt
+    monkeypatch.setattr(exact,"allowed",lambda *args:True)
+    monkeypatch.setattr(exact.btst,"next_session",lambda *args:"2026-11-18")
+    frames,_ = continuation_frames()
+    f = frames[-1]
+    dt = "2026-11-18T09:15:01" if mode == "BTST" else "2026-11-17T15:24:59"
+    t = int(datetime.fromisoformat(dt+"+05:30").timestamp()*1000)
+    f.update(asof_ms=t,spot_asof_ms=t)
+    exp = EXP if mode == "BTST" else "2026-11-17"
+    f["expiries"][0]["expiry"] = exp
+    for row in f["expiries"][0]["rows"]:
+        row.update(call_asof_ms=t,put_asof_ms=t,call_price=10,put_price=6)
+    card = dict(strike=100,exchange="NFO",underlying="NIFTY",expiry=exp,signal_ms=T,
+                side="dual" if mode=="Dual" else "call",
+                symbol="100-call + 100-put" if mode=="Dual" else "100-call")
+    levels = dict(stop_reference=11,target_reference=15)
+    hit = exact.observed(mode,card,levels,[(f,Receipt(t-1,t,t+1))])
+    assert hit == dict(hit="target" if mode=="Dual" else "sl", hit_ms=t)
+    assert exact.observed(mode,card,levels,[(f,Receipt(t-1,t,t+3600000))]) is None
+    if mode == "Dual":
+        f["expiries"][0]["rows"][1]["put_asof_ms"] = t-1500
+        f["asof_ms"] = t-1500
+        assert exact.observed(mode,card,levels,[(f,Receipt(t-1,t,t+1))]) is None

@@ -421,3 +421,18 @@ def test_scalp_stale_startup_only():
             row(456, 1, 12), row(123, 12, 12)]
     assert aligned_start(rows, 456, 123, 3000) == rows[2:]
     assert not aligned_start(rows[:2], 456, 123, 3000)
+
+
+@pytest.mark.asyncio
+async def test_exact_archived_scalp_target_and_owner_guard(monkeypatch):
+    from app.services import pcr_exact_replay as exact
+    monkeypatch.setattr(exact, "allowed", lambda *args: True)
+    cid = tap.start("u","a",[123,456],[123,456],connected=True)["capture_id"]
+    push((10,10.5,11.5,11.5,14))
+    _, frames = tap.stage("u","a")
+    archive.persist("u","a",cid,frames)
+    trial = exact.Trial("u","a","Scalp",(cid,),dict(contract=C,cash_token=456,rules=R))
+    result = await exact.run("u","a",lambda:None,[trial])
+    assert result["Scalp"][0]["observed"] == dict(hit="target",hit_ms=T+4000)
+    with pytest.raises(PermissionError):
+        await exact.run("other","a",lambda:None,[trial])
