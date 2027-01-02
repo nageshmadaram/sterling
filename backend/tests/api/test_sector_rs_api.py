@@ -91,8 +91,24 @@ def _sample_master():
     ]
 
 
-def test_sector_rs_routes_require_auth():
-    client = _build_client(authenticated=False)
+def test_sector_rs_routes_require_auth(monkeypatch):
+    routes = [r for r in router.routes if hasattr(r, "dependant")]
+    assert len(routes) == 5
+    for route in routes:
+        deps = [d.call for d in route.dependant.dependencies]
+        assert get_current_user in deps, f"Missing get_current_user on {route.path}"
+
+    monkeypatch.setattr(svc.accounts, "get_active", lambda _uid: None)
+    client = _build_client(authenticated=True)
+    sig_resp = client.get("/api/v1/sector-rs/signals")
+    assert sig_resp.status_code == 200
+    assert sig_resp.headers.get("cache-control") == "no-store, private"
+    sig_data = sig_resp.json()
+    assert sig_data["scan_state"] == "disconnected"
+    assert sig_data["signals"] == []
+    assert sig_data["read_only"] is True
+    assert sig_data["live_execution"] is False
+
     for method, path in (
         ("get", "/api/v1/sector-rs/snapshot?account_id=acc1"),
         ("get", "/api/v1/sector-rs/config?account_id=acc1"),
@@ -100,6 +116,83 @@ def test_sector_rs_routes_require_auth():
     ):
         resp = getattr(client, method)(path)
         assert resp.status_code in (401, 403)
+
+
+def test_sector_rs_signals_feed_returns_persisted_multi_day_rows(monkeypatch, tmp_path):
+    from app.engines.sector_rs import signal_store
+
+    monkeypatch.setattr(signal_store, "_db_path", lambda: tmp_path / "srs_api.sqlite3")
+    fake_acct = type("Acct", (), {"id": "acc1", "connected": True, "is_paper": False, "last_login_at_ms": 1})()
+    monkeypatch.setattr(svc.accounts, "get_active", lambda _uid: fake_acct)
+    monkeypatch.setattr(svc, "_recent_regular_sessions", lambda *_args, **_kw: [])
+    monkeypatch.setattr(svc, "is_market_open", lambda *_args, **_kw: False)
+
+    scope = signal_store.scope_key("test-user", "acc1")
+    signal_store.upsert_feed(
+        scope,
+        [
+            {
+                "id": "srs-2027-01-01-M&M",
+                "session_date": "2027-01-01",
+                "signal_time": "10:00 IST",
+                "symbol": "M&M",
+                "symbol_key": "NSE:M&M",
+                "exchange": "NSE",
+                "sector_key": "NSE:NIFTY AUTO",
+                "sector_label": "Auto",
+                "direction": "LONG",
+                "side": "BUY",
+                "setup_type": "OR_BREAKOUT",
+                "entry_price": 3022.0,
+                "current_price": 3092.0,
+                "stop_loss": 2994.0,
+                "target": 3092.0,
+                "target_2": 3130.0,
+                "exit_price": 3092.0,
+                "exit_time": "13:15 IST",
+                "points_diff": 70.0,
+                "points_pct": 2.32,
+                "status": "TARGET_HIT",
+                "proximity_state": "OPTIMAL_ENTRY",
+                "signed_dist_pct": 0.08,
+                "chase_risk_ratio": 0.08,
+                "chase_band": 8.4,
+                "nominal_rr": 2.5,
+                "effective_rr": 2.3,
+                "rs_vs_nifty": 1.5,
+                "rs_vs_sector": 0.6,
+                "consolidated_rank": 1,
+                "selected_pick": True,
+                "overlap_blocked": False,
+                "levels": {"orh_30": 3020.0, "orl_30": 2992.0, "swing_high_15": 3025.0, "swing_low_15": 2996.0, "ema20_15": 3010.0, "atr_15": 10.0},
+                "historical": True,
+                "order_eligible": False,
+                "reason": "Triggered cleanly.",
+            }
+        ],
+        [
+            {
+                "session_date": "2027-01-01",
+                "anchor": {"regime": "BULLISH", "symbol": "NSE:NIFTY 50", "chg_pct": 0.52, "clv": 0.85, "body_ratio": 0.77, "or_high": 24645, "or_low": 24530, "reason": "Bullish"},
+                "sectors": [{"index_key": "NSE:NIFTY AUTO", "label": "Auto", "rs_score": 0.91, "chg_prev_pct": 1.55, "rank": 1, "picked": True, "overlap_warning": False, "available": True}],
+                "unmapped_sectors": [],
+            }
+        ],
+        today_iso="2027-01-02",
+        universe_count=12,
+        mapping_source="account_sector_map",
+    )
+
+    client = _build_client()
+    resp = client.get("/api/v1/sector-rs/signals", params={"account_id": "acc1"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["strategy"] == "sector_rs"
+    assert body["total_signals"] == 1
+    assert body["wins"] == 1
+    assert body["net_points"] == 70.0
+    assert len(body["days"]) == 1
+    assert body["signals"][0]["symbol"] == "M&M"
 
 
 def test_sector_rs_snapshot_reports_unmapped_without_static_fallback(monkeypatch):

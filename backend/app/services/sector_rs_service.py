@@ -19,6 +19,8 @@ from app.engines.sector_rs import (
     SectorSpec,
     StrategyConfig,
     evaluate_session,
+    evaluate_session_feed_rows,
+    signal_store,
 )
 from app.services import db, scanner_reads, stepup_classification, strategy_universe_config
 from app.services.exchanges.kite import accounts
@@ -469,3 +471,406 @@ async def evaluate_live_or_session(
         }
     )
     return payload
+
+
+_SCAN_TASKS: dict[str, asyncio.Task[None]] = {}
+_SCAN_META: dict[str, dict[str, Any]] = {}
+_LIVE_STALE_S = 180.0
+_CLOSED_STALE_S = 900.0
+_DEFAULT_LOOKBACK_SESSIONS = 10
+
+
+def _recent_regular_sessions(now_ist: datetime, count: int = _DEFAULT_LOOKBACK_SESSIONS) -> list[date]:
+    days: list[date] = []
+    probe = now_ist.astimezone(IST).date()
+    for _ in range(45):
+        if len(days) >= count:
+            break
+        try:
+            if is_trading_day(probe, "NSE"):
+                if probe == now_ist.astimezone(IST).date() and now_ist.astimezone(IST).time() < time(9, 15):
+                    pass
+                else:
+                    days.append(probe)
+        except LookupError:
+            break
+        probe -= timedelta(days=1)
+    return sorted(days)
+
+
+def _group_candles_by_day(payload: Any) -> dict[date, list[Candle]]:
+    grouped: dict[date, list[Candle]] = {}
+    if not isinstance(payload, dict) or not isinstance(payload.get("candles"), list):
+        return grouped
+    for row in payload["candles"]:
+        if not isinstance(row, list) or len(row) < 5:
+            continue
+        ts_raw = datetime.fromisoformat(str(row[0]))
+        ts = ts_raw.astimezone(IST) if ts_raw.tzinfo else ts_raw.replace(tzinfo=IST)
+        if not (time(9, 15) <= ts.time() <= time(15, 29)):
+            continue
+        vol = float(row[5]) if len(row) >= 6 and row[5] is not None else 0.0
+        c = Candle(
+            ts=ts,
+            open=float(row[1]),
+            high=float(row[2]),
+            low=float(row[3]),
+            close=float(row[4]),
+            volume=vol,
+        )
+        grouped.setdefault(ts.date(), []).append(c)
+    for bars in grouped.values():
+        bars.sort(key=lambda b: b.ts)
+    return grouped
+
+
+async def _run_multi_day_scan(
+    user_id: str,
+    account_id: str,
+    scope: str,
+    sessions: list[date],
+) -> None:
+    now = datetime.now(IST)
+    try:
+        client, catalog, selected, uni_key, _ = await acquire_account_context(user_id, account_id)
+        acct_cfg_dict = load_account_config(user_id, account_id)
+        cfg = StrategyConfig(
+            clv_bull=acct_cfg_dict["clv_bull"],
+            clv_bear=acct_cfg_dict["clv_bear"],
+            min_body_ratio=acct_cfg_dict["min_body_ratio"],
+            top_sectors=acct_cfg_dict["top_sectors"],
+            per_sector_stocks=acct_cfg_dict["per_sector_stocks"],
+            max_exhaustion_pct=acct_cfg_dict["max_exhaustion_pct"],
+            max_stop_pct=acct_cfg_dict["max_stop_pct"],
+            min_effective_rr=acct_cfg_dict["min_effective_rr"],
+            max_concurrent_picks=acct_cfg_dict["max_concurrent_picks"],
+            allow_overlap_bank_fin=acct_cfg_dict["allow_overlap_bank_fin"],
+            anchor_index=acct_cfg_dict["anchor_index"],
+            sector_keys=tuple(acct_cfg_dict["sector_keys"]),
+        )
+        doc, _ = strategy_universe_config.load_classification(uni_key, now)
+        sector_members, mapping_source = resolve_sector_members(
+            catalog, selected, cfg.sector_keys, acct_cfg_dict["sector_members"], doc
+        )
+        anchor_item = catalog.get(cfg.anchor_index)
+        if not anchor_item or not anchor_item.get("instrument_token"):
+            _SCAN_META[scope] = {
+                "scan_state": "error",
+                "scanned_count": 0,
+                "universe_count": 0,
+                "source_note": f"Benchmark {cfg.anchor_index} unavailable in live broker catalog.",
+                "completed_at": now.timestamp(),
+            }
+            return
+
+        first_prev = _previous_regular_session(sessions[0])
+        frm = (first_prev - timedelta(days=3)).isoformat() + " 09:15:00"
+        last_day = sessions[-1]
+        end_dt = min(now, datetime.combine(last_day, time(15, 30), IST)) if last_day == now.date() else datetime.combine(last_day, time(15, 30), IST)
+        to = end_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+        specs = _build_specs(cfg.sector_keys, catalog)
+        unique_stocks = sorted({sym for sk in cfg.sector_keys for sym in sector_members.get(sk, ())})[:90]
+        total_items = 1 + len(specs) + len(unique_stocks)
+        _SCAN_META[scope] = {
+            "scan_state": "scanning",
+            "scanned_count": 0,
+            "universe_count": total_items,
+            "source_note": f"Scanning {len(sessions)} NSE sessions across {len(specs)} sectors and {len(unique_stocks)} stocks…",
+            "completed_at": 0.0,
+        }
+
+        anchor_30_by_day = _group_candles_by_day(
+            await scanner_reads.history(client, int(anchor_item["instrument_token"]), "30minute", frm, to)
+        )
+        done = 1
+        _SCAN_META[scope]["scanned_count"] = done
+
+        sec_30_by_key: dict[str, dict[date, list[Candle]]] = {}
+        for spec in specs:
+            item = catalog.get(spec.key)
+            tok = item.get("instrument_token") if item else None
+            if tok:
+                try:
+                    sec_30_by_key[spec.key] = _group_candles_by_day(
+                        await scanner_reads.history(client, int(tok), "30minute", frm, to)
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("sector_rs multi-day sector fetch failed for %s: %s", spec.key, exc)
+            done += 1
+            _SCAN_META[scope]["scanned_count"] = done
+
+        stock_30_by_key: dict[str, dict[date, list[Candle]]] = {}
+        stock_15_by_key: dict[str, dict[date, list[Candle]]] = {}
+        for sym_key in unique_stocks:
+            item = catalog.get(sym_key)
+            tok = item.get("instrument_token") if item else None
+            if tok:
+                try:
+                    b30 = _group_candles_by_day(
+                        await scanner_reads.history(client, int(tok), "30minute", frm, to)
+                    )
+                    b15 = _group_candles_by_day(
+                        await scanner_reads.history(client, int(tok), "15minute", frm, to)
+                    )
+                    if b30 and b15:
+                        stock_30_by_key[sym_key] = b30
+                        stock_15_by_key[sym_key] = b15
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("sector_rs multi-day stock fetch failed for %s: %s", sym_key, exc)
+            done += 1
+            _SCAN_META[scope]["scanned_count"] = done
+
+        market_live = is_market_open(now, exchange="NSE")
+        live_ltp: dict[str, float] = {}
+        if market_live and stock_15_by_key:
+            batches = scanner_reads.QuoteBatches(50, 0.25)
+            try:
+                quotes = await batches.collect(
+                    list(stock_15_by_key.keys()),
+                    lambda chunk: scanner_reads.quotes(client, chunk),
+                )
+                for sym_key, q in quotes.items():
+                    if isinstance(q, dict) and isinstance(q.get("last_price"), (int, float)) and q["last_price"] > 0:
+                        live_ltp[sym_key] = float(q["last_price"])
+            except Exception as exc:  # noqa: BLE001
+                log.debug("sector_rs live quotes skipped: %s", exc)
+
+        all_days: list[dict[str, Any]] = []
+        all_signals: list[dict[str, Any]] = []
+        unmapped_union: set[str] = set()
+
+        for sday in sessions:
+            a_bars = anchor_30_by_day.get(sday, [])
+            if not a_bars:
+                continue
+            pday = _previous_regular_session(sday)
+            prev_anchor_bars = anchor_30_by_day.get(pday, [])
+            anchor_prev_close = prev_anchor_bars[-1].close if prev_anchor_bars else a_bars[0].open
+
+            sec_day_bars = {k: by_d[sday] for k, by_d in sec_30_by_key.items() if by_d.get(sday)}
+            sec_prev_close = {
+                k: (by_d[pday][-1].close if by_d.get(pday) else by_d[sday][0].open)
+                for k, by_d in sec_30_by_key.items()
+                if by_d.get(sday)
+            }
+            st_30_day = {k: by_d[sday] for k, by_d in stock_30_by_key.items() if by_d.get(sday)}
+            st_15_day = {k: by_d[sday] for k, by_d in stock_15_by_key.items() if by_d.get(sday)}
+            st_prev_30 = {k: by_d.get(pday, []) for k, by_d in stock_30_by_key.items() if by_d.get(sday)}
+            st_prev_close = {
+                k: (by_d[pday][-1].close if by_d.get(pday) else by_d[sday][0].open)
+                for k, by_d in stock_30_by_key.items()
+                if by_d.get(sday)
+            }
+
+            is_live_day = sday == now.date() and market_live
+            day_summary, day_rows = evaluate_session_feed_rows(
+                session_date=sday.isoformat(),
+                now_ist=now,
+                is_live_session=is_live_day,
+                anchor_bars_30m=a_bars,
+                anchor_prev_close=anchor_prev_close,
+                sector_specs=specs,
+                sector_bars_30m=sec_day_bars,
+                sector_prev_close=sec_prev_close,
+                sector_members=sector_members,
+                stock_bars_30m=st_30_day,
+                stock_bars_15m=st_15_day,
+                stock_prev_bars_30m=st_prev_30,
+                stock_prev_close=st_prev_close,
+                stock_ltp=live_ltp if is_live_day else {},
+                cfg=cfg,
+            )
+            all_days.append(day_summary)
+            all_signals.extend(day_rows)
+            for u in day_summary.get("unmapped_sectors") or []:
+                unmapped_union.add(str(u))
+
+        all_days.sort(key=lambda d: str(d.get("session_date") or ""), reverse=True)
+        all_signals.sort(
+            key=lambda r: (
+                str(r.get("session_date") or ""),
+                1 if r.get("selected_pick") else 0,
+                -(int(r.get("consolidated_rank") or 99)),
+            ),
+            reverse=True,
+        )
+
+        await asyncio.to_thread(
+            signal_store.upsert_feed,
+            scope,
+            all_signals,
+            all_days,
+            today_iso=now.date().isoformat(),
+            universe_count=len(unique_stocks),
+            mapping_source=mapping_source,
+            unmapped_sectors=sorted(unmapped_union),
+            as_of=now.isoformat(),
+        )
+        _SCAN_META[scope] = {
+            "scan_state": "ready",
+            "scanned_count": total_items,
+            "universe_count": len(unique_stocks),
+            "source_note": None,
+            "completed_at": datetime.now(IST).timestamp(),
+        }
+    except Exception as exc:  # noqa: BLE001
+        log.warning("sector_rs background scan failed for scope=%s: %s", scope, exc)
+        _SCAN_META[scope] = {
+            "scan_state": "error",
+            "scanned_count": 0,
+            "universe_count": 0,
+            "source_note": "Could not scan Kite for Sector RS — tap Retry.",
+            "completed_at": datetime.now(IST).timestamp(),
+        }
+    finally:
+        _SCAN_TASKS.pop(scope, None)
+
+
+def get_signals_feed(
+    *,
+    user_id: str,
+    account_id: Optional[str],
+    now_ist: Optional[datetime] = None,
+    session_date: Optional[str] = None,
+    scope_filter: str = "all",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Return multi-day historical + live Sector RS signals immediately and dispatch background scan if needed."""
+    now = (now_ist or datetime.now(IST)).astimezone(IST)
+    market_open = is_market_open(now, exchange="NSE")
+    acct = accounts.get_active(user_id)
+    if not acct or not acct.connected or acct.is_paper:
+        return _empty_feed(
+            now=now,
+            market_open=market_open,
+            scan_state="disconnected",
+            source_note="Connect a real Zerodha Kite account to load multi-day and live Sector RS signals.",
+        )
+
+    aid = str(acct.id)
+    if account_id and account_id != aid:
+        return _empty_feed(
+            now=now,
+            market_open=market_open,
+            scan_state="account_mismatch",
+            source_note="Active Kite account changed — tap Refresh to load signals.",
+        )
+
+    scope = signal_store.scope_key(user_id, aid)
+    signals, days, meta = signal_store.load_feed(scope, reference_date=now.date().isoformat())
+
+    mem = _SCAN_META.get(scope, {})
+    task = _SCAN_TASKS.get(scope)
+    scanning = task is not None and not task.done()
+    stale_limit = _LIVE_STALE_S if market_open else _CLOSED_STALE_S
+    last_done = float(mem.get("completed_at") or 0.0)
+    needs_scan = force or not days or (now.timestamp() - last_done > stale_limit)
+
+    if not scanning and needs_scan:
+        sessions = _recent_regular_sessions(now, _DEFAULT_LOOKBACK_SESSIONS)
+        if sessions:
+            _SCAN_META[scope] = {
+                "scan_state": "scanning",
+                "scanned_count": 0,
+                "universe_count": 0,
+                "source_note": "Scanning recent NSE sessions for Sector RS…",
+                "completed_at": last_done,
+            }
+            _SCAN_TASKS[scope] = asyncio.create_task(
+                _run_multi_day_scan(user_id, aid, scope, sessions)
+            )
+            scanning = True
+            mem = _SCAN_META[scope]
+
+    filtered_signals = signals
+    if session_date:
+        filtered_signals = [r for r in filtered_signals if str(r.get("session_date") or "")[:10] == session_date[:10]]
+    if scope_filter == "picked":
+        filtered_signals = [r for r in filtered_signals if r.get("selected_pick")]
+    elif scope_filter == "live":
+        filtered_signals = [r for r in filtered_signals if r.get("status") == "ACTIVE"]
+
+    closed_rows = [r for r in filtered_signals if r.get("status") in ("TARGET_HIT", "STOP_HIT", "EOD_EXIT")]
+    wins = sum(1 for r in closed_rows if float(r.get("points_diff") or 0.0) > 0)
+    losses = sum(1 for r in closed_rows if float(r.get("points_diff") or 0.0) < 0)
+    net_points = round(sum(float(r.get("points_diff") or 0.0) for r in closed_rows), 2)
+    active_count = sum(1 for r in filtered_signals if r.get("status") == "ACTIVE")
+
+    scan_state = "scanning" if scanning else (str(mem.get("scan_state")) if mem.get("scan_state") == "error" and not signals else ("ready" if (signals or days) else "empty"))
+    unmapped = (meta or {}).get("unmapped_sectors") or []
+    mapping_source = (meta or {}).get("mapping_source") or "unmapped"
+    universe_count = int(mem.get("universe_count") or (meta or {}).get("universe_count") or 0)
+
+    return {
+        "strategy": "sector_rs",
+        "strategy_name": "Sector RS",
+        "source": "live_kite" if (signals or days) else scan_state,
+        "source_note": mem.get("source_note"),
+        "scan_state": scan_state,
+        "scanned_count": int(mem.get("scanned_count") or 0),
+        "universe_count": universe_count,
+        "market_open": market_open,
+        "as_of": (meta or {}).get("as_of") or now.isoformat(),
+        "total_signals": len(filtered_signals),
+        "active_count": active_count,
+        "closed_count": len(closed_rows),
+        "wins": wins,
+        "losses": losses,
+        "net_points": net_points,
+        "mapping_source": mapping_source,
+        "unmapped_sectors": unmapped,
+        "days": days,
+        "signals": filtered_signals,
+        "rules_summary": {
+            "style": "Top-Down Nifty 30m RS · Top 3 Sectors · 30m/15m S/R · LTP Proximity Gate",
+            "entry_window": "09:45–14:30 IST",
+            "eod_exit": "15:15 IST",
+            "filters": "09:45 30m CLV/Body + Top 3 RS Sectors + ChaseBand + Eff R:R >= 1.5",
+        },
+        "read_only": True,
+        "live_execution": False,
+        "auto_execution": False,
+        "disclaimer": "Read-only Sector RS signals. Clicking Buy/Sell opens a manual confirmation ticket only; never auto-executes.",
+    }
+
+
+def _empty_feed(
+    *,
+    now: datetime,
+    market_open: bool,
+    scan_state: str,
+    source_note: str,
+) -> dict[str, Any]:
+    return {
+        "strategy": "sector_rs",
+        "strategy_name": "Sector RS",
+        "source": scan_state,
+        "source_note": source_note,
+        "scan_state": scan_state,
+        "scanned_count": 0,
+        "universe_count": 0,
+        "market_open": market_open,
+        "as_of": now.isoformat(),
+        "total_signals": 0,
+        "active_count": 0,
+        "closed_count": 0,
+        "wins": 0,
+        "losses": 0,
+        "net_points": 0.0,
+        "mapping_source": "unmapped",
+        "unmapped_sectors": [],
+        "days": [],
+        "signals": [],
+        "rules_summary": {
+            "style": "Top-Down Nifty 30m RS · Top 3 Sectors · 30m/15m S/R · LTP Proximity Gate",
+            "entry_window": "09:45–14:30 IST",
+            "eod_exit": "15:15 IST",
+            "filters": "09:45 30m CLV/Body + Top 3 RS Sectors + ChaseBand + Eff R:R >= 1.5",
+        },
+        "read_only": True,
+        "live_execution": False,
+        "auto_execution": False,
+        "disclaimer": "Read-only Sector RS signals. Clicking Buy/Sell opens a manual confirmation ticket only; never auto-executes.",
+    }
+

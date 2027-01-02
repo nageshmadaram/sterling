@@ -746,3 +746,339 @@ def evaluate_session(
         unmapped_sectors=unmapped_sectors,
         unavailable_indices=unavailable_indices,
     )
+
+
+def evaluate_trade_lifecycle(
+    direction: Direction,
+    bars_15m: Sequence[Candle],
+    entry_hhmm: str,
+    entry_price: float,
+    stop_loss: float,
+    target_1: float,
+    *,
+    is_live_session: bool,
+    eod_hhmm: str = "15:15",
+) -> dict[str, object]:
+    """Walk completed 15m bars after entry to compute conservative status and exit price."""
+    d = 1.0 if direction == "LONG" else -1.0
+    after = []
+    for b in bars_15m:
+        bt = b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)
+        if bt.strftime("%H:%M") > entry_hhmm:
+            after.append((bt.strftime("%H:%M"), b))
+
+    if not after:
+        diff = 0.0
+        return {
+            "status": "ACTIVE" if is_live_session else "EOD_EXIT",
+            "current_price": _r2(entry_price),
+            "exit_price": None if is_live_session else _r2(entry_price),
+            "exit_time": None if is_live_session else entry_hhmm,
+            "points_diff": diff,
+            "points_pct": 0.0,
+        }
+
+    latest_px = float(after[-1][1].close)
+    status = "ACTIVE" if is_live_session else "EOD_EXIT"
+    exit_px: float | None = None
+    exit_time: str | None = None
+
+    for hhmm, bar in after:
+        if hhmm > eod_hhmm and not is_live_session:
+            break
+        # Conservative ordering: check stop-loss before target inside the same bar.
+        hit_sl = bar.low <= stop_loss if direction == "LONG" else bar.high >= stop_loss
+        hit_tgt = bar.high >= target_1 if direction == "LONG" else bar.low <= target_1
+        if hit_sl:
+            status = "STOP_HIT"
+            exit_px = _r2(stop_loss)
+            exit_time = hhmm
+            break
+        if hit_tgt:
+            status = "TARGET_HIT"
+            exit_px = _r2(target_1)
+            exit_time = hhmm
+            break
+
+    if status == "EOD_EXIT" and exit_px is None:
+        eod_bars = [(hh, b) for hh, b in after if hh <= eod_hhmm]
+        chosen_hh, chosen_bar = eod_bars[-1] if eod_bars else after[-1]
+        exit_px = _r2(chosen_bar.close)
+        exit_time = chosen_hh
+
+    cur_px = _r2(latest_px if status == "EOD_EXIT" else (exit_px if exit_px is not None else latest_px))
+    ref_px = exit_px if status in ("STOP_HIT", "TARGET_HIT") and exit_px is not None else cur_px
+    points_diff = _r2(d * (ref_px - entry_price))
+    points_pct = _r2((points_diff / entry_price) * 100.0) if entry_price > 0 else 0.0
+    return {
+        "status": status,
+        "current_price": cur_px,
+        "exit_price": exit_px,
+        "exit_time": exit_time,
+        "points_diff": points_diff,
+        "points_pct": points_pct,
+    }
+
+
+def evaluate_session_feed_rows(
+    *,
+    session_date: str,
+    now_ist: datetime,
+    is_live_session: bool,
+    anchor_bars_30m: Sequence[Candle],
+    anchor_prev_close: float,
+    sector_specs: Sequence[SectorSpec],
+    sector_bars_30m: Mapping[str, Sequence[Candle]],
+    sector_prev_close: Mapping[str, float],
+    sector_members: Mapping[str, Sequence[str]],
+    stock_bars_30m: Mapping[str, Sequence[Candle]],
+    stock_bars_15m: Mapping[str, Sequence[Candle]],
+    stock_prev_bars_30m: Mapping[str, Sequence[Candle]],
+    stock_prev_close: Mapping[str, float],
+    stock_ltp: Mapping[str, float],
+    cfg: Optional[StrategyConfig] = None,
+) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Evaluate one trading session and produce Nifty-Regime-compatible feed rows.
+
+    Uses the completed 09:45 anchor window (first 30m bar) without lookahead for
+    sector RS & constituent selection, then inspects intraday 15m bars from 09:45
+    to 14:30 to detect causal entry triggers and conservative trade outcomes.
+    """
+    cfg = cfg or StrategyConfig()
+    anchor = evaluate_nifty_30m_anchor(
+        anchor_bars_30m, anchor_prev_close, now_ist, cfg, symbol=cfg.anchor_index
+    )
+
+    # Use anchor confirmation slice for sector RS when available so later-day drift doesn't rewrite 09:45 selection.
+    confirm_ts = anchor.confirmed_at
+    anchor_slice_end = 1
+    if confirm_ts is not None:
+        for idx, b in enumerate(anchor_bars_30m):
+            bt = b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)
+            if bt <= confirm_ts:
+                anchor_slice_end = idx + 1
+
+    sec_bars_confirm = {
+        k: (bars[:anchor_slice_end] if len(bars) >= anchor_slice_end else bars)
+        for k, bars in sector_bars_30m.items()
+    }
+    member_counts = {spec.key: len(sector_members.get(spec.key, ())) for spec in sector_specs}
+    sectors = rank_sectors(
+        anchor, sector_specs, sec_bars_confirm, sector_prev_close, member_counts, cfg
+    )
+    unmapped_sectors = [
+        s.index_key for s in sectors if s.picked and len(sector_members.get(s.index_key, ())) == 0
+    ]
+
+    day_summary: dict[str, object] = {
+        "session_date": session_date,
+        "anchor": {
+            "regime": anchor.regime,
+            "symbol": anchor.symbol,
+            "chg_pct": anchor.chg_pct,
+            "clv": anchor.clv,
+            "body_ratio": anchor.body_ratio,
+            "or_high": anchor.or_high,
+            "or_low": anchor.or_low,
+            "reason": anchor.reason,
+        },
+        "sectors": [
+            {
+                "index_key": s.index_key,
+                "label": s.label,
+                "rs_score": s.rs_score,
+                "chg_prev_pct": s.chg_prev_pct,
+                "rank": s.rank,
+                "picked": s.picked,
+                "overlap_warning": s.overlap_warning,
+                "available": s.available,
+            }
+            for s in sectors
+        ],
+        "unmapped_sectors": unmapped_sectors,
+    }
+
+    if anchor.regime not in ("BULLISH", "BEARISH"):
+        return day_summary, []
+
+    direction: Direction = "LONG" if anchor.regime == "BULLISH" else "SHORT"
+    stock_30_confirm = {
+        k: (bars[:anchor_slice_end] if len(bars) >= anchor_slice_end else bars)
+        for k, bars in stock_bars_30m.items()
+    }
+    confirm_ltp = {k: bars[-1].close for k, bars in stock_30_confirm.items() if bars}
+    picked_stocks = select_top_constituents(
+        anchor, sectors, sector_members, stock_30_confirm, stock_prev_close, confirm_ltp, cfg
+    )
+
+    confirm_hhmm = (
+        confirm_ts.astimezone(IST).strftime("%H:%M") if confirm_ts else "09:45"
+    )
+    raw_candidates: list[StockSignal] = []
+    lifecycle_by_key: dict[str, dict[str, object]] = {}
+
+    for sym_key, sec, chg_prev, chg_open, rs_vs_nifty in picked_stocks:
+        b30 = stock_bars_30m.get(sym_key, ())
+        b15 = stock_bars_15m.get(sym_key, ())
+        if not b30 or not b15:
+            continue
+        prev_b30 = stock_prev_bars_30m.get(sym_key, ())
+        confirm_b15 = [
+            b
+            for b in b15
+            if (b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)).strftime("%H:%M")
+            <= confirm_hhmm
+        ] or list(b15[:2])
+        ref_ltp = confirm_b15[-1].close
+        levels, setup_type, entry, sl, t1, t2, _ = analyze_stock_levels(
+            direction, b30[:anchor_slice_end] or b30[:1], confirm_b15, prev_b30, ref_ltp, cfg
+        )
+
+        # Find the first completed 15m bar after confirmation (up to 14:30) inside Optimal trigger band,
+        # or on live sessions fall back to live LTP proximity state.
+        trigger_hhmm: Optional[str] = None
+        trigger_ts: Optional[datetime] = None
+        trigger_px = stock_ltp.get(sym_key) or b15[-1].close
+
+        for bar in b15:
+            bt = bar.ts.astimezone(IST) if bar.ts.tzinfo else bar.ts.replace(tzinfo=IST)
+            hhmm = bt.strftime("%H:%M")
+            if hhmm <= confirm_hhmm or hhmm > "14:30":
+                continue
+            probe_px = bar.close
+            st_check = classify_ltp_proximity(
+                direction, entry, sl, t1, probe_px, min_effective_rr=cfg.min_effective_rr
+            )
+            if st_check[0] == "OPTIMAL_ENTRY":
+                trigger_hhmm = hhmm
+                trigger_ts = bt
+                trigger_px = probe_px
+                break
+
+        live_px = stock_ltp.get(sym_key) or b15[-1].close
+        eval_px = live_px if is_live_session and trigger_hhmm is None else trigger_px
+        state, dist_pct, chase_r, chase_band, nom_rr, eff_rr, reason = classify_ltp_proximity(
+            direction, entry, sl, t1, eval_px, min_effective_rr=cfg.min_effective_rr
+        )
+        exch, ts = sym_key.split(":", 1) if ":" in sym_key else ("NSE", sym_key)
+
+        if trigger_hhmm is not None:
+            lc = evaluate_trade_lifecycle(
+                direction,
+                b15,
+                trigger_hhmm,
+                entry,
+                sl,
+                t1,
+                is_live_session=is_live_session,
+            )
+            signal_time_label = f"{trigger_hhmm} IST"
+            display_ltp = float(lc["current_price"])
+        else:
+            # Never triggered during session window -> keep timing state explicitly
+            lc = {
+                "status": state if is_live_session else "SKIPPED",
+                "current_price": _r2(live_px),
+                "exit_price": None,
+                "exit_time": None,
+                "points_diff": 0.0,
+                "points_pct": 0.0,
+            }
+            signal_time_label = f"{confirm_hhmm} IST"
+            display_ltp = _r2(live_px)
+
+        lifecycle_by_key[sym_key] = {**lc, "signal_time": signal_time_label}
+        raw_candidates.append(
+            StockSignal(
+                key=sym_key,
+                tradingsymbol=ts,
+                exchange=exch,
+                sector_key=sec.index_key,
+                sector_label=sec.label,
+                direction=direction,
+                chg_prev_pct=_r2(chg_prev),
+                chg_open_pct=_r2(chg_open),
+                rs_vs_nifty=_r2(rs_vs_nifty),
+                rs_vs_sector=_r2(chg_prev - (sec.chg_prev_pct or 0.0)),
+                setup_type=setup_type,
+                levels=levels,
+                entry=entry,
+                stop_loss=sl,
+                target_1=t1,
+                target_2=t2,
+                ltp=display_ltp,
+                signed_dist_pct=dist_pct,
+                chase_risk_ratio=chase_r,
+                chase_band=chase_band,
+                nominal_rr=nom_rr,
+                effective_rr=eff_rr,
+                state=state,
+                consolidated_rank=0,
+                selected_pick=False,
+                overlap_blocked=False,
+                reason=reason,
+                signal_at=trigger_ts or confirm_ts,
+            )
+        )
+
+    consolidated = consolidate_signals(raw_candidates, cfg)
+    feed_rows: list[dict[str, object]] = []
+    for c in consolidated:
+        lc = lifecycle_by_key[c.key]
+        status_str = str(lc["status"])
+        # On past sessions only emit actually triggered rows (or Rank #1 watch if none triggered) so history stays crisp like Nifty Regime.
+        if not is_live_session and status_str == "SKIPPED" and c.consolidated_rank > 1:
+            continue
+        feed_rows.append(
+            {
+                "id": f"srs-{session_date}-{c.tradingsymbol}",
+                "session_date": session_date,
+                "signal_time": lc["signal_time"],
+                "symbol": c.tradingsymbol,
+                "symbol_key": c.key,
+                "exchange": c.exchange,
+                "sector_key": c.sector_key,
+                "sector_label": c.sector_label,
+                "direction": c.direction,
+                "side": "BUY" if c.direction == "LONG" else "SELL",
+                "setup_type": c.setup_type,
+                "entry_price": c.entry,
+                "current_price": lc["current_price"],
+                "stop_loss": c.stop_loss,
+                "target": c.target_1,
+                "target_2": c.target_2,
+                "exit_price": lc["exit_price"],
+                "exit_time": f"{lc['exit_time']} IST" if lc["exit_time"] else None,
+                "points_diff": lc["points_diff"],
+                "points_pct": lc["points_pct"],
+                "status": status_str,
+                "proximity_state": c.state,
+                "signed_dist_pct": c.signed_dist_pct,
+                "chase_risk_ratio": c.chase_risk_ratio,
+                "chase_band": c.chase_band,
+                "nominal_rr": c.nominal_rr,
+                "effective_rr": c.effective_rr,
+                "rs_vs_nifty": c.rs_vs_nifty,
+                "rs_vs_sector": c.rs_vs_sector,
+                "consolidated_rank": c.consolidated_rank,
+                "selected_pick": c.selected_pick,
+                "overlap_blocked": c.overlap_blocked,
+                "levels": {
+                    "pdh": c.levels.pdh,
+                    "pdl": c.levels.pdl,
+                    "pdc": c.levels.pdc,
+                    "orh_30": c.levels.orh_30,
+                    "orl_30": c.levels.orl_30,
+                    "swing_high_15": c.levels.swing_high_15,
+                    "swing_low_15": c.levels.swing_low_15,
+                    "ema20_15": c.levels.ema20_15,
+                    "atr_15": c.levels.atr_15,
+                },
+                "historical": not is_live_session,
+                "order_eligible": bool(is_live_session and status_str == "ACTIVE" and c.state == "OPTIMAL_ENTRY"),
+                "reason": c.reason,
+            }
+        )
+
+    return day_summary, feed_rows
+

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -12,6 +12,26 @@ from app.services import sector_rs_service as svc
 
 router = APIRouter(prefix="/sector-rs", tags=["sector-rs"])
 _NO_STORE = "no-store, private"
+
+
+@router.get("/signals")
+async def get_signals_feed(
+    response: Response,
+    account_id: Optional[str] = Query(None, max_length=128),
+    session_date: Optional[str] = Query(None, max_length=16),
+    scope: Literal["all", "picked", "live"] = Query("all"),
+    force: bool = Query(False),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Multi-day historical + live Sector RS signal feed matching Nifty Regime."""
+    response.headers["Cache-Control"] = _NO_STORE
+    return svc.get_signals_feed(
+        user_id=user.user_id,
+        account_id=account_id,
+        session_date=session_date,
+        scope_filter=scope,
+        force=force,
+    )
 
 
 class SectorRsConfigUpdate(BaseModel):

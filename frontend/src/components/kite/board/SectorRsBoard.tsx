@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { useKiteLtp, useKiteStatus } from '../../../hooks/useKite';
@@ -6,43 +6,50 @@ import { useIsSimulation } from '../../../store/useViewStore';
 import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { openSettingsSection } from '../config/registry';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
+import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
+import { istDay } from './TodaySignalPriority';
 import './SectorRsBoard.css';
 
-export interface SectorRsAnchor {
-  regime: 'BULLISH' | 'BEARISH' | 'NEUTRAL_CHOP' | 'PRE_30M_CLOSE';
+export type SectorRsSignalStatus =
+  | 'ACTIVE'
+  | 'TARGET_HIT'
+  | 'STOP_HIT'
+  | 'EOD_EXIT'
+  | 'SKIPPED'
+  | 'OPTIMAL_ENTRY'
+  | 'ARMED_WATCH'
+  | 'TOO_EARLY'
+  | 'TOO_LATE'
+  | 'LOW_RR'
+  | 'INVALIDATED';
+
+export interface SectorRsDayAnchor {
+  regime: 'BULLISH' | 'BEARISH' | 'NEUTRAL_CHOP' | 'PRE_30M_CLOSE' | string;
   symbol: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  prev_close: number;
   chg_pct: number;
   clv: number;
   body_ratio: number;
   or_high: number;
   or_low: number;
-  confirmed_at: string | null;
   reason: string;
 }
 
-export interface SectorRsSector {
+export interface SectorRsDaySector {
   index_key: string;
   label: string;
-  tradingsymbol: string;
-  open: number | null;
-  close: number | null;
-  prev_close: number | null;
-  chg_prev_pct: number | null;
-  chg_open_pct: number | null;
-  rs_prev_pct: number | null;
-  rs_open_pct: number | null;
   rs_score: number | null;
+  chg_prev_pct: number | null;
   rank: number | null;
   picked: boolean;
   overlap_warning: boolean;
-  constituent_count: number;
   available: boolean;
-  unavailable_reason: string | null;
+}
+
+export interface SectorRsDaySummary {
+  session_date: string;
+  anchor: SectorRsDayAnchor;
+  sectors: SectorRsDaySector[];
+  unmapped_sectors: string[];
 }
 
 export interface SectorRsLevels {
@@ -51,66 +58,81 @@ export interface SectorRsLevels {
   pdc: number | null;
   orh_30: number;
   orl_30: number;
-  r1_30: number;
-  s1_30: number;
   swing_high_15: number;
   swing_low_15: number;
   ema20_15: number;
   atr_15: number;
 }
 
-export interface SectorRsCandidate {
-  key: string;
-  tradingsymbol: string;
+export interface SectorRsFeedSignal {
+  id: string;
+  session_date: string;
+  signal_time: string;
+  symbol: string;
+  symbol_key: string;
   exchange: string;
   sector_key: string;
   sector_label: string;
   direction: 'LONG' | 'SHORT';
-  chg_prev_pct: number;
-  chg_open_pct: number;
-  rs_vs_nifty: number;
-  rs_vs_sector: number;
+  side: 'BUY' | 'SELL';
   setup_type: string;
-  levels: SectorRsLevels;
-  entry: number;
+  entry_price: number;
+  current_price: number;
+  live_ltp?: number;
   stop_loss: number;
-  target_1: number;
-  target_2: number;
-  ltp: number;
+  target: number;
+  target_2?: number;
+  exit_price: number | null;
+  exit_time: string | null;
+  points_diff: number;
+  points_pct: number;
+  status: SectorRsSignalStatus;
+  proximity_state: string;
   signed_dist_pct: number;
   chase_risk_ratio: number;
   chase_band: number;
   nominal_rr: number;
   effective_rr: number;
-  state: 'OPTIMAL_ENTRY' | 'ARMED_WATCH' | 'TOO_EARLY' | 'TOO_LATE' | 'LOW_RR' | 'INVALIDATED';
+  rs_vs_nifty: number;
+  rs_vs_sector: number;
   consolidated_rank: number;
   selected_pick: boolean;
   overlap_blocked: boolean;
+  levels: SectorRsLevels;
+  historical: boolean;
+  order_eligible: boolean;
   reason: string;
-  signal_at: string | null;
 }
 
-export interface SectorRsSnapshot {
+export interface SectorRsSignalsFeedPayload {
   strategy: 'sector_rs';
   strategy_name: string;
-  session_date: string;
-  evaluated_at: string;
+  source: string;
+  source_note?: string | null;
+  scan_state?: 'ready' | 'scanning' | 'disconnected' | 'simulation' | 'account_mismatch' | 'error' | 'empty' | 'idle';
+  scanned_count?: number;
+  universe_count?: number;
   market_open: boolean;
+  as_of: string;
+  total_signals: number;
+  active_count: number;
+  closed_count: number;
+  wins: number;
+  losses: number;
+  net_points: number;
   mapping_source: string;
-  classification_issue: string | null;
-  universe_fingerprint: string;
-  catalog_count: number;
-  selected_count: number;
   unmapped_sectors: string[];
-  unavailable_indices: string[];
-  anchor: SectorRsAnchor;
-  sectors: SectorRsSector[];
-  candidates: SectorRsCandidate[];
-  winner: SectorRsCandidate | null;
+  days: SectorRsDaySummary[];
+  signals: SectorRsFeedSignal[];
+  rules_summary?: {
+    style: string;
+    entry_window: string;
+    eod_exit: string;
+    filters: string;
+  };
   read_only: boolean;
   live_execution: boolean;
   auto_execution: boolean;
-  order_eligible: boolean;
   disclaimer: string;
 }
 
@@ -141,364 +163,1189 @@ interface CatalogSearchResponse {
   total_matches: number;
 }
 
-const fmt = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : n.toFixed(2));
-const fmtPct = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`);
-
-function stateBadgeClass(state: SectorRsCandidate['state']): string {
-  if (state === 'OPTIMAL_ENTRY') return 'srs-badge srs-badge--bull';
-  if (state === 'ARMED_WATCH' || state === 'TOO_EARLY') return 'srs-badge srs-badge--warn';
-  return 'srs-badge srs-badge--bear';
+export interface SectorRsBoardProps {
+  onOpenChart?: (symbol: string) => void;
 }
 
-function stateLabel(c: SectorRsCandidate): string {
-  if (c.selected_pick) return 'PICK #1 · OPTIMAL';
-  if (c.overlap_blocked) return 'OVERLAP CAP';
-  return c.state.replaceAll('_', ' ');
+type FilterMode =
+  | { kind: 'all' }
+  | { kind: 'range'; start: string; end: string; preset?: 'today' | 'last3' | 'last5' };
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const INITIAL_DAYS_SHOWN = 3;
+const LOAD_MORE_DAYS = 3;
+const DEFAULT_EXPANDED_DAYS = 2;
+
+function resolveTodayIso(asOf?: string): string {
+  if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) return asOf.slice(0, 10);
+  try {
+    return istDay(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
-function recomputeLiveCandidate(c: SectorRsCandidate, livePx: number): SectorRsCandidate {
-  const d = c.direction === 'LONG' ? 1 : -1;
-  const risk = d * (c.entry - c.stop_loss);
-  const reward = d * (c.target_1 - c.entry);
-  if (risk <= 0 || reward <= 0 || c.entry <= 0) return c;
-  const progress = d * (livePx - c.entry);
-  const distPct = Number(((progress / c.entry) * 100).toFixed(2));
-  const chaseR = Number((progress / risk).toFixed(2));
-  const remRisk = d * (livePx - c.stop_loss);
-  const remReward = d * (c.target_1 - livePx);
-  const effRr = remRisk > 0 ? Number((remReward / remRisk).toFixed(2)) : 0;
-  let state: SectorRsCandidate['state'] = c.state;
-  if (remRisk <= 0) state = 'INVALIDATED';
-  else if (progress < 0) state = Math.abs(distPct) <= 0.35 ? 'ARMED_WATCH' : 'TOO_EARLY';
-  else if (progress > c.chase_band) state = 'TOO_LATE';
-  else if (effRr < 1.5) state = 'LOW_RR';
-  else state = 'OPTIMAL_ENTRY';
-  return {
-    ...c,
-    ltp: Number(livePx.toFixed(2)),
-    signed_dist_pct: distPct,
-    chase_risk_ratio: chaseR,
-    effective_rr: effRr,
-    state,
-  };
+function addDaysIso(iso: string, delta: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
 }
 
-export function SectorRsBoard({ onOpenChart }: { onOpenChart?: (symbol: string) => void }) {
-  const [sessionDate, setSessionDate] = useState<string>('');
+function formatDayShort(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  if (!Number.isFinite(m) || !Number.isFinite(d)) return iso;
+  return `${d} ${SHORT_MONTHS[m - 1]}`;
+}
+
+function formatDayTitle(iso: string, todayIso: string): string {
+  if (iso === todayIso) return 'Today';
+  if (iso === addDaysIso(todayIso, -1)) return 'Yesterday';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return iso;
+  const currentYear = Number(todayIso.slice(0, 4));
+  return y === currentYear ? `${d} ${SHORT_MONTHS[m - 1]}` : `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
+}
+
+function formatRangeBadge(filter: FilterMode, todayIso: string): string {
+  if (filter.kind === 'all') return '';
+  if (filter.preset === 'today') return 'Today';
+  if (filter.preset === 'last3') return 'Last 3D';
+  if (filter.preset === 'last5') return 'Last 5D';
+  if (filter.start === filter.end) return formatDayTitle(filter.start, todayIso);
+  const [, sm] = filter.start.split('-').map(Number);
+  const [, em, ed] = filter.end.split('-').map(Number);
+  if (sm === em) return `${Number(filter.start.slice(8, 10))}–${ed} ${SHORT_MONTHS[em - 1]}`;
+  return `${formatDayShort(filter.start)} – ${formatDayShort(filter.end)}`;
+}
+
+function parseYearMonth(iso: string): { year: number; month: number } {
+  const [y, m] = iso.split('-').map(Number);
+  if (Number.isFinite(y) && Number.isFinite(m) && m >= 1 && m <= 12) return { year: y, month: m - 1 };
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+}
+
+function toIsoDate(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function compactTime(raw: string): string {
+  return raw.replace(/\s*IST\b/i, '').trim();
+}
+
+function fmtPrice(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return '—';
+  return `₹${n.toFixed(2)}`;
+}
+
+function fmtSignedPts(n: number): string {
+  if (!Number.isFinite(n)) return '0.00';
+  if (n > 0) return `+${n.toFixed(2)}`;
+  if (n < 0) return `−${Math.abs(n).toFixed(2)}`;
+  return '0.00';
+}
+
+function fmtPct(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return '—';
+  return `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}%`;
+}
+
+function statusMeta(status: SectorRsSignalStatus): { label: string; className: string } {
+  switch (status) {
+    case 'ACTIVE':
+    case 'OPTIMAL_ENTRY':
+      return { label: 'LIVE', className: 'srs-tag srs-tag--active' };
+    case 'TARGET_HIT':
+      return { label: 'TARGET', className: 'srs-tag srs-tag--win' };
+    case 'STOP_HIT':
+      return { label: 'STOPPED', className: 'srs-tag srs-tag--loss' };
+    case 'ARMED_WATCH':
+      return { label: 'ARMED', className: 'srs-tag srs-tag--warn' };
+    case 'TOO_EARLY':
+      return { label: 'EARLY', className: 'srs-tag srs-tag--muted' };
+    case 'TOO_LATE':
+      return { label: 'LATE', className: 'srs-tag srs-tag--loss' };
+    case 'LOW_RR':
+      return { label: 'LOW R:R', className: 'srs-tag srs-tag--muted' };
+    case 'INVALIDATED':
+      return { label: 'INVALID', className: 'srs-tag srs-tag--loss' };
+    case 'EOD_EXIT':
+      return { label: 'EOD', className: 'srs-tag srs-tag--muted' };
+    case 'SKIPPED':
+    default:
+      return { label: 'WATCH', className: 'srs-tag srs-tag--muted' };
+  }
+}
+
+function regimeBadgeMeta(regime: string | undefined): { label: string; className: string } {
+  if (regime === 'BULLISH') return { label: 'BULLISH', className: 'srs-day-regime srs-day-regime--bull' };
+  if (regime === 'BEARISH') return { label: 'BEARISH', className: 'srs-day-regime srs-day-regime--bear' };
+  if (regime === 'PRE_30M_CLOSE') return { label: 'PRE 09:45', className: 'srs-day-regime srs-day-regime--chop' };
+  return { label: 'CHOP', className: 'srs-day-regime srs-day-regime--chop' };
+}
+
+type DayGroup = {
+  date: string;
+  rows: SectorRsFeedSignal[];
+  summary?: SectorRsDaySummary;
+  netPoints: number;
+};
+
+function groupByDate(
+  rows: SectorRsFeedSignal[],
+  daysMeta: SectorRsDaySummary[],
+  scope: 'all' | 'picked' | 'live',
+  todayIso: string,
+): DayGroup[] {
+  const dayByDate = new Map<string, SectorRsDaySummary>();
+  for (const d of daysMeta) {
+    if (d?.session_date) dayByDate.set(d.session_date, d);
+  }
+
+  const map = new Map<string, SectorRsFeedSignal[]>();
+  for (const row of rows) {
+    const bucket = map.get(row.session_date);
+    if (bucket) bucket.push(row);
+    else map.set(row.session_date, [row]);
+  }
+
+  // When viewing All without triggering today's signals yet (pre-09:45 or Neutral/Chop),
+  // keep today's day context card visible so traders see why no trades fired.
+  if (scope === 'all' && daysMeta.length > 0) {
+    const latest = daysMeta[0];
+    if (latest?.session_date === todayIso && !map.has(latest.session_date)) {
+      map.set(latest.session_date, []);
+    }
+  }
+
+  return Array.from(map.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, groupRows]) => ({
+      date,
+      rows: groupRows,
+      summary: dayByDate.get(date),
+      netPoints: Number(groupRows.reduce((s, r) => s + (r.points_diff || 0), 0).toFixed(2)),
+    }));
+}
+
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.25" y="3.5" width="13.5" height="12.25" rx="2.5" />
+      <line x1="2.25" y1="7.25" x2="15.75" y2="7.25" />
+      <line x1="6" y1="1.8" x2="6" y2="4.4" />
+      <line x1="12" y1="1.8" x2="12" y2="4.4" />
+    </svg>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.75 9a5.75 5.75 0 1 1-1.6-4" />
+      <polyline points="14.75 2.75 14.75 5.6 11.9 5.6" />
+    </svg>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="9" r="2.4" />
+      <path d="M14.4 11.1a1.2 1.2 0 0 0 .24 1.32l.04.04a1.45 1.45 0 1 1-2.05 2.05l-.04-.04a1.2 1.2 0 0 0-1.32-.24 1.2 1.2 0 0 0-.73 1.1V15.5a1.45 1.45 0 0 1-2.9 0v-.06a1.2 1.2 0 0 0-.78-1.1 1.2 1.2 0 0 0-1.32.24l-.04.04a1.45 1.45 0 1 1-2.05-2.05l.04-.04a1.2 1.2 0 0 0 .24-1.32 1.2 1.2 0 0 0-1.1-.73H2.5a1.45 1.45 0 0 1 0-2.9h.06a1.2 1.2 0 0 0 1.1-.78 1.2 1.2 0 0 0-.24-1.32l-.04-.04a1.45 1.45 0 1 1 2.05-2.05l.04.04a1.2 1.2 0 0 0 1.32.24h.06a1.2 1.2 0 0 0 .73-1.1V2.5a1.45 1.45 0 0 1 2.9 0v.06a1.2 1.2 0 0 0 .73 1.1 1.2 1.2 0 0 0 1.32-.24l.04-.04a1.45 1.45 0 1 1 2.05 2.05l-.04.04a1.2 1.2 0 0 0-.24 1.32v.06a1.2 1.2 0 0 0 1.1.73h.12a1.45 1.45 0 0 1 0 2.9h-.06a1.2 1.2 0 0 0-1.1.73Z" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`srs-chev ${open ? 'srs-chev--open' : ''}`}
+      viewBox="0 0 16 16"
+      width="13"
+      height="13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="6 4 10 8 6 12" />
+    </svg>
+  );
+}
+
+/**
+ * Date-grouped historical + live Sector RS signal feed matching Nifty Regime UX.
+ * - Multi-day chronological feed grouped by NSE trading session (`Today`, `Yesterday`, `01 Jan`).
+ * - Latest 2 days auto-expanded; older days collapsed into accordions with infinite scroll.
+ * - Live Kite LTP overlay on active positions; preserved realised exit on SL/Target hits.
+ * - Strictly read-only / manual ticket handoff (`order_eligible && !historical && status === 'ACTIVE'`).
+ */
+export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
+  const [scope, setScope] = useState<'all' | 'picked' | 'live'>('all');
+  const [filter, setFilter] = useState<FilterMode>({ kind: 'all' });
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => parseYearMonth(resolveTodayIso()));
+  const [visibleDayLimit, setVisibleDayLimit] = useState<number>(INITIAL_DAYS_SHOWN);
+  const [dayToggle, setDayToggle] = useState<Record<string, boolean>>({});
+  const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
   const isSimulation = useIsSimulation();
   const kiteStatus = useKiteStatus();
   const openOrderWindow = useOrderWindowStore((s) => s.openOrderWindow);
 
-  const accountId =
+  const liveAccountId =
     !isSimulation && kiteStatus.data?.connected === true && kiteStatus.data?.account_id
       ? kiteStatus.data.account_id
       : '';
 
-  const query = useQuery<SectorRsSnapshot>({
-    queryKey: ['sector-rs-snapshot', accountId, sessionDate],
-    enabled: Boolean(accountId),
+  const feedQuery = useQuery<SectorRsSignalsFeedPayload>({
+    queryKey: ['sector-rs-signals', liveAccountId],
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.market_open ? 60_000 : false),
+    refetchInterval: (q) => {
+      const st = q.state.data?.scan_state;
+      if (st === 'scanning' || st === 'idle') return 2500;
+      return q.state.data?.market_open ? 60_000 : false;
+    },
     refetchIntervalInBackground: false,
     queryFn: ({ signal }) => {
-      const qs = new URLSearchParams({ account_id: accountId });
-      if (sessionDate) qs.set('session_date', sessionDate);
-      return api.get<SectorRsSnapshot>(`/api/v1/sector-rs/snapshot?${qs.toString()}`, { signal });
+      const qs = liveAccountId ? `?account_id=${encodeURIComponent(liveAccountId)}` : '';
+      return api.get<SectorRsSignalsFeedPayload>(`/api/v1/sector-rs/signals${qs}`, { signal });
     },
   });
 
-  const data = query.data;
-  const liveQuoteKeys = useMemo(
-    () => (data?.market_open ? data.candidates.map((c) => c.key) : []),
-    [data?.market_open, data?.candidates],
+  const handleForceRefresh = async () => {
+    const params = new URLSearchParams();
+    if (liveAccountId) params.set('account_id', liveAccountId);
+    params.set('force', 'true');
+    try {
+      await api.get<SectorRsSignalsFeedPayload>(`/api/v1/sector-rs/signals?${params.toString()}`);
+    } catch {
+      // refetch below surfaces persistent error
+    }
+    void feedQuery.refetch();
+  };
+
+  const feed = feedQuery.data;
+  const isLiveSource = feed?.source === 'live_kite' || (!isSimulation && Boolean(liveAccountId));
+  const isScanning = feed?.scan_state === 'scanning';
+  const todayIso = resolveTodayIso(feed?.as_of);
+
+  const rawRows = useMemo(() => feed?.signals ?? [], [feed?.signals]);
+
+  const quoteKeyOf = (r: SectorRsFeedSignal): string => {
+    if (r.symbol_key && r.symbol_key.includes(':')) return r.symbol_key;
+    return `${r.exchange || 'NSE'}:${r.symbol}`;
+  };
+  const isLiveQuotable = (r: SectorRsFeedSignal): boolean =>
+    !r.historical && (r.status === 'ACTIVE' || r.status === 'ARMED_WATCH');
+  const isClosedLeaf = (r: SectorRsFeedSignal): boolean =>
+    r.status === 'STOP_HIT' || r.status === 'TARGET_HIT';
+
+  const liveQuoteSymbols = useMemo(() => {
+    if (!isLiveSource || !liveAccountId || !feed?.market_open) return [];
+    const seen = new Set<string>();
+    const syms: string[] = [];
+    for (const r of rawRows) {
+      if (!isLiveQuotable(r) && !isClosedLeaf(r)) continue;
+      const key = quoteKeyOf(r);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        syms.push(key);
+      }
+    }
+    return syms;
+  }, [rawRows, isLiveSource, liveAccountId, feed?.market_open]);
+
+  const { data: liveLtp } = useKiteLtp(
+    liveQuoteSymbols,
+    liveQuoteSymbols.length > 0 && isLiveSource && Boolean(liveAccountId) && Boolean(feed?.market_open),
   );
-  const { data: liveLtp } = useKiteLtp(liveQuoteKeys, liveQuoteKeys.length > 0 && Boolean(accountId));
 
-  const candidates = useMemo(() => {
-    if (!data) return [];
-    if (!liveLtp || !data.market_open) return data.candidates;
-    return data.candidates.map((c) => {
-      const px = liveLtp[c.key]?.last_price;
-      return typeof px === 'number' && Number.isFinite(px) && px > 0 ? recomputeLiveCandidate(c, px) : c;
+  const baseRows = useMemo(() => {
+    if (!liveLtp) return rawRows;
+    return rawRows.map((r) => {
+      const quotable = isLiveQuotable(r);
+      const closedLeaf = !quotable && isClosedLeaf(r);
+      if (!quotable && !closedLeaf) return r;
+      const key = quoteKeyOf(r);
+      const px = liveLtp[key]?.last_price;
+      if (typeof px !== 'number' || !Number.isFinite(px) || px <= 0) return r;
+      const roundedPx = Math.round(px * 100) / 100;
+      if (closedLeaf) {
+        return { ...r, live_ltp: roundedPx };
+      }
+      const sign = r.direction === 'SHORT' ? -1 : 1;
+      const diff = Math.round(sign * (px - r.entry_price) * 100) / 100;
+      const pct = r.entry_price > 0 ? Math.round((diff / r.entry_price) * 10000) / 100 : 0;
+      return {
+        ...r,
+        current_price: roundedPx,
+        live_ltp: roundedPx,
+        points_diff: diff,
+        points_pct: pct,
+      };
     });
-  }, [data, liveLtp]);
+  }, [rawRows, liveLtp]);
 
-  const maxAbsRs = useMemo(() => {
-    const vals = (data?.sectors ?? []).map((s) => Math.abs(s.rs_score ?? 0));
-    return Math.max(0.5, ...vals);
-  }, [data?.sectors]);
+  const filteredByScope = useMemo(() => {
+    if (scope === 'picked') return baseRows.filter((r) => r.selected_pick);
+    if (scope === 'live') return baseRows.filter((r) => r.status === 'ACTIVE');
+    return baseRows;
+  }, [baseRows, scope]);
 
-  if (isSimulation) {
-    return (
-      <section className="sector-rs-board" aria-label="Sector RS signals">
-        <div className="srs-card">
-          <div className="srs-title">Sector RS requires Broker book</div>
-          <p className="srs-sub">
-            Switch from Simulation to a connected Zerodha Kite session to evaluate real 30m Nifty trend, Top-3 sector relative strength, and 30m/15m levels.
-          </p>
-        </div>
-      </section>
+  const allGroups = useMemo(
+    () => groupByDate(filteredByScope, feed?.days ?? [], scope, todayIso),
+    [filteredByScope, feed?.days, scope, todayIso],
+  );
+
+  const { sessionDates, sessionCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of allGroups) counts.set(g.date, g.rows.length);
+    return { sessionDates: allGroups.map((g) => g.date), sessionCounts: counts };
+  }, [allGroups]);
+
+  const hasToday = sessionCounts.has(todayIso);
+
+  const filteredGroups = useMemo(() => {
+    if (filter.kind === 'all') return allGroups;
+    return allGroups.filter((g) => g.date >= filter.start && g.date <= filter.end);
+  }, [allGroups, filter]);
+
+  const displayedGroups = useMemo(
+    () => (filter.kind === 'all' ? filteredGroups.slice(0, visibleDayLimit) : filteredGroups),
+    [filteredGroups, filter.kind, visibleDayLimit],
+  );
+
+  const hasMoreDays = filter.kind === 'all' && visibleDayLimit < filteredGroups.length;
+  const remainingDays = Math.max(0, filteredGroups.length - visibleDayLimit);
+
+  useEffect(() => {
+    if (!hasMoreDays || typeof IntersectionObserver === 'undefined') return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleDayLimit((n) => n + LOAD_MORE_DAYS);
+        }
+      },
+      { rootMargin: '140px 0px' },
     );
-  }
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, [hasMoreDays, displayedGroups.length]);
 
-  if (!accountId) {
-    return (
-      <section className="sector-rs-board" aria-label="Sector RS signals">
-        <div className="srs-card">
-          <div className="srs-title">Connect Zerodha Kite for Sector RS</div>
-          <p className="srs-sub">
-            Active real Kite credentials are required to resolve the live broker catalog and 30m/15m candles. No fabricated market data is substituted.
-          </p>
-        </div>
-      </section>
-    );
-  }
+  useEffect(() => {
+    if (!calendarOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(ev.target as Node)) {
+        setCalendarOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setCalendarOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [calendarOpen]);
 
-  const anchorTone =
-    data?.anchor.regime === 'BULLISH'
-      ? 'srs-badge srs-badge--bull'
-      : data?.anchor.regime === 'BEARISH'
-        ? 'srs-badge srs-badge--bear'
-        : 'srs-badge srs-badge--warn';
+  const stats = useMemo(() => {
+    const rows = filteredGroups.flatMap((g) => g.rows);
+    const closed = rows.filter((r) => r.status === 'TARGET_HIT' || r.status === 'STOP_HIT' || r.status === 'EOD_EXIT');
+    const pnlRows = rows.filter((r) => r.status === 'ACTIVE' || r.status === 'TARGET_HIT' || r.status === 'STOP_HIT' || r.status === 'EOD_EXIT');
+    const wins = closed.filter((r) => r.points_diff > 0).length;
+    const losses = closed.filter((r) => r.points_diff < 0).length;
+    const netPoints = Number(pnlRows.reduce((s, r) => s + r.points_diff, 0).toFixed(2));
+    const active = rows.filter((r) => r.status === 'ACTIVE').length;
+    return { total: rows.length, wins, losses, netPoints, active };
+  }, [filteredGroups]);
 
-  const handleOrderTicket = (c: SectorRsCandidate) => {
-    openOrderWindow({
-      symbol: c.tradingsymbol,
-      exchange: c.exchange || 'NSE',
-      initialSide: c.direction === 'LONG' ? 'BUY' : 'SELL',
-      initialQty: 1,
-      lotSize: 1,
-      lastPrice: c.ltp,
-      tag: 'SECTOR_RS',
-      fromSignal: true,
-      planStop: c.stop_loss,
-      initialSlPct: Number((Math.abs((c.entry - c.stop_loss) / c.entry) * 100).toFixed(2)),
-      initialTgtPct: Number((Math.abs((c.target_1 - c.entry) / c.entry) * 100).toFixed(2)),
+  const toggleCalendar = () => {
+    if (!calendarOpen) {
+      const anchor = filter.kind === 'range' ? filter.end : sessionDates[0] ?? todayIso;
+      setCalMonth(parseYearMonth(anchor));
+    }
+    setCalendarOpen((open) => !open);
+  };
+
+  const shiftMonth = (delta: number) => {
+    setCalMonth(({ year, month }) => {
+      const d = new Date(year, month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
     });
   };
 
+  const handleDayClick = (iso: string) => {
+    if (filter.kind === 'range' && !filter.preset && filter.start === filter.end && filter.start !== iso) {
+      const [start, end] = filter.start < iso ? [filter.start, iso] : [iso, filter.start];
+      setFilter({ kind: 'range', start, end });
+    } else {
+      setFilter({ kind: 'range', start: iso, end: iso });
+    }
+  };
+
+  const applyPreset = (preset: 'all' | 'today' | 'last3' | 'last5') => {
+    if (preset === 'all') {
+      setFilter({ kind: 'all' });
+      setCalendarOpen(false);
+      return;
+    }
+    if (preset === 'today') {
+      setFilter({ kind: 'range', start: todayIso, end: todayIso, preset: 'today' });
+      setCalendarOpen(false);
+      return;
+    }
+    const count = preset === 'last3' ? 3 : 5;
+    const slice = sessionDates.slice(0, count);
+    if (slice.length > 0) {
+      setFilter({
+        kind: 'range',
+        start: slice[slice.length - 1],
+        end: slice[0],
+        preset,
+      });
+    }
+    setCalendarOpen(false);
+  };
+
+  const isDayExpanded = (date: string, index: number): boolean => {
+    if (date in dayToggle) return dayToggle[date];
+    if (filter.kind === 'range') return true;
+    return index < DEFAULT_EXPANDED_DAYS;
+  };
+
+  const toggleDay = (date: string, index: number) => {
+    setDayToggle((prev) => ({ ...prev, [date]: !isDayExpanded(date, index) }));
+  };
+
+  const handleTicket = (row: SectorRsFeedSignal) => {
+    const slPct =
+      row.entry_price > 0
+        ? Number((Math.abs((row.entry_price - row.stop_loss) / row.entry_price) * 100).toFixed(2))
+        : undefined;
+    const tgtPct =
+      row.entry_price > 0
+        ? Number((Math.abs((row.target - row.entry_price) / row.entry_price) * 100).toFixed(2))
+        : undefined;
+    openOrderWindow({
+      symbol: row.symbol,
+      exchange: row.exchange || 'NSE',
+      initialSide: row.direction === 'LONG' ? 'BUY' : 'SELL',
+      initialQty: 1,
+      lotSize: 1,
+      lastPrice: row.current_price,
+      tag: 'SECTOR_RS',
+      fromSignal: true,
+      planStop: row.stop_loss,
+      initialSlPct: slPct,
+      initialTgtPct: tgtPct,
+    });
+  };
+
+  const calendarCells = useMemo(() => {
+    const { year, month } = calMonth;
+    const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const cells: Array<{ key: string; day: number | null; iso: string; count: number }> = [];
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push({ key: `pad-${i}`, day: null, iso: '', count: 0 });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = toIsoDate(year, month, d);
+      cells.push({ key: iso, day: d, iso, count: sessionCounts.get(iso) ?? 0 });
+    }
+    return cells;
+  }, [calMonth, sessionCounts]);
+
+  const rangeLabel = formatRangeBadge(filter, todayIso);
+  const netCls = stats.netPoints > 0 ? 'srs-pos' : stats.netPoints < 0 ? 'srs-neg' : 'srs-flat';
+  const monthPrefix = `${String(calMonth.year).padStart(4, '0')}-${String(calMonth.month + 1).padStart(2, '0')}`;
+  const monthHasSignals = sessionDates.some((d) => d.startsWith(monthPrefix));
+
   return (
     <section className="sector-rs-board" aria-label="Sector RS signals">
-      <div className="srs-toolbar">
-        <div className="srs-toolbar-group">
-          <span className="srs-title">Sector RS</span>
-          <span className="srs-badge srs-badge--muted">
-            {data?.market_open ? 'Live session' : data?.session_date ? `Session ${data.session_date}` : 'Ready'}
-          </span>
-        </div>
-        <div className="srs-toolbar-group">
-          <input
-            type="date"
-            aria-label="Sector RS session date"
-            className="srs-date-input"
-            value={sessionDate || data?.session_date || ''}
-            onChange={(e) => setSessionDate(e.target.value)}
-          />
-          <button
-            type="button"
-            className="srs-pill"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            {query.isFetching ? 'Scanning…' : 'Scan'}
-          </button>
-          <button
-            type="button"
-            className="srs-pill"
-            onClick={() => openSettingsSection('sectorRs')}
-          >
-            Settings
-          </button>
-        </div>
-      </div>
-
-      {query.isError && (
-        <div className="srs-card">
-          <div className="srs-title srs-neg">Unable to load Sector RS evaluation</div>
-          <p className="srs-sub">{String((query.error as Error)?.message || 'Broker data unavailable')}</p>
-        </div>
-      )}
-
-      {data && (
-        <>
-          {/* Stage 1: Nifty 50 30m Anchor */}
-          <div className="srs-card">
-            <div className="srs-card-head">
-              <span className="srs-title">1. Nifty 50 30-Min Anchor (09:45 Close)</span>
-              <span className={anchorTone}>{data.anchor.regime.replaceAll('_', ' ')}</span>
-            </div>
-            <p className="srs-sub">{data.anchor.reason}</p>
-            <div className="srs-anchor-metrics">
-              <div className="srs-metric">
-                <div className="srs-metric-lbl">30m Chg</div>
-                <div className={`srs-metric-val ${data.anchor.chg_pct >= 0 ? 'srs-pos' : 'srs-neg'}`}>
-                  {fmtPct(data.anchor.chg_pct)}
-                </div>
-              </div>
-              <div className="srs-metric">
-                <div className="srs-metric-lbl">CLV / Body</div>
-                <div className="srs-metric-val">{fmt(data.anchor.clv)} / {fmt(data.anchor.body_ratio)}</div>
-              </div>
-              <div className="srs-metric">
-                <div className="srs-metric-lbl">OR High</div>
-                <div className="srs-metric-val">{fmt(data.anchor.or_high)}</div>
-              </div>
-              <div className="srs-metric">
-                <div className="srs-metric-lbl">OR Low</div>
-                <div className="srs-metric-val">{fmt(data.anchor.or_low)}</div>
-              </div>
-            </div>
+      <div className="srs-bar-wrap" ref={popoverRef}>
+        <header className="srs-toolbar">
+          <div className="srs-toolbar-left">
+            <button
+              type="button"
+              className="srs-pill"
+              aria-pressed={scope === 'all'}
+              onClick={() => setScope('all')}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className="srs-pill"
+              aria-pressed={scope === 'picked'}
+              onClick={() => setScope('picked')}
+            >
+              Pick #1
+            </button>
+            <button
+              type="button"
+              className="srs-pill"
+              aria-pressed={scope === 'live'}
+              onClick={() => setScope('live')}
+            >
+              Live
+            </button>
+            {stats.total > 0 && (
+              <span className="srs-stats-inline" aria-label="Summary">
+                {stats.active > 0 && (
+                  <span className="srs-live-dot" title={`${stats.active} active now`} />
+                )}
+                <span>{stats.wins}W/{stats.losses}L</span>
+                <span className="srs-dot">·</span>
+                <span className={netCls}>{fmtSignedPts(stats.netPoints)}</span>
+              </span>
+            )}
           </div>
 
-          {/* Stage 2 & 3: Sector Relative Strength Ranking */}
-          <div className="srs-card">
-            <div className="srs-card-head">
-              <span className="srs-title">2. Sector Relative Strength vs Nifty (Top 3 Picked)</span>
-              <span className="srs-sub">{data.catalog_count.toLocaleString('en-IN')} broker instruments</span>
+          <div className="srs-toolbar-right">
+            <button
+              type="button"
+              className={`srs-icon-btn ${filter.kind === 'range' ? 'srs-icon-btn--active' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={calendarOpen}
+              aria-label="Open calendar"
+              title="Filter by date or range"
+              onClick={toggleCalendar}
+            >
+              <CalendarIcon />
+              {rangeLabel && <span className="srs-icon-label">{rangeLabel}</span>}
+            </button>
+            <button
+              type="button"
+              className={`srs-icon-btn ${feedQuery.isFetching || isScanning ? 'srs-spin' : ''}`}
+              aria-label="Refresh signals"
+              title="Refresh"
+              disabled={feedQuery.isFetching}
+              onClick={() => void handleForceRefresh()}
+            >
+              <RefreshIcon />
+            </button>
+            <button
+              type="button"
+              className="srs-icon-btn"
+              aria-label="Sector RS settings"
+              title="Sector RS settings"
+              onClick={() => openSettingsSection('sectorRs')}
+            >
+              <SettingsIcon />
+            </button>
+          </div>
+        </header>
+
+        {calendarOpen && (
+          <div className="srs-calendar" role="dialog" aria-label="Filter by date or range">
+            <div className="srs-cal-presets">
+              <button
+                type="button"
+                className="srs-preset"
+                aria-pressed={filter.kind === 'all'}
+                onClick={() => applyPreset('all')}
+              >
+                All
+              </button>
+              {hasToday && (
+                <button
+                  type="button"
+                  className="srs-preset"
+                  aria-pressed={filter.kind === 'range' && filter.preset === 'today'}
+                  onClick={() => applyPreset('today')}
+                >
+                  Today
+                </button>
+              )}
+              <button
+                type="button"
+                className="srs-preset"
+                aria-pressed={filter.kind === 'range' && filter.preset === 'last3'}
+                onClick={() => applyPreset('last3')}
+              >
+                Last 3D
+              </button>
+              <button
+                type="button"
+                className="srs-preset"
+                aria-pressed={filter.kind === 'range' && filter.preset === 'last5'}
+                onClick={() => applyPreset('last5')}
+              >
+                Last 5D
+              </button>
             </div>
-            <div className="srs-sector-list">
-              {data.sectors.map((s) => {
-                const score = s.rs_score ?? 0;
-                const widthPct = Math.min(100, Math.round((Math.abs(score) / maxAbsRs) * 100));
-                const barColor = !s.available
-                  ? 'rgba(148,163,184,0.4)'
-                  : score >= 0
-                    ? 'var(--k-green, #15803d)'
-                    : 'var(--k-red, #dc2626)';
+
+            <div className="srs-cal-head">
+              <button type="button" className="srs-cal-nav" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+                ‹
+              </button>
+              <span className="srs-cal-month">
+                {FULL_MONTHS[calMonth.month]} {calMonth.year}
+              </span>
+              <button type="button" className="srs-cal-nav" aria-label="Next month" onClick={() => shiftMonth(1)}>
+                ›
+              </button>
+            </div>
+
+            <div className="srs-cal-weekdays" aria-hidden="true">
+              {WEEKDAYS.map((wd, idx) => (
+                <span key={`${wd}-${idx}`}>{wd}</span>
+              ))}
+            </div>
+
+            <div className="srs-cal-grid">
+              {calendarCells.map((cell) => {
+                if (cell.day == null) return <span key={cell.key} className="srs-cal-pad" aria-hidden="true" />;
+                const hasData = cell.count > 0;
+                const isToday = cell.iso === todayIso;
+                const isEdge =
+                  filter.kind === 'range' && (cell.iso === filter.start || cell.iso === filter.end);
+                const inRange =
+                  filter.kind === 'range' && cell.iso > filter.start && cell.iso < filter.end;
                 return (
-                  <div className="srs-sector-row" key={s.index_key}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                      {s.picked && <span className="srs-badge srs-badge--bull">#{s.rank}</span>}
-                      <span style={{ fontWeight: s.picked ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {s.label}
-                      </span>
-                    </div>
-                    <div className="srs-sector-bar-track" title={`RS Score ${fmtPct(s.rs_score)} | Chg ${fmtPct(s.chg_prev_pct)}`}>
-                      <div className="srs-sector-bar-fill" style={{ width: `${widthPct}%`, background: barColor }} />
-                    </div>
-                    <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                      {s.available ? (
-                        <span className={score >= 0 ? 'srs-pos' : 'srs-neg'}>
-                          RS {fmtPct(s.rs_score)}
-                        </span>
-                      ) : (
-                        <span className="srs-sub">N/A</span>
-                      )}
-                    </div>
-                  </div>
+                  <button
+                    key={cell.key}
+                    type="button"
+                    className={[
+                      'srs-cal-day',
+                      hasData ? 'srs-cal-day--data' : '',
+                      inRange ? 'srs-cal-day--in-range' : '',
+                      isEdge ? 'srs-cal-day--selected' : '',
+                      isToday ? 'srs-cal-day--today' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    disabled={!hasData}
+                    aria-label={
+                      hasData
+                        ? `${formatDayShort(cell.iso)}, ${cell.count} signal${cell.count === 1 ? '' : 's'}`
+                        : `${cell.iso}, no signals`
+                    }
+                    aria-pressed={isEdge}
+                    onClick={() => handleDayClick(cell.iso)}
+                  >
+                    <span>{cell.day}</span>
+                    {hasData && <span className="srs-cal-dot" aria-hidden="true" />}
+                  </button>
                 );
               })}
             </div>
 
-            {data.sectors.some((s) => s.overlap_warning) && (
-              <div className="srs-badge srs-badge--warn">
-                BankNifty &amp; Finance overlap detected — shared banking stocks deduplicated; max 1 Financials slot enforced.
+            {!monthHasSignals && sessionDates.length > 0 && (
+              <div className="srs-cal-hint-row">
+                <span>No signals in {SHORT_MONTHS[calMonth.month]}.</span>
+                <button
+                  type="button"
+                  className="srs-cal-link"
+                  onClick={() => setCalMonth(parseYearMonth(sessionDates[0]))}
+                >
+                  Latest
+                </button>
               </div>
             )}
 
-            {data.unmapped_sectors.length > 0 && (
-              <div className="srs-card" style={{ padding: 8 }}>
-                <div className="srs-title">Sector stocks not mapped yet</div>
-                <p className="srs-sub">
-                  Picked sectors without configured constituents ({data.unmapped_sectors.map((k) => k.replace('NSE:', '')).join(', ')}) have no static fallback. Assign stocks from the live broker catalog in Sector RS Settings or import StepUp sector classification.
-                </p>
-                <div>
-                  <button type="button" className="srs-pill" onClick={() => openSettingsSection('sectorRs')}>
-                    Assign Sector Stocks
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="srs-cal-hint">
+              {filter.kind === 'range' && filter.start === filter.end && !filter.preset
+                ? 'Tap another day for a range'
+                : 'Dots indicate sessions with signals'}
+            </div>
+
+            <div className="srs-cal-foot">
+              <button
+                type="button"
+                className="srs-foot-btn"
+                onClick={() => {
+                  setFilter({ kind: 'all' });
+                  setCalendarOpen(false);
+                }}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                className="srs-foot-btn srs-foot-btn--done"
+                onClick={() => setCalendarOpen(false)}
+              >
+                Done
+              </button>
+            </div>
           </div>
+        )}
+      </div>
 
-          {/* Stage 4 & 5: Consolidated Signals & LTP Proximity */}
-          <div className="srs-card">
-            <div className="srs-card-head">
-              <span className="srs-title">3. Consolidated Signals &amp; LTP Proximity Gate</span>
-              <span className="srs-sub">{candidates.length} consolidated setups</span>
-            </div>
-            <div className="srs-prox-legend">
-              <div className="srs-badge srs-badge--warn" style={{ justifyContent: 'center' }}>Early (&lt; Entry)</div>
-              <div className="srs-badge srs-badge--bull" style={{ justifyContent: 'center' }}>Optimal (0..0.30R)</div>
-              <div className="srs-badge srs-badge--bear" style={{ justifyContent: 'center' }}>Late (&gt; ChaseBand)</div>
-            </div>
+      {feed && (feed.unmapped_sectors?.length ?? 0) > 0 && (
+        <div className="srs-banner" role="status">
+          <div className="srs-banner-copy">
+            <strong>Sector stocks not mapped yet:</strong> {feed.unmapped_sectors.join(', ')}. Assign stocks from your live Kite catalog in Settings (no static stock lists are used).
+          </div>
+          <button
+            type="button"
+            className="srs-retry-btn"
+            style={{ marginTop: 0 }}
+            onClick={() => openSettingsSection('sectorRs')}
+          >
+            Map Stocks
+          </button>
+        </div>
+      )}
 
-            {candidates.length === 0 ? (
-              <p className="srs-sub">
-                {data.anchor.regime === 'NEUTRAL_CHOP' || data.anchor.regime === 'PRE_30M_CLOSE'
-                  ? data.anchor.reason
-                  : 'No aligned constituent candidates met the anti-exhaustion and S/R criteria for this session.'}
-              </p>
-            ) : (
-              <div className="srs-signal-list">
-                {candidates.map((c) => {
-                  const canTicket = data.market_open && data.order_eligible && c.state === 'OPTIMAL_ENTRY';
-                  return (
-                    <article
-                      key={c.key}
-                      className={`srs-signal-row ${c.selected_pick ? 'srs-signal-row--winner' : ''}`}
-                    >
-                      <div className="srs-signal-top">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span className="srs-title">#{c.consolidated_rank} {c.tradingsymbol}</span>
-                          <span className="srs-badge srs-badge--muted">{c.sector_label}</span>
-                          <span className={c.direction === 'LONG' ? 'srs-badge srs-badge--bull' : 'srs-badge srs-badge--bear'}>
-                            {c.direction}
+      {feedQuery.isLoading && !feed && (
+        <div className="srs-empty">Loading Sector RS feed…</div>
+      )}
+
+      {feedQuery.isError && (
+        <div className="srs-state-card srs-state-card--err" role="alert">
+          <div className="srs-state-badge srs-state-badge--err">Error</div>
+          <div className="srs-state-title">Could not reach Sterling API</div>
+          <div className="srs-state-note">Check that the backend is running and tap Retry.</div>
+          <button type="button" className="srs-retry-btn" onClick={() => void handleForceRefresh()}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {feed && displayedGroups.length === 0 && (() => {
+        if (rawRows.length > 0) {
+          return (
+            <div className="srs-state-card">
+              <div className="srs-state-title">No matching signals</div>
+              <div className="srs-state-note">
+                No {scope === 'picked' ? 'Pick #1' : scope === 'live' ? 'active' : 'Sector RS'} signals in this view.
+              </div>
+              <button
+                type="button"
+                className="srs-retry-btn"
+                onClick={() => {
+                  setFilter({ kind: 'all' });
+                  setScope('all');
+                }}
+              >
+                Show all signals
+              </button>
+            </div>
+          );
+        }
+
+        if (isSimulation) {
+          return (
+            <div className="srs-state-card" role="status">
+              <div className="srs-state-badge">Simulation</div>
+              <div className="srs-state-title">Live Kite account required</div>
+              <div className="srs-state-note">
+                Switch from Simulation to a connected Zerodha Kite account to load multi-day and live Sector RS signals.
+              </div>
+            </div>
+          );
+        }
+
+        const st = feed.scan_state ?? (isLiveSource ? 'ready' : 'disconnected');
+        if (st === 'scanning') {
+          const done = feed.scanned_count ?? 0;
+          const total = feed.universe_count ?? 0;
+          const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 8;
+          return (
+            <div className="srs-state-card" role="status">
+              <div className="srs-state-badge srs-state-badge--scanning">Scanning</div>
+              <div className="srs-state-title">
+                {total > 0 ? `Scanning Sector RS (${done}/${total})` : 'Scanning Sector RS sessions…'}
+              </div>
+              <div className="srs-state-note">
+                {feed.source_note || 'Evaluating Nifty 30m anchor, Top-3 sector RS & 15m S/R levels — signals appear automatically.'}
+              </div>
+              <div className="srs-progress" aria-hidden="true">
+                <div className="srs-progress-fill" style={{ width: `${Math.max(8, pct)}%` }} />
+              </div>
+            </div>
+          );
+        }
+
+        if (st === 'disconnected') {
+          return (
+            <div className="srs-state-card" role="status">
+              <div className="srs-state-badge srs-state-badge--warn">Disconnected</div>
+              <div className="srs-state-title">Kite not connected</div>
+              <div className="srs-state-note">
+                {feed.source_note || 'Connect or sign in to Zerodha Kite to load multi-day and live Sector RS signals.'}
+              </div>
+              <button type="button" className="srs-retry-btn" onClick={() => void handleForceRefresh()}>
+                Retry
+              </button>
+            </div>
+          );
+        }
+
+        if (st === 'account_mismatch') {
+          return (
+            <div className="srs-state-card" role="status">
+              <div className="srs-state-badge srs-state-badge--warn">Account changed</div>
+              <div className="srs-state-title">Kite account switched</div>
+              <div className="srs-state-note">
+                {feed.source_note || 'Tap Refresh to load Sector RS signals for the active account.'}
+              </div>
+              <button type="button" className="srs-retry-btn" onClick={() => void feedQuery.refetch()}>
+                Refresh
+              </button>
+            </div>
+          );
+        }
+
+        if (st === 'error') {
+          return (
+            <div className="srs-state-card srs-state-card--err" role="alert">
+              <div className="srs-state-badge srs-state-badge--err">Error</div>
+              <div className="srs-state-title">Could not scan Kite</div>
+              <div className="srs-state-note">
+                {feed.source_note || 'Sector RS scan failed temporarily — tap Retry.'}
+              </div>
+              <button type="button" className="srs-retry-btn" onClick={() => void handleForceRefresh()}>
+                Retry scan
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="srs-state-card" role="status">
+            <div className="srs-state-badge">Up to date</div>
+            <div className="srs-state-title">No Sector RS signals yet</div>
+            <div className="srs-state-note">
+              {feed.source_note ||
+                (feed.market_open
+                  ? 'No qualifying Trend-Aligned + Optimal Chase setups across recent sessions.'
+                  : 'No qualifying setups found in recent NSE sessions. Next confirmation after 09:45 IST.')}
+            </div>
+            <button type="button" className="srs-retry-btn" onClick={() => void handleForceRefresh()}>
+              Scan again
+            </button>
+          </div>
+        );
+      })()}
+
+      {feed && displayedGroups.length > 0 && (
+        <div className="srs-feed" aria-label="Sector RS signals feed">
+          {displayedGroups.map((group, idx) => {
+            const expanded = isDayExpanded(group.date, idx);
+            const dayTone =
+              group.netPoints > 0 ? 'srs-pos' : group.netPoints < 0 ? 'srs-neg' : 'srs-flat';
+            const dayTitle = formatDayTitle(group.date, todayIso);
+            const anchor = group.summary?.anchor;
+            const reg = regimeBadgeMeta(anchor?.regime);
+            const topSectors = (group.summary?.sectors ?? []).filter((s) => s.picked).slice(0, 3);
+
+            return (
+              <section key={group.date} className="srs-day" aria-label={`${dayTitle} Sector RS signals`}>
+                <button
+                  type="button"
+                  className="srs-day-head"
+                  data-pull-surface="true"
+                  aria-expanded={expanded}
+                  onClick={() => toggleDay(group.date, idx)}
+                >
+                  <span className="srs-day-title-wrap">
+                    <ChevronIcon open={expanded} />
+                    <span className="srs-day-title">{dayTitle}</span>
+                    {!expanded && (
+                      <span className="srs-day-count">{group.rows.length}</span>
+                    )}
+                  </span>
+                  <span className="srs-day-right">
+                    {anchor && <span className={reg.className}>{reg.label}</span>}
+                    <span className={`srs-day-pnl ${dayTone}`}>
+                      {fmtSignedPts(group.netPoints)}
+                    </span>
+                  </span>
+                </button>
+
+                {expanded && (
+                  <div className="srs-day-card">
+                    {anchor && (
+                      <div className="srs-day-context">
+                        <span>
+                          Nifty {fmtPct(anchor.chg_pct)} · CLV {anchor.clv.toFixed(2)}
+                        </span>
+                        {topSectors.map((s) => (
+                          <span key={s.index_key} className="srs-sector-chip srs-sector-chip--picked">
+                            #{s.rank} {s.label} {s.rs_score != null ? `${s.rs_score >= 0 ? '+' : ''}${s.rs_score.toFixed(2)}` : ''}
                           </span>
-                          <span className={stateBadgeClass(c.state)}>{stateLabel(c)}</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {onOpenChart && (
-                            <button type="button" className="srs-pill" onClick={() => onOpenChart(c.key)}>
-                              Chart
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className={`srs-action-btn ${c.direction === 'LONG' ? 'srs-action-btn--primary' : 'srs-action-btn--short'}`}
-                            disabled={!canTicket}
-                            title={canTicket ? 'Open manual order confirmation ticket' : 'Manual ticket enabled only on live market OPTIMAL_ENTRY rows'}
-                            onClick={() => handleOrderTicket(c)}
+                        ))}
+                      </div>
+                    )}
+
+                    {group.rows.length === 0 ? (
+                      <div className="srs-day-empty-note">{anchor?.reason || 'No triggered Sector RS signals for this session.'}</div>
+                    ) : (
+                      group.rows.map((row) => {
+                        const st = statusMeta(row.status);
+                        const canTicket = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
+                        const isRowOpen = expandedSignalId === row.id;
+                        const isClosed = row.status === 'STOP_HIT' || row.status === 'TARGET_HIT';
+                        const hasLiveQuote =
+                          !row.historical &&
+                          typeof row.live_ltp === 'number' &&
+                          Number.isFinite(row.live_ltp) &&
+                          row.live_ltp > 0;
+                        const headlinePrice = isClosed && hasLiveQuote ? row.live_ltp! : row.current_price;
+                        const sign = row.direction === 'SHORT' ? -1 : 1;
+                        const headlineDiff =
+                          isClosed && hasLiveQuote
+                            ? Math.round(sign * (row.live_ltp! - row.entry_price) * 100) / 100
+                            : row.points_diff;
+                        const headlineDeltaClass =
+                          headlineDiff > 0 ? 'srs-pos' : headlineDiff < 0 ? 'srs-neg' : 'srs-flat';
+                        const priceRole: PriceRole =
+                          row.status === 'EOD_EXIT'
+                            ? 'EOD'
+                            : isClosed && !hasLiveQuote
+                              ? 'EXIT'
+                              : 'LTP';
+                        const roleMeta = PRICE_ROLE_META[priceRole];
+                        const roleClassName =
+                          priceRole === 'EXIT'
+                            ? row.status === 'TARGET_HIT'
+                              ? 'srs-price-role srs-price-role--exit-win'
+                              : 'srs-price-role srs-price-role--exit-loss'
+                            : priceRole === 'EOD'
+                              ? 'srs-price-role srs-price-role--muted'
+                              : 'srs-price-role srs-price-role--live';
+                        const showClosedLtp =
+                          isClosed &&
+                          hasLiveQuote &&
+                          hasDistinctLiveLtp(row.current_price, row.live_ltp);
+                        const closedExitPrice = row.exit_price ?? row.current_price;
+                        const deltaClass =
+                          row.points_diff > 0 ? 'srs-pos' : row.points_diff < 0 ? 'srs-neg' : 'srs-flat';
+
+                        return (
+                          <div
+                            key={row.id}
+                            id={`srs-sig-${row.id}`}
+                            className={[
+                              'srs-row',
+                              canTicket ? 'srs-row--live' : '',
+                              row.selected_pick ? 'srs-row--pick1' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
                           >
-                            {c.direction === 'LONG' ? 'Buy Ticket' : 'Sell Ticket'}
-                          </button>
-                        </div>
-                      </div>
+                            <div className="srs-row-main">
+                              <button
+                                type="button"
+                                className="srs-row-head"
+                                data-pull-surface="true"
+                                aria-expanded={isRowOpen}
+                                aria-label={`${row.symbol} ${row.sector_label} details`}
+                                onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
+                              >
+                                <span className="srs-contract">
+                                  #{row.consolidated_rank} {row.symbol} · {row.sector_label}
+                                </span>
+                                <span className="srs-price-wrap">
+                                  <span className={roleClassName} title={roleMeta.hint}>
+                                    {roleMeta.label}
+                                  </span>
+                                  <span className={`srs-price-delta ${headlineDeltaClass}`}>
+                                    {fmtPrice(headlinePrice)} ({fmtSignedPts(headlineDiff)})
+                                  </span>
+                                </span>
+                              </button>
 
-                      <div className="srs-levels-grid">
-                        <div><div className="srs-metric-lbl">Entry (E)</div><div className="srs-metric-val">{fmt(c.entry)}</div></div>
-                        <div><div className="srs-metric-lbl">LTP</div><div className="srs-metric-val">{fmt(c.ltp)}</div></div>
-                        <div><div className="srs-metric-lbl">Stop Loss</div><div className="srs-metric-val srs-neg">{fmt(c.stop_loss)}</div></div>
-                        <div><div className="srs-metric-lbl">Target 1 / 2</div><div className="srs-metric-val srs-pos">{fmt(c.target_1)} / {fmt(c.target_2)}</div></div>
-                        <div><div className="srs-metric-lbl">Dist / Eff R:R</div><div className="srs-metric-val">{fmtPct(c.signed_dist_pct)} · {fmt(c.effective_rr)}R</div></div>
-                      </div>
+                              <div className="srs-row-meta">
+                                <button
+                                  type="button"
+                                  className="srs-meta-tap"
+                                  data-pull-surface="true"
+                                  tabIndex={-1}
+                                  onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
+                                >
+                                  <span className={`srs-side-pill ${row.side === 'BUY' ? 'srs-side-pill--buy' : 'srs-side-pill--sell'}`}>
+                                    {row.side}
+                                  </span>
+                                  <span className="srs-time">{compactTime(row.signal_time)}</span>
+                                  <span className="srs-dot">·</span>
+                                  <span className="srs-entry">In {fmtPrice(row.entry_price)}</span>
+                                </button>
 
-                      <div className="srs-sr-strip">
-                        <span>Setup: {c.setup_type.replaceAll('_', ' ')}</span>
-                        <span>30m OR: {fmt(c.levels.orl_30)}–{fmt(c.levels.orh_30)}</span>
-                        <span>15m Swing: {fmt(c.levels.swing_low_15)}–{fmt(c.levels.swing_high_15)}</span>
-                        <span>EMA20: {fmt(c.levels.ema20_15)}</span>
-                      </div>
-                      <div className="srs-sub">{c.reason}</div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                                <div className="srs-meta-right">
+                                  {canTicket ? (
+                                    <button
+                                      type="button"
+                                      className={`srs-buy-btn ${row.side === 'SELL' ? 'srs-buy-btn--sell' : ''}`}
+                                      aria-label={`${row.side} ${row.symbol}`}
+                                      onClick={() => handleTicket(row)}
+                                    >
+                                      {row.side === 'BUY' ? 'Buy' : 'Sell'}
+                                    </button>
+                                  ) : (
+                                    <span className={st.className}>
+                                      {isClosed ? `${st.label} ${fmtPrice(closedExitPrice)}` : st.label}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
 
-          <details className="srs-card">
-            <summary className="srs-title" style={{ cursor: 'pointer' }}>
-              Strategy Guide &amp; Safety Rules (Read-only)
-            </summary>
-            <p className="srs-sub">
-              1) Wait for 09:45 IST Nifty 30m close. 2) Rank 6 sectors (BankNifty, IT, Pharma, Auto, Finance, Realty) vs Nifty and take Top 3. 3) Pick Top Gainers/Losers per sector. 4) Map 30m &amp; 15m S/R for Entry, SL, T1, T2. 5) Consolidate and enter only Rank #1 inside the Optimal Chase Band with Effective R:R &ge; 1.5.
-            </p>
-            <p className="srs-sub">{data.disclaimer}</p>
+                              <div className="srs-row-foot">
+                                <button
+                                  type="button"
+                                  className="srs-row-levels"
+                                  data-pull-surface="true"
+                                  tabIndex={-1}
+                                  onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
+                                >
+                                  {row.status !== 'STOP_HIT' && <span>SL {fmtPrice(row.stop_loss)}</span>}
+                                  {row.status !== 'STOP_HIT' && row.status !== 'TARGET_HIT' && (
+                                    <span className="srs-dot">·</span>
+                                  )}
+                                  {row.status !== 'TARGET_HIT' && <span>TGT {fmtPrice(row.target)}</span>}
+                                  <span className="srs-dot">·</span>
+                                  <span>{row.effective_rr.toFixed(1)}R</span>
+                                </button>
+                                <div className="srs-foot-tags">
+                                  {row.selected_pick ? (
+                                    <span className="srs-tag srs-tag--win">PICK #1</span>
+                                  ) : row.overlap_blocked ? (
+                                    <span className="srs-tag srs-tag--warn">OVERLAP</span>
+                                  ) : (
+                                    <span className="srs-tag srs-tag--muted">RS {fmtPct(row.rs_vs_nifty)}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {isRowOpen && (
+                              <div className="srs-row-drawer">
+                                <dl className="srs-kv-grid">
+                                  <div className="srs-kv">
+                                    <dt>Instrument</dt>
+                                    <dd>{row.symbol_key}</dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>Sector / Setup</dt>
+                                    <dd>{row.sector_label} · {row.setup_type.replaceAll('_', ' ')}</dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>Entry / Exit Window</dt>
+                                    <dd>
+                                      {compactTime(row.signal_time)}
+                                      {row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}
+                                    </dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>RS vs Nifty / Sector</dt>
+                                    <dd>{fmtPct(row.rs_vs_nifty)} / {fmtPct(row.rs_vs_sector)}</dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>Entry / SL</dt>
+                                    <dd>{fmtPrice(row.entry_price)} / {fmtPrice(row.stop_loss)}</dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>T1 / T2 · Eff R:R</dt>
+                                    <dd>
+                                      {fmtPrice(row.target)} / {fmtPrice(row.target_2)} · {row.effective_rr.toFixed(2)}R
+                                    </dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>30m OR / 15m Swing</dt>
+                                    <dd>
+                                      {row.levels.orl_30.toFixed(1)}–{row.levels.orh_30.toFixed(1)} · {row.levels.swing_low_15.toFixed(1)}–{row.levels.swing_high_15.toFixed(1)}
+                                    </dd>
+                                  </div>
+                                  <div className="srs-kv">
+                                    <dt>EMA20 / ATR(15)</dt>
+                                    <dd>{row.levels.ema20_15.toFixed(2)} / {row.levels.atr_15.toFixed(2)}</dd>
+                                  </div>
+                                  {isClosed && (
+                                    <div className="srs-kv">
+                                      <dt>Realised Outcome</dt>
+                                      <dd className={deltaClass}>
+                                        {fmtPrice(closedExitPrice)} ({fmtSignedPts(row.points_diff)})
+                                      </dd>
+                                    </div>
+                                  )}
+                                  {showClosedLtp && (
+                                    <div className="srs-kv">
+                                      <dt>Live LTP</dt>
+                                      <dd>{fmtPrice(row.live_ltp!)}</dd>
+                                    </div>
+                                  )}
+                                </dl>
+
+                                {row.reason && (
+                                  <div className="srs-drawer-reason">{row.reason}</div>
+                                )}
+
+                                <div className="srs-drawer-actions">
+                                  {onOpenChart && (
+                                    <button
+                                      type="button"
+                                      className="srs-chart-btn"
+                                      onClick={() => onOpenChart(row.symbol_key)}
+                                    >
+                                      Chart
+                                    </button>
+                                  )}
+                                  <span className="srs-drawer-note">
+                                    {canTicket
+                                      ? 'Manual order ticket confirmation only — never auto-executes.'
+                                      : row.historical
+                                        ? 'Historical session — review only.'
+                                        : `Proximity state: ${row.proximity_state.replaceAll('_', ' ')}.`}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+
+          {hasMoreDays && (
+            <div ref={sentinelRef} className="srs-more-wrap">
+              <button
+                type="button"
+                className="srs-more-btn"
+                onClick={() => setVisibleDayLimit((n) => n + LOAD_MORE_DAYS)}
+              >
+                Load older days ({remainingDays})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {feed && (
+        <footer className="srs-foot">
+          <details className="srs-rules">
+            <summary>Rules &amp; Safety (Read-only)</summary>
+            <div className="srs-rules-body">
+              <span>{feed.rules_summary?.style || 'Top-Down Nifty 30m RS · Top 3 Sectors · 30m/15m S/R · LTP Proximity Gate'}</span>
+              <span>Entry {feed.rules_summary?.entry_window || '09:45–14:30 IST'} · Exit {feed.rules_summary?.eod_exit || '15:15 IST'}</span>
+              <span>{feed.disclaimer}</span>
+            </div>
           </details>
-        </>
+          <span>{feed.read_only ? 'Manual ticket only' : 'Paper'}</span>
+        </footer>
       )}
     </section>
   );
@@ -535,6 +1382,7 @@ export function SectorRsSettingsPanel() {
     onSuccess: () => {
       setDraft(null);
       void qc.invalidateQueries({ queryKey: ['sector-rs-config', accountId] });
+      void qc.invalidateQueries({ queryKey: ['sector-rs-signals', accountId] });
       void qc.invalidateQueries({ queryKey: ['sector-rs-snapshot', accountId] });
     },
   });
