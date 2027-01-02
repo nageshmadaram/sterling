@@ -4,7 +4,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {DEFAULT_KITE_EXCHANGES,writeKiteExchanges} from '../../utils/kiteExchanges';
 const state=vi.hoisted(()=>({account:'broker-a',connected:true,get:vi.fn()}));
 vi.mock('../../utils/api',()=>({api:{get:state.get}}));
-vi.mock('../../hooks/useKite',()=>({useKiteStatus:()=>({data:{account_id:state.account,connected:state.connected}})}));
+vi.mock('../../hooks/useKite',()=>({useKiteQuote:()=>({data:{}}),useKiteStatus:()=>({data:{account_id:state.account,connected:state.connected}})}));
 vi.mock('../../store/useViewStore',()=>({useView:()=> 'live'}));
 import {OptionsIntelligencePane} from './OptionsIntelligencePane';
 let client:QueryClient;
