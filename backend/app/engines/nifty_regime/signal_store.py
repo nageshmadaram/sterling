@@ -74,10 +74,14 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             total_fno_underlyings  INTEGER NOT NULL DEFAULT 0,
             scanned_through_date   TEXT    NOT NULL DEFAULT '',
             as_of                  TEXT    NOT NULL DEFAULT '',
-            updated_at             TEXT    NOT NULL DEFAULT ''
+            updated_at             TEXT    NOT NULL DEFAULT '',
+            rules_version          TEXT    NOT NULL DEFAULT ''
         )
         """
     )
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(nr_scan_meta)").fetchall()}
+    if "rules_version" not in cols:
+        conn.execute("ALTER TABLE nr_scan_meta ADD COLUMN rules_version TEXT NOT NULL DEFAULT ''")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS nr_spot_coverage (
@@ -106,6 +110,7 @@ def load_signals(
     *,
     days_limit: int = DEFAULT_RETENTION_DAYS,
     reference_date: str = "",
+    expected_rules_version: str = "",
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """Load persisted signals + scan metadata for one tenant/account scope (instant RO read)."""
     conn = _open_ro()
@@ -122,6 +127,30 @@ def load_signals(
             }
             if "nr_signals" not in tables:
                 return [], None
+
+            meta: dict[str, Any] | None = None
+            stored_version = ""
+            if "nr_scan_meta" in tables:
+                cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(nr_scan_meta)").fetchall()}
+                sel_ver = ", rules_version" if "rules_version" in cols else ""
+                mrow = conn.execute(
+                    f"SELECT universe_count, total_fno_underlyings, scanned_through_date, as_of, updated_at{sel_ver} "
+                    "FROM nr_scan_meta WHERE scope = ?",
+                    (scope,),
+                ).fetchone()
+                if mrow is not None:
+                    stored_version = str(mrow[5] or "") if len(mrow) > 5 else ""
+                    meta = {
+                        "universe_count": int(mrow[0] or 0),
+                        "total_fno_underlyings": int(mrow[1] or 0),
+                        "scanned_through_date": str(mrow[2] or ""),
+                        "as_of": str(mrow[3] or ""),
+                        "updated_at": str(mrow[4] or ""),
+                        "rules_version": stored_version,
+                    }
+
+            if expected_rules_version and stored_version != expected_rules_version:
+                return [], meta
 
             ref_iso = reference_date[:10] if reference_date else datetime.now(timezone.utc).date().isoformat()
             cutoff_iso = (date.fromisoformat(ref_iso) - timedelta(days=max(1, int(days_limit)))).isoformat()
@@ -141,30 +170,25 @@ def load_signals(
                 except Exception:  # noqa: BLE001
                     continue
 
-            meta: dict[str, Any] | None = None
-            if "nr_scan_meta" in tables:
-                mrow = conn.execute(
-                    "SELECT universe_count, total_fno_underlyings, scanned_through_date, as_of, updated_at "
-                    "FROM nr_scan_meta WHERE scope = ?",
-                    (scope,),
-                ).fetchone()
-                if mrow is not None:
-                    meta = {
-                        "universe_count": int(mrow[0] or 0),
-                        "total_fno_underlyings": int(mrow[1] or 0),
-                        "scanned_through_date": str(mrow[2] or ""),
-                        "as_of": str(mrow[3] or ""),
-                        "updated_at": str(mrow[4] or ""),
-                    }
             return signals, meta
     except Exception as exc:  # noqa: BLE001
         log.warning("nifty_regime signal_store load failed: %s", exc)
         return [], None
 
 
-def load_open_origins(scope: str, today_iso: str) -> list[dict[str, Any]]:
+def load_open_origins(
+    scope: str,
+    today_iso: str,
+    *,
+    expected_rules_version: str = "",
+) -> list[dict[str, Any]]:
     """Return Day 0 origin rows whose carry-forward chain is still unresolved and unexpired."""
-    signals, _ = load_signals(scope, days_limit=DEFAULT_RETENTION_DAYS, reference_date=today_iso)
+    signals, _ = load_signals(
+        scope,
+        days_limit=DEFAULT_RETENTION_DAYS,
+        reference_date=today_iso,
+        expected_rules_version=expected_rules_version,
+    )
     if not signals:
         return []
 
@@ -196,7 +220,11 @@ def load_open_origins(scope: str, today_iso: str) -> list[dict[str, Any]]:
     return open_origins
 
 
-def load_settled_origin_ids(scope: str) -> set[str]:
+def load_settled_origin_ids(
+    scope: str,
+    *,
+    expected_rules_version: str = "",
+) -> set[str]:
     """Return Day 0 origin IDs already settled terminally (STOP_HIT / TARGET_HIT)."""
     conn = _open_ro()
     if conn is None:
@@ -208,6 +236,21 @@ def load_settled_origin_ids(scope: str) -> set[str]:
             ).fetchone()
             if not exists:
                 return set()
+            if expected_rules_version:
+                meta_exists = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='nr_scan_meta'"
+                ).fetchone()
+                stored_version = ""
+                if meta_exists:
+                    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(nr_scan_meta)").fetchall()}
+                    if "rules_version" in cols:
+                        mrow = conn.execute(
+                            "SELECT rules_version FROM nr_scan_meta WHERE scope = ?",
+                            (scope,),
+                        ).fetchone()
+                        stored_version = str(mrow[0] or "") if mrow else ""
+                if stored_version != expected_rules_version:
+                    return set()
             rows = conn.execute(
                 "SELECT COALESCE(NULLIF(origin_id, ''), signal_id) "
                 "FROM nr_signals WHERE scope = ? AND status IN ('STOP_HIT', 'TARGET_HIT')",
@@ -251,6 +294,7 @@ def upsert_signals(
     total_fno_underlyings: int = 0,
     as_of: str = "",
     spot_coverage: Mapping[str, str] | None = None,
+    rules_version: str = "",
 ) -> int:
     """Persist signal rows + scan metadata atomically using Sterling's FIFO WAL writer."""
     path = _db_path()
@@ -282,6 +326,17 @@ def upsert_signals(
             from app.services import sqlite_writer
 
             sqlite_writer.begin(conn, "nifty_regime_signals")
+            if rules_version:
+                mrow = conn.execute(
+                    "SELECT rules_version FROM nr_scan_meta WHERE scope = ?",
+                    (scope,),
+                ).fetchone()
+                prev_ver = str(mrow[0] or "") if mrow else ""
+                if prev_ver != rules_version:
+                    # Drop old-rule ghost rows atomically so old & new rule sets never mix.
+                    conn.execute("DELETE FROM nr_signals WHERE scope = ?", (scope,))
+                    conn.execute("DELETE FROM nr_spot_coverage WHERE scope = ?", (scope,))
+
             if rows:
                 conn.executemany(
                     """
@@ -323,14 +378,15 @@ def upsert_signals(
                 """
                 INSERT INTO nr_scan_meta (
                     scope, universe_count, total_fno_underlyings,
-                    scanned_through_date, as_of, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    scanned_through_date, as_of, updated_at, rules_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(scope) DO UPDATE SET
                     universe_count = CASE WHEN excluded.universe_count > 0 THEN excluded.universe_count ELSE nr_scan_meta.universe_count END,
                     total_fno_underlyings = CASE WHEN excluded.total_fno_underlyings > 0 THEN excluded.total_fno_underlyings ELSE nr_scan_meta.total_fno_underlyings END,
                     scanned_through_date = CASE WHEN excluded.scanned_through_date != '' THEN excluded.scanned_through_date ELSE nr_scan_meta.scanned_through_date END,
                     as_of = CASE WHEN excluded.as_of != '' THEN excluded.as_of ELSE nr_scan_meta.as_of END,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    rules_version = CASE WHEN excluded.rules_version != '' THEN excluded.rules_version ELSE nr_scan_meta.rules_version END
                 """,
                 (
                     scope,
@@ -339,6 +395,7 @@ def upsert_signals(
                     ref_iso,
                     as_of or now_iso,
                     now_iso,
+                    rules_version,
                 ),
             )
 

@@ -11,6 +11,10 @@ from datetime import datetime
 from math import isfinite
 from typing import Any, Mapping, Sequence
 
+# Bump whenever entry/exit/SL/target/gate logic changes so signal_store
+# automatically discards stale rows from older rule sets instead of mixing them.
+RULES_VERSION = "v2-intraday-dynamic"
+
 # --- Hard intraday time & DTE entry gates ---
 ENTRY_START_HHMM = "09:45"
 ENTRY_END_HHMM = "14:00"  # Tightened from 14:30 to avoid late-day theta chop

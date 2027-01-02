@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from app.engines.nifty_regime import signal_store
 from app.engines.nifty_regime.risk_controls import (
+    RULES_VERSION,
     compute_dynamic_trade_plan,
     empty_gate_stats,
     evaluate_bid_ask_spread_gate,
@@ -530,17 +531,26 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
         start_ts = f"{start_day} 09:15:00"
         end_ts = now.strftime("%Y-%m-%d %H:%M:%S")
 
-        # Seed from persistent multi-week SQLite history (cross-restart continuity).
-        persisted_rows, _ = signal_store.load_signals(scope_id, reference_date=today_iso)
+        # Seed from persistent multi-week SQLite history only if saved under the same RULES_VERSION.
+        persisted_rows, persisted_meta = signal_store.load_signals(
+            scope_id,
+            reference_date=today_iso,
+            expected_rules_version=RULES_VERSION,
+        )
+        same_version = bool(persisted_meta and persisted_meta.get("rules_version") == RULES_VERSION)
         by_id: dict[str, dict[str, Any]] = {str(r["id"]): r for r in persisted_rows if r.get("id")}
-        settled_origins = signal_store.load_settled_origin_ids(scope_id)
-        open_origins = signal_store.load_open_origins(scope_id, today_iso)
+        settled_origins = signal_store.load_settled_origin_ids(
+            scope_id, expected_rules_version=RULES_VERSION
+        )
+        open_origins = signal_store.load_open_origins(
+            scope_id, today_iso, expected_rules_version=RULES_VERSION
+        )
         open_by_underlying: dict[str, list[dict[str, Any]]] = {}
         for origin in open_origins:
             u = str(origin.get("underlying") or "").upper()
             if u:
                 open_by_underlying.setdefault(u, []).append(origin)
-        spot_cov = signal_store.load_spot_coverage(scope_id)
+        spot_cov = signal_store.load_spot_coverage(scope_id) if same_version else {}
         dirty_rows: list[dict[str, Any]] = []
 
         client = await accounts.acquire_client(acct)
@@ -770,6 +780,7 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                         "pdf_concepts": setup["concepts"],
                         "reason": setup["reason"],
                         "data_source": "live_kite",
+                        "rules_version": RULES_VERSION,
                         "historical": not (setup["is_today"] and life["status"] == "ACTIVE"),
                         "order_eligible": bool(setup["is_today"] and market_open and life["status"] == "ACTIVE"),
                     }
@@ -834,6 +845,7 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
             total_fno_underlyings=total_fno,
             as_of=now.isoformat(),
             spot_coverage=spot_cov,
+            rules_version=RULES_VERSION,
         )
         return {
             "signals": ordered,
@@ -931,7 +943,9 @@ def ensure_background_scan(
     # Cross-restart instant cold load: serve durable SQLite history immediately (<5ms).
     if not signals:
         persisted_rows, persisted_meta = signal_store.load_signals(
-            scope_id, reference_date=now.date().isoformat()
+            scope_id,
+            reference_date=now.date().isoformat(),
+            expected_rules_version=RULES_VERSION,
         )
         if persisted_rows:
             signals = _sort_signals(persisted_rows)
