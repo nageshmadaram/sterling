@@ -38,7 +38,7 @@ class SectorRsConfigUpdate(BaseModel):
     clv_bull: float = Field(0.60, ge=0.50, le=0.95)
     clv_bear: float = Field(0.40, ge=0.05, le=0.50)
     min_body_ratio: float = Field(0.45, ge=0.15, le=0.90)
-    top_sectors: int = Field(3, ge=1, le=6)
+    top_sectors: int = Field(3, ge=1, le=10)
     per_sector_stocks: int = Field(3, ge=1, le=8)
     max_exhaustion_pct: float = Field(4.5, ge=1.0, le=15.0)
     max_stop_pct: float = Field(1.5, ge=0.3, le=5.0)
@@ -72,26 +72,65 @@ async def get_config(
     account_id: str = Query(..., min_length=1, max_length=128),
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Return account-scoped Sector RS settings and discovered NSE indices."""
+    """Return account-scoped Sector RS settings and all discovered NSE indices."""
     response.headers["Cache-Control"] = _NO_STORE
-    _, catalog, selected, _, uni_fp = await svc.acquire_account_context(user.user_id, account_id)
+    _, catalog, selected, uni_key, uni_fp = await svc.acquire_account_context(user.user_id, account_id)
     cfg = svc.load_account_config(user.user_id, account_id)
-    indices = sorted(
-        (
+    now = datetime.now(svc.IST)
+    classification_doc, classification_issue = svc._load_sector_classification(uni_key, now)
+    all_index_keys = [
+        v["key"]
+        for v in catalog.values()
+        if v.get("kind") == "index" and v.get("exchange") == "NSE"
+    ]
+    resolved_members, mapping_source = svc.resolve_sector_members(
+        catalog,
+        selected,
+        all_index_keys,
+        cfg.get("sector_members") or {},
+        classification_doc,
+    )
+    active_set = set(cfg.get("sector_keys") or [])
+    manual_map = cfg.get("sector_members") or {}
+    indices = []
+    for v in catalog.values():
+        if v.get("kind") != "index" or v.get("exchange") != "NSE":
+            continue
+        key = v["key"]
+        manual_list = manual_map.get(key) or []
+        resolved_list = resolved_members.get(key) or []
+        if manual_list:
+            row_source = "manual"
+        elif resolved_list:
+            row_source = "classification"
+        else:
+            row_source = "none"
+        indices.append(
             {
-                "key": v["key"],
+                "key": key,
                 "symbol": v["symbol"],
                 "name": v["name"],
-                "selected": v["key"] in selected,
+                "selected": key in selected,
+                "enabled": key in active_set,
+                "is_anchor": key == cfg.get("anchor_index"),
+                "resolved_count": len(resolved_list),
+                "manual_count": len(manual_list),
+                "source": row_source,
             }
-            for v in catalog.values()
-            if v.get("kind") == "index" and v.get("exchange") == "NSE"
-        ),
-        key=lambda row: row["key"],
-    )
+        )
+    indices.sort(key=lambda row: (not row["enabled"], not row["is_anchor"], row["resolved_count"] == 0, row["key"]))
+    cls_rows = classification_doc.get("rows") if isinstance(classification_doc, dict) else []
     return {
         "config": cfg,
         "available_indices": indices,
+        "mapping_source": mapping_source,
+        "classification_summary": {
+            "source": str(classification_doc.get("source")) if isinstance(classification_doc, dict) else None,
+            "total_rows": len(cls_rows) if isinstance(cls_rows, list) else 0,
+            "known_at": classification_doc.get("known_at") if isinstance(classification_doc, dict) else None,
+            "valid_until": classification_doc.get("valid_until") if isinstance(classification_doc, dict) else None,
+            "issue": classification_issue,
+        },
         "universe_fingerprint": uni_fp,
         "read_only": True,
         "live_execution": False,

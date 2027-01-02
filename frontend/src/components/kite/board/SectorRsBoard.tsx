@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { useKiteLtp, useKiteStatus } from '../../../hooks/useKite';
 import { useIsSimulation } from '../../../store/useViewStore';
 import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { openSettingsSection } from '../config/registry';
-import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
 import { istDay } from './TodaySignalPriority';
 import { SectorRsAnalysisDesk } from './SectorRsAnalysisDesk';
+export { SectorRsSettingsPanel } from './SectorRsSettingsPanel';
 import type {
   SectorRsCandidate,
   SectorRsConfig,
@@ -39,17 +39,6 @@ export type {
   SectorRsSnapshotAnchor,
   SectorRsSnapshotSector,
 };
-
-interface SectorRsConfigResponse {
-  config: SectorRsConfig;
-  available_indices: Array<{ key: string; symbol: string; name: string; selected: boolean }>;
-  universe_fingerprint: string;
-}
-
-interface CatalogSearchResponse {
-  items: Array<{ key: string; symbol: string; name: string; kind: string; fno: boolean; selected: boolean }>;
-  total_matches: number;
-}
 
 export interface SectorRsBoardProps {
   onOpenChart?: (symbol: string) => void;
@@ -167,13 +156,6 @@ function statusMeta(status: SectorRsSignalStatus): { label: string; className: s
     default:
       return { label: 'WATCH', className: 'srs-tag srs-tag--muted' };
   }
-}
-
-function regimeBadgeMeta(regime: string | undefined): { label: string; className: string } {
-  if (regime === 'BULLISH') return { label: 'BULLISH', className: 'srs-day-regime srs-day-regime--bull' };
-  if (regime === 'BEARISH') return { label: 'BEARISH', className: 'srs-day-regime srs-day-regime--bear' };
-  if (regime === 'PRE_30M_CLOSE') return { label: 'PRE 09:45', className: 'srs-day-regime srs-day-regime--chop' };
-  return { label: 'CHOP', className: 'srs-day-regime srs-day-regime--chop' };
 }
 
 type DayGroup = {
@@ -637,6 +619,65 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
       <div className="srs-bar-wrap" ref={popoverRef}>
         <header className="srs-toolbar">
           <div className="srs-toolbar-left">
+            {viewMode === 'signals' ? (
+              <>
+                <button
+                  type="button"
+                  className="srs-pill"
+                  aria-pressed={scope === 'all'}
+                  onClick={() => setScope('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className="srs-pill"
+                  aria-pressed={scope === 'picked'}
+                  onClick={() => setScope('picked')}
+                >
+                  Pick #1
+                </button>
+                <button
+                  type="button"
+                  className="srs-pill"
+                  aria-pressed={scope === 'live'}
+                  onClick={() => setScope('live')}
+                >
+                  Live
+                </button>
+                {stats.active > 0 && (
+                  <span className="srs-live-dot" title={`${stats.active} active now`} aria-label="Live feed" />
+                )}
+                {feed && stats.total > 0 && (
+                  <span className="srs-stats-inline" aria-label="Summary">
+                    <span>{stats.wins}W {stats.losses}L</span>
+                    <span className="srs-dot">·</span>
+                    <span className={netCls}>{fmtSignedPts(stats.netPoints)}</span>
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <select
+                  className="srs-session-select"
+                  aria-label="Analysis session date"
+                  value={analysisDate || activeAnalysisIso}
+                  onChange={(e) => setAnalysisDate(e.target.value)}
+                >
+                  {(analysisSessions.length > 0 ? analysisSessions : [activeAnalysisIso]).map((d) => (
+                    <option key={d} value={d}>
+                      {formatDayTitle(d, todayIso)} · {formatDayShort(d)}
+                    </option>
+                  ))}
+                </select>
+                <span className="srs-an-chip">
+                  {snapshotQuery.data?.market_open || feed?.market_open ? 'Live NSE' : 'Session'}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="srs-toolbar-right">
             <div className="srs-mode-switch" role="group" aria-label="Sector RS view mode">
               <button
                 type="button"
@@ -661,12 +702,6 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                 Analysis
               </button>
             </div>
-            {stats.active > 0 && (
-              <span className="srs-live-dot" title={`${stats.active} active now`} />
-            )}
-          </div>
-
-          <div className="srs-toolbar-right">
             {viewMode === 'signals' && (
               <button
                 type="button"
@@ -702,66 +737,6 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
             </button>
           </div>
         </header>
-
-        {viewMode === 'signals' ? (
-          <div className="srs-subbar">
-            <div className="srs-subbar-left">
-              <button
-                type="button"
-                className="srs-pill"
-                aria-pressed={scope === 'all'}
-                onClick={() => setScope('all')}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                className="srs-pill"
-                aria-pressed={scope === 'picked'}
-                onClick={() => setScope('picked')}
-              >
-                Pick #1
-              </button>
-              <button
-                type="button"
-                className="srs-pill"
-                aria-pressed={scope === 'live'}
-                onClick={() => setScope('live')}
-              >
-                Live
-              </button>
-            </div>
-            {stats.total > 0 && (
-              <span className="srs-stats-inline" aria-label="Summary">
-                <span>{stats.wins}W/{stats.losses}L</span>
-                <span className="srs-dot">·</span>
-                <span className={netCls}>{fmtSignedPts(stats.netPoints)}</span>
-              </span>
-            )}
-          </div>
-        ) : (
-          <div className="srs-subbar">
-            <div className="srs-subbar-left">
-              <select
-                className="srs-session-select"
-                aria-label="Analysis session date"
-                value={analysisDate || activeAnalysisIso}
-                onChange={(e) => setAnalysisDate(e.target.value)}
-              >
-                {(analysisSessions.length > 0 ? analysisSessions : [activeAnalysisIso]).map((d) => (
-                  <option key={d} value={d}>
-                    {formatDayTitle(d, todayIso)} · {formatDayShort(d)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="srs-subbar-right">
-              <span className="srs-an-chip">
-                {snapshotQuery.data?.market_open || feed?.market_open ? 'Live NSE' : 'Session snapshot'}
-              </span>
-            </div>
-          </div>
-        )}
 
         {calendarOpen && (
           <div className="srs-calendar" role="dialog" aria-label="Filter by date or range">
@@ -1086,8 +1061,6 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
               group.netPoints > 0 ? 'srs-pos' : group.netPoints < 0 ? 'srs-neg' : 'srs-flat';
             const dayTitle = formatDayTitle(group.date, todayIso);
             const anchor = group.summary?.anchor;
-            const reg = regimeBadgeMeta(anchor?.regime);
-            const topSectors = (group.summary?.sectors ?? []).filter((s) => s.picked).slice(0, 3);
 
             return (
               <section key={group.date} className="srs-day" aria-label={`${dayTitle} Sector RS signals`}>
@@ -1105,29 +1078,13 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                       <span className="srs-day-count">{group.rows.length}</span>
                     )}
                   </span>
-                  <span className="srs-day-right">
-                    {anchor && <span className={reg.className}>{reg.label}</span>}
-                    <span className={`srs-day-pnl ${dayTone}`}>
-                      {fmtSignedPts(group.netPoints)}
-                    </span>
+                  <span className={`srs-day-pnl ${dayTone}`}>
+                    {fmtSignedPts(group.netPoints)}
                   </span>
                 </button>
 
                 {expanded && (
                   <div className="srs-day-card">
-                    {anchor && (
-                      <div className="srs-day-context">
-                        <span>
-                          Nifty {fmtPct(anchor.chg_pct)} · CLV {anchor.clv.toFixed(2)}
-                        </span>
-                        {topSectors.map((s) => (
-                          <span key={s.index_key} className="srs-sector-chip srs-sector-chip--picked">
-                            #{s.rank} {s.label} {s.rs_score != null ? `${s.rs_score >= 0 ? '+' : ''}${s.rs_score.toFixed(2)}` : ''}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
                     {group.rows.length === 0 ? (
                       <div className="srs-day-empty-note">{anchor?.reason || 'No triggered Sector RS signals for this session.'}</div>
                     ) : (
@@ -1194,7 +1151,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                                 onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                               >
                                 <span className="srs-contract">
-                                  #{row.consolidated_rank} {row.symbol} · {row.sector_label}
+                                  {row.symbol}
                                 </span>
                                 <span className="srs-price-wrap">
                                   <span className={roleClassName} title={roleMeta.hint}>
@@ -1253,8 +1210,6 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                                     <span className="srs-dot">·</span>
                                   )}
                                   {row.status !== 'TARGET_HIT' && <span>TGT {fmtPrice(row.target)}</span>}
-                                  <span className="srs-dot">·</span>
-                                  <span>{row.effective_rr.toFixed(1)}R</span>
                                 </button>
                                 <div className="srs-foot-tags">
                                   {row.selected_pick ? (
@@ -1262,7 +1217,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                                   ) : row.overlap_blocked ? (
                                     <span className="srs-tag srs-tag--warn">OVERLAP</span>
                                   ) : (
-                                    <span className="srs-tag srs-tag--muted">RS {fmtPct(row.rs_vs_nifty)}</span>
+                                    <span className="srs-tag srs-tag--muted">{row.sector_label}</span>
                                   )}
                                 </div>
                               </div>
@@ -1275,10 +1230,16 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                                     <dt>Instrument</dt>
                                     <dd>{row.symbol_key}</dd>
                                   </div>
+                                {anchor && (
                                   <div className="srs-kv">
-                                    <dt>Sector / Setup</dt>
-                                    <dd>{row.sector_label} · {row.setup_type.replaceAll('_', ' ')}</dd>
+                                    <dt>Nifty 30m Bias</dt>
+                                    <dd>{anchor.regime} ({fmtPct(anchor.chg_pct)} · CLV {anchor.clv.toFixed(2)})</dd>
                                   </div>
+                                )}
+                                <div className="srs-kv">
+                                  <dt>Rank / Sector</dt>
+                                  <dd>#{row.consolidated_rank} · {row.sector_label} · {row.setup_type.replaceAll('_', ' ')}</dd>
+                                </div>
                                   <div className="srs-kv">
                                     <dt>Entry / Exit Window</dt>
                                     <dd>
@@ -1390,153 +1351,5 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
         </>
       )}
     </section>
-  );
-}
-
-export function SectorRsSettingsPanel() {
-  const qc = useQueryClient();
-  const kite = useKiteStatus();
-  const accountId = kite.data?.connected && kite.data?.account_id ? kite.data.account_id : '';
-  const [draft, setDraft] = useState<SectorRsConfig | null>(null);
-  const [activeSector, setActiveSector] = useState<string>('NSE:NIFTY AUTO');
-  const [search, setSearch] = useState<string>('');
-
-  const cfgQuery = useQuery<SectorRsConfigResponse>({
-    queryKey: ['sector-rs-config', accountId],
-    enabled: Boolean(accountId),
-    queryFn: () => api.get<SectorRsConfigResponse>(`/api/v1/sector-rs/config?account_id=${encodeURIComponent(accountId)}`),
-  });
-
-  const searchQuery = useQuery<CatalogSearchResponse>({
-    queryKey: ['sector-rs-catalog-search', accountId, search],
-    enabled: Boolean(accountId && search.trim().length >= 2),
-    queryFn: () =>
-      api.get<CatalogSearchResponse>(
-        `/api/v1/sector-rs/catalog-search?account_id=${encodeURIComponent(accountId)}&kind=stock&q=${encodeURIComponent(search.trim())}&limit=12`,
-      ),
-  });
-
-  const current = draft ?? cfgQuery.data?.config;
-
-  const saveMut = useMutation({
-    mutationFn: (cfg: SectorRsConfig) =>
-      api.put(`/api/v1/sector-rs/config?account_id=${encodeURIComponent(accountId)}`, cfg),
-    onSuccess: () => {
-      setDraft(null);
-      void qc.invalidateQueries({ queryKey: ['sector-rs-config', accountId] });
-      void qc.invalidateQueries({ queryKey: ['sector-rs-signals', accountId] });
-      void qc.invalidateQueries({ queryKey: ['sector-rs-snapshot', accountId] });
-    },
-  });
-
-  const updateField = <K extends keyof SectorRsConfig>(key: K, val: SectorRsConfig[K]) => {
-    if (!current) return;
-    setDraft({ ...current, [key]: val });
-  };
-
-  const toggleStockInSector = (symKey: string) => {
-    if (!current) return;
-    const prev = current.sector_members[activeSector] ?? [];
-    const next = prev.includes(symKey) ? prev.filter((k) => k !== symKey) : [...prev, symKey];
-    updateField('sector_members', { ...current.sector_members, [activeSector]: next });
-  };
-
-  return (
-    <PanelCard>
-      <PanelSectionHeading
-        title="Sector RS — Nifty 30m Relative Strength & LTP Proximity"
-        description="Configure 30-minute Nifty anchor thresholds, Top-3 sector sorting, Effective R:R floor, and dynamic broker-catalog stock assignments per sector index."
-      />
-      {!accountId ? (
-        <ConfigNote>Connect a live Zerodha Kite account to configure dynamic broker catalog sector memberships.</ConfigNote>
-      ) : !current ? (
-        <ConfigNote>Loading Sector RS settings…</ConfigNote>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Bull CLV min</span>
-              <input type="number" step="0.05" min="0.5" max="0.95" value={current.clv_bull}
-                onChange={(e) => updateField('clv_bull', Number(e.target.value))} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Bear CLV max</span>
-              <input type="number" step="0.05" min="0.05" max="0.5" value={current.clv_bear}
-                onChange={(e) => updateField('clv_bear', Number(e.target.value))} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Top Sectors</span>
-              <input type="number" min="1" max="6" value={current.top_sectors}
-                onChange={(e) => updateField('top_sectors', Number(e.target.value))} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Stocks / Sector</span>
-              <input type="number" min="1" max="8" value={current.per_sector_stocks}
-                onChange={(e) => updateField('per_sector_stocks', Number(e.target.value))} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Min Eff. R:R</span>
-              <input type="number" step="0.1" min="1" max="5" value={current.min_effective_rr}
-                onChange={(e) => updateField('min_effective_rr', Number(e.target.value))} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-              <span>Max Stop %</span>
-              <input type="number" step="0.1" min="0.3" max="5" value={current.max_stop_pct}
-                onChange={(e) => updateField('max_stop_pct', Number(e.target.value))} />
-            </label>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              <span style={{ fontSize: 11, fontWeight: 700 }}>Sector Basket Assignment:</span>
-              <select value={activeSector} onChange={(e) => setActiveSector(e.target.value)} aria-label="Target sector index">
-                {current.sector_keys.map((sk) => (
-                  <option key={sk} value={sk}>{sk}</option>
-                ))}
-              </select>
-              <input
-                type="search"
-                placeholder="Search NSE catalog stock (e.g. M&M, INFY)…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ flex: 1, minWidth: 180 }}
-              />
-            </div>
-
-            {searchQuery.data?.items && searchQuery.data.items.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {searchQuery.data.items.map((item) => {
-                  const active = (current.sector_members[activeSector] ?? []).includes(item.key);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => toggleStockInSector(item.key)}
-                      style={{ fontSize: 11, padding: '3px 8px' }}
-                    >
-                      {active ? `✓ ${item.symbol}` : `+ ${item.symbol}`}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div style={{ fontSize: 11, opacity: 0.85 }}>
-              Assigned to {activeSector}: {(current.sector_members[activeSector] ?? []).join(', ') || 'None (uses imported classification if available)'}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" onClick={() => saveMut.mutate(current)} disabled={saveMut.isPending}>
-              {saveMut.isPending ? 'Saving…' : 'Save Sector RS Settings'}
-            </button>
-            {saveMut.isError && <span style={{ color: 'var(--k-red)', fontSize: 11 }}>{String(saveMut.error)}</span>}
-          </div>
-        </div>
-      )}
-      <ConfigNote>
-        Read-only evaluation and manual order ticket confirmation only. Never auto-executes or falls back silently to static stock lists.
-      </ConfigNote>
-    </PanelCard>
   );
 }

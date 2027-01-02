@@ -217,3 +217,36 @@ export interface SectorRsConfig {
   sector_keys: string[];
   sector_members: Record<string, string[]>;
 }
+
+export interface SectorRsIndexOption {
+  key: string;
+  symbol: string;
+  name: string;
+  selected: boolean;
+  enabled?: boolean;
+  is_anchor?: boolean;
+  resolved_count?: number;
+  manual_count?: number;
+  source?: 'manual' | 'classification' | 'none';
+}
+
+export interface SectorRsClassificationSummary {
+  source: string | null;
+  total_rows: number;
+  known_at: string | null;
+  valid_until: string | null;
+  issue: string | null;
+}
+
+export interface SectorRsConfigResponse {
+  config: SectorRsConfig;
+  available_indices: SectorRsIndexOption[];
+  mapping_source?: string;
+  classification_summary?: SectorRsClassificationSummary;
+  universe_fingerprint: string;
+}
+
+export interface SectorRsCatalogSearchResponse {
+  items: Array<{ key: string; symbol: string; name: string; kind: string; fno: boolean; selected: boolean }>;
+  total_matches: number;
+}
