@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { PRICE_ROLE_META, type PriceRole } from '../../components/kite/board/signalPriceDisplay';
 import { pcrPrice } from './PcrCompactSignalCard';
-import { PcrLevels } from './PcrLevels';
 import { PcrLiveLevels, useObservedLevels } from './PcrLiveLevels';
 
 type Asset = 'index' | 'stock';
@@ -262,23 +261,19 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
   const hit = r.hit ?? live.hit ?? null;
   const isCall = r.side === 'call';
   const sideText = isCall ? 'CE' : 'PE';
-  const hasLevels = Boolean(r.stop_reference || r.target_reference);
-  const headlineRole: PriceRole =
-    hit === 'sl' && r.stop_reference
+  const hasLivePrice = typeof live.price === 'number' && Number.isFinite(live.price) && live.price > 0;
+  const hitPrice =
+    hit === 'sl' ? r.stop_reference : hit === 'target' ? r.target_reference : null;
+  const headlineRole: PriceRole = hasLivePrice
+    ? 'LTP'
+    : hitPrice
       ? 'EXIT'
-      : hit === 'target' && r.target_reference
-        ? 'EXIT'
-        : typeof live.price === 'number' && live.price > 0
-          ? 'LTP'
-          : 'ENTRY';
-  const headlinePrice =
-    hit === 'sl' && r.stop_reference
-      ? r.stop_reference
-      : hit === 'target' && r.target_reference
-        ? r.target_reference
-        : typeof live.price === 'number' && live.price > 0
-          ? live.price
-          : r.entry_reference;
+      : 'ENTRY';
+  const headlinePrice = hasLivePrice
+    ? live.price!
+    : hitPrice
+      ? hitPrice
+      : r.entry_reference;
   const roleMeta = PRICE_ROLE_META[headlineRole];
   const roleColor =
     headlineRole === 'EXIT'
@@ -294,8 +289,15 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
       : headlineRole === 'LTP'
         ? 'transparent'
         : 'rgba(100,116,139,0.12)';
-  const statusText = hit === 'sl' ? 'SL HIT' : hit === 'target' ? 'TARGET HIT' : 'SAVED';
+  const statusText =
+    hit === 'sl'
+      ? `STOPPED${r.stop_reference ? ` ₹${pcrPrice(r.stop_reference)}` : ''}`
+      : hit === 'target'
+        ? `TARGET${r.target_reference ? ` ₹${pcrPrice(r.target_reference)}` : ''}`
+        : 'SAVED';
   const statusColor = hit === 'sl' ? 'var(--k-red, #b91c1c)' : hit === 'target' ? 'var(--k-green, #15803d)' : undefined;
+  const showSl = hit !== 'sl' && typeof r.stop_reference === 'number' && r.stop_reference > 0;
+  const showTgt = hit !== 'target' && typeof r.target_reference === 'number' && r.target_reference > 0;
 
   return (
     <details
@@ -332,7 +334,7 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 10.5, color: 'var(--k-dim, #64748b)' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', overflow: 'hidden' }}>
             <span
               style={{
                 padding: '1px 5px',
@@ -341,6 +343,7 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
                 fontWeight: 700,
                 color: isCall ? '#15803d' : '#3730a3',
                 background: isCall ? 'rgba(21,128,61,0.12)' : 'rgba(67,56,202,0.1)',
+                flexShrink: 0,
               }}
             >
               {sideText}
@@ -349,9 +352,7 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
               {new Date(r.signal_ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })}
             </time>
             <span>·</span>
-            <span>{shortExpiry(r.expiry)}</span>
-            <span>·</span>
-            <span>{r.exchange}</span>
+            <span>In ₹{pcrPrice(r.entry_reference)}</span>
           </span>
           <span
             style={{
@@ -359,24 +360,25 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
               fontWeight: 700,
               opacity: hit ? 1 : 0.72,
               color: statusColor,
+              fontVariantNumeric: 'tabular-nums',
               textTransform: 'uppercase',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
             {statusText}
           </span>
         </div>
-        {hasLevels && (
-          <PcrLevels
-            entry={r.entry_reference}
-            stop={r.stop_reference}
-            target={r.target_reference}
-            hit={hit}
-            ltp={live.price}
-          />
+        {(showSl || showTgt) && (
+          <div style={{ fontSize: 10.5, color: 'var(--k-dim, #94a3b8)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+            {showSl && <span>SL ₹{pcrPrice(r.stop_reference)}</span>}
+            {showSl && showTgt && <span> · </span>}
+            {showTgt && <span>TGT ₹{pcrPrice(r.target_reference)}</span>}
+          </div>
         )}
       </summary>
       <p style={{ margin: '6px 0 0', paddingTop: 6, borderTop: '1px dashed var(--k-border, rgba(15,23,42,0.1))', fontSize: 11, opacity: 0.78 }}>
-        {r.symbol} · Maximum entry ₹{pcrPrice(r.max_entry)} · Research only
+        {r.symbol} · {shortExpiry(r.expiry)} · {r.exchange} · Max entry ₹{pcrPrice(r.max_entry)} · Research only
       </p>
     </details>
   );

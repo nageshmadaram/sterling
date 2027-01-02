@@ -20,14 +20,21 @@ it('strips weekly and monthly NSE expiry digits from option titles',()=>{
  render(<SignalCard row={{...row,underlying:'NIFTY 50',instrument:{...row.instrument,symbol:'NIFTY2710525300CE'}}} expanded={false} onExpand={()=>{}} nowMs={row.atMs!}/>);
  expect(screen.getByRole('heading',{name:'NIFTY 25300 CE'})).toBeVisible();
 });
-it('labels headline price as EXIT on closed trades and shows distinct Live LTP and TSL',()=>{
+it('keeps LTP top-right on closed trades with live quote, puts exit price on Line 2, and omits hit SL from Line 3',()=>{
  render(<SignalCard row={{...row,status:'ended',levels:{ltp:73.0,entry:84.65,stop:67.72,trail:null,target:118.51,exit:67.72}}} expanded onExpand={()=>{}} nowMs={row.atMs!}/>);
+ expect(screen.getByText('LTP')).toBeVisible();
+ expect(screen.getByText('(−11.65)')).toBeVisible();
+ expect(screen.getByText('STOPPED ₹67.72')).toBeVisible();
+ expect(screen.queryByText('SL ₹67.72')).toBeNull();
+ expect(screen.queryByText('Live ₹73.00')).toBeNull();
+ expect(screen.getByText('TGT ₹118.51')).toBeVisible();
+ expect(screen.getByText('Live LTP')).toBeVisible();
+});
+it('falls back to EXIT top-right when a closed trade has no live LTP',()=>{
+ render(<SignalCard row={{...row,status:'ended',levels:{ltp:0,entry:84.65,stop:67.72,trail:null,target:118.51,exit:67.72}}} expanded={false} onExpand={()=>{}} nowMs={row.atMs!}/>);
  expect(screen.getByText('EXIT')).toBeVisible();
  expect(screen.getByText('₹67.72')).toBeVisible();
- expect(screen.getByText('(−16.93)')).toBeVisible();
- expect(screen.getByText('Live ₹73.00')).toBeVisible();
- expect(screen.getByText('Live LTP')).toBeVisible();
- expect(screen.getByText('₹73.00')).toBeVisible();
+ expect(screen.getByText('STOPPED ₹67.72')).toBeVisible();
 });
 it('shows trailing stop (TSL) on Line 3 when it differs from hard SL',()=>{
  render(<SignalCard row={row} expanded={false} onExpand={()=>{}} nowMs={row.atMs!}/>);
