@@ -36,7 +36,7 @@ def _source(tick,receipt,max_lag):
     return stamp*1000
 
 
-def scalp_ticks(rows,*,contract,stock_tokens,capture_id,max_lag_ms):
+def scalp_ticks(rows,*,contract,stock_tokens,capture_id,max_lag_ms,per_cash_second=False):
     validate_contract(contract)
     token=stock_tokens.get(contract.underlying)
     if not units(token) or token==contract.token:
@@ -47,6 +47,7 @@ def scalp_ticks(rows,*,contract,stock_tokens,capture_id,max_lag_ms):
         raise EconomicsError("Bounded persisted capture input required")
     result=[]
     spot=None
+    previous_option=None
     previous=None
     for row in rows:
         if not isinstance(row,dict) or not isinstance(row.get("tick"),dict):
@@ -76,6 +77,14 @@ def scalp_ticks(rows,*,contract,stock_tokens,capture_id,max_lag_ms):
         if not isinstance(depth,dict):
             raise EconomicsError("Missing option depth")
         buy,sell=_levels(depth.get("buy")),_levels(depth.get("sell"))
+        if per_cash_second:
+            if previous_option is not None and source<previous_option:
+                raise EconomicsError("Regressing option source")
+            previous_option=source
+            # Raw frame continuity was checked above. Sequence below is the
+            # decision sample ordinal, never an exchange packet number.
+            if result and result[-1].spot_source_ms==spot[1]:
+                continue
         result.append(Tick(contract,capture_id+":"+str(epoch),len(result),source,receipt,
                            spot[0],spot[1],buy[0]["price"],sell[0]["price"],buy,sell,"stream"))
     return result

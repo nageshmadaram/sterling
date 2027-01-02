@@ -71,7 +71,7 @@ def test_research_routes_require_auth_dependency():
 @pytest.mark.parametrize("spot", [0.0, -1.0, float("nan"), float("inf")])
 async def test_invalid_research_spot_fails_closed_without_nonfinite_json(spot,monkeypatch):
     async def run(user, fn, **kwargs):
-        return spot, [], True
+        return spot, [], True, None
     monkeypatch.setattr(endpoint, '_run', run)
     with pytest.raises(HTTPException) as error:
         await endpoint.research_option_chain(underlying='SENSEX', user=object())

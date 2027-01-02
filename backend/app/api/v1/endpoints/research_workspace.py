@@ -122,13 +122,14 @@ async def _capture(body, user, *, lease=None):
     return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot, receipt=receipt, lease=lease)))}
 
 
-async def _read_capture(body,user):
+async def _read_capture(body,user,*,window=None):
     """Authenticated acquisition without durable quote retention."""
     from app.api.v1.endpoints.kite import _run, _option_chain_payload, _resolve_chain_instrument
     receipt = None
     if body.kind == "chain":
         requested = int(time.time()*1000)
-        raw = await _option_chain_payload(body.underlying, user, research=True, account_id=body.account_id)
+        raw = await _option_chain_payload(body.underlying, user, research=True, account_id=body.account_id,
+                                          **({"window":window} if window else {}))
         available = int(time.time()*1000)
         if raw.get("option_exchange") != body.exchange:
             raise HTTPException(422, "Selected exchange does not match the broker chain")
@@ -843,6 +844,10 @@ class PcrForegroundScan(Scope):
 
 @router.post("/pcr/foreground-scan")
 async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(get_current_user)):
+    return await _foreground_scan(body,user)
+
+
+async def _foreground_scan(body,user,*,scheduled=False):
     from dataclasses import fields
     from app.services import pcr_foreground_monitor as monitor
     from app.engines.pcr.strike_comparison import Rules,validate
@@ -978,8 +983,13 @@ async def pcr_foreground_scan(body:PcrForegroundScan,user:UserContext=Depends(ge
                     except (ReplayError,store.ResearchError,LookupError) as exc:
                         return None,str(exc)
                 btst_evidence,context_error=await _run(user,read_btst,expected_account_id=body.account_id)
+            selection={}
+            if scheduled and (expiry_mode or btst_mode):
+                prior=s.scope_frames.get(enrolled,[])
+                strikes=tuple(r["strike"] for r in prior[0]["expiries"][0]["rows"]) if prior else ()
+                selection["window"]=(body.expiry,strikes)
             frame,receipt=await _read_capture(Capture(account_id=body.account_id,underlying=body.underlying,
-                                                      exchange=body.exchange,kind="chain"),user)
+                                                      exchange=body.exchange,kind="chain"),user,**selection)
             now=int(time.time()*1000)
             monitor.check_frame(frame,receipt,(body.underlying,body.exchange),body.expiry,now,allowed)
             frames=(s.scope_frames.get(enrolled,[])+[frame])[-3:]
@@ -1975,7 +1985,17 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
         check.write_guard = write_guard
 
         async def read(plan,identity):
-            return await pcr_foreground_scan(plan.model_copy(update={"monitor_id":identity}),user)
+            try:
+                reply=await _foreground_scan(plan.model_copy(update={"monitor_id":identity}),user,scheduled=True)
+            except HTTPException as exc:
+                modes.log.warning("Extended PCR %s acquisition failed http=%s",plan.mode,exc.status_code)
+                raise
+            if reply["observations"]==3:
+                result=reply["result"]
+                checks=(result.get("decision") or {}).get("checks",{})
+                modes.log.info("Extended PCR %s evaluated=%s failed=%s",plan.mode,result["status"],
+                               ",".join(k for k,v in checks.items() if not v) or "none_reported")
+            return reply
 
         async def capture(eligible,check):
             from app.services import pcr_transient_scalp as scalp
@@ -1998,6 +2018,10 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
             if result["status"]=="candidate":
                 await run_in_threadpool(modes.save_scalp,owner,account,contract,result,write_guard,permission)
                 return True
+            diagnostics=result.get("decision") or {}
+            failed=[k for k,v in diagnostics.get("checks",{}).items() if not v]
+            modes.log.info("Extended PCR Scalp samples=%d failed=%s",result["option_observations"],
+                           ",".join(failed) or "alignment_or_book")
             if result["option_observations"]<3:
                 raise modes.StreamGap("Insufficient stream observations")
             return False

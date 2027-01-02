@@ -1735,15 +1735,15 @@ class KiteClient(TradingExchangeAdapter):
         """Original NFO-only option chain for strategy and risk consumers."""
         return await self._collect_option_chain(instrument, allow_bfo=False)
 
-    async def get_research_option_chain(self, instrument: InstrumentMeta) -> List[OptionSummary]:
+    async def get_research_option_chain(self, instrument: InstrumentMeta, *, window=None) -> List[OptionSummary]:
         """Read-only Extended Sterling research path; BFO allowed for BSE-backed indices.
 
         Do not call from trading selection/Greeks admission or broker order routes.
         """
-        return await self._collect_option_chain(instrument, allow_bfo=True)
+        return await self._collect_option_chain(instrument, allow_bfo=True, window=window)
 
     async def _collect_option_chain(
-        self, instrument: InstrumentMeta, *, allow_bfo: bool
+        self, instrument: InstrumentMeta, *, allow_bfo: bool, window=None
     ) -> List[OptionSummary]:
         if not instrument.has_options or not self._access_token:
             return []
@@ -1806,8 +1806,23 @@ class KiteClient(TradingExchangeAdapter):
                 continue
         if not filtered:
             return []
-        expiries = sorted({r["expiry"] for r in filtered})[:3]
-        filtered = [r for r in filtered if r["expiry"] in expiries]
+        if window is not None:
+            # Select by the listed expiry and initial spot before viewing any book.
+            # Freeze that strike set across all three scheduled observations.
+            if not allow_bfo or (option_exchange,name_filter) not in {("NFO","NIFTY"),("BFO","SENSEX")}:
+                return []
+            expiry,frozen=window
+            listed=[row for row in filtered if row["expiry"]==expiry]
+            strikes=frozen or sorted({r["_strike"] for r in listed},key=lambda k:(abs(k-spot),k))[:5]
+            filtered=[row for row in listed if row["_strike"] in strikes]
+            identities={(r["_strike"],r["instrument_type"]) for r in filtered}
+            if (not 2<=len(strikes)<=5 or len(filtered)!=2*len(strikes)
+                    or identities!={(k,side) for k in strikes for side in ("CE","PE")}
+                    or len({r.get("tradingsymbol") for r in filtered})!=len(filtered)):
+                return []
+        else:
+            expiries = sorted({r["expiry"] for r in filtered})[:3]
+            filtered = [r for r in filtered if r["expiry"] in expiries]
         symbols = [f"{option_exchange}:{r['tradingsymbol']}" for r in filtered[:400]]
         if not symbols:
             return []
@@ -1875,6 +1890,8 @@ class KiteClient(TradingExchangeAdapter):
                 ))
             except (ValueError, TypeError, KeyError):
                 continue
+        if window is not None and len(options)!=len(filtered):
+            return []
         return options
 
     # ─── AuthenticatedExchangeAdapter ─────────────────────────────────────────

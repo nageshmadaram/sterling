@@ -177,3 +177,30 @@ def test_subscription_removal_stops_ingress_without_discard():
     push(1)
     assert tap.status("u","a")["invalidated"]
     assert tap.status("u","a")["buffered"]==2
+
+
+def test_scheduled_scalp_samples_first_option_per_stock_second():
+    from app.services.pcr_transient_scalp import decision_window
+    rows=[]
+    for i in range(4):
+        stock,option=ticks(i)
+        for j,tick in enumerate((stock,option,option,option)):
+            rows.append(dict(sequence=len(rows)+1,epoch=1,callback_monotonic_ms=100+i*1000+j,
+                             callback_unix_ms=T+100+i*1000+j,tick=tick))
+    fixed=decision_window(rows,456,123)
+    assert len(fixed)==10
+    def adapt(batch):
+        return scalp_ticks(batch,contract=ID,stock_tokens={"AXISBANK":456},
+                           capture_id="f"*32,max_lag_ms=1000,per_cash_second=True)
+    observed=adapt(fixed)
+    assert [t.spot for t in observed]==[100,101,102]
+    assert [t.receipt_ms for t in observed]==[T+101,T+1101,T+2101]
+    assert not decision_window(rows[:8],456,123)
+    with pytest.raises(EconomicsError,match="discontinuity"):
+        adapt(fixed[:2]+fixed[3:])
+    from app.engines.pcr.scalp_research import Rules, discover
+    rules=Rules(1,100,1,25000,14,2,3000,3000,1000,3000,.05,0,1,5000,"fixed_target",1,.5,True)
+    decision=discover(observed,rules=rules,session_allowed=lambda *_:True)
+    assert decision["status"]=="candidate" and decision["qualified"] is False
+    assert not discover(observed,rules=replace(rules,scenario_exit_price=10),
+                        session_allowed=lambda *_:True)["checks"]["scenario_entry_cap"]
