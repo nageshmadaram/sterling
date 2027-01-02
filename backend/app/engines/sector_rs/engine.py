@@ -1,7 +1,7 @@
 """Pure Sector RS top-down intraday strategy calculations (zero I/O)."""
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
@@ -450,10 +450,8 @@ def analyze_stock_levels(
         stop_loss = _r2(max(raw_sl, max_sl))
         risk = max(entry - stop_loss, entry * 0.002)
         min_t1 = entry + risk * max(cfg.min_effective_rr, 1.8)
-        structural_r = [lvl for lvl in (pdh, r1_30) if lvl is not None and lvl > entry + risk * 1.1]
+        structural_r = [lvl for lvl in (pdh, r1_30) if lvl is not None and lvl >= entry + risk * cfg.min_effective_rr]
         t1 = _r2(min(structural_r) if structural_r else min_t1)
-        if t1 < entry + risk * cfg.min_effective_rr and pdh is None:
-            t1 = _r2(min_t1)
         t2 = _r2(max(t1 + risk * 0.9, entry + risk * 2.5))
     else:
         if live_ltp <= orl_30 * 1.006:
@@ -468,10 +466,8 @@ def analyze_stock_levels(
         stop_loss = _r2(min(raw_sl, max_sl))
         risk = max(stop_loss - entry, entry * 0.002)
         min_t1 = entry - risk * max(cfg.min_effective_rr, 1.8)
-        structural_s = [lvl for lvl in (pdl, s1_30) if lvl is not None and lvl < entry - risk * 1.1]
+        structural_s = [lvl for lvl in (pdl, s1_30) if lvl is not None and lvl <= entry - risk * cfg.min_effective_rr]
         t1 = _r2(max(structural_s) if structural_s else min_t1)
-        if t1 > entry - risk * cfg.min_effective_rr and pdl is None:
-            t1 = _r2(min_t1)
         t2 = _r2(min(t1 - risk * 0.9, entry - risk * 2.5))
 
     return levels, setup_type, entry, stop_loss, t1, t2, signal_at
@@ -911,9 +907,12 @@ def evaluate_session_feed_rows(
         anchor, sectors, sector_members, stock_30_confirm, stock_prev_close, confirm_ltp, cfg
     )
 
-    confirm_hhmm = (
-        confirm_ts.astimezone(IST).strftime("%H:%M") if confirm_ts else "09:45"
+    confirm_close_ts = (
+        confirm_ts.astimezone(IST) + timedelta(minutes=30)
+        if confirm_ts is not None
+        else None
     )
+    confirm_close_hhmm = confirm_close_ts.strftime("%H:%M") if confirm_close_ts else "09:45"
     raw_candidates: list[StockSignal] = []
     lifecycle_by_key: dict[str, dict[str, object]] = {}
 
@@ -927,23 +926,27 @@ def evaluate_session_feed_rows(
             b
             for b in b15
             if (b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)).strftime("%H:%M")
-            <= confirm_hhmm
+            < confirm_close_hhmm
         ] or list(b15[:2])
         ref_ltp = confirm_b15[-1].close
         levels, setup_type, entry, sl, t1, t2, _ = analyze_stock_levels(
             direction, b30[:anchor_slice_end] or b30[:1], confirm_b15, prev_b30, ref_ltp, cfg
         )
 
-        # Find the first completed 15m bar after confirmation (up to 14:30) inside Optimal trigger band,
-        # or on live sessions fall back to live LTP proximity state.
+        # Find the first completed 15m bar at/after confirmation close (09:45..14:30) where price
+        # triggers in the Optimal band or crosses the structural entry level cleanly without stopping out.
         trigger_hhmm: Optional[str] = None
         trigger_ts: Optional[datetime] = None
         trigger_px = stock_ltp.get(sym_key) or b15[-1].close
 
+        entry_ok = (
+            classify_ltp_proximity(direction, entry, sl, t1, entry, min_effective_rr=cfg.min_effective_rr)[0]
+            == "OPTIMAL_ENTRY"
+        )
         for bar in b15:
             bt = bar.ts.astimezone(IST) if bar.ts.tzinfo else bar.ts.replace(tzinfo=IST)
             hhmm = bt.strftime("%H:%M")
-            if hhmm <= confirm_hhmm or hhmm > "14:30":
+            if hhmm < confirm_close_hhmm or hhmm > "14:30":
                 continue
             probe_px = bar.close
             st_check = classify_ltp_proximity(
@@ -954,6 +957,24 @@ def evaluate_session_feed_rows(
                 trigger_ts = bt
                 trigger_px = probe_px
                 break
+            if entry_ok and not is_live_session:
+                crossed_long = (
+                    direction == "LONG"
+                    and bar.low <= entry <= bar.high
+                    and bar.close >= entry
+                    and bar.low > sl
+                )
+                crossed_short = (
+                    direction == "SHORT"
+                    and bar.low <= entry <= bar.high
+                    and bar.close <= entry
+                    and bar.high < sl
+                )
+                if crossed_long or crossed_short:
+                    trigger_hhmm = hhmm
+                    trigger_ts = bt
+                    trigger_px = entry
+                    break
 
         live_px = stock_ltp.get(sym_key) or b15[-1].close
         eval_px = live_px if is_live_session and trigger_hhmm is None else trigger_px
@@ -984,7 +1005,7 @@ def evaluate_session_feed_rows(
                 "points_diff": 0.0,
                 "points_pct": 0.0,
             }
-            signal_time_label = f"{confirm_hhmm} IST"
+            signal_time_label = f"{confirm_close_hhmm} IST"
             display_ltp = _r2(live_px)
 
         lifecycle_by_key[sym_key] = {**lc, "signal_time": signal_time_label}

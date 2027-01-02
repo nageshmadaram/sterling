@@ -7,7 +7,8 @@ from datetime import date, datetime, time, timedelta
 import hashlib
 import json
 import logging
-from typing import Any, Mapping, Optional
+import re
+from typing import Any, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -18,13 +19,16 @@ from app.engines.sector_rs import (
     DEFAULT_SECTOR_INDICES,
     SectorSpec,
     StrategyConfig,
+    evaluate_nifty_30m_anchor,
     evaluate_session,
     evaluate_session_feed_rows,
+    rank_sectors,
     signal_store,
 )
 from app.services import db, scanner_reads, stepup_classification, strategy_universe_config
 from app.services.exchanges.kite import accounts
 from app.services.kite_engine.market_hours import is_market_open, is_trading_day
+from app.services.stepup_market_breadth import valid_isin
 from app.services.strategy_universe import (
     discover,
     fingerprint,
@@ -35,13 +39,29 @@ from app.services.strategy_universe import (
 IST = ZoneInfo("Asia/Kolkata")
 log = logging.getLogger(__name__)
 _DEFAULT_LABELS = dict(DEFAULT_SECTOR_INDICES)
+_BANK_NAME_RE = re.compile(r"\bBANK(?:S|ING)?\b")
 
 _SECTOR_ALIASES: dict[str, tuple[str, ...]] = {
-    "NSE:NIFTY BANK": ("NIFTYBANK", "BANK", "BANKING", "PRIVATEBANK", "PSUBANK"),
+    "NSE:NIFTY BANK": ("NIFTYBANK", "BANK", "BANKING", "PRIVATEBANK", "PSUBANK", "BANKS"),
     "NSE:NIFTY IT": ("NIFTYIT", "IT", "INFORMATIONTECHNOLOGY", "SOFTWARE", "TECH"),
     "NSE:NIFTY PHARMA": ("NIFTYPHARMA", "PHARMA", "PHARMACEUTICALS", "HEALTHCARE"),
-    "NSE:NIFTY AUTO": ("NIFTYAUTO", "AUTO", "AUTOMOBILES", "AUTOMOTIVE"),
-    "NSE:NIFTY FIN SERVICE": ("NIFTYFINSERVICE", "FINNIFTY", "FINANCE", "FINANCIALSERVICES", "NBFC"),
+    "NSE:NIFTY AUTO": (
+        "NIFTYAUTO",
+        "AUTO",
+        "AUTOMOBILES",
+        "AUTOMOTIVE",
+        "AUTOMOBILEANDAUTOCOMPONENTS",
+        "AUTOMOBILESANDAUTOCOMPONENTS",
+        "AUTOANDAUTOCOMPONENTS",
+    ),
+    "NSE:NIFTY FIN SERVICE": (
+        "NIFTYFINSERVICE",
+        "FINNIFTY",
+        "FINANCE",
+        "FINANCIALSERVICES",
+        "FINSERVICE",
+        "NBFC",
+    ),
     "NSE:NIFTY REALTY": ("NIFTYREALTY", "REALTY", "REALESTATE"),
 }
 
@@ -210,10 +230,67 @@ def _previous_regular_session(session_day: date) -> date:
     return session_day - timedelta(days=1)
 
 
-def _match_sector_key(sector_name: str, sector_keys: Sequence[str]) -> Optional[str]:
+def _load_sector_classification(uni_key: str, now: datetime) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+    """Load operator classification doc; honor structural industry rows even after StepUp TTL."""
+    doc, issue = strategy_universe_config.load_classification(uni_key, now)
+    if doc is not None:
+        return doc, None
+    if issue == "CLASSIFICATION_EXPIRED_OR_INVALID" and db.is_available():
+        raw = db.get_config_strict(uni_key + ":classification", "")
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if (
+                    isinstance(parsed, dict)
+                    and set(parsed) == {"source", "known_at", "valid_until", "rows"}
+                    and isinstance(parsed.get("rows"), list)
+                    and parsed["rows"]
+                ):
+                    start = stepup_classification.aware(parsed["known_at"])
+                    if start <= now:
+                        clean_rows = []
+                        seen: set[str] = set()
+                        for r in parsed["rows"]:
+                            if not isinstance(r, dict) or set(r) != {"key", "isin", "sector"}:
+                                continue
+                            key = r["key"]
+                            isin = valid_isin(r["isin"])
+                            sec = " ".join(str(r["sector"]).split()).upper()
+                            if (
+                                isinstance(key, str)
+                                and key.startswith(("NSE:", "BSE:"))
+                                and key not in seen
+                                and isin
+                                and sec
+                            ):
+                                seen.add(key)
+                                clean_rows.append({"key": key, "isin": isin, "sector": sec})
+                        if clean_rows:
+                            return {
+                                "source": str(parsed.get("source") or "operator_classification"),
+                                "known_at": parsed["known_at"],
+                                "valid_until": parsed["valid_until"],
+                                "rows": clean_rows,
+                            }, None
+            except Exception as exc:  # noqa: BLE001
+                log.debug("sector_rs classification parse skipped: %s", exc)
+    return None, issue
+
+
+def _match_sector_key(
+    sector_name: str,
+    sector_keys: Sequence[str],
+    stock_name: str = "",
+    stock_symbol: str = "",
+) -> Optional[str]:
     norm_sec = normalized(sector_name)
     if not norm_sec:
         return None
+    if norm_sec == "FINANCIALSERVICES" and "NSE:NIFTY BANK" in sector_keys:
+        name_up = str(stock_name or "").upper()
+        sym_up = str(stock_symbol or "").upper()
+        if _BANK_NAME_RE.search(name_up) or (sym_up.endswith("BANK") and "HOUSING" not in name_up):
+            return "NSE:NIFTY BANK"
     for sk in sector_keys:
         sym = sk.split(":", 1)[-1]
         if normalized(sym) == norm_sec or normalized(sym.removeprefix("NIFTY ")) == norm_sec:
@@ -243,7 +320,12 @@ def resolve_sector_members(
             sec_name = item.get("sector")
             if not sec_name:
                 continue
-            target = _match_sector_key(sec_name, sector_keys)
+            target = _match_sector_key(
+                sec_name,
+                sector_keys,
+                str(item.get("name") or ""),
+                str(item.get("symbol") or ""),
+            )
             if target and sym_key not in members[target]:
                 members[target].append(sym_key)
                 matched_any = True
@@ -254,7 +336,7 @@ def resolve_sector_members(
     for sk in sector_keys:
         for sym_key in cfg_members.get(sk, ()):
             item = catalog.get(sym_key)
-            if item and item.get("kind") == "stock" and sym_key in selected and sym_key not in members[sk]:
+            if item and item.get("kind") == "stock" and item.get("quote_supported", True) and sym_key not in members[sk]:
                 members[sk].append(sym_key)
                 assigned_any = True
     if assigned_any:
@@ -265,6 +347,70 @@ def resolve_sector_members(
 
     source = "+".join(source_parts) if source_parts else "unmapped"
     return members, source
+
+
+def _resample_15m_to_30m_by_day(bars_by_day: Mapping[date, list[Candle]]) -> dict[date, list[Candle]]:
+    """Aggregate aligned NSE 15-minute candles into 30-minute bars (halves Kite API load)."""
+    out: dict[date, list[Candle]] = {}
+    open_mins = 9 * 60 + 15
+    for sday, bars in bars_by_day.items():
+        buckets: dict[int, list[Candle]] = {}
+        for b in bars:
+            bt = b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)
+            mins = bt.hour * 60 + bt.minute
+            if mins < open_mins:
+                continue
+            slot = (mins - open_mins) // 30
+            buckets.setdefault(slot, []).append(b)
+        merged: list[Candle] = []
+        for slot in sorted(buckets):
+            chunk = buckets[slot]
+            merged.append(
+                Candle(
+                    ts=chunk[0].ts,
+                    open=chunk[0].open,
+                    high=max(c.high for c in chunk),
+                    low=min(c.low for c in chunk),
+                    close=chunk[-1].close,
+                    volume=sum(c.volume for c in chunk),
+                )
+            )
+        if merged:
+            out[sday] = merged
+    return out
+
+
+def _prioritized_sector_stocks(
+    sector_keys: Sequence[str],
+    sector_members: Mapping[str, list[str]],
+    catalog: Mapping[str, dict[str, Any]],
+    *,
+    per_sector_limit: int = 12,
+    total_limit: int = 72,
+) -> list[str]:
+    """Select balanced F&O-first equities per sector so no sector suffers alphabet starvation."""
+    chosen: list[str] = []
+    seen: set[str] = set()
+    for sk in sector_keys:
+        pool = sorted(
+            sector_members.get(sk, ()),
+            key=lambda k: (
+                not bool(catalog.get(k, {}).get("option_eligible")),
+                not bool(catalog.get(k, {}).get("fno")),
+                k,
+            ),
+        )
+        added = 0
+        for sym in pool:
+            if sym not in seen:
+                seen.add(sym)
+                chosen.append(sym)
+                added += 1
+                if added >= per_sector_limit or len(chosen) >= total_limit:
+                    break
+        if len(chosen) >= total_limit:
+            break
+    return chosen
 
 
 def _parse_candles(payload: Any, session_day: date) -> tuple[list[Candle], list[Candle]]:
@@ -348,7 +494,7 @@ async def evaluate_live_or_session(
         sector_keys=tuple(acct_cfg_dict["sector_keys"]),
     )
 
-    doc, classification_issue = strategy_universe_config.load_classification(uni_key, now)
+    doc, classification_issue = _load_sector_classification(uni_key, now)
     sector_members, mapping_source = resolve_sector_members(
         catalog,
         selected,
@@ -390,15 +536,25 @@ async def evaluate_live_or_session(
         except Exception as exc:  # noqa: BLE001
             log.debug("sector_rs index fetch failed for %s: %s", spec.key, exc)
 
-    # Fetch stock bars only for equities mapped inside tracked sectors (bounded & paced)
-    unique_stock_keys = sorted({sym for sk in cfg.sector_keys for sym in sector_members.get(sk, ())})
+    # Pre-rank sectors so snapshot only fetches constituent candles for picked sectors
+    pre_anchor = evaluate_nifty_30m_anchor(anchor_30m, anchor_prev_close, now, cfg, symbol=cfg.anchor_index)
+    pre_counts = {spec.key: len(sector_members.get(spec.key, ())) for spec in specs}
+    pre_sectors = rank_sectors(pre_anchor, specs, sector_bars_30m, sector_prev_close, pre_counts, cfg)
+    active_sector_keys = [s.index_key for s in pre_sectors if s.picked] if pre_anchor.regime in ("BULLISH", "BEARISH") else []
+    unique_stock_keys = _prioritized_sector_stocks(
+        active_sector_keys,
+        sector_members,
+        catalog,
+        per_sector_limit=14,
+        total_limit=48,
+    )
     stock_bars_30m: dict[str, list[Candle]] = {}
     stock_bars_15m: dict[str, list[Candle]] = {}
     stock_prev_30m: dict[str, list[Candle]] = {}
     stock_prev_close: dict[str, float] = {}
     stock_ltp: dict[str, float] = {}
 
-    for sym_key in unique_stock_keys[:90]:
+    for sym_key in unique_stock_keys:
         item = catalog.get(sym_key)
         tok = item.get("instrument_token") if item else None
         if not tok:
@@ -548,7 +704,7 @@ async def _run_multi_day_scan(
             anchor_index=acct_cfg_dict["anchor_index"],
             sector_keys=tuple(acct_cfg_dict["sector_keys"]),
         )
-        doc, _ = strategy_universe_config.load_classification(uni_key, now)
+        doc, _ = _load_sector_classification(uni_key, now)
         sector_members, mapping_source = resolve_sector_members(
             catalog, selected, cfg.sector_keys, acct_cfg_dict["sector_members"], doc
         )
@@ -570,13 +726,11 @@ async def _run_multi_day_scan(
         to = end_dt.strftime("%Y-%m-%d %H:%M:%S")
 
         specs = _build_specs(cfg.sector_keys, catalog)
-        unique_stocks = sorted({sym for sk in cfg.sector_keys for sym in sector_members.get(sk, ())})[:90]
-        total_items = 1 + len(specs) + len(unique_stocks)
         _SCAN_META[scope] = {
             "scan_state": "scanning",
             "scanned_count": 0,
-            "universe_count": total_items,
-            "source_note": f"Scanning {len(sessions)} NSE sessions across {len(specs)} sectors and {len(unique_stocks)} stocks…",
+            "universe_count": 1 + len(specs),
+            "source_note": f"Evaluating {len(sessions)} NSE sessions across Nifty 50 & {len(specs)} sectors…",
             "completed_at": 0.0,
         }
 
@@ -600,6 +754,53 @@ async def _run_multi_day_scan(
             done += 1
             _SCAN_META[scope]["scanned_count"] = done
 
+        # Pre-compute which sectors qualified as Top-N across any session so stock fetching stays focused & fast.
+        active_sector_keys: list[str] = []
+        active_set: set[str] = set()
+        sec_counts = {spec.key: len(sector_members.get(spec.key, ())) for spec in specs}
+        for sday in sessions:
+            a_bars = anchor_30_by_day.get(sday, [])
+            if not a_bars:
+                continue
+            pday = _previous_regular_session(sday)
+            prev_a = anchor_30_by_day.get(pday, [])
+            a_prev = prev_a[-1].close if prev_a else a_bars[0].open
+            anchor_eval = evaluate_nifty_30m_anchor(a_bars, a_prev, now, cfg, symbol=cfg.anchor_index)
+            if anchor_eval.regime not in ("BULLISH", "BEARISH"):
+                continue
+            confirm_end = 1
+            if anchor_eval.confirmed_at is not None:
+                for idx, b in enumerate(a_bars):
+                    bt = b.ts.astimezone(IST) if b.ts.tzinfo else b.ts.replace(tzinfo=IST)
+                    if bt <= anchor_eval.confirmed_at:
+                        confirm_end = idx + 1
+            sec_day = {k: by_d[sday][:confirm_end] for k, by_d in sec_30_by_key.items() if by_d.get(sday)}
+            sec_prev = {
+                k: (by_d[pday][-1].close if by_d.get(pday) else by_d[sday][0].open)
+                for k, by_d in sec_30_by_key.items()
+                if by_d.get(sday)
+            }
+            for s in rank_sectors(anchor_eval, specs, sec_day, sec_prev, sec_counts, cfg):
+                if s.picked and s.index_key not in active_set:
+                    active_set.add(s.index_key)
+                    active_sector_keys.append(s.index_key)
+
+        unique_stocks = _prioritized_sector_stocks(
+            active_sector_keys or list(cfg.sector_keys),
+            sector_members,
+            catalog,
+            per_sector_limit=12,
+            total_limit=60,
+        )
+        total_items = 1 + len(specs) + len(unique_stocks)
+        _SCAN_META[scope] = {
+            "scan_state": "scanning",
+            "scanned_count": done,
+            "universe_count": total_items,
+            "source_note": f"Scanning {len(sessions)} NSE sessions across {len(unique_stocks)} constituents…",
+            "completed_at": 0.0,
+        }
+
         stock_30_by_key: dict[str, dict[date, list[Candle]]] = {}
         stock_15_by_key: dict[str, dict[date, list[Candle]]] = {}
         for sym_key in unique_stocks:
@@ -607,15 +808,12 @@ async def _run_multi_day_scan(
             tok = item.get("instrument_token") if item else None
             if tok:
                 try:
-                    b30 = _group_candles_by_day(
-                        await scanner_reads.history(client, int(tok), "30minute", frm, to)
-                    )
                     b15 = _group_candles_by_day(
                         await scanner_reads.history(client, int(tok), "15minute", frm, to)
                     )
-                    if b30 and b15:
-                        stock_30_by_key[sym_key] = b30
+                    if b15:
                         stock_15_by_key[sym_key] = b15
+                        stock_30_by_key[sym_key] = _resample_15m_to_30m_by_day(b15)
                 except Exception as exc:  # noqa: BLE001
                     log.debug("sector_rs multi-day stock fetch failed for %s: %s", sym_key, exc)
             done += 1
@@ -800,6 +998,9 @@ def get_signals_feed(
     scan_state = "scanning" if scanning else (str(mem.get("scan_state")) if mem.get("scan_state") == "error" and not signals else ("ready" if (signals or days) else "empty"))
     unmapped = (meta or {}).get("unmapped_sectors") or []
     mapping_source = (meta or {}).get("mapping_source") or "unmapped"
+    if not signals and scanning and mapping_source == "unmapped":
+        days = []
+        unmapped = []
     universe_count = int(mem.get("universe_count") or (meta or {}).get("universe_count") or 0)
 
     return {
