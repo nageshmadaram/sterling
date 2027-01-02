@@ -1,0 +1,694 @@
+/* Antigravity-style 3-pane dock shell for ARC desktop */
+
+.stellar-app[data-edition="studio"][data-workspace="kite"] {
+  --arc-dock-left-bg: #e7e8e5;
+  --arc-dock-mid-bg: #ffffff;
+  --arc-dock-right-bg: #f3f4f1;
+  --arc-dock-border: rgba(20, 30, 22, 0.1);
+  --arc-dock-ink: #1e241f;
+  --arc-dock-muted: #5c665d;
+  --arc-dock-hover: rgba(20, 30, 22, 0.06);
+  --arc-dock-active: #ffffff;
+  --arc-dock-accent: #187951;
+}
+
+.stellar-app[data-edition="studio"][data-workspace="kite"][data-tone="dark"] {
+  --arc-dock-left-bg: #161b18;
+  --arc-dock-mid-bg: #101512;
+  --arc-dock-right-bg: #1a201c;
+  --arc-dock-border: rgba(235, 242, 236, 0.1);
+  --arc-dock-ink: #edf1eb;
+  --arc-dock-muted: #9aa69c;
+  --arc-dock-hover: rgba(255, 255, 255, 0.07);
+  --arc-dock-active: #252d27;
+  --arc-dock-accent: #88d9ae;
+}
+
+/* Header dock toggle buttons */
+.arc-header-dock-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-dock-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px !important;
+  min-width: 30px;
+  padding: 0 7px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted, #5c665d) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-dock-toggle-btn:hover {
+  background: var(--arc-dock-hover, rgba(0, 0, 0, 0.06)) !important;
+  color: var(--arc-dock-ink, #1e241f) !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] button.arc-dock-toggle-btn.is-active {
+  background: var(--arc-dock-hover, rgba(0, 0, 0, 0.08)) !important;
+  color: var(--arc-dock-ink, #1e241f) !important;
+}
+
+/* Minimized right dock chip inside header when collapsed */
+html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border: 1px solid var(--arc-dock-border, rgba(0, 0, 0, 0.12)) !important;
+  border-radius: 6px !important;
+  background: var(--arc-dock-right-bg, #f3f4f1) !important;
+  color: var(--arc-dock-ink, #1e241f) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+/* 3-pane desktop layout container */
+@media (min-width: 1024px) {
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: calc(100dvh - 56px);
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
+    height: 56px !important;
+    padding: 0 16px !important;
+    gap: 14px !important;
+    border-bottom: 1px solid var(--arc-dock-border) !important;
+    background: var(--arc-dock-left-bg) !important;
+  }
+
+  /* Left dock (navigation bar) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
+    flex: 0 0 212px !important;
+    width: 212px !important;
+    padding: 16px 10px !important;
+    background: var(--arc-dock-left-bg) !important;
+    border-right: 1px solid var(--arc-dock-border) !important;
+    top: 56px !important;
+    max-height: calc(100dvh - 56px);
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"][data-left-dock="hidden"] > .layout > aside:not(.srd-dock) {
+    display: none !important;
+  }
+
+  /* Middle dock (main workspace) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > .st-stage {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    background: var(--arc-dock-mid-bg) !important;
+  }
+
+  /* Draggable splitter */
+  .arc-dock-splitter {
+    flex: 0 0 5px;
+    width: 5px;
+    position: relative;
+    cursor: col-resize;
+    background: transparent;
+    z-index: 5;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .arc-dock-splitter::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 1px;
+    background: var(--arc-dock-border);
+    transition: background 120ms ease, width 120ms ease, left 120ms ease;
+  }
+
+  .arc-dock-splitter:hover::after,
+  .arc-dock-splitter.is-dragging::after {
+    left: 1px;
+    width: 3px;
+    background: var(--arc-dock-accent);
+  }
+
+  /* Right dock (auxiliary pane) */
+  .srd-dock {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--arc-dock-right-bg);
+    color: var(--arc-dock-ink);
+    position: sticky;
+    top: 56px;
+    height: calc(100dvh - 56px);
+    overflow: hidden;
+    box-sizing: border-box;
+    min-width: 280px;
+    max-width: 640px;
+  }
+}
+
+/* Hide 3-pane dock & splitter on tablet/mobile */
+@media (max-width: 1023px) {
+  .arc-dock-splitter,
+  .srd-dock,
+  .arc-header-dock-controls {
+    display: none !important;
+  }
+}
+
+/* Right dock tab header */
+.srd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 38px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--arc-dock-border);
+  background: var(--arc-dock-right-bg);
+  flex: 0 0 auto;
+}
+
+.srd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.srd-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.srd-tab {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  height: 26px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.srd-tab.is-active {
+  background: var(--arc-dock-active);
+  box-shadow: 0 0 0 1px var(--arc-dock-border);
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-btn {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock .srd-tab.is-active button.srd-tab-btn {
+  color: var(--arc-dock-ink) !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-close {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  width: 18px !important;
+  padding: 0 !important;
+  margin-right: 2px !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-close:hover {
+  background: var(--arc-dock-hover) !important;
+  color: var(--arc-dock-ink) !important;
+}
+
+.srd-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  min-width: 26px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-icon-btn:hover {
+  background: var(--arc-dock-hover) !important;
+  color: var(--arc-dock-ink) !important;
+}
+
+/* Popovers (+ add tab & settings) */
+.srd-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.srd-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--arc-dock-border);
+  background: var(--arc-dock-mid-bg);
+  color: var(--arc-dock-ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+.srd-popover--add {
+  left: 0;
+}
+
+.srd-popover--settings {
+  right: 0;
+  min-width: 240px;
+  padding: 10px;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-menu-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  padding: 7px 9px !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--arc-dock-ink) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-menu-item:hover {
+  background: var(--arc-dock-hover) !important;
+}
+
+.srd-menu-item strong {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.srd-menu-item span {
+  font-size: 11px;
+  color: var(--arc-dock-muted);
+}
+
+.srd-setting-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.srd-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.srd-setting-row select {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px !important;
+  background: var(--arc-dock-right-bg) !important;
+  color: var(--arc-dock-ink) !important;
+  border: 1px solid var(--arc-dock-border) !important;
+}
+
+.srd-setting-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin-bottom: 10px;
+  color: var(--arc-dock-ink);
+}
+
+.srd-setting-actions {
+  display: flex;
+  gap: 6px;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-setting-btn {
+  flex: 1;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+  border: 1px solid var(--arc-dock-border) !important;
+  border-radius: 6px !important;
+  background: var(--arc-dock-right-bg) !important;
+  color: var(--arc-dock-ink) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+/* Body */
+.srd-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+.srd-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.srd-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--arc-dock-ink);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--arc-dock-border);
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-link-btn {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--arc-dock-accent) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.srd-muted {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--arc-dock-muted);
+}
+
+.srd-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--arc-dock-border);
+}
+
+.srd-mini-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.srd-mini-sym {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srd-mini-sub {
+  font-size: 11px;
+  color: var(--arc-dock-muted);
+}
+
+.srd-mini-right {
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-mini-val {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.srd-pos {
+  color: var(--su-up, #187951);
+}
+
+.srd-neg {
+  color: var(--su-down, #b43648);
+}
+
+/* Inspector details */
+.srd-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.srd-insp-title {
+  margin: 0;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.25;
+}
+
+.srd-insp-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--arc-dock-muted);
+}
+
+.srd-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.srd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.srd-pill--buy {
+  background: rgba(24, 121, 81, 0.14);
+  color: var(--su-up, #187951);
+}
+
+.srd-pill--sell {
+  background: rgba(180, 54, 72, 0.14);
+  color: var(--su-down, #b43648);
+}
+
+.srd-pill--status-active {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.srd-pill--status-target {
+  background: rgba(24, 121, 81, 0.14);
+  color: var(--su-up, #187951);
+}
+
+.srd-pill--status-stop {
+  background: rgba(180, 54, 72, 0.14);
+  color: var(--su-down, #b43648);
+}
+
+.srd-pill--status-neutral,
+.srd-pill--meta {
+  background: var(--arc-dock-hover);
+  color: var(--arc-dock-muted);
+}
+
+.srd-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--arc-dock-border);
+  border-bottom: 1px solid var(--arc-dock-border);
+}
+
+.srd-hero-label {
+  display: block;
+  font-size: 10.5px;
+  color: var(--arc-dock-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.srd-hero-price {
+  font-size: 21px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-hero-delta {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+}
+
+.srd-metric-cell dt {
+  font-size: 10.5px;
+  color: var(--arc-dock-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.srd-metric-cell dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-note {
+  padding-top: 10px;
+  border-top: 1px solid var(--arc-dock-border);
+}
+
+.srd-note-label {
+  font-size: 10.5px;
+  color: var(--arc-dock-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+
+.srd-note p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--arc-dock-ink);
+}
+
+.srd-insp-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn {
+  flex: 1;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  border: 1px solid var(--arc-dock-border) !important;
+  border-radius: 6px !important;
+  background: var(--arc-dock-mid-bg) !important;
+  color: var(--arc-dock-ink) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn:hover {
+  background: var(--arc-dock-hover) !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn--buy {
+  background: #187951 !important;
+  color: #fff !important;
+  border-color: #187951 !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn--sell {
+  background: #b43648 !important;
+  color: #fff !important;
+  border-color: #b43648 !important;
+}
+
+/* Empty state */
+.srd-empty {
+  padding: 18px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.srd-empty-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.srd-empty p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--arc-dock-muted);
+}
+
+.srd-empty-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}

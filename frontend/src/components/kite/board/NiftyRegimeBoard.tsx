@@ -7,6 +7,7 @@ import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
 import { computeOptionCostBreakeven } from './signalPrimer';
+import { dispatchInspectSignal, isStudioRightDockActive } from '../../../studio/arc/StudioRightDock';
 import './NiftyRegimeBoard.css';
 
 export type SignalStatus = 'ACTIVE' | 'TARGET_HIT' | 'STOP_HIT' | 'EOD_EXIT' | 'CARRIED' | 'BASELINE_REF';
@@ -722,8 +723,48 @@ export function NiftyRegimeBoard() {
     return null;
   }, [expandedSignalId, filteredGroups]);
 
+  const hasGlobalRightDock = isStudioRightDockActive();
+  useEffect(() => {
+    if (!hasGlobalRightDock || !selectedRow) return;
+    const st = statusMeta(selectedRow.status);
+    const canBuy = selectedRow.order_eligible === true && !selectedRow.historical && selectedRow.status === 'ACTIVE';
+    const isClosed = selectedRow.status === 'STOP_HIT' || selectedRow.status === 'TARGET_HIT';
+    dispatchInspectSignal({
+      id: selectedRow.id,
+      source: 'nifty-regime',
+      title: selectedRow.display_contract,
+      subtitle: selectedRow.symbol,
+      sideLabel: `BUY ${selectedRow.side}`,
+      sideTone: selectedRow.side === 'CE' ? 'buy' : 'sell',
+      statusLabel: isClosed ? `${st.label} ${fmtPrice(selectedRow.current_price)}` : st.label,
+      statusTone: selectedRow.status === 'TARGET_HIT' ? 'target' : selectedRow.status === 'STOP_HIT' ? 'stop' : selectedRow.status === 'ACTIVE' ? 'active' : 'neutral',
+      priceLabel: isClosed ? 'Exit Price' : 'LTP / Signal',
+      priceValue: fmtPrice(selectedRow.current_price),
+      deltaText: `${selectedRow.points_diff >= 0 ? '+' : ''}${selectedRow.points_diff.toFixed(2)} (${selectedRow.points_pct >= 0 ? '+' : ''}${selectedRow.points_pct.toFixed(2)}%)`,
+      deltaTone: selectedRow.points_diff > 0 ? 'pos' : selectedRow.points_diff < 0 ? 'neg' : 'neutral',
+      metrics: [
+        { label: 'Entry', value: fmtPrice(selectedRow.entry_price) },
+        { label: 'Stop Loss', value: fmtPrice(selectedRow.stop_loss) },
+        { label: 'Target', value: fmtPrice(selectedRow.target) },
+        { label: 'R:R', value: selectedRow.reward_risk != null ? selectedRow.reward_risk.toFixed(2) : '—' },
+        { label: 'Lot Size', value: String(selectedRow.lot_size) },
+        { label: 'Time', value: selectedRow.signal_time },
+        { label: 'Session', value: selectedRow.session_date },
+        { label: 'Regime', value: selectedRow.regime_label || selectedRow.setup_name || '—' },
+      ],
+      reason: selectedRow.reason || undefined,
+      canOrder: canBuy,
+      orderSymbol: selectedRow.symbol,
+      orderLabel: `Manual Buy ${selectedRow.side}`,
+      chartSymbol: selectedRow.symbol,
+      onOrder: canBuy ? () => handleBuy(selectedRow) : undefined,
+    });
+  }, [hasGlobalRightDock, selectedRow]);
+
+  const showLocalInspector = isDesktopSplit && !hasGlobalRightDock;
+
   return (
-    <section className={`nifty-regime-board ${isDesktopSplit ? 'nifty-regime-board--split' : ''}`} aria-label="Nifty Signals desk">
+    <section className={`nifty-regime-board ${showLocalInspector ? 'nifty-regime-board--split' : ''}`} aria-label="Nifty Signals desk">
       <div className="nr-desk-main">
       {/* Ultra-clean single toolbar */}
       <div className="nr-bar-wrap" ref={popoverRef}>
@@ -1610,7 +1651,7 @@ export function NiftyRegimeBoard() {
       )}
       </div>
 
-      {isDesktopSplit && (
+      {showLocalInspector && (
         <aside className="nr-desk-inspector" aria-label="Signal inspector">
           {selectedRow ? (() => {
             const st = statusMeta(selectedRow.status);
