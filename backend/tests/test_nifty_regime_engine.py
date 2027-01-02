@@ -501,6 +501,82 @@ def test_overnight_carry_exception_gates():
     assert "Spot below entry" in bad_spot[0]["carry_reason"]
 
 
+def test_risk_controls_trailing_stop_and_analytics():
+    from app.engines.nifty_regime.risk_controls import (
+        compute_dynamic_trade_plan,
+        compute_feed_analytics,
+        evaluate_bid_ask_spread_gate,
+        evaluate_entry_time_and_dte_gate,
+        evaluate_market_regime_gate,
+        evaluate_spot_rvol_gate,
+    )
+    from app.engines.nifty_regime.signals_feed import _evaluate_trade_lifecycle
+
+    # 1. Entry time & DTE gates (14:00 cutoff, 0-DTE index & 1-DTE stock blocked).
+    assert evaluate_entry_time_and_dte_gate(session_date="2027-01-05", hhmm="14:15", expiry="2027-01-12")["allowed"] is False
+    assert evaluate_entry_time_and_dte_gate(session_date="2027-01-05", hhmm="10:30", expiry="2027-01-05", asset_class="index")["allowed"] is False
+    assert evaluate_entry_time_and_dte_gate(session_date="2027-01-05", hhmm="10:30", expiry="2027-01-06", asset_class="stock")["allowed"] is False
+    ok_dte = evaluate_entry_time_and_dte_gate(session_date="2027-01-05", hhmm="10:30", expiry="2027-01-06", asset_class="index")
+    assert ok_dte["allowed"] is True and ok_dte["size_factor"] == 0.5
+
+    # 2. Live VIX / IV regime gate (no fake passes when missing).
+    unwired = evaluate_market_regime_gate()
+    assert unwired["allowed"] is True and unwired["vix_checked"] is False and unwired["event_checked"] is False
+    assert evaluate_market_regime_gate(vix=13.4)["status"] == "ALLOW"
+    assert evaluate_market_regime_gate(vix=21.5)["size_factor"] == 0.5
+    assert evaluate_market_regime_gate(vix=27.2)["allowed"] is False
+    assert evaluate_market_regime_gate(vix=14.0, iv_decimal=0.72, asset_class="index")["allowed"] is False
+
+    # 3. Spot RVOL gate (stocks enforced, zero-volume index honestly marked n/a_index).
+    stock_bars = [{"volume": 100.0} for _ in range(6)] + [{"volume": 90.0}, {"volume": 160.0}]
+    assert evaluate_spot_rvol_gate(stock_bars, 6, asset_class="stock")["allowed"] is False
+    assert evaluate_spot_rvol_gate(stock_bars, 7, asset_class="stock")["allowed"] is True
+    idx_bars = [{"volume": 0.0} for _ in range(7)]
+    assert evaluate_spot_rvol_gate(idx_bars, 6, asset_class="index")["status"] == "n/a_index"
+
+    # 4. Bid-ask spread gate (live checked, historical honestly n/a_historical).
+    assert evaluate_bid_ask_spread_gate(None, historical=True)["status"] == "n/a_historical"
+    wide_q = {"depth": {"buy": [{"price": 98.0}], "sell": [{"price": 102.0}]}}
+    tight_q = {"depth": {"buy": [{"price": 99.5}], "sell": [{"price": 100.5}]}}
+    assert evaluate_bid_ask_spread_gate(wide_q, asset_class="index")["allowed"] is False
+    assert evaluate_bid_ask_spread_gate(tight_q, asset_class="index")["allowed"] is True
+
+    # 5. Dynamic premium-tier SL/Target & advisory sizing (>=2R always).
+    low_plan = compute_dynamic_trade_plan(entry_price=25.0, lot_size=65)
+    std_plan = compute_dynamic_trade_plan(entry_price=100.0, lot_size=65)
+    hi_plan = compute_dynamic_trade_plan(entry_price=300.0, lot_size=65)
+    assert low_plan["sl_pct"] == 25.0 and low_plan["reward_risk"] >= 2.0
+    assert std_plan["sl_pct"] == 18.0 and std_plan["reward_risk"] >= 2.0
+    assert hi_plan["sl_pct"] == 14.0 and hi_plan["reward_risk"] >= 2.0
+
+    # 6. Zero look-ahead BE lock (+1R -> entry+1%) & trailing stop (+1.5R -> peak-0.75R).
+    opt_bars = [
+        {"hhmm": "10:30", "open": 101.0, "high": 122.0, "low": 100.0, "close": 120.0},  # +1.2R -> locks BE 101.0
+        {"hhmm": "10:45", "open": 120.0, "high": 132.0, "low": 119.0, "close": 130.0},  # +1.78R -> trails 132 - 13.5 = 118.5
+        {"hhmm": "11:00", "open": 129.0, "high": 130.0, "low": 117.0, "close": 118.0},  # hits trailing stop 118.5
+    ]
+    life = _evaluate_trade_lifecycle(opt_bars, "10:15", 100.0, 82.0, 138.0)
+    assert life["status"] == "STOP_HIT"
+    assert life["exit_reason"] == "TRAILING_STOP"
+    assert life["exit_price"] == 118.5
+    assert life["r_multiple"] > 1.0
+
+    # 7. Win-rate, profit factor, expectancy, avg R, max drawdown analytics.
+    stats = compute_feed_analytics(
+        [
+            {"session_date": "2027-01-01", "signal_time": "10:00 IST", "points_diff": 30.0, "r_multiple": 1.6, "exit_reason": "TRAILING_STOP"},
+            {"session_date": "2027-01-01", "signal_time": "11:00 IST", "points_diff": -10.0, "r_multiple": -1.0, "exit_reason": "INITIAL_STOP"},
+            {"session_date": "2027-01-02", "signal_time": "10:15 IST", "points_diff": 1.0, "r_multiple": 0.05, "exit_reason": "BREAKEVEN_STOP"},
+        ]
+    )
+    assert stats["win_rate_pct"] == 66.67
+    assert stats["profit_factor"] == 3.1
+    assert stats["expectancy_pts"] == 7.0
+    assert stats["max_drawdown_pts"] == 10.0
+    assert stats["trailing_stops"] == 1
+    assert stats["breakeven_stops"] == 1
+
+
 def test_signal_store_persistence_isolation_and_cold_load(tmp_path, monkeypatch):
     from datetime import datetime
     from types import SimpleNamespace

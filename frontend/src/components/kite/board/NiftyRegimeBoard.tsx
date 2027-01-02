@@ -66,12 +66,70 @@ export type SignalRow = {
   carry_event_checked?: boolean;
   carry_event_note?: string;
   carry_reason?: string;
+  initial_stop_loss?: number | null;
+  trailing_stop?: number | null;
+  stop_stage?: 'INITIAL' | 'BREAKEVEN_LOCK' | 'TRAILING' | string;
+  peak_price?: number | null;
+  exit_reason?: string | null;
+  r_multiple?: number | null;
+  premium_tier?: 'low' | 'standard' | 'high' | string;
+  sl_pct?: number | null;
+  tgt_pct?: number | null;
+  reward_risk?: number | null;
+  risk_per_lot_inr?: number | null;
+  suggested_lots?: number | null;
+  oversized_lot?: boolean;
+  size_factor?: number | null;
+  entry_dte?: number | null;
+  dte_tier?: string | null;
+  rvol?: number | null;
+  rvol_status?: string | null;
+  spread_pct?: number | null;
+  spread_status?: string | null;
+  spread_checked?: boolean;
+  vix?: number | null;
+  vix_checked?: boolean;
+  regime_label?: string | null;
+  iv_checked?: boolean;
+  event_checked?: boolean;
 };
 
 export type SessionSummary = {
   date: string;
   count: number;
   label: string;
+};
+
+export type FeedAnalytics = {
+  win_rate_pct?: number | null;
+  profit_factor?: number | null;
+  expectancy_pts?: number;
+  avg_r?: number | null;
+  max_drawdown_pts?: number;
+  breakeven_stops?: number;
+  trailing_stops?: number;
+};
+
+export type RegimeContext = {
+  status?: string;
+  regime_label?: string;
+  vix?: number | null;
+  vix_checked?: boolean;
+  iv_checked?: boolean;
+  event_checked?: boolean;
+  event_note?: string;
+  reason?: string;
+};
+
+export type GateStats = {
+  total_candidates?: number;
+  blocked_time?: number;
+  blocked_dte?: number;
+  blocked_rvol?: number;
+  blocked_spread?: number;
+  blocked_regime?: number;
+  blocked_iv?: number;
+  passed?: number;
 };
 
 export type SignalsFeedPayload = {
@@ -92,12 +150,18 @@ export type SignalsFeedPayload = {
   wins: number;
   losses: number;
   net_points: number;
+  analytics?: FeedAnalytics;
+  regime_context?: RegimeContext;
+  gate_stats?: GateStats;
   sessions: SessionSummary[];
   signals: SignalRow[];
   rules_summary: {
     style: string;
     stop_loss_pct: number;
     target_pct: number;
+    dynamic_tiers?: string;
+    trailing_policy?: string;
+    entry_gates?: string;
     entry_window: string;
     eod_exit: string;
     overnight_policy?: string;
@@ -1222,6 +1286,62 @@ export function NiftyRegimeBoard() {
                                     </div>
                                   );
                                 })()}
+                                {(row.trailing_stop != null || row.stop_stage) && (
+                                  <div className="nr-kv">
+                                    <dt>Stop Mode</dt>
+                                    <dd>
+                                      {row.stop_stage === 'TRAILING'
+                                        ? `Trail ${fmtPrice(row.trailing_stop ?? row.stop_loss)}${row.peak_price != null ? ` (pk ${fmtPrice(row.peak_price)})` : ''}`
+                                        : row.stop_stage === 'BREAKEVEN_LOCK'
+                                          ? `BE Lock ${fmtPrice(row.trailing_stop ?? row.stop_loss)}`
+                                          : `Initial${row.sl_pct != null ? ` −${row.sl_pct}%` : ''}`}
+                                      {row.r_multiple != null && isClosed
+                                        ? ` · ${row.r_multiple >= 0 ? '+' : ''}${row.r_multiple.toFixed(1)}R`
+                                        : ''}
+                                    </dd>
+                                  </div>
+                                )}
+                                {row.risk_per_lot_inr != null && (
+                                  <div className="nr-kv">
+                                    <dt>Risk / Size</dt>
+                                    <dd>
+                                      ₹{Math.round(row.risk_per_lot_inr).toLocaleString('en-IN')}/lot
+                                      {row.oversized_lot
+                                        ? ' (> ₹5k cap)'
+                                        : row.suggested_lots != null && row.suggested_lots > 0
+                                          ? ` · ${row.suggested_lots} lot${row.suggested_lots === 1 ? '' : 's'}`
+                                          : ''}
+                                      {row.size_factor != null && row.size_factor > 0 && row.size_factor < 1
+                                        ? ` · ${Math.round(row.size_factor * 100)}% size`
+                                        : ''}
+                                    </dd>
+                                  </div>
+                                )}
+                                {(row.entry_dte != null || row.rvol != null || row.spread_status != null || row.vix_checked != null) && (
+                                  <div className="nr-kv">
+                                    <dt>Entry Gates</dt>
+                                    <dd>
+                                      {[
+                                        row.entry_dte != null ? `${row.entry_dte} DTE` : null,
+                                        row.rvol != null
+                                          ? `RVOL ${row.rvol.toFixed(1)}×`
+                                          : row.rvol_status === 'n/a_index'
+                                            ? 'Vol n/a (idx)'
+                                            : null,
+                                        row.spread_checked && row.spread_pct != null
+                                          ? `Spread ${row.spread_pct.toFixed(1)}%`
+                                          : row.spread_status === 'n/a_historical'
+                                            ? 'Spread n/a (hist)'
+                                            : null,
+                                        row.vix_checked && row.vix != null
+                                          ? `VIX ${row.vix.toFixed(1)}`
+                                          : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ') || 'Event: verify'}
+                                    </dd>
+                                  </div>
+                                )}
                                 {(row.carry_eligible === true || row.carry_eligible === false || isCarried) && (
                                   <div className="nr-kv">
                                     <dt>Overnight Policy</dt>
@@ -1412,16 +1532,48 @@ export function NiftyRegimeBoard() {
             {isScanning
               ? `Scanning ${feed.scanned_count ?? 0}/${feed.universe_count ?? 0} underlyings…`
               : isLiveSource
-                ? `Live Kite · ${feed.universe_count || 1} underlyings · ${stats.wins}W ${stats.losses}L · ${fmtSignedPts(stats.netPoints)} pts${stats.carried > 0 ? ` · ${stats.carried} C/F` : ''}`
+                ? [
+                    `Live Kite · ${feed.universe_count || 1}`,
+                    `${stats.wins}W ${stats.losses}L${feed.analytics?.win_rate_pct != null ? ` (${Math.round(feed.analytics.win_rate_pct)}%)` : ''}`,
+                    `${fmtSignedPts(stats.netPoints)} pts`,
+                    feed.analytics?.profit_factor != null ? `PF ${feed.analytics.profit_factor.toFixed(2)}` : null,
+                    feed.analytics?.avg_r != null ? `${feed.analytics.avg_r >= 0 ? '+' : ''}${feed.analytics.avg_r.toFixed(2)}R` : null,
+                    feed.regime_context?.vix_checked && feed.regime_context.vix != null
+                      ? `VIX ${feed.regime_context.vix.toFixed(1)}`
+                      : null,
+                    stats.carried > 0 ? `${stats.carried} C/F` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : 'Sample archive (opt-in)'}
           </span>
           <details className="nr-rules">
             <summary>Rules</summary>
             <div className="nr-rules-body">
               <div>{feed.rules_summary.style}</div>
-              <div>−{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target · {feed.rules_summary.entry_window}</div>
+              <div>
+                {feed.rules_summary.dynamic_tiers
+                  ? `Dynamic SL/Tgt: ${feed.rules_summary.dynamic_tiers} · ${feed.rules_summary.entry_window}`
+                  : `−${feed.rules_summary.stop_loss_pct}% SL · +${feed.rules_summary.target_pct}% Target · ${feed.rules_summary.entry_window}`}
+              </div>
+              {feed.rules_summary.trailing_policy && (
+                <div>{feed.rules_summary.trailing_policy}</div>
+              )}
+              {feed.rules_summary.entry_gates && (
+                <div>{feed.rules_summary.entry_gates}</div>
+              )}
+              <div>Exit: {feed.rules_summary.eod_exit}</div>
               {feed.rules_summary.overnight_policy && (
                 <div>{feed.rules_summary.overnight_policy}</div>
+              )}
+              {feed.gate_stats && (feed.gate_stats.total_candidates ?? 0) > 0 && (
+                <div>
+                  Gates: {feed.gate_stats.passed ?? 0}/{feed.gate_stats.total_candidates} passed
+                  {(feed.gate_stats.blocked_dte ?? 0) > 0 ? ` · ${feed.gate_stats.blocked_dte} DTE` : ''}
+                  {(feed.gate_stats.blocked_rvol ?? 0) > 0 ? ` · ${feed.gate_stats.blocked_rvol} RVOL` : ''}
+                  {(feed.gate_stats.blocked_spread ?? 0) > 0 ? ` · ${feed.gate_stats.blocked_spread} spread` : ''}
+                  {(feed.gate_stats.blocked_regime ?? 0) > 0 ? ` · ${feed.gate_stats.blocked_regime} VIX` : ''}
+                </div>
               )}
             </div>
           </details>

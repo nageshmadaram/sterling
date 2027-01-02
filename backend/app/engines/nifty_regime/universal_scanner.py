@@ -27,13 +27,19 @@ from typing import Any, Literal, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from app.engines.nifty_regime import signal_store
+from app.engines.nifty_regime.risk_controls import (
+    compute_dynamic_trade_plan,
+    empty_gate_stats,
+    evaluate_bid_ask_spread_gate,
+    evaluate_entry_time_and_dte_gate,
+    evaluate_market_regime_gate,
+    evaluate_spot_rvol_gate,
+)
 from app.engines.nifty_regime.signals_feed import (
     ENTRY_END_HHMM,
     ENTRY_START_HHMM,
     MAX_SIGNALS_PER_DAY,
     MIN_COOLDOWN_BARS,
-    SL_PCT,
-    TGT_PCT,
     _evaluate_trade_lifecycle,
     _r2,
     expand_carry_forward_signals,
@@ -150,11 +156,14 @@ def parse_15m_candles(payload: Any) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for row in rows:
         try:
+            vol = 0.0
             if isinstance(row, Mapping):
                 stamp = row.get("date", row.get("time", row.get("timestamp")))
                 o, h, l, c = row["open"], row["high"], row["low"], row["close"]
+                vol = float(row.get("volume") or 0.0)
             elif isinstance(row, (list, tuple)) and len(row) >= 5:
                 stamp, o, h, l, c = row[0], row[1], row[2], row[3], row[4]
+                vol = float(row[5] or 0.0) if len(row) > 5 else 0.0
             else:
                 continue
             ts = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
@@ -169,6 +178,7 @@ def parse_15m_candles(payload: Any) -> list[dict[str, Any]]:
                     "high": float(h),
                     "low": float(l),
                     "close": float(c),
+                    "volume": vol,
                 }
             )
         except (TypeError, ValueError, KeyError):
@@ -266,6 +276,10 @@ def build_universe_from_master(
 def scan_spot_bars_for_setups(
     spot_bars: Sequence[dict[str, Any]],
     today_iso: str,
+    *,
+    asset_class: AssetClass = "index",
+    expiry: str = "",
+    gate_stats: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Identify feasible OR breakout/breakdown setups on 15m spot bars (newest first)."""
     if len(spot_bars) < 25:
@@ -320,14 +334,35 @@ def scan_spot_bars_for_setups(
             if bullish_break and prev_bull_ok and "CE" not in used_sides:
                 side = "CE"
                 setup_name = "OR Breakout Long"
-                reason = f"Closed > OR high ({or_high:.0f}) with EMA9>EMA21 · 2:1 R:R"
+                reason = f"Closed > OR high ({or_high:.0f}) with EMA9>EMA21 · Dynamic ≥2R"
                 concepts.extend(["10/20", "11/20"])
             elif bearish_break and prev_bear_ok and "PE" not in used_sides:
                 side = "PE"
                 setup_name = "OR Breakdown Long"
-                reason = f"Closed < OR low ({or_low:.0f}) with EMA9<EMA21 · 2:1 R:R"
+                reason = f"Closed < OR low ({or_low:.0f}) with EMA9<EMA21 · Dynamic ≥2R"
                 concepts.extend(["11/20", "12/20"])
             if side is None:
+                continue
+
+            if gate_stats is not None:
+                gate_stats["total_candidates"] += 1
+
+            time_dte = evaluate_entry_time_and_dte_gate(
+                session_date=day,
+                hhmm=bar["hhmm"],
+                expiry=expiry,
+                asset_class=asset_class,
+            )
+            if not time_dte["allowed"]:
+                if gate_stats is not None:
+                    key = "blocked_dte" if time_dte["gate"] == "dte" else "blocked_time"
+                    gate_stats[key] += 1
+                continue
+
+            rvol_gate = evaluate_spot_rvol_gate(spot_bars, i, asset_class=asset_class)
+            if not rvol_gate["allowed"]:
+                if gate_stats is not None:
+                    gate_stats["blocked_rvol"] += 1
                 continue
 
             setups.append(
@@ -343,6 +378,11 @@ def scan_spot_bars_for_setups(
                     "setup_name": setup_name,
                     "reason": reason,
                     "concepts": concepts,
+                    "entry_dte": time_dte["dte"],
+                    "dte_tier": time_dte["dte_tier"],
+                    "dte_size_factor": time_dte["size_factor"],
+                    "rvol": rvol_gate["rvol"],
+                    "rvol_status": rvol_gate["status"],
                 }
             )
             taken += 1
@@ -428,6 +468,7 @@ def _read_shared_spot_15m(
                     "high": float(r["high"]),
                     "low": float(r["low"]),
                     "close": float(r["close"]),
+                    "volume": float(r.get("volume") or 0.0),
                 }
             )
         if len(parsed) < 25:
@@ -514,6 +555,21 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
         failed = 0
         spot_bars_seen = 0
         first_error: Exception | None = None
+        gate_stats = empty_gate_stats()
+
+        # Fetch live India VIX once per sweep (shared coalesced quote call; graceful fallback).
+        live_vix: float | None = None
+        try:
+            vix_quotes = await scanner_reads.quotes(client, ["NSE:INDIA VIX"])
+            if isinstance(vix_quotes, Mapping):
+                vix_row = vix_quotes.get("NSE:INDIA VIX")
+                if isinstance(vix_row, Mapping):
+                    raw_lp = vix_row.get("last_price")
+                    if raw_lp is not None and float(raw_lp) > 0:
+                        live_vix = float(raw_lp)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("universal_scanner India VIX quote skipped: %s", exc)
+        regime_context = evaluate_market_regime_gate(vix=live_vix)
 
         for spec, nearest_expiry, chain_map in universe:
             if not lane.active():
@@ -537,7 +593,13 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                 if spot_by_day:
                     spot_cov[spec.option_name] = max(spot_by_day.keys())
 
-                setups = scan_spot_bars_for_setups(spot_bars, today_iso)
+                setups = scan_spot_bars_for_setups(
+                    spot_bars,
+                    today_iso,
+                    asset_class=spec.asset_class,
+                    expiry=nearest_expiry,
+                    gate_stats=gate_stats,
+                )
                 opt_cache: dict[int, list[dict[str, Any]]] = {}
                 opt_by_day_cache: dict[int, dict[str, list[dict[str, Any]]]] = {}
                 opt_fetches = 0
@@ -588,6 +650,33 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                     ):
                         continue
 
+                    exch = str(row_meta.get("exchange") or ("BFO" if spec.option_name in ("SENSEX", "BANKEX") else "NFO"))
+                    is_live_entry = bool(setup["is_today"] and market_open)
+
+                    # Live regime gate applies only to today's entries (never retroactively distorts history).
+                    if is_live_entry and not regime_context["allowed"]:
+                        gate_stats["blocked_regime"] += 1
+                        continue
+
+                    # Live bid-ask spread gate via coalesced quote call (candidate contracts only).
+                    opt_quote: Mapping[str, Any] | None = None
+                    if is_live_entry:
+                        q_key = f"{exch}:{row_meta['tradingsymbol']}"
+                        try:
+                            q_resp = await scanner_reads.quotes(client, [q_key])
+                            if isinstance(q_resp, Mapping) and isinstance(q_resp.get(q_key), Mapping):
+                                opt_quote = q_resp[q_key]
+                        except Exception as exc:  # noqa: BLE001
+                            log.debug("universal_scanner spread quote skipped for %s: %s", q_key, exc)
+                    spread_gate = evaluate_bid_ask_spread_gate(
+                        opt_quote,
+                        asset_class=spec.asset_class,
+                        historical=not is_live_entry,
+                    )
+                    if is_live_entry and not spread_gate["allowed"]:
+                        gate_stats["blocked_spread"] += 1
+                        continue
+
                     opt_by_day = await _get_opt_by_day(tok)
                     day_opt = opt_by_day.get(setup["day"], [])
                     entry_bar = next((ob for ob in day_opt if ob["hhmm"] == setup["hhmm"]), None)
@@ -595,29 +684,37 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                         continue
 
                     entry_px = _r2(entry_bar["close"])
-                    sl_px = _r2(entry_px * (1.0 - SL_PCT))
-                    tgt_px = _r2(entry_px * (1.0 + TGT_PCT))
                     lot_size = int(row_meta.get("lot_size") or 1)
                     strike = float(row_meta["strike"])
                     strike_str = _format_strike(strike)
+                    plan = compute_dynamic_trade_plan(
+                        entry_price=entry_px,
+                        lot_size=lot_size,
+                        dte=setup.get("entry_dte"),
+                        regime_size_factor=regime_context["size_factor"] if is_live_entry else 1.0,
+                        dte_size_factor=float(setup.get("dte_size_factor", 1.0)),
+                    )
+                    sl_px = plan["stop_loss"]
+                    tgt_px = plan["target"]
                     life = _evaluate_trade_lifecycle(
                         day_opt,
                         setup["hhmm"],
                         entry_px,
                         sl_px,
                         tgt_px,
-                        is_live_session=setup["is_today"] and market_open,
+                        is_live_session=is_live_entry,
                     )
                     cur_px = float(life["current_price"])
                     pts_diff = _r2(cur_px - entry_px)
                     pts_pct = _r2((pts_diff / entry_px) * 100.0)
+                    gate_stats["passed"] += 1
 
                     origin_sig = {
                         "id": origin_id,
                         "session_date": setup["day"],
                         "signal_time": f"{setup['hhmm']} IST",
                         "symbol": str(row_meta["tradingsymbol"]),
-                        "exchange": str(row_meta.get("exchange") or ("BFO" if spec.option_name in ("SENSEX", "BANKEX") else "NFO")),
+                        "exchange": exch,
                         "option_token": int(tok),
                         "display_contract": f"{spec.display_name} {strike_str} {setup['side']}",
                         "underlying": spec.display_name,
@@ -634,6 +731,32 @@ async def _sweep_account(user_id: str, account_id: str, lane: Any) -> dict[str, 
                         "pnl_per_lot_inr": _r2(pts_diff * lot_size),
                         "stop_loss": sl_px,
                         "target": tgt_px,
+                        "initial_stop_loss": life["initial_stop_loss"],
+                        "trailing_stop": life["trailing_stop"],
+                        "stop_stage": life["stop_stage"],
+                        "peak_price": life["peak_price"],
+                        "exit_reason": life["exit_reason"],
+                        "r_multiple": life["r_multiple"],
+                        "premium_tier": plan["premium_tier"],
+                        "sl_pct": plan["sl_pct"],
+                        "tgt_pct": plan["tgt_pct"],
+                        "reward_risk": plan["reward_risk"],
+                        "risk_per_lot_inr": plan["risk_per_lot_inr"],
+                        "suggested_lots": plan["suggested_lots"],
+                        "oversized_lot": plan["oversized_lot"],
+                        "size_factor": plan["size_factor"],
+                        "entry_dte": setup.get("entry_dte"),
+                        "dte_tier": setup.get("dte_tier"),
+                        "rvol": setup.get("rvol"),
+                        "rvol_status": setup.get("rvol_status"),
+                        "spread_pct": spread_gate.get("spread_pct"),
+                        "spread_status": spread_gate.get("status"),
+                        "spread_checked": bool(spread_gate.get("checked")),
+                        "vix": regime_context["vix"] if is_live_entry else None,
+                        "vix_checked": bool(regime_context["vix_checked"]) if is_live_entry else False,
+                        "regime_label": regime_context["regime_label"] if is_live_entry else "Historical",
+                        "iv_checked": False,
+                        "event_checked": False,
                         "exit_price": life["exit_price"],
                         "exit_time": f"{life['exit_time']} IST" if life["exit_time"] else None,
                         "status": life["status"],
@@ -852,5 +975,7 @@ def ensure_background_scan(
         "universe_count": u_count,
         "total_fno_underlyings": meta_src.get("total_fno_underlyings", 0),
         "source_note": note,
+        "regime_context": (latest or {}).get("regime_context"),
+        "gate_stats": (latest or {}).get("gate_stats"),
     }
     return (signals if signals else None), meta

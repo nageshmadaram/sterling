@@ -481,6 +481,16 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
             status: 'EOD_EXIT',
             carry_eligible: false,
             carry_reason: 'Intraday exit @ 15:15 — DTE 2 < 4, EOD +5.1% < +10%',
+            trailing_stop: 35.35,
+            stop_stage: 'BREAKEVEN_LOCK',
+            risk_per_lot_inr: 3500,
+            suggested_lots: 1,
+            entry_dte: 5,
+            rvol: 1.8,
+            spread_checked: true,
+            spread_pct: 0.6,
+            vix_checked: true,
+            vix: 13.4,
           }),
           makeRow({
             id: 'nifty-stop',
@@ -496,6 +506,16 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
             status: 'STOP_HIT',
           }),
         ],
+        analytics: {
+          win_rate_pct: 50,
+          profit_factor: 1.85,
+          avg_r: 0.45,
+        },
+        regime_context: {
+          vix_checked: true,
+          vix: 13.4,
+          regime_label: 'Low Vol Trend',
+        },
       });
     });
     renderBoard();
@@ -504,6 +524,9 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     // Both open EOD_EXIT and closed STOP_HIT rows show LTP consistently on Line 1.
     expect(screen.getAllByText('LTP').length).toBe(2);
     expect(screen.getByText('₹55.00 (−65.00)')).toBeTruthy();
+    // Footer shows compact analytics + live VIX badge.
+    expect(screen.getByText(/PF 1\.85/)).toBeTruthy();
+    expect(screen.getByText(/VIX 13\.4/)).toBeTruthy();
     // Closed STOP_HIT row puts the exit price right beside STOPPED on Line 2 and drops redundant Live / hit SL from Line 3.
     expect(screen.getByText('STOPPED ₹96.00')).toBeTruthy();
     expect(screen.queryByText('SL ₹96.00')).toBeNull();
@@ -514,10 +537,13 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
     expect(screen.getByText('Live LTP')).toBeTruthy();
     expect(screen.getByText('₹55.00')).toBeTruthy();
-    // Expanding an intraday-only EOD_EXIT row displays the Overnight Policy & gate reason.
+    // Expanding an intraday-only EOD_EXIT row displays Overnight Policy, Stop Mode, Risk/Size, and Entry Gates.
     screen.getByRole('button', { name: 'ADANIPORTS 1820 PE details' }).click();
     expect(await screen.findByText('Overnight Policy')).toBeTruthy();
     expect(screen.getByText('Intraday exit @ 15:15')).toBeTruthy();
     expect(screen.getByText(/DTE 2 < 4, EOD \+5\.1% < \+10%/)).toBeTruthy();
+    expect(screen.getByText('BE Lock ₹35.35')).toBeTruthy();
+    expect(screen.getByText(/₹3,500\/lot · 1 lot/)).toBeTruthy();
+    expect(screen.getByText(/5 DTE · RVOL 1\.8× · Spread 0\.6% · VIX 13\.4/)).toBeTruthy();
   });
 });
