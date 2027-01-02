@@ -113,13 +113,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
-  it('shows Today & Yesterday expanded, 3rd day collapsed, loads older days progressively, and excludes WATCH rows', async () => {
+  it('shows only latest session expanded, older days collapsed, loads older days progressively, and excludes WATCH rows', async () => {
     renderBoard();
 
     expect(await screen.findByText('NIFTY 25100 CE')).toBeTruthy();
-    expect(screen.getByText('NIFTY 25050 PE')).toBeTruthy();
+    expect(screen.queryByText('NIFTY 25050 PE')).toBeNull();
     expect(screen.getByText('Today')).toBeTruthy();
     expect(screen.getByText('Yesterday')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Yesterday/i }));
+    expect(screen.getByText('NIFTY 25050 PE')).toBeTruthy();
 
     expect(screen.queryByText('NIFTY 25900 CE')).toBeNull();
     expect(screen.queryByText('WATCH')).toBeNull();
@@ -359,6 +361,7 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
 
     renderBoard();
     expect(await screen.findByText('FROM 30 DEC')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /30 Dec 2026/i }));
     expect(screen.getByText('TO 31 DEC')).toBeTruthy();
     // Footer stats count trade ONCE using latest carried-forward value (+7.60, not +11.20).
     expect(screen.getByText(/1W 0L · \+7\.60 pts · 1 C\/F/)).toBeTruthy();

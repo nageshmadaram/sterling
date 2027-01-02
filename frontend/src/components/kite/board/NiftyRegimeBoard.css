@@ -431,12 +431,63 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   font-variant-numeric: tabular-nums;
 }
 
-/* One calm container per day, hairline dividers between rows */
+/* Flat edge-to-edge ledger per day, hairline dividers between rows (matches mobile cleanly) */
 .nr-day-card {
-  border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
-  border-radius: 12px;
-  background: var(--k-bg, var(--su-paper, #ffffff));
-  overflow: hidden;
+  border: 0;
+  border-top: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Desktop wide ledger layout: utilize horizontal width instead of leaving empty space */
+@container nr-desk (min-width: 680px) {
+  .nr-row-main {
+    display: grid;
+    grid-template-columns: minmax(190px, 1.45fr) minmax(160px, 1fr) minmax(145px, 0.9fr) auto;
+    align-items: center;
+    gap: 0 16px;
+    padding: 9px 10px;
+  }
+
+  .nr-row-head {
+    grid-column: 1 / -1;
+    display: contents !important;
+  }
+
+  html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-row-head .nr-contract {
+    grid-column: 1;
+    grid-row: 1;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-row-head .nr-price-wrap {
+    grid-column: 4;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .nr-row-meta {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .nr-row-foot {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .nr-row-drawer {
+    padding: 10px 14px 12px;
+    border-top: 1px dashed var(--k-border, rgba(15, 23, 42, 0.1));
+  }
 }
 
 .nr-row {

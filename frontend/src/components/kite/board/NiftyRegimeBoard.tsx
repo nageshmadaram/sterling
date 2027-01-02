@@ -184,7 +184,7 @@ const FULL_MONTHS = [
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const INITIAL_DAYS_SHOWN = 3;
 const LOAD_MORE_DAYS = 3;
-const DEFAULT_EXPANDED_DAYS = 2;
+const DEFAULT_EXPANDED_DAYS = 1;
 
 function resolveTodayIso(asOf?: string): string {
   if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) return asOf.slice(0, 10);

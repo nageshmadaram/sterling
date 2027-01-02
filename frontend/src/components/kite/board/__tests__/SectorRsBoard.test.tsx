@@ -333,17 +333,19 @@ describe('SectorRsBoard', () => {
       </QueryClientProvider>,
     );
 
-    // First two days expanded ("Today" + "Yesterday"); third day collapsed ("30 Dec 2026")
+    // Only latest session ("Today") expanded by default; older sessions collapsed
     expect(await screen.findByText('Today')).toBeTruthy();
     expect(screen.getByText('Yesterday')).toBeTruthy();
     expect(screen.getByText('30 Dec 2026')).toBeTruthy();
 
     expect(screen.getByText('M&M')).toBeTruthy();
     expect(screen.getByText('TATAMOTORS')).toBeTruthy();
-    expect(screen.getByText('INFY')).toBeTruthy();
+    expect(screen.queryByText('INFY')).toBeNull();
     expect(screen.queryByText('HDFCBANK')).toBeNull();
 
-    // Expand collapsed historical session to reveal older signal
+    // Expand collapsed Yesterday & older historical session
+    fireEvent.click(screen.getByRole('button', { name: /Yesterday/i }));
+    expect(screen.getByText('INFY')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /30 Dec 2026/i }));
     expect(screen.getByText('HDFCBANK')).toBeTruthy();
 
@@ -353,9 +355,10 @@ describe('SectorRsBoard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Chart' }));
     expect(openChart).toHaveBeenCalledWith('NSE:M&M');
 
-    // Filter to Live scope -> only LIVE M&M remains visible
-    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.queryByText('INFY')).toBeNull();
+    // Open Top-N pill dropdown -> choose Top 1 -> rank #2 TATAMOTORS is filtered out
+    fireEvent.click(screen.getByRole('button', { name: 'Filter top picks' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Top 1' }));
+    expect(screen.queryByText('TATAMOTORS')).toBeNull();
     expect(screen.getByText('M&M')).toBeTruthy();
 
     // Manual Buy ticket on LIVE M&M
