@@ -2254,3 +2254,119 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-re
   border-radius: 0 !important;
   box-shadow: none !important;
 }
+
+/* ─── Consistent Sterling Logo, Single-Line Search+Toggle, Cleaner Inspector, Wider Tabs & Bigger × ─── */
+
+@media (min-width: 1024px) {
+  /* Lock Sterling brand icon & text IDENTICALLY across ARC, Space, and Echo */
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .brand {
+    font-size: 18px !important;
+    font-weight: 500 !important;
+    letter-spacing: -0.4px !important;
+    line-height: 1 !important;
+    color: var(--su-ink, #1e241f) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .brand svg {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    flex: 0 0 30px !important;
+  }
+
+  /* Left Dock top row: [Search input] [Toggle Sidebar] side-by-side on exact 40px line */
+  .arc-left-nav-header {
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 0 8px 0 10px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    flex: 0 0 40px !important;
+    border-bottom: 0 !important;
+  }
+
+  .arc-left-search-field--inline {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 28px !important;
+    padding: 0 8px !important;
+    border-radius: 7px !important;
+  }
+
+  /* Tighten bottom Settings + Lock + Reset row to match workspace footer baseline */
+  .arc-left-nav-footer {
+    border-top: 0 !important;
+    padding: 4px 10px 8px !important;
+    margin-top: auto !important;
+  }
+
+  /* Right Dock tabs ~20% wider & larger clickable × buttons */
+  html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-btn {
+    padding: 0 11px !important;
+    font-size: 12.5px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+  }
+
+  html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-tab-close {
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    min-height: 22px !important;
+    font-size: 15px !important;
+    margin-right: 3px !important;
+  }
+
+  /* Cleaner Right Dock Inspector: zero redundant horizontal lines */
+  .srd-panel--insp {
+    padding-top: 2px !important;
+    border-top: 0 !important;
+    gap: 10px !important;
+  }
+
+  .srd-hero {
+    border-top: 0 !important;
+    border-bottom: 0 !important;
+    padding: 4px 0 !important;
+  }
+
+  .srd-range-card {
+    border-bottom: 0 !important;
+    padding: 4px 0 8px !important;
+  }
+
+  .srd-note {
+    border-top: 0 !important;
+    padding-top: 4px !important;
+  }
+
+  .srd-insp-head .srd-icon-btn {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 17px !important;
+  }
+
+  /* Bigger × remove button on each signal in inner sidebar */
+  html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-remove {
+    width: 24px !important;
+    height: 24px !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    font-size: 15px !important;
+    opacity: 0.72 !important;
+  }
+
+  /* Right Dock inner Views sidebar guaranteed exact match with Left Nav */
+  .srd-inner-sidebar {
+    background: var(--arc-dock-left-bg) !important;
+    border-left: 1px solid var(--arc-dock-border) !important;
+  }
+}
