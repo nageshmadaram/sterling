@@ -1077,34 +1077,6 @@ export function NiftyRegimeBoard() {
                               </button>
 
                               <div className="nr-meta-right">
-                                {isCarried && row.origin_date && (
-                                  <button
-                                    type="button"
-                                    className="nr-cf-tag nr-cf-tag--in"
-                                    title={`Carried from ${formatDayShort(row.origin_date)}${row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''} — tap for original signal`}
-                                    aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
-                                    onClick={(ev) => {
-                                      ev.stopPropagation();
-                                      setOriginPreview(row);
-                                    }}
-                                  >
-                                    FROM {formatDayShort(row.origin_date).toUpperCase()}
-                                  </button>
-                                )}
-                                {hasForward && row.carried_to_date && row.carried_to_id && (
-                                  <button
-                                    type="button"
-                                    className="nr-cf-tag nr-cf-tag--out"
-                                    title={`Carried to ${formatDayShort(row.carried_to_date)}`}
-                                    aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
-                                    onClick={(ev) => {
-                                      ev.stopPropagation();
-                                      jumpToSignal(row.carried_to_id!, row.carried_to_date!);
-                                    }}
-                                  >
-                                    TO {formatDayShort(row.carried_to_date).toUpperCase()}
-                                  </button>
-                                )}
                                 {canBuy ? (
                                   <button
                                     type="button"
@@ -1124,18 +1096,52 @@ export function NiftyRegimeBoard() {
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              className="nr-row-levels"
-                              tabIndex={-1}
-                              onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
-                            >
-                              {row.status !== 'STOP_HIT' && <span>SL {fmtPrice(row.stop_loss)}</span>}
-                              {row.status !== 'STOP_HIT' && row.status !== 'TARGET_HIT' && (
-                                <span className="nr-dot">·</span>
+                            <div className="nr-row-foot">
+                              <button
+                                type="button"
+                                className="nr-row-levels"
+                                tabIndex={-1}
+                                onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
+                              >
+                                {row.status !== 'STOP_HIT' && <span>SL {fmtPrice(row.stop_loss)}</span>}
+                                {row.status !== 'STOP_HIT' && row.status !== 'TARGET_HIT' && (
+                                  <span className="nr-dot">·</span>
+                                )}
+                                {row.status !== 'TARGET_HIT' && <span>TGT {fmtPrice(row.target)}</span>}
+                              </button>
+                              {(isCarried || hasForward) && (
+                                <div className="nr-foot-tags">
+                                  {isCarried && row.origin_date && (
+                                    <button
+                                      type="button"
+                                      className="nr-cf-tag nr-cf-tag--in"
+                                      title={`Carried from ${formatDayShort(row.origin_date)}${row.origin_time ? ` · ${compactTime(row.origin_time)}` : ''} — tap for original signal`}
+                                      aria-label={`View original signal from ${formatDayShort(row.origin_date)}`}
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        setOriginPreview(row);
+                                      }}
+                                    >
+                                      FROM {formatDayShort(row.origin_date).toUpperCase()}
+                                    </button>
+                                  )}
+                                  {hasForward && row.carried_to_date && row.carried_to_id && (
+                                    <button
+                                      type="button"
+                                      className="nr-cf-tag nr-cf-tag--out"
+                                      title={`Carried to ${formatDayShort(row.carried_to_date)}`}
+                                      aria-label={`Jump to carried-forward signal on ${formatDayShort(row.carried_to_date)}`}
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        jumpToSignal(row.carried_to_id!, row.carried_to_date!);
+                                      }}
+                                    >
+                                      TO {formatDayShort(row.carried_to_date).toUpperCase()}
+                                    </button>
+                                  )}
+                                </div>
                               )}
-                              {row.status !== 'TARGET_HIT' && <span>TGT {fmtPrice(row.target)}</span>}
-                            </button>
+                            </div>
                           </div>
 
                           {isRowOpen && (
