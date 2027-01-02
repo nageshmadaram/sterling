@@ -30,7 +30,7 @@ export function validBatch(x:Batch,account:string,venues:Venue[],previous:Batch|
    r.card===null&&(r.state==='incomplete'||(x.cycle===3?r.state==='wait':r.state==='collecting'))));
 }
 
-type Props={automatic?:boolean;account:string;venues:Venue[];configured:boolean;open:boolean;occupied:boolean;now:number;
+type Props={compact?:boolean;automatic?:boolean;account:string;venues:Venue[];configured:boolean;open:boolean;occupied:boolean;now:number;
  renderCard:(card:Card,expired:boolean)=>ReactNode;onRunning:(active:boolean)=>void};
 export function PcrMarketBoard(props:Props){
  return props.automatic?<ScheduledBoard {...props}/>:<ManualBoard {...props}/>;
@@ -120,7 +120,7 @@ function MarketResults({open,now,renderCard,snapshot,empty}:Pick<Props,'open'|'n
 type Schedule={account_id:string;state:'running'|'closed'|'paused'|'busy';progress:number;total:number;
  completed:number;reason:string|null;retry_seconds:number;latest:Batch|null;
  retention:'transient_memory_only';qualified:false;live_entry_authorized:false};
-function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,onRunning}:Props){
+function ScheduledBoard({compact,account,venues,configured,open,occupied,now,renderCard,onRunning}:Props){
  const [status,setStatus]=useState<Schedule|null>(null);
  const [error,setError]=useState('');
  const [changing,setChanging]=useState(false);
@@ -163,6 +163,18 @@ function ScheduledBoard({account,venues,configured,open,occupied,now,renderCard,
   paused?'Paused for today. Resume to restart.':status.reason&&status.retry_seconds>0?status.reason+' Retry in up to '+status.retry_seconds+' seconds.':
   status.progress===3?'Scan complete · next scan starts automatically':
   'Reading '+(status.total?status.total+' instruments':'Kite')+' · '+status.progress+'/3 observations complete');
+ if(compact){
+  const current=snapshot?.rows.filter(r=>r.card&&open&&now>=r.card.quote_ms&&now-r.card.quote_ms<=30000)??[];
+  return <>
+   {(snapshot?.history_error||error)&&<p role="alert">{snapshot?.history_error||error}</p>}
+   {open&&(paused||!configured||!signature)&&<p role="status">{note}</p>}
+   {current.length>0&&<div className="pcr-card-grid">{current.map(r=><div key={key(r)}>{renderCard(r.card!,false)}</div>)}</div>}
+   {ready&&<details className="pcr-feed-controls"><summary>Market scan</summary>
+    <p>{note}</p>
+    <button type="button" disabled={changing} onClick={()=>command.current(paused?'resume':'pause')}>{paused?'Resume scans':'Pause scans'}</button>
+   </details>}
+  </>;
+ }
  return <section className="pcr-market" aria-label="Kite market overview">
   <header><strong>Automatic · Zerodha · {venues.join(' + ')}</strong>
    {ready&&<button type="button" disabled={changing} onClick={()=>command.current(paused?'resume':'pause')}>{paused?'Resume scans':'Pause scans'}</button>}

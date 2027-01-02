@@ -188,12 +188,14 @@ function HistoryDay(props: DayProps) {
           result.isError ? null : <p style={{ fontSize: 12, opacity: 0.7 }}>Loading saved signals…</p>
         ) : (
           <div className="pcr-market-columns">
+            {!data.index.total && !data.stock.total && <p>{symbol ? 'No matching signals.' : 'No signals saved for this date.'}</p>}
             {groups.map((asset) => {
               const group = data[asset];
               const title = asset === 'index' ? 'Indices' : 'Stocks';
               const offset = group.page * data.page_size;
               const uniqueRows = dedupeSignals(group.rows);
               const uniqueCount = uniqueRows.length;
+              if (!uniqueCount && !group.total) return null;
               return (
                 <section
                   key={asset}
