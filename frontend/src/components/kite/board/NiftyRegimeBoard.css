@@ -625,11 +625,27 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   gap: 6px;
 }
 
+.nr-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nr-foot-tags {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-row-levels {
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  width: 100%;
   min-height: 0 !important;
   height: auto !important;
   padding: 0 !important;
@@ -643,6 +659,7 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
   box-shadow: none !important;
 }
 
