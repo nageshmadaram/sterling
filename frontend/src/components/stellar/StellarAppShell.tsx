@@ -18,6 +18,8 @@ import '../../studio/arc/tablet.css';
 import '../../studio/arc/navigation.css';
 import '../../studio/arc/activeControls.css';
 import '../../studio/arc/fields.css';
+import '../../studio/arc/rightDock.css';
+import {StudioRightDock, type RightDockTabId, type StudioRightDockPrefs} from '../../studio/arc/StudioRightDock';
 import {StudioNavigationDialog} from '../../studio/arc/StudioNavigationDialog';
 import {isControlPreset} from '../../styles/controlTheme';
 import {ControlNavigation} from '../../control/ControlNavigation';
@@ -57,6 +59,35 @@ function initialModule(): NavItem {
   const saved=useKiteSettings.getState().defaultSection || 'dashboard';
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
+const DEFAULT_RIGHT_DOCK_WIDTH = 360;
+const MIN_RIGHT_DOCK_WIDTH = 280;
+const MAX_RIGHT_DOCK_WIDTH = 640;
+const clampDockWidth = (v: number) => Math.max(MIN_RIGHT_DOCK_WIDTH, Math.min(MAX_RIGHT_DOCK_WIDTH, Math.round(v)));
+const VALID_RIGHT_TABS: RightDockTabId[] = ['inspector', 'orders', 'positions', 'watchlist', 'overview'];
+function readDockBool(key: string, fallback: boolean): boolean {
+  try { const raw = localStorage.getItem(key); return raw === null ? fallback : raw === '1'; } catch { return fallback; }
+}
+function readDockWidth(): number {
+  try { const n = Number(localStorage.getItem('sterling.arc.rightDockWidth')); return Number.isFinite(n) && n > 0 ? clampDockWidth(n) : DEFAULT_RIGHT_DOCK_WIDTH; } catch { return DEFAULT_RIGHT_DOCK_WIDTH; }
+}
+function readDockPrefs(): StudioRightDockPrefs {
+  try {
+    const raw = JSON.parse(localStorage.getItem('sterling.arc.rightDockPrefs') || 'null');
+    const defaultTab: RightDockTabId = VALID_RIGHT_TABS.includes(raw?.defaultTab) ? raw.defaultTab : 'inspector';
+    return { defaultTab, autoInspect: typeof raw?.autoInspect === 'boolean' ? raw.autoInspect : true };
+  } catch { return { defaultTab: 'inspector', autoInspect: true }; }
+}
+function readDockTabs(defaultTab: RightDockTabId): RightDockTabId[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('sterling.arc.rightDockTabs') || 'null');
+    if (Array.isArray(raw)) {
+      const cleaned = raw.filter((t): t is RightDockTabId => VALID_RIGHT_TABS.includes(t));
+      if (cleaned.length > 0) return Array.from(new Set(cleaned));
+    }
+  } catch {}
+  return [defaultTab];
+}
+
 export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, utilityInfo=false, utilityInfoPage=null, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useWorkbench();
   const studio=useEditionStore(s=>s.pref.edition==='studio');
@@ -79,6 +110,76 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [palette, setPalette] = useState(false);
   const [studioNavigation,setStudioNavigation]=useState(false);
   const [studioStatusOpen,setStudioStatusOpen]=useState(false);
+  const [leftDockOpen,setLeftDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.leftDockOpen',true));
+  const [rightDockOpen,setRightDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.rightDockOpen',true));
+  const [rightDockWidth,setRightDockWidth]=useState<number>(readDockWidth);
+  const [rightDockPrefs,setRightDockPrefs]=useState<StudioRightDockPrefs>(readDockPrefs);
+  const [rightDockTabs,setRightDockTabs]=useState<RightDockTabId[]>(()=>readDockTabs(readDockPrefs().defaultTab));
+  const [rightDockActiveTab,setRightDockActiveTab]=useState<RightDockTabId>(()=>{
+    try{const raw=localStorage.getItem('sterling.arc.rightDockActiveTab') as RightDockTabId|null;if(raw&&VALID_RIGHT_TABS.includes(raw))return raw;}catch{}
+    return readDockPrefs().defaultTab;
+  });
+  const [draggingDock,setDraggingDock]=useState(false);
+  const toggleLeftDock=useCallback(()=>setLeftDockOpen(prev=>{const next=!prev;try{localStorage.setItem('sterling.arc.leftDockOpen',next?'1':'0');}catch{}return next;}),[]);
+  const setRightDockOpenPersist=useCallback((next:boolean)=>{setRightDockOpen(next);try{localStorage.setItem('sterling.arc.rightDockOpen',next?'1':'0');}catch{}},[]);
+  const handleAddRightTab=useCallback((tab:RightDockTabId)=>{
+    setRightDockTabs(prev=>{
+      const next=prev.includes(tab)?prev:[...prev,tab];
+      try{localStorage.setItem('sterling.arc.rightDockTabs',JSON.stringify(next));}catch{}
+      return next;
+    });
+    setRightDockActiveTab(tab);
+    try{localStorage.setItem('sterling.arc.rightDockActiveTab',tab);}catch{}
+    setRightDockOpenPersist(true);
+  },[setRightDockOpenPersist]);
+  const handleSelectRightTab=useCallback((tab:RightDockTabId)=>{
+    setRightDockActiveTab(tab);
+    try{localStorage.setItem('sterling.arc.rightDockActiveTab',tab);}catch{}
+  },[]);
+  const handleCloseRightTab=useCallback((tab:RightDockTabId)=>{
+    setRightDockTabs(prev=>{
+      if(prev.length<=1)return prev;
+      const next=prev.filter(t=>t!==tab);
+      try{localStorage.setItem('sterling.arc.rightDockTabs',JSON.stringify(next));}catch{}
+      setRightDockActiveTab(curr=>{
+        const resolved=curr===tab?next[next.length-1]:curr;
+        try{localStorage.setItem('sterling.arc.rightDockActiveTab',resolved);}catch{}
+        return resolved;
+      });
+      return next;
+    });
+  },[]);
+  const handleUpdateRightPrefs=useCallback((patch:Partial<StudioRightDockPrefs>)=>{
+    setRightDockPrefs(prev=>{
+      const next={...prev,...patch};
+      try{localStorage.setItem('sterling.arc.rightDockPrefs',JSON.stringify(next));}catch{}
+      return next;
+    });
+  },[]);
+  const handleResetRightWidth=useCallback(()=>{
+    setRightDockWidth(DEFAULT_RIGHT_DOCK_WIDTH);
+    try{localStorage.setItem('sterling.arc.rightDockWidth',String(DEFAULT_RIGHT_DOCK_WIDTH));}catch{}
+  },[]);
+  const onSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
+    ev.preventDefault();
+    const startX=ev.clientX;
+    const startWidth=rightDockWidth;
+    setDraggingDock(true);
+    const onMove=(moveEv:PointerEvent)=>{
+      const next=clampDockWidth(startWidth+(startX-moveEv.clientX));
+      setRightDockWidth(next);
+    };
+    const onUp=(upEv:PointerEvent)=>{
+      const next=clampDockWidth(startWidth+(startX-upEv.clientX));
+      setRightDockWidth(next);
+      try{localStorage.setItem('sterling.arc.rightDockWidth',String(next));}catch{}
+      setDraggingDock(false);
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',onUp);
+    };
+    window.addEventListener('pointermove',onMove);
+    window.addEventListener('pointerup',onUp);
+  },[rightDockWidth]);
   const queryClient=useContext(QueryClientContext);
   const expOptions=useExperienceOptions(state=>state.options);
   const openStudioCommands=()=>{if(studio&&!enabled&&current==='kite')window.dispatchEvent(new CustomEvent('kite-open-command-palette'));else setPalette(true);};
@@ -340,11 +441,29 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   };
   const moreDockItem:Navigation={id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setStudioNavigation(true)};
   const previewMobile:Navigation[]=[...dockItems,statusDockItem,moreDockItem];
-  return <div data-studio-preview={studio?'v1':undefined} data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} data-studio-font={studio&&appearance.settings.font!=='preset'?'custom':undefined} className={enabled||studio ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !overlayNavigation} data-light-v2={lightV2 || undefined} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
+  const isArcDockShell=studio&&current==='kite'&&allowed;
+  const arcDockHeaderTools=isArcDockShell&&(
+    <div className="arc-header-dock-controls" role="group" aria-label="Workspace dock controls">
+      <button type="button" className={`arc-dock-toggle-btn${leftDockOpen?' is-active':''}`} aria-label={leftDockOpen?'Hide left navigation dock':'Show left navigation dock'} aria-pressed={leftDockOpen} title={leftDockOpen?'Hide left dock':'Show left dock'} onClick={toggleLeftDock}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      </button>
+      {rightDockOpen?(
+        <button type="button" className="arc-dock-toggle-btn is-active" aria-label="Minimize right auxiliary dock" aria-pressed={true} title="Minimize right dock" onClick={()=>setRightDockOpenPersist(false)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+        </button>
+      ):(
+        <button type="button" className="arc-dock-restore-chip" aria-label="Restore right auxiliary dock" title="Restore right dock" onClick={()=>setRightDockOpenPersist(true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+          <span>Dock</span>
+        </button>
+      )}
+    </div>
+  );
+  return <div data-studio-preview={studio?'v1':undefined} data-edition={studio?'studio':undefined} data-tone={studio?studioTone:undefined} data-left-dock={isArcDockShell?(leftDockOpen?'open':'hidden'):undefined} data-studio-font={studio&&appearance.settings.font!=='preset'?'custom':undefined} className={enabled||studio ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !overlayNavigation} data-light-v2={lightV2 || undefined} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
     {enabled && <a href={lightV2 ? '#sterling-lightv2-stage' : '#sterling-main'} className="st-skip-link">Skip to workspace</a>}
 
     {enabled && overlayNavigation && drawer && createPortal(<div className="st-modal-backdrop st-drawer-backdrop" onClick={event => {if (event.target === event.currentTarget) setDrawer(false);}}><aside ref={drawerRef} id={lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'} className="st-sidebar st-drawer" role="dialog" aria-modal="true" aria-label="SterlingHQ navigation" tabIndex={-1}>{sidebar}</aside></div>, document.body)}
-    {studio && <PreviewHeader brand={<button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<><button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
+    {studio && <PreviewHeader brand={<button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<>{arcDockHeaderTools}<button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
     {!studio && (enabled ? <header className="st-app-header"><div className="st-command-header"><button className={lightV2 ? 'st-icon-button st-lightv2-trigger st-header-nav-trigger' : 'st-icon-button st-header-nav-trigger'} type="button" aria-label={overlayNavigation?(drawer?'Close navigation':'Open navigation'):(preferences.collapsed?'Expand navigation':'Collapse navigation')} aria-controls={overlayNavigation?(lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'):undefined} aria-expanded={overlayNavigation?drawer:!preferences.collapsed} onClick={() => overlayNavigation ? setDrawer(previous=>!previous) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name="nav-breadcrumb" size={22}/></button><div className="st-workspace-identity"><button type="button" className="st-header-brand-text" aria-label="SterlingHQ choose workspace" onClick={()=>{setDrawer(false);onChoose();}}>SterlingHQ</button><span className="workspace-identity-separator" aria-hidden="true"/><button type="button" className="st-workspace-name" aria-label={`Current workspace: ${workspaceIdentity}. Choose workspace`} onClick={()=>{setDrawer(false);onChoose();}}><strong data-testid="workspace-active-name">{workspaceIdentity}</strong></button></div><div className="st-breadcrumb">
         {!(current==='kite'&&activeModule==='pcr')&&<RouteBreadcrumbs items={breadcrumb}/>}
 </div><div className="st-header-actions"><time className="st-header-time" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)} <small>IST</small></time><button type="button" className="st-header-search" aria-label="Open command palette" onClick={() => setPalette(true)}><Glyph name="search" size={16}/><span>Search anything</span><kbd>Ctrl / ⌘ K</kbd></button>{!lightV2 && <button className="st-icon-button st-mode-toggle" type="button" aria-label={`Switch to ${control ? 'SterlingHQ Control' : 'Stellar'} ${dark ? 'Light' : 'Dark'}`} onClick={() => {appearance.update({preset:control ? (dark ? 'sterling-control' : 'sterling-control-dark') : (dark ? 'stellar' : 'stellar-dark'),base:dark ? 'light' : 'dark'}); setTheme(dark ? 'light' : 'dark');}}><Glyph name={dark ? 'sun' : 'moon'} size={18}/></button>}{session && <AccountMenu showEurope={current === 'kite' && canKite && allowed} mediaKind={current === 'radio' || current === 'tv' ? current : undefined}/>}</div></div>
@@ -354,6 +473,36 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     <div className={`studio-layout-owner${studio?' layout':''}`}>
     {studio ? <PreviewNavigation workspace={previewWorkspace} primary={allowed?previewItems.slice(0,6):[]} secondary={!allowed?[]:current==='tv'||current==='radio'?[{id:'sources',label:'Sources',icon:<Glyph name="layers" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent(`sterling-${current}-command`,{detail:{action:'sources'}}))},{id:'appearance',label:'Appearance',icon:<Glyph name="settings" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}}))}]:previewItems.slice(6)}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
     <div data-studio-preserve ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled||studio ? "st-stage" : "workspace-content-owner"}>{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
+    {isArcDockShell && rightDockOpen && (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize right dock"
+        aria-valuemin={MIN_RIGHT_DOCK_WIDTH}
+        aria-valuemax={MAX_RIGHT_DOCK_WIDTH}
+        aria-valuenow={rightDockWidth}
+        className={`arc-dock-splitter${draggingDock ? ' is-dragging' : ''}`}
+        onPointerDown={onSplitterPointerDown}
+      />
+    )}
+    {isArcDockShell && (
+      <StudioRightDock
+        open={rightDockOpen}
+        width={rightDockWidth}
+        tabs={rightDockTabs}
+        activeTab={rightDockActiveTab}
+        prefs={rightDockPrefs}
+        onSelectTab={handleSelectRightTab}
+        onAddTab={handleAddRightTab}
+        onCloseTab={handleCloseRightTab}
+        onMinimize={()=>setRightDockOpenPersist(false)}
+        onResetWidth={handleResetRightWidth}
+        onUpdatePrefs={handleUpdateRightPrefs}
+        onNavigateModule={(mod)=>goModule(mod as NavItem)}
+        onToggleLeftDock={toggleLeftDock}
+        leftDockOpen={leftDockOpen}
+      />
+    )}
     </div>
     {studio&&allowed&&(current==='kite'||current==='tv'||current==='radio')&&<PreviewDock items={current==='kite'?previewMobile:[...previewItems.slice(0,4),{id:'more',label:'More',icon:<Glyph name="menu" size={20}/>,active:false,onOpen:()=>setPalette(true)}]} statusOpen={current==='kite'&&studioStatusOpen} statusTray={current==='kite'?<StudioStatus open={studioStatusOpen} onOpenChange={setStudioStatusOpen}/>:undefined} pnlSlot={current==='kite'&&expOptions.mobilePnlVisible&&queryClient?<KiteFooterPnl compact onOpenPositions={()=>goModule('positions')}/>:undefined}/>}
     {/* One persistent footer for standalone protected pages and Stellar KITE.

@@ -8,6 +8,7 @@ import { openSettingsSection } from '../config/registry';
 import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
 import { istDay } from './TodaySignalPriority';
 import { SectorRsAnalysisDesk } from './SectorRsAnalysisDesk';
+import { dispatchInspectSignal, isStudioRightDockActive } from '../../../studio/arc/StudioRightDock';
 export { SectorRsSettingsPanel } from './SectorRsSettingsPanel';
 import type {
   SectorRsCandidate,
@@ -643,8 +644,64 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
     return null;
   }, [expandedSignalId, filteredGroups]);
 
+  const hasGlobalRightDock = isStudioRightDockActive();
+  useEffect(() => {
+    if (!hasGlobalRightDock || !selectedEntry) return;
+    const { row, summary } = selectedEntry;
+    const st = statusMeta(row.status);
+    const canTicket = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
+    const isClosed = row.status === 'STOP_HIT' || row.status === 'TARGET_HIT';
+    const closedExitPrice = row.exit_price ?? row.current_price;
+    const anchor = summary?.anchor;
+    dispatchInspectSignal({
+      id: row.id,
+      source: 'sector-rs',
+      title: row.symbol,
+      subtitle: `${row.symbol_key} · ${row.sector_label}`,
+      sideLabel: row.side === 'BUY' ? 'LONG' : 'SHORT',
+      sideTone: row.side === 'BUY' ? 'buy' : 'sell',
+      statusLabel: isClosed ? `${st.label} ${fmtPrice(closedExitPrice)}` : st.label,
+      statusTone: row.status === 'TARGET_HIT' ? 'target' : row.status === 'STOP_HIT' ? 'stop' : row.status === 'ACTIVE' ? 'active' : 'neutral',
+      priceLabel: isClosed ? 'Exit Price' : 'LTP / Signal',
+      priceValue: fmtPrice(isClosed ? closedExitPrice : row.current_price),
+      deltaText: `${row.points_diff >= 0 ? '+' : ''}${row.points_diff.toFixed(2)} (${row.points_pct >= 0 ? '+' : ''}${row.points_pct.toFixed(2)}%)`,
+      deltaTone: row.points_diff > 0 ? 'pos' : row.points_diff < 0 ? 'neg' : 'neutral',
+      metrics: [
+        { label: 'Entry', value: fmtPrice(row.entry_price) },
+        { label: 'Stop Loss', value: fmtPrice(row.stop_loss) },
+        { label: 'Target 1', value: fmtPrice(row.target) },
+        { label: 'Target 2', value: fmtPrice(row.target_2) },
+        { label: 'Eff. R:R', value: row.effective_rr != null ? row.effective_rr.toFixed(2) : '—' },
+        { label: 'Rank', value: row.consolidated_rank != null ? `#${row.consolidated_rank}` : '—' },
+        { label: 'Sector RS', value: row.rs_vs_nifty != null ? `${row.rs_vs_nifty >= 0 ? '+' : ''}${row.rs_vs_nifty.toFixed(2)}%` : '—' },
+        { label: 'Time', value: compactTime(row.signal_time) },
+        { label: 'Session', value: row.session_date },
+        { label: 'Anchor', value: anchor?.regime ? String(anchor.regime) : '—' },
+      ],
+      reason: row.reason || undefined,
+      canOrder: canTicket,
+      orderSymbol: row.symbol,
+      orderLabel: row.side === 'BUY' ? 'Manual Buy' : 'Manual Sell',
+      chartSymbol: row.symbol_key,
+      onOpenChart: onOpenChart ? () => onOpenChart(row.symbol_key) : undefined,
+      onOrder: canTicket
+        ? () => openManualTicket({
+            symbol: row.symbol,
+            exchange: row.exchange || 'NSE',
+            direction: row.side === 'BUY' ? 'LONG' : 'SHORT',
+            lastPrice: row.current_price,
+            entry: row.entry_price,
+            stopLoss: row.stop_loss,
+            target: row.target,
+          })
+        : undefined,
+    });
+  }, [hasGlobalRightDock, selectedEntry, onOpenChart]);
+
+  const showLocalInspector = isDesktopSplit && !hasGlobalRightDock && viewMode === 'signals';
+
   return (
-    <section className={`sector-rs-board ${isDesktopSplit && viewMode === 'signals' ? 'sector-rs-board--split' : ''}`} aria-label="Sector RS signals">
+    <section className={`sector-rs-board ${showLocalInspector ? 'sector-rs-board--split' : ''}`} aria-label="Sector RS signals">
       <div className="srs-desk-main">
       <div className="srs-bar-wrap" ref={popoverRef}>
         <header className="srs-toolbar">
@@ -1397,7 +1454,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
       )}
       </div>
 
-      {isDesktopSplit && viewMode === 'signals' && (
+      {showLocalInspector && (
         <aside className="srs-desk-inspector" aria-label="Signal inspector">
           {selectedEntry ? (() => {
             const { row, summary } = selectedEntry;
