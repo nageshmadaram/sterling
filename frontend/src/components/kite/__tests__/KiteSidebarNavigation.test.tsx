@@ -29,7 +29,9 @@ it('retains authorized hidden shortcuts in the existing left navigation',()=>{
   expect(pages.slice(0,3)).toEqual(['Help','Release notes','To-do']);
   expect(pages.indexOf('Positions')).toBeLessThan(pages.indexOf('PCR'));
   expect(pages.indexOf('PCR')).toBeLessThan(pages.indexOf('Orders'));
-  expect(pages).toContain('Astrology');
+  expect(pages).not.toContain('Astrology');
+  expect(pages).not.toContain('Backtest');
+  expect(pages).not.toContain('Data');
   expect(pages).toContain('Holdings');
   expect(pages).toContain('Settings');
   expect(screen.getByText('Your shortcuts')).toBeInTheDocument();

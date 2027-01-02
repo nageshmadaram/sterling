@@ -5,6 +5,7 @@ import {Glyph} from '../../art/glyphs/Glyph';
 import {applicationSidebarAction} from '../../hooks/useApplicationSidebarHost';
 import {NavigationIcon} from './NavigationIcon';
 import {toggleKiteStatusCard} from '../../store/useKiteStatusCardStore';
+import {useArchivedTools} from '../../hooks/useArchivedTools';
 import type {NavItem} from './KiteLayout';
 
 const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
@@ -40,9 +41,11 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   onOpenLayout: () => void;
 }) {
   const options = useExperienceOptions(state => state.options);
+  const {isToolVisible} = useArchivedTools();
   // A left navigation drawer is the recovery path for user-hidden shortcuts.
-  // Do not reapply navHidden here; module gates and the parent route owner still apply.
-  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]});
+  // Do not reapply navHidden here; archived tool opt-in and the parent route owner still apply.
+  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]})
+    .filter(page => isToolVisible(page.id));
   // A saved custom order is explicit user intent, including across workflow groups.
   const pinned=options.pinnedNavigation
     .map(id=>pages.find(page=>page.id===id)).filter((page):page is (typeof pages)[number]=>page!==undefined);

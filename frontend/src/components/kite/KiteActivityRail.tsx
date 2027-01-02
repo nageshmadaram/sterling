@@ -4,6 +4,7 @@ import React, {useState} from 'react';
 import { k } from '../../styles/kiteUI';
 import { NavItem } from './KiteLayout';
 import { toggleKiteStatusCard } from '../../store/useKiteStatusCardStore';
+import { useArchivedTools } from '../../hooks/useArchivedTools';
 
 interface KiteActivityRailProps {
   activeNav: NavItem;
@@ -21,6 +22,7 @@ export function KiteActivityRail({
   onOpenCustomizeLayout,
 }: KiteActivityRailProps) {
   const navOptions=useExperienceOptions(s=>s.options);
+  const {isToolVisible}=useArchivedTools();
   const [expanded,setExpanded]=useState(()=>{try{return localStorage.getItem('sterling:kite:rail-expanded')==='true';}catch{return false;}});
   const railExpanded=expanded;
   const toggle=()=>setExpanded(previous=>{const next=!previous;try{localStorage.setItem('sterling:kite:rail-expanded',String(next));}catch{}return next;});
@@ -71,7 +73,7 @@ export function KiteActivityRail({
       </div>
       {/* Main Activity Rail Navigation Items */}
       <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:railExpanded ?'stretch':'center', padding:railExpanded ?'0 8px':0 }}>
-        {orderedNavigation(RAIL_ITEMS,navOptions).map((item) => {
+        {orderedNavigation(RAIL_ITEMS,navOptions).filter(item=>isToolVisible(item.id)).map((item) => {
           const active = activeNav === item.id;
           return (
             <button

@@ -10,6 +10,40 @@ CATALOG = {
     "navigator": ("Value-Flow Navigator", "Advisory value/flow scanner; enabling does not authorize standalone live orders."),
 }
 
+TOOL_CATALOG = {
+    "astro": ("Astrology", "Financial astrology, planetary cycles and timing research."),
+    "backtest": ("Backtest", "Historical candle and strategy backtest engine."),
+    "data": ("Data", "Market data lake, historical ticks and storage."),
+}
+
+def _tool_key(uid: str, tool: str) -> str:
+    if tool not in TOOL_CATALOG or not str(uid).strip():
+        raise ValueError("Unknown archived tool or missing user")
+    return f"archived_tool_enabled:{uid}:{tool}"
+
+def tool_enabled(uid: str, tool: str) -> bool:
+    try:
+        return db.get_config_strict(_tool_key(uid, tool)) == "true"
+    except Exception:
+        return False
+
+def list_tools_for(uid: str) -> list[dict]:
+    return [
+        {
+            "id": tid,
+            "name": name,
+            "description": description,
+            "enabled": db.get_config_strict(_tool_key(uid, tid)) == "true",
+        }
+        for tid, (name, description) in TOOL_CATALOG.items()
+    ]
+
+def set_tool_enabled(uid: str, tool: str, value: bool) -> list[dict]:
+    if type(value) is not bool:
+        raise ValueError("enabled must be a boolean")
+    db.set_config_strict(_tool_key(uid, tool), "true" if value else "false")
+    return list_tools_for(uid)
+
 def _key(uid: str, strategy: str) -> str:
     if strategy not in CATALOG or not str(uid).strip():
         raise ValueError("Unknown archived strategy or missing user")

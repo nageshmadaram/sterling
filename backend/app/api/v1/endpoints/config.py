@@ -423,6 +423,27 @@ async def archived_strategies(user: UserContext = Depends(get_current_user)) -> 
     except ControlPlaneUnavailableError as exc:
         raise HTTPException(503, "Strategy settings storage unavailable") from exc
 
+@router.get("/archived-tools")
+async def archived_tools(user: UserContext = Depends(get_current_user)) -> dict:
+    from app.services.archived_strategies import list_tools_for
+    from app.services.db import ControlPlaneUnavailableError
+    try:
+        return {"tools": list_tools_for(_intraday_uid(user))}
+    except ControlPlaneUnavailableError as exc:
+        raise HTTPException(503, "Tool settings storage unavailable") from exc
+
+@router.put("/archived-tools/{tool}")
+async def update_archived_tool(tool: str, body: ArchivedStrategyUpdate,
+                               user: UserContext = Depends(get_current_user)) -> dict:
+    from app.services.archived_strategies import set_tool_enabled
+    from app.services.db import ControlPlaneUnavailableError
+    try:
+        return {"tools": set_tool_enabled(_intraday_uid(user), tool, body.enabled)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ControlPlaneUnavailableError as exc:
+        raise HTTPException(503, "Tool settings storage unavailable") from exc
+
 @router.put("/archived-strategies/{strategy}")
 async def update_archived_strategy(strategy: str, body: ArchivedStrategyUpdate,
                                    user: UserContext = Depends(get_current_user)) -> dict:
