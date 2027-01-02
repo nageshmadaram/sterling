@@ -681,8 +681,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         aria-valuemin={MIN_RIGHT_DOCK_WIDTH}
         aria-valuemax={MAX_RIGHT_DOCK_WIDTH}
         aria-valuenow={rightDockWidth}
+        title="Drag to resize · Double-click to reset"
         className={`arc-dock-splitter${draggingDock ? ' is-dragging' : ''}`}
         onPointerDown={onSplitterPointerDown}
+        onDoubleClick={handleResetRightWidth}
       />
     )}
     {isArcDockShell && (
