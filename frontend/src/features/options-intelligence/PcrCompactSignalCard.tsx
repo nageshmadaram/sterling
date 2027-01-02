@@ -14,7 +14,7 @@ export function PcrCompactSignalCard({underlying,expiry,strike,side,horizon,time
  const isHistorical=/historical|archived|expired/i.test(status);
  const roleMeta=PRICE_ROLE_META[isHistorical?'REF':'LTP'];
  return <details name="pcr-signal-cards" className={'pcr-signal-card '+className}>
-  <summary>
+  <summary data-pull-surface="true">
    <div className="pcr-intel-head pcr-intel-contract-head"><strong title={expiry}>{underlying} {month} {strike==null?'—':strike.toLocaleString('en-IN',{maximumFractionDigits:2,useGrouping:false})} <span data-tone={side==='call'?'up':side==='put'?'down':'neutral'}>{side==='call'?'CE':side==='put'?'PE':side==='dual'?'CE + PE':''}</span></strong>
     <span className="pcr-card-time">{horizon} · {validTime?<time dateTime={new Date(timestamp!).toISOString()}>{new Date(timestamp!).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time>:'Time unavailable'}</span></div>
    <div className="pcr-intel-head"><div className="pcr-intel-value"><span className={'pcr-price-role '+(isHistorical?'pcr-price-role--muted':'pcr-price-role--live')} title={roleMeta.hint}>{roleMeta.label}</span><span className="pcr-intel-quote">{pcrPrice(premium)}</span><span data-tone={movement?.tone??'neutral'} title="Observed premium minus entry reference">{movement?.text??'—'}</span>{premiumLabel&&<small className="pcr-card-price-origin">{premiumLabel}</small>}</div>

@@ -102,7 +102,7 @@ export function PriceRulesBoard() {
                       padding: '10px 12px',
                     }}
                   >
-                    <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <summary data-pull-surface="true" style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
                         <strong style={{ fontSize: 13.5, letterSpacing: '-0.015em' }}>{formatInstrument(r.symbol)}</strong>
                         <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: isActive ? '#0369a1' : 'var(--k-dim, #64748b)' }}>

@@ -209,7 +209,7 @@ export function GtiApproxBoard() {
                       padding: '10px 12px',
                     }}
                   >
-                    <summary style={{ listStyle: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <summary data-pull-surface="true" style={{ listStyle: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
                         <strong style={{ fontSize: 13.5, letterSpacing: '-0.015em' }}>NIFTY · {x.side}</strong>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>

@@ -16,3 +16,7 @@ it('leaves horizontal swipes and interactive controls alone',()=>{
 it('retains an intentional section refresh at the top',async()=>{
  render(<Surface/>);const pane=screen.getByTestId('pane');touch(pane,'touchstart',0,0);expect(touch(pane,'touchmove',0,180).defaultPrevented).toBe(true);await act(async()=>fireEvent.touchEnd(pane));expect(refresh).toHaveBeenCalledOnce();
 });
+it('allows pulling from passive signal row buttons marked data-pull-surface',async()=>{
+ function CardSurface(){const pane=useRef<HTMLDivElement>(null);return <div ref={pane} data-testid="pane"><PullToRefresh target={pane}/><button type="button" data-pull-surface="true"><span>Signal row</span></button></div>;}
+ render(<CardSurface/>);const span=screen.getByText('Signal row');touch(span,'touchstart',0,0);expect(touch(span,'touchmove',0,180).defaultPrevented).toBe(true);await act(async()=>fireEvent.touchEnd(span));expect(refresh).toHaveBeenCalledOnce();
+});
