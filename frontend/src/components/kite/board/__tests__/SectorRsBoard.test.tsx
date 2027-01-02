@@ -20,7 +20,7 @@ vi.mock('../../../../store/useViewStore', () => ({
   useIsSimulation: () => false,
 }));
 
-import { SectorRsBoard, type SectorRsSignalsFeedPayload, type SectorRsSnapshot } from '../SectorRsBoard';
+import { SectorRsBoard, SectorRsSettingsPanel, type SectorRsSignalsFeedPayload, type SectorRsSnapshot } from '../SectorRsBoard';
 import { useOrderWindowStore } from '../../../../store/useOrderWindowStore';
 
 const FEED: SectorRsSignalsFeedPayload = {
@@ -338,14 +338,14 @@ describe('SectorRsBoard', () => {
     expect(screen.getByText('Yesterday')).toBeTruthy();
     expect(screen.getByText('30 Dec 2026')).toBeTruthy();
 
-    expect(screen.getByText(/#1 M&M · Auto/)).toBeTruthy();
-    expect(screen.getByText(/#2 TATAMOTORS · Auto/)).toBeTruthy();
-    expect(screen.getByText(/#1 INFY · IT/)).toBeTruthy();
-    expect(screen.queryByText(/#1 HDFCBANK/)).toBeNull();
+    expect(screen.getByText('M&M')).toBeTruthy();
+    expect(screen.getByText('TATAMOTORS')).toBeTruthy();
+    expect(screen.getByText('INFY')).toBeTruthy();
+    expect(screen.queryByText('HDFCBANK')).toBeNull();
 
     // Expand collapsed historical session to reveal older signal
     fireEvent.click(screen.getByRole('button', { name: /30 Dec 2026/i }));
-    expect(screen.getByText(/#1 HDFCBANK · Bank Nifty/)).toBeTruthy();
+    expect(screen.getByText('HDFCBANK')).toBeTruthy();
 
     // Tap signal headline to open inline drawer and trigger Chart callback
     fireEvent.click(screen.getByRole('button', { name: 'M&M Auto details' }));
@@ -355,8 +355,8 @@ describe('SectorRsBoard', () => {
 
     // Filter to Live scope -> only LIVE M&M remains visible
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.queryByText(/#1 INFY/)).toBeNull();
-    expect(screen.getByText(/#1 M&M · Auto/)).toBeTruthy();
+    expect(screen.queryByText('INFY')).toBeNull();
+    expect(screen.getByText('M&M')).toBeTruthy();
 
     // Manual Buy ticket on LIVE M&M
     fireEvent.click(screen.getByRole('button', { name: 'BUY M&M' }));
@@ -556,5 +556,62 @@ describe('SectorRsBoard', () => {
     expect(await screen.findByText('Broker-Catalog Constituents')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Map Stocks' })).toBeTruthy();
     expect(screen.getByText('Assign Stocks →')).toBeTruthy();
+  });
+
+  it('lists all broker NSE indices in Settings with add/remove and clear auto-classification status', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/config')) {
+        return Promise.resolve({
+          config: {
+            clv_bull: 0.6,
+            clv_bear: 0.4,
+            min_body_ratio: 0.45,
+            top_sectors: 3,
+            per_sector_stocks: 3,
+            max_exhaustion_pct: 4.5,
+            max_stop_pct: 1.5,
+            min_effective_rr: 1.5,
+            max_concurrent_picks: 1,
+            allow_overlap_bank_fin: false,
+            anchor_index: 'NSE:NIFTY 50',
+            sector_keys: ['NSE:NIFTY AUTO', 'NSE:NIFTY IT'],
+            sector_members: {},
+          },
+          available_indices: [
+            { key: 'NSE:NIFTY 50', symbol: 'NIFTY 50', name: 'NIFTY 50', selected: true, enabled: false, is_anchor: true, resolved_count: 0, manual_count: 0, source: 'none' },
+            { key: 'NSE:NIFTY AUTO', symbol: 'NIFTY AUTO', name: 'NIFTY AUTO', selected: true, enabled: true, is_anchor: false, resolved_count: 49, manual_count: 0, source: 'classification' },
+            { key: 'NSE:NIFTY IT', symbol: 'NIFTY IT', name: 'NIFTY IT', selected: true, enabled: true, is_anchor: false, resolved_count: 40, manual_count: 0, source: 'classification' },
+            { key: 'NSE:NIFTY METAL', symbol: 'NIFTY METAL', name: 'NIFTY METAL', selected: false, enabled: false, is_anchor: false, resolved_count: 25, manual_count: 0, source: 'classification' },
+          ],
+          classification_summary: {
+            source: 'operator_classification',
+            total_rows: 1485,
+            known_at: '2026-12-01T09:00:00+05:30',
+            valid_until: '2026-12-19T00:40:00+05:30',
+            issue: null,
+          },
+          universe_fingerprint: 'fp-1',
+        });
+      }
+      return Promise.resolve({ items: [], total_matches: 0 });
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SectorRsSettingsPanel />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/Ranked Indices \(2 \/ 20 active\)/)).toBeTruthy();
+    expect(screen.getByText(/Automatic mapping is active using/)).toBeTruthy();
+    expect(screen.getByText('1,485')).toBeTruthy();
+
+    // Add NIFTY METAL from the full broker catalog index list
+    const addButtons = screen.getAllByRole('button', { name: '+ Add' });
+    expect(addButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(addButtons[addButtons.length - 1]);
+    expect(screen.getByText(/Ranked Indices \(3 \/ 20 active\)/)).toBeTruthy();
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
   });
 });

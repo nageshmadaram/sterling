@@ -151,7 +151,7 @@ def _validate_account_config(raw: Mapping[str, Any]) -> dict[str, Any]:
         "clv_bull": clv_bull,
         "clv_bear": clv_bear,
         "min_body_ratio": _f("min_body_ratio", 0.15, 0.90),
-        "top_sectors": _i("top_sectors", 1, 6),
+        "top_sectors": _i("top_sectors", 1, 10),
         "per_sector_stocks": _i("per_sector_stocks", 1, 8),
         "max_exhaustion_pct": _f("max_exhaustion_pct", 1.0, 15.0),
         "max_stop_pct": _f("max_stop_pct", 0.3, 5.0),
