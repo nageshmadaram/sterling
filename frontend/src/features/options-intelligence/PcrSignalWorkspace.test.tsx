@@ -117,3 +117,17 @@ it('keeps the event warning visible on compact current and saved BTST cards',()=
  expect(screen.getByText(/Saved research/)).toBeTruthy();
  expect(screen.getByText('Overnight events unverified')).toBeTruthy();
 });
+
+import {PcrDecisionRow} from './PcrSignalRow';
+it.each([['continuation','Intraday'],['directional','Expiry'],['dual','Dual · Combined']])('shows clear live and saved levels for %s',(mode,label)=>{
+ const c:Card={...card,mode,side:mode==='dual'?'dual':'call'};
+ const {rerender,container}=render(<PcrDecisionRow card={c} current/>);
+ expect(container.textContent).toContain('Current research · '+label);
+ expect(container.textContent).toContain(mode==='dual'?'CE + PE':'1400 CE');
+ expect(container.textContent).toContain('Entry ₹24.50');
+ expect(container.textContent).toContain('SL ₹22.50');
+ expect(container.textContent).toContain('Target ₹26.50');
+ rerender(<PcrDecisionRow card={c}/>);
+ expect(container.textContent).toContain('Saved research');
+ expect(container.textContent).not.toContain('Current research');
+});

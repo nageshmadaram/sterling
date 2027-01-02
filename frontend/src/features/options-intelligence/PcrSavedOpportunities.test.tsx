@@ -187,3 +187,26 @@ it('shows private scalp decisions without a saved quote or simulated fill',async
  render(<PcrSavedOpportunities account="a" strategy="Scalp" autoLoad/>);
  expect((await screen.findAllByText(/AXISBANK/)).length).toBeGreaterThan(0);
 });
+
+it('shows compact saved intraday entries without archive diagnostics',async()=>{
+ get.mockResolvedValueOnce({...index,...historyMeta,rows:[{...row,history_ms:t,history_time_basis:'signal_observation'}],
+  history_days:15,from_ms:t+1-15*86400000,until_ms:t+1,strategy:'Intraday',matching_count:1,next_cursor:null});
+ render(<PcrSavedOpportunities account="a" strategy="Intraday" historyDays={15} autoLoad compact/>);
+ expect(await screen.findByText('FIXTURECE')).toBeTruthy();
+ expect(screen.queryByText(/Outcome coverage|Saved research provenance|Include WAIT/)).toBeNull();
+ expect(screen.getByText('Older signals')).toBeTruthy();
+});
+
+it('keeps the Scalp cap distinct from an actual entry in compact history',async()=>{
+ const signal={...row,strategy:'Scalp',subtype:'transient_decision',underlying:'AXISBANK',instrument_class:'stock',
+  history_ms:t,history_time_basis:'signal_observation',
+  request:{account_id:'a',symbol:'AXISBANK100CE',strike:100,side:'call'},
+  result:{version:'pcr-transient-decision-v1',evaluated_ms:t,entry_cap:11,quantity:100,
+   qualified:false,live_entry_authorized:false,actual_net_pnl:null,performance_verified:false}};
+ get.mockResolvedValueOnce({...index,...historyMeta,rows:[signal],history_days:15,from_ms:t+1-15*86400000,
+  until_ms:t+1,strategy:'Scalp',matching_count:1,next_cursor:null});
+ const {container}=render(<PcrSavedOpportunities account="a" strategy="Scalp" historyDays={15} autoLoad compact/>);
+ await screen.findByText('AXISBANK100CE');
+ expect(container.textContent).toContain('Max ₹11.00');
+ expect(container.textContent).not.toContain('Entry ₹');
+});

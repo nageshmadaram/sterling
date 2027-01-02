@@ -1,8 +1,8 @@
+import {PcrDecisionRow} from './PcrSignalRow';
 import {BtstSignal} from './BtstSignal';
 import {PcrBoardHistory} from './PcrBoardHistory';
 import {PcrMarketBoard} from './PcrMarketBoard';
 import {KiteResearchMonitor} from './KiteResearchMonitor';
-import {useEditionStore} from '../../studio/editionStore';
 import {useEffect,useState,useRef} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
@@ -52,7 +52,6 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
  </PcrCompactSignalCard>;
 }
 export function PcrSignalWorkspace({account}:{account:string}){
- const studio=useEditionStore(s=>s.pref.edition==='studio');
  const [horizon,setHorizon]=useState<Horizon>('All'),[history,setHistory]=useState(false),[clock,setClock]=useState(Date.now);
  const [batch,setBatch]=useState(false),[manual,setManual]=useState(false);
  const [archiveRevision,setArchiveRevision]=useState(0);
@@ -110,22 +109,32 @@ export function PcrSignalWorkspace({account}:{account:string}){
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No automatic plan configured for this view.';
- const otherHistory=<PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} autoLoad historyDays={15} refreshRevision={archiveRevision}/>;
+ const otherHistory=<PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} compact autoLoad historyDays={15} refreshRevision={archiveRevision}/>;
  const daily=status.data?.board_history===true&&(horizon==='All'||horizon==='Intraday');
  const historyPane=daily?<PcrBoardHistory key={account} account={account} now={clock} open={sessionReady}/>:null;
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">
   <h2 className="pcr-screen-reader">PCR Signals</h2>
   <div className="pcr-feed-toolbar"><nav aria-label="PCR signal horizons">{horizons.map(h=><button type="button" key={h} aria-pressed={horizon===h} onClick={()=>{if(h!==horizon){setManual(false);setHorizon(h);}}}>{h}</button>)}</nav>
   </div>
-  {historyPane}
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
-    <PcrMarketBoard key={JSON.stringify([account,venues])} account={account} venues={venues}
+    <PcrMarketBoard compact key={JSON.stringify([account,venues])} account={account} venues={venues}
       automatic={status.data.board_auto===true} configured={status.data.board_configured===true}
       open={venues.length>0&&venues.every(v=>status.data?.board_open?.includes(v))}
       occupied={busy||(job?.state==='running'&&!status.data?.active_mode)||manual} now={clock} onRunning={setBatch}
-      renderCard={(card,expired)=><SignalCard card={card} now={clock} historical={expired}/>}/>}
+      renderCard={(card,expired)=><PcrDecisionRow card={card} current={!expired}/>}/>}
 
-  {horizon!=='BTST'&&<div className="pcr-feed-status">{!background&&!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
+  {status.data?.market==='closed'&&<span className="pcr-screen-reader">Market closed. No fresh signals.</span>}
+  {background&&!sessionReady&&status.data?.market!=='closed'&&<p role="status">{message}</p>}
+  {background&&sessionReady&&!['window','pending','candidate','wait','queued','scanning'].includes(modeState??'pending')&&<p role="status">{modeText[modeState??'pending']}</p>}
+  {!background&&status.data&&!status.isError&&horizon==='Scalp' &&!status.data.scalp_configured&&<p>Scalp capture unavailable.</p>}
+  {!background&&status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>{horizon} scan unavailable.</p>}
+  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
+  {horizon==='Scalp'&&(!background||status.data?.scalp_configured)&&<PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>}
+  {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><PcrDecisionRow key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} current/>)}</div>}
+  {historyPane}
+  {otherHistory}
+  {horizon==='Scalp'&&(!background||status.data?.scalp_configured)&&<details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details>}
+  {horizon!=='BTST'&&(sessionReady||job?.state==='running'||status.isError)&&<div className="pcr-feed-status">{!background&&status.data?.market!=='closed'&&!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>
     <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned{(job?.planned_sweeps??1)>1?' · '+(job?.completed_sweeps??0)+'/'+job?.planned_sweeps+' sweeps · '+(job?.completed_evaluations??0)+' evaluations':''}{job?.history_retention_enabled===true?' · '+(job.saved_history_count??0)+' saved to history':''}</p>
@@ -133,22 +142,12 @@ export function PcrSignalWorkspace({account}:{account:string}){
    </details>
   </div>}
   {horizon==='BTST'&&job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
-  {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
+  {sessionReady&&status.data&&(horizon==='All'||horizon==='Intraday')&&
     <details className="pcr-feed-controls" key={horizon} open={manual} onToggle={e=>{if(batch&&status.data?.board_auto){e.currentTarget.open=false;return;}setManual(e.currentTarget.open);}}>
      <summary>{batch&&status.data?.board_auto?'Pause automatic scans for single-symbol research':'Single-symbol research'}</summary>
      {manual&&<KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={batch||job?.state==='running'||busy}/>}
     </details>}
-  {background&&!sessionReady&&status.data?.market!=='closed'&&<p role="status">{message}</p>}
-  {background&&sessionReady&&(horizon!=='BTST'||!['window','pending','candidate','wait','queued'].includes(modeState??'pending'))&&<p role="status">{modeText[modeState??'pending']}</p>}
-  {!background&&status.data&&!status.isError&&horizon==='Scalp' &&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
-  {!background&&status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>No approved {horizon} scan for this account. Only saved results can appear.</p>}
-  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
-  {horizon==='Scalp'&&(!background||status.data?.scalp_configured)&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
-   <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
-  {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
-  {horizon!=='BTST'&&!background&&!daily&&status.data&&!status.isError&&horizon!=='Scalp'&&(studio?<details className="pcr-history-note"><summary>Saved history</summary><p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p></details>:<p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p>)}
-  {daily&&horizon!=='All'?<details><summary>Other saved research</summary>{otherHistory}</details>:otherHistory}
-  {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
+  {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><PcrDecisionRow key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c}/>)}
 </>}</details>}
   {reference&&reference.members===50&&reference.clearance===false&&
     <details className="pcr-feed-controls"><summary>Event calendar</summary>
