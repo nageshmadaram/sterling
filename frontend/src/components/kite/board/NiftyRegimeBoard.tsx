@@ -312,7 +312,12 @@ function groupByDate(rows: SignalRow[]): DayGroup[] {
     .map(([date, groupRows]) => ({
       date,
       rows: groupRows,
-      netPoints: Number(groupRows.reduce((s, r) => s + r.points_diff, 0).toFixed(2)),
+      netPoints: Number(
+        groupRows
+          .filter((r) => !r.carried_to_date)
+          .reduce((s, r) => s + r.points_diff, 0)
+          .toFixed(2),
+      ),
     }));
 }
 

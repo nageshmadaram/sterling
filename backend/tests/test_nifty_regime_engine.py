@@ -725,3 +725,45 @@ def test_describe_error_and_include_archive_false():
     assert empty_live["scan_state"] == "disconnected"
     assert empty_live["source_note"] == "Connect Kite to load live option signals."
 
+
+def test_signal_store_purges_stale_rules_version(tmp_path, monkeypatch):
+    from app.engines.nifty_regime import signal_store
+    from app.engines.nifty_regime.risk_controls import RULES_VERSION
+
+    monkeypatch.setenv("STERLING_STATE_ROOT", str(tmp_path))
+    scope = signal_store.scope_key("u-ver", "a-ver")
+    old_row = {
+        "id": "kite-BAJFINANCE-2027-01-01-1300-BAJFINANCE27JAN1100CE",
+        "session_date": "2027-01-01",
+        "symbol": "BAJFINANCE27JAN1100CE",
+        "status": "EOD_EXIT",
+        "entry_price": 31.0,
+        "stop_loss": 24.8,
+    }
+    signal_store.upsert_signals(scope, [old_row], today_iso="2027-01-02", rules_version="v1-legacy")
+
+    # Enforcing current RULES_VERSION never serves stale v1 ghost rows.
+    rows, meta = signal_store.load_signals(scope, reference_date="2027-01-02", expected_rules_version=RULES_VERSION)
+    assert rows == []
+    assert meta is not None and meta["rules_version"] == "v1-legacy"
+    assert signal_store.load_settled_origin_ids(scope, expected_rules_version=RULES_VERSION) == set()
+    assert signal_store.load_open_origins(scope, "2027-01-02", expected_rules_version=RULES_VERSION) == []
+
+    # Upserting under RULES_VERSION atomically removes the old-rule row.
+    new_row = {
+        "id": "kite-BAJFINANCE-2027-01-01-1315-BAJFINANCE27JAN1100CE",
+        "session_date": "2027-01-01",
+        "symbol": "BAJFINANCE27JAN1100CE",
+        "status": "EOD_EXIT",
+        "entry_price": 31.75,
+        "stop_loss": 23.81,
+        "rules_version": RULES_VERSION,
+    }
+    signal_store.upsert_signals(scope, [new_row], today_iso="2027-01-02", rules_version=RULES_VERSION)
+    after_rows, after_meta = signal_store.load_signals(
+        scope, reference_date="2027-01-02", expected_rules_version=RULES_VERSION
+    )
+    assert [r["id"] for r in after_rows] == [new_row["id"]]
+    assert after_meta is not None and after_meta["rules_version"] == RULES_VERSION
+
+
