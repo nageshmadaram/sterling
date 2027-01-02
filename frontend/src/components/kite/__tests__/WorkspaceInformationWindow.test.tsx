@@ -39,6 +39,9 @@ it('does not occupy a permanent status row; opens one shared read-only window',(
   expect(within(dialog).getByText(/Unavailable: Snapback/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('tab',{name:'Strategies'}));
   expect(within(dialog).getByRole('group',{name:'Strategies'})).toBeInTheDocument();
+  expect(within(dialog).getByRole('button',{name:'Sector RS'})).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button',{name:'Sector RS'}));
+  expect(within(dialog).getByText(/Practice only — no real orders/)).toBeInTheDocument();
   expect(within(dialog).getByRole('button',{name:'Nifty Regime'})).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button',{name:'Nifty Regime'}));
   expect(within(dialog).getByText(/Practice only — no real orders/)).toBeInTheDocument();

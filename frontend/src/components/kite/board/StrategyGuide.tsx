@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { k } from '../../../styles/kiteUI';
 import type { EngineId } from './boardTypes';
 
-const WHAT: Partial<Record<EngineId | 'price_rules' | 'stepup' | 'nifty_regime', string>> = {
+const WHAT: Partial<Record<EngineId | 'price_rules' | 'stepup' | 'nifty_regime' | 'sector_rs', string>> = {
   supertrend: 'Buys a call when three trend lines turn up together. Lanes are long-only (calls) unless shorting is turned on in SuperTrend settings, so a downtrend buys nothing. Sells when the lines turn against it or the trailing stop is hit.',
+  sector_rs: 'Waits for the 09:45 Nifty 30m close, ranks 6 sectors by relative strength vs Nifty, picks the Top 3 aligned indices and their top gainers/losers, maps 30m/15m S/R levels, and consolidates signals to enter only the stock whose LTP sits inside the optimal trigger window.',
   nifty_regime: 'Read-only Nifty 50 options regime desk: Black-76 pricing and Greeks, 4 defined-risk playbooks, 20-concept field guide, 30 Dec 2026 baseline, and STERLING_SIGNAL/v1 JSON. Never submits or arms orders.',
   gamma_move: 'Watches options whose sellers are leaving. Buys when the option price breaks above its recent range. At +20%, moves the stop to entry without selling. At +40%, exits the remaining position.',
   snapback: 'Finds stocks that moved too far, too fast. Buys an option that gains when the price comes back toward its average.',
@@ -26,8 +27,8 @@ const readHidden = (engine: string) => {
 
 export function StrategyGuide({ engine, inDisclosure = false }: { engine: string; inDisclosure?: boolean }) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const what = WHAT[engine as EngineId | 'price_rules' | 'stepup' | 'nifty_regime'];
-  const practice = engine === 'ema_trend' || engine === 'adaptive_edge' || engine === 'stepup' || engine === 'nifty_regime';
+  const what = WHAT[engine as EngineId | 'price_rules' | 'stepup' | 'nifty_regime' | 'sector_rs'];
+  const practice = engine === 'ema_trend' || engine === 'adaptive_edge' || engine === 'stepup' || engine === 'nifty_regime' || engine === 'sector_rs';
   const notice = <strong>Practice only — no real orders</strong>;
   if (!what) return null;
   if (!inDisclosure && (hidden[engine] || readHidden(engine))) return practice

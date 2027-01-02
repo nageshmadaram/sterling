@@ -22,6 +22,7 @@ const VectorBoard = lazyWithPreloadRecovery(() => import('./board/VectorBoard').
 import { StepUpBoard } from './board/StepUpBoard';
 import { GtiApproxBoard } from './board/GtiApproxBoard';
 import { NiftyRegimeBoard } from './board/NiftyRegimeBoard';
+const SectorRsBoard = lazyWithPreloadRecovery(() => import('./board/SectorRsBoard').then(m => ({ default: m.SectorRsBoard })));
 import { useStepUpSignals } from '../../hooks/useStepUp';
 import { EngineTabs, StateDot, type EngineTabState } from './board/EngineToolbar';
 import { gammaMoveToBoard } from './board/gammaMoveAdapter';
@@ -80,8 +81,8 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   // selecting one would land on an empty pane that reads as a fault.
   const preferredEngine = useKiteSettings((st) => st.defaultSignalEngine);
   const engineOrder = useKiteSettings((st) => st.engineOrder);
-  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'gti_approx' | 'nifty_regime' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
-  useArcPageTitle('signals',({stepup:'StepUp',gti_approx:'GTI-Approx',nifty_regime:'Nifty Regime',price_rules:'Price rules',apex:'APEX'} as Record<string,string>)[engine]||(ENGINE_LABEL as Record<string,string>)[engine]||'Signals');
+  const [engine, setEngine] = useSavedSelection<EngineId | 'stepup' | 'gti_approx' | 'nifty_regime' | 'sector_rs' | 'price_rules' | 'apex' | 'vector'>('workspace.engine', (preferredEngine as EngineId) || 'supertrend');
+  useArcPageTitle('signals',({stepup:'StepUp',gti_approx:'GTI-Approx',nifty_regime:'Nifty Regime',sector_rs:'Sector RS',price_rules:'Price rules',apex:'APEX'} as Record<string,string>)[engine]||(ENGINE_LABEL as Record<string,string>)[engine]||'Signals');
   // Direct browser notifications open the originating strategy rather than
   // the last visited tab. Treat the route as read-only UI state, never admission.
   const notificationEngineHandled = React.useRef(false);
@@ -215,7 +216,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
   const touched = React.useRef(Boolean(sessionStorage.getItem('sterling.page.workspace.engine')));
   useEffect(() => {
     if (!tabs.length) return;
-    const present = (id: string) => id === 'stepup' || id === 'gti_approx' || id === 'nifty_regime' || id === 'apex' || id === 'vector' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
+    const present = (id: string) => id === 'stepup' || id === 'gti_approx' || id === 'nifty_regime' || id === 'sector_rs' || id === 'apex' || id === 'vector' || (id === 'price_rules' && priceRulesOn) || tabs.some((t) => t.id === id);
     if (!touched.current && preferredEngine && present(preferredEngine)
         && engine !== preferredEngine) {
       setEngine(preferredEngine as EngineId);
@@ -231,7 +232,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
   useEffect(() => {
     if (!tabs.length) return;
-    if (engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'apex' && engine !== 'vector' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
+    if (engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'sector_rs' && engine !== 'apex' && engine !== 'vector' && !(engine === 'price_rules' && priceRulesOn) && !tabs.some((tab) => tab.id === engine)) setEngine(tabs[0].id);
   }, [tabs, engine, priceRulesOn]);
 
   useEffect(() => {
@@ -266,7 +267,10 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           active={engine}
           onSelect={selectEngine}
           afterSupertrend={
-            <><button type="button" role="tab" aria-selected={engine === 'nifty_regime'} aria-label="Open Nifty Regime strategy"
+            <><button type="button" role="tab" aria-selected={engine === 'sector_rs'} aria-label="Open Sector RS strategy"
+              title="Sector RS — Nifty 30m Relative Strength Top-3 Sectors & LTP Proximity Strategy" onClick={() => { touched.current = true; setEngine('sector_rs'); }}
+              className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='sector_rs'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:engine==='sector_rs'?k.text:k.dim,fontSize:9.5,fontWeight:engine==='sector_rs'?700:600,cursor:'pointer',whiteSpace:'nowrap'}}>{stellar ? 'Sector RS' : 'SECTOR RS'}</button>
+            <button type="button" role="tab" aria-selected={engine === 'nifty_regime'} aria-label="Open Nifty Regime strategy"
               title="Nifty 50 Options Regime Strategy (read-only research desk)" onClick={() => { touched.current = true; setEngine('nifty_regime'); }}
               className="sb-tab" style={{flexShrink:0,padding:'7px 8px',border:0,borderBottom:engine==='nifty_regime'?'2px solid var(--k-brand)':'2px solid transparent',background:'transparent',color:engine==='nifty_regime'?k.text:k.dim,fontSize:9.5,fontWeight:engine==='nifty_regime'?700:600,cursor:'pointer',whiteSpace:'nowrap'}}>{stellar ? 'Nifty Regime' : 'NIFTY REGIME'}</button>
             <button
@@ -318,7 +322,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">
-          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'apex' && engine !== 'vector' && ((scanning || scanPending) ? (
+          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'sector_rs' && engine !== 'apex' && engine !== 'vector' && ((scanning || scanPending) ? (
             <ToolbarButton
               title={
                 activeManualScan === 'supertrend' || (!activeManualScan && scanning)
@@ -356,7 +360,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 style={{position:'absolute',top:-3,right:-3,width:6,height:6,borderRadius:'50%',background:'var(--k-red)'}}/>}
             </span>
           </ToolbarButton>
-          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'apex' && engine !== 'vector' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
+          {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'sector_rs' && engine !== 'apex' && engine !== 'vector' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
             </ToolbarButton>
@@ -364,7 +368,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
         </PaneHeaderActions>
       </div>
 
-      {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'apex' && engine !== 'vector' && settingsOpen && (
+      {engine !== 'stepup' && engine !== 'gti_approx' && engine !== 'nifty_regime' && engine !== 'sector_rs' && engine !== 'apex' && engine !== 'vector' && settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>
         </div>
@@ -380,6 +384,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           <StepUpBoard onOpenChart={openChartFor} />
         )}
         {engine === 'gti_approx' && <GtiApproxBoard />}
+        {engine === 'sector_rs' && <SectorRsBoard onOpenChart={openChartFor} />}
         {engine === 'nifty_regime' && <NiftyRegimeBoard />}
         {engine === 'gamma_move' && (
           <GammaMoveBoard onOpenChart={openChartFor} nowMs={nowMs} onOpenDetail={onOpenBoardDetail} />
