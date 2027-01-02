@@ -6,8 +6,8 @@ import json
 import os
 
 
-async def execute(start, end):
-    from app.services import db, pcr_historical_replay, pcr_mode_rotation
+async def execute(start, end, *, trials=()):
+    from app.services import db, pcr_historical_replay, pcr_mode_rotation, pcr_exact_replay
     from app.services.exchanges.kite import accounts
 
     enrollment, = json.loads(os.environ[pcr_mode_rotation.ENV])
@@ -24,12 +24,12 @@ async def execute(start, end):
             "SELECT DISTINCT exchange, underlying, expiry FROM pcr_board_signals "
             "WHERE owner=? AND account=? AND day BETWEEN ? AND ? AND expiry>day",
             (owner, account, start.isoformat(), end.isoformat())).fetchall()
-    if not sample:
-        raise ValueError("No historical later-expiry decisions for this sample")
     client = await accounts.acquire_client(active)
     try:
-        return await pcr_historical_replay.run(owner, account, client, start, end,
-                                               [tuple(row) for row in sample])
+        report = await pcr_historical_replay.run(owner, account, client, start, end,
+                                                [tuple(row) for row in sample], trials=trials, include_indices=True)
+        report["archive_inventory"] = pcr_exact_replay.inventory(owner,account,start,end)
+        return report
     finally:
         await accounts.release_client(account)
 

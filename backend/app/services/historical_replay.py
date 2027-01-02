@@ -63,3 +63,47 @@ async def replay(account_scope, client, start, end, authorize, evaluate):
             return dict(result, requested=len(feed.cache), failed=feed.failures)
         finally:
             feed.cache.clear()
+
+
+def candle_crossing(legs, start, end, stop, target):
+    """First observable crossing in [start,end). Never sum asynchronous extremes as a hit."""
+    minute = timedelta(minutes=1)
+    if not legs or not 0 < stop < target or start >= end or start.second or start.microsecond:
+        raise ValueError("Invalid replay window or levels")
+    while start < end:
+        stamp = start.isoformat()
+        if start + minute > end:
+            return dict(status="insufficient_resolution", bar=stamp)
+        rows = [leg.get(start) for leg in legs]
+        if any(row is None for row in rows):
+            return dict(status="missing_bar", bar=stamp)
+        low, high = (sum(row[k] for row in rows) for k in (3, 2))
+        if len(legs) > 1:
+            if low <= stop or high >= target:
+                return dict(status="unsynchronized_legs", bar=stamp)
+        else:
+            opening = rows[0][1]
+            if opening <= stop or opening >= target:
+                return dict(status="sl" if opening <= stop else "target", bar=stamp, at_open=True)
+            if low <= stop and high >= target:
+                return dict(status="ambiguous", bar=stamp)
+            if low <= stop or high >= target:
+                return dict(status="sl" if low <= stop else "target", bar=stamp, at_open=False)
+        start += minute
+    return dict(status="neither")
+
+
+async def exact_replay(account_scope, authorize, load, evaluate):
+    """A trusted loader supplies account-bound evidence. No fallback to minute bars."""
+    async with scheduler.on_demand(("kite-history", account_scope)):
+        authorize()
+        evidence = await load(*account_scope)
+        authorize()
+        results = []
+        for item in evidence:
+            if (item.owner, item.account) != account_scope:
+                raise PermissionError("Replay account mismatch")
+            authorize()
+            results.append(evaluate(item))
+        authorize()
+        return results

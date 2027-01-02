@@ -1,4 +1,5 @@
 """Extended PCR historical screening. Never submit candle proxies for entry selection."""
+from collections import Counter
 import hashlib
 import json
 from datetime import date, datetime, time, timedelta
@@ -7,7 +8,7 @@ from app.services.exchanges.kite import accounts
 from app.services.research_workspace import IST
 
 from app.engines.pcr.continuation import discover
-from app.services import historical_replay, pcr_mode_rotation as rotation
+from app.services import pcr_candle_replay, historical_replay, pcr_mode_rotation as rotation
 from app.services.pcr_market_board import allowed
 
 
@@ -31,7 +32,7 @@ def frame(name, venue, expiry, t, spot, strikes, chain, bars):
                 asof_ms=stamp, expiries=[dict(expiry=expiry, rows=rows)])
 
 
-async def screen(feed, item, master):
+async def screen(feed, item, master, calendar):
     venue, name, expiry = item
     cash = {"NFO":"NSE", "BFO":"BSE"}[venue]
     symbol = "NIFTY 50" if name == "NIFTY" else name
@@ -43,16 +44,18 @@ async def screen(feed, item, master):
             pair = chain.setdefault(r["strike"], {})
             side = "call" if r["instrument_type"] == "CE" else "put"
             if side in pair:
-                return dict(error="ambiguous contract"), {}
+                return dict(error="ambiguous contract")
             pair[side] = r
     if len(ids) != 1 or len(chain) < 5:
-        return dict(error="spot or contract series unavailable"), {}
+        return dict(error="spot or contract series unavailable")
     spot = await feed.get(ids[0])
     hits, coverage, bars = [], {}, {}
+    estimates, overnight_hits = [], []
+    index = (venue, name) in (("NFO","NIFTY"), ("BFO","SENSEX"))
     minute = timedelta(minutes=1)
     for t in sorted(spot):
         day = t.date().isoformat()
-        if day >= expiry or not allowed(int(t.timestamp()*1000), venue):
+        if day > expiry or (day == expiry and not index) or not allowed(int(t.timestamp()*1000), venue):
             continue
         times = [t-2*minute, t-minute, t]
         if not all(z in spot for z in times):
@@ -73,9 +76,23 @@ async def screen(feed, item, master):
                           session_allowed=allowed)
         counts["complete"] += 1
         counts["momentum"] += int(result["baseline_candidate"])
+        estimates.extend(pcr_candle_replay.screen_window(times, spot, chain, bars, result, index, day == expiry))
+        if day == expiry:
+            continue
         if result["challenger_candidate"]:
             hits.append(dict(close=(t+minute).isoformat(), side=result["side"], atm=result["strike"]))
-    return dict(coverage=coverage, preliminary=hits), spot
+            close = t + minute
+            for plan in calendar[day]:
+                if plan["mode"] != "btst" or (plan["exchange"], plan["underlying"], plan["expiry"]) != item:
+                    continue
+                rules = plan["btst"]
+                if rules["entry_start_ms"]+180000 <= close.timestamp()*1000 < rules["entry_cutoff_ms"]:
+                    structure = overnight(plan, hits[-1], spot)
+                    overnight_hits.append(dict(hits[-1], structure=structure))
+                    if structure:
+                        contract = chain[result["strike"]][result["side"]]
+                        estimates.append(pcr_candle_replay.simulate("BTST", times, [contract], bars, rules))
+    return dict(coverage=coverage, preliminary=hits, simulations=estimates, overnight=overnight_hits)
 
 
 def overnight(plan, hit, spot):
@@ -92,11 +109,11 @@ def overnight(plan, hit, spot):
     return sign*(price-bars[0][1]) > 0 and location >= plan["btst"]["min_close_location"]
 
 
-async def run(owner, account, client, start, end, series):
+async def run(owner, account, client, start, end, series, *, trials=(), include_indices=False):
     scope = sorted(set(series))
-    if not scope or any(v not in ("NFO","BFO") or date.fromisoformat(e) <= start
+    if (not scope and not include_indices) or any(v not in ("NFO","BFO") or date.fromisoformat(e) < start
                         for v,n,e in scope):
-        raise ValueError("Expected qualified later-expiry series")
+        raise ValueError("Expected series expiring on or after start")
 
     def authorize():
         if (getattr(client, "_account_id", None) != account
@@ -107,6 +124,7 @@ async def run(owner, account, client, start, end, series):
 
     async def evaluate(feed):
         master = {x:await client.get_pcr_instrument_master(x) for x in ("NSE","BSE","NFO","BFO")}
+        selected = set(scope)
         results = {}
         modes = dict(Scalp="missing synchronized ticks and depth",
                      Intraday="directional filter only, no book",
@@ -117,30 +135,25 @@ async def run(owner, account, client, start, end, series):
             d = start+timedelta(days=offset)
             stamp = int(datetime.combine(d,time(15),IST).timestamp()*1000)
             eligible = [s for s in rotation.discover(master,d,("NFO","BFO"))
-                        if s[:2] in {i[:2] for i in scope} and allowed(stamp,s[0])]
+                        if (include_indices or s[:2] in {i[:2] for i in selected}) and allowed(stamp,s[0])]
             calendar[d.isoformat()] = list(rotation.plans(eligible,stamp,{}))
-        for item in scope:
+            if include_indices:
+                selected.update((plan["exchange"],plan["underlying"],plan["expiry"])
+                                for plan in calendar[d.isoformat()])
+        for item in sorted(selected):
             feed.authorize()
             key = "/".join(item)
-            row, spot = await screen(feed,item,master)
-            results[key] = row
-            if "error" in row:
-                continue
-            row["overnight"] = []
-            for hit in row["preliminary"]:
-                close = datetime.fromisoformat(hit["close"])
-                for plan in calendar[close.date().isoformat()]:
-                    if plan["mode"] != "btst" or tuple(plan[k] for k in ("exchange","underlying","expiry")) != item:
-                        continue
-                    rules = plan["btst"]
-                    if rules["entry_start_ms"]+180000 <= close.timestamp()*1000 < rules["entry_cutoff_ms"]:
-                        row["overnight"].append(dict(hit, structure=overnight(plan,hit,spot)))
-        return dict(provider="kite", start=str(start), end=str(end), modes=modes,
+            results[key] = await screen(feed,item,master,calendar)
+        return dict(provider="kite", replay_kind="candle", live_entry_authorized=False,
+                    assumptions="Minute closes, premium range without spread, 2R. Scalp uses last change. No fills.",
+                    start=str(start), end=str(end), modes=modes,
                     sample="selected series resolved against current master", entries_verified=False,
-                    fingerprint=hashlib.sha256(json.dumps(scope).encode()).hexdigest(),
+                    fingerprint=hashlib.sha256(json.dumps(sorted(selected)).encode()).hexdigest(),
                     schedule={d:[[p[k] for k in ("mode","exchange","underlying","expiry")] for p in plans]
                               for d,plans in calendar.items()}, results=results)
     result = await historical_replay.replay((owner,account),client,start,end,authorize,evaluate)
+    from app.services import pcr_exact_replay
+    result["exact"] = await pcr_exact_replay.run(owner, account, authorize, trials, period=(start,end))
     result["checks"] = summarize(result)
     return result
 
@@ -156,7 +169,7 @@ def summarize(report):
             "Scalp": {"resolution_ms": 60000, "maximum_gap_ms": 30000,
                       "eligible_tick_sequences": 0},
             "Intraday": {"complete": sum(row.get("coverage", {}).get(day, {}).get("complete", 0)
-                                          for row in results.values()),
+                                          for key,row in results.items() if key.split("/")[-1] > day),
                          "matches": sum(h["close"][:10] == day for row in results.values()
                                         for h in row.get("preliminary", []))},
             "BTST": {"plans": active.count("btst"), "matches": len(overnight_hits),
@@ -164,4 +177,14 @@ def summarize(report):
             "Expiry": {"same_day_plans_in_master": active.count("directional"), "books": False},
             "Dual": {"same_day_plans_in_master": active.count("dual"), "books": False},
         }
+        for mode, check in checks[day].items():
+            counts = Counter(x["status"] for row in results.values() for x in row.get("simulations", [])
+                             if x["mode"] == mode and x["close"][:10] == day)
+            check["candle_outcomes"] = dict(counts)
+            if mode in ("Expiry","Dual") and not check["same_day_plans_in_master"]:
+                check["coverage"] = "no_same_day_series_in_selected_master"
+            elif mode == "BTST" and not check["plans"]:
+                check["coverage"] = "no_eligible_plan"
+            elif mode == "Scalp":
+                check["coverage"] = "minute_momentum_only"
     return checks
