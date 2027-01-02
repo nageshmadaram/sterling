@@ -69,10 +69,22 @@ function initialModule(): NavItem {
   const saved=useKiteSettings.getState().defaultSection || 'dashboard';
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
-const DEFAULT_RIGHT_DOCK_WIDTH = 400;
-const MIN_RIGHT_DOCK_WIDTH = 280;
-const MAX_RIGHT_DOCK_WIDTH = 680;
-const clampDockWidth = (v: number) => Math.max(MIN_RIGHT_DOCK_WIDTH, Math.min(MAX_RIGHT_DOCK_WIDTH, Math.round(v)));
+const DEFAULT_LEFT_DOCK_WIDTH = 212;
+const MIN_LEFT_DOCK_WIDTH = 160;
+const DEFAULT_RIGHT_DOCK_WIDTH = 380;
+const MIN_RIGHT_DOCK_WIDTH = 220;
+const MIN_MIDDLE_PANE_WIDTH = 260;
+const clampLeftWidth = (v: number, rightReserve = 0) => {
+  const max = typeof window !== 'undefined' ? Math.max(MIN_LEFT_DOCK_WIDTH, window.innerWidth - rightReserve - MIN_MIDDLE_PANE_WIDTH) : Math.max(MIN_LEFT_DOCK_WIDTH, v);
+  return Math.max(MIN_LEFT_DOCK_WIDTH, Math.min(max, Math.round(v)));
+};
+const clampDockWidth = (v: number, leftReserve = 0) => {
+  const max = typeof window !== 'undefined' ? Math.max(MIN_RIGHT_DOCK_WIDTH, window.innerWidth - leftReserve - MIN_MIDDLE_PANE_WIDTH) : Math.max(MIN_RIGHT_DOCK_WIDTH, v);
+  return Math.max(MIN_RIGHT_DOCK_WIDTH, Math.min(max, Math.round(v)));
+};
+function readLeftDockWidth(): number {
+  try { const n = Number(localStorage.getItem('sterling.arc.leftDockWidth')); return Number.isFinite(n) && n > 0 ? clampLeftWidth(n) : DEFAULT_LEFT_DOCK_WIDTH; } catch { return DEFAULT_LEFT_DOCK_WIDTH; }
+}
 const VALID_RIGHT_TABS: RightDockTabId[] = ['new-tab', 'inspector', 'orders', 'positions', 'holdings', 'watchlist', 'overview'];
 const VALID_DEFAULT_TABS: Exclude<RightDockTabId, 'new-tab'>[] = ['inspector', 'orders', 'positions', 'holdings', 'watchlist', 'overview'];
 type SplitViewId = 'orders' | 'positions' | 'holdings' | 'watchlist';
@@ -123,6 +135,8 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [studioNavigation,setStudioNavigation]=useState(false);
   const [studioStatusOpen,setStudioStatusOpen]=useState(false);
   const [leftDockOpen,setLeftDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.leftDockOpen',true));
+  const [leftDockWidth,setLeftDockWidth]=useState<number>(readLeftDockWidth);
+  const [draggingLeftDock,setDraggingLeftDock]=useState(false);
   const [rightDockOpen,setRightDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.rightDockOpen',true));
   const [rightDockMaximized,setRightDockMaximized]=useState<boolean>(false);
   const [splitOpen,setSplitOpen]=useState<boolean>(()=>readDockBool('sterling.arc.splitOpen',false));
@@ -227,22 +241,49 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       return next;
     });
   },[]);
+  const handleResetLeftWidth=useCallback(()=>{
+    setLeftDockWidth(DEFAULT_LEFT_DOCK_WIDTH);
+    try{localStorage.setItem('sterling.arc.leftDockWidth',String(DEFAULT_LEFT_DOCK_WIDTH));}catch{}
+  },[]);
   const handleResetRightWidth=useCallback(()=>{
     setRightDockWidth(DEFAULT_RIGHT_DOCK_WIDTH);
     try{localStorage.setItem('sterling.arc.rightDockWidth',String(DEFAULT_RIGHT_DOCK_WIDTH));}catch{}
   },[]);
+  const onLeftSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
+    ev.preventDefault();
+    const startX=ev.clientX;
+    const startWidth=leftDockWidth;
+    const rightReserve=rightDockOpen?rightDockWidth:0;
+    setDraggingLeftDock(true);
+    document.body.classList.add('arc-is-resizing');
+    const onMove=(moveEv:PointerEvent)=>{
+      setLeftDockWidth(clampLeftWidth(startWidth+(moveEv.clientX-startX),rightReserve));
+    };
+    const onUp=(upEv:PointerEvent)=>{
+      const next=clampLeftWidth(startWidth+(upEv.clientX-startX),rightReserve);
+      setLeftDockWidth(next);
+      try{localStorage.setItem('sterling.arc.leftDockWidth',String(next));}catch{}
+      setDraggingLeftDock(false);
+      document.body.classList.remove('arc-is-resizing');
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',onUp);
+    };
+    window.addEventListener('pointermove',onMove);
+    window.addEventListener('pointerup',onUp);
+  },[leftDockWidth,rightDockOpen,rightDockWidth]);
   const onSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
     ev.preventDefault();
     const startX=ev.clientX;
     const startWidth=rightDockWidth;
+    const leftReserve=leftDockOpen?leftDockWidth:0;
     setDraggingDock(true);
     document.body.classList.add('arc-is-resizing');
     const onMove=(moveEv:PointerEvent)=>{
-      const next=clampDockWidth(startWidth+(startX-moveEv.clientX));
+      const next=clampDockWidth(startWidth+(startX-moveEv.clientX),leftReserve);
       setRightDockWidth(next);
     };
     const onUp=(upEv:PointerEvent)=>{
-      const next=clampDockWidth(startWidth+(startX-upEv.clientX));
+      const next=clampDockWidth(startWidth+(startX-upEv.clientX),leftReserve);
       setRightDockWidth(next);
       try{localStorage.setItem('sterling.arc.rightDockWidth',String(next));}catch{}
       setDraggingDock(false);
@@ -252,7 +293,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     };
     window.addEventListener('pointermove',onMove);
     window.addEventListener('pointerup',onUp);
-  },[rightDockWidth]);
+  },[leftDockOpen,leftDockWidth,rightDockWidth]);
   const queryClient=useContext(QueryClientContext);
   const expOptions=useExperienceOptions(state=>state.options);
   const openStudioCommands=()=>{if(studio&&!enabled&&current==='kite')window.dispatchEvent(new CustomEvent('kite-open-command-palette'));else setPalette(true);};
@@ -553,7 +594,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     {enabled && <a href={lightV2 ? '#sterling-lightv2-stage' : '#sterling-main'} className="st-skip-link">Skip to workspace</a>}
 
     {enabled && overlayNavigation && drawer && createPortal(<div className="st-modal-backdrop st-drawer-backdrop" onClick={event => {if (event.target === event.currentTarget) setDrawer(false);}}><aside ref={drawerRef} id={lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'} className="st-sidebar st-drawer" role="dialog" aria-modal="true" aria-label="SterlingHQ navigation" tabIndex={-1}>{sidebar}</aside></div>, document.body)}
-    {studio && <PreviewHeader brand={<div className="arc-header-left-group"><button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>{arcLeftToggle}</div>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<><button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>}{arcRightHeaderTools}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
+    {studio && <PreviewHeader brand={<button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<><button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>}{arcRightHeaderTools}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
     {!studio && (enabled ? <header className="st-app-header"><div className="st-command-header"><button className={lightV2 ? 'st-icon-button st-lightv2-trigger st-header-nav-trigger' : 'st-icon-button st-header-nav-trigger'} type="button" aria-label={overlayNavigation?(drawer?'Close navigation':'Open navigation'):(preferences.collapsed?'Expand navigation':'Collapse navigation')} aria-controls={overlayNavigation?(lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'):undefined} aria-expanded={overlayNavigation?drawer:!preferences.collapsed} onClick={() => overlayNavigation ? setDrawer(previous=>!previous) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name="nav-breadcrumb" size={22}/></button><div className="st-workspace-identity"><button type="button" className="st-header-brand-text" aria-label="SterlingHQ choose workspace" onClick={()=>{setDrawer(false);onChoose();}}>SterlingHQ</button><span className="workspace-identity-separator" aria-hidden="true"/><button type="button" className="st-workspace-name" aria-label={`Current workspace: ${workspaceIdentity}. Choose workspace`} onClick={()=>{setDrawer(false);onChoose();}}><strong data-testid="workspace-active-name">{workspaceIdentity}</strong></button></div><div className="st-breadcrumb">
         {!(current==='kite'&&activeModule==='pcr')&&<RouteBreadcrumbs items={breadcrumb}/>}
 </div><div className="st-header-actions"><time className="st-header-time" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)} <small>IST</small></time><button type="button" className="st-header-search" aria-label="Open command palette" onClick={() => setPalette(true)}><Glyph name="search" size={16}/><span>Search anything</span><kbd>Ctrl / ⌘ K</kbd></button>{!lightV2 && <button className="st-icon-button st-mode-toggle" type="button" aria-label={`Switch to ${control ? 'SterlingHQ Control' : 'Stellar'} ${dark ? 'Light' : 'Dark'}`} onClick={() => {appearance.update({preset:control ? (dark ? 'sterling-control' : 'sterling-control-dark') : (dark ? 'stellar' : 'stellar-dark'),base:dark ? 'light' : 'dark'}); setTheme(dark ? 'light' : 'dark');}}><Glyph name={dark ? 'sun' : 'moon'} size={18}/></button>}{session && <AccountMenu showEurope={current === 'kite' && canKite && allowed} mediaKind={current === 'radio' || current === 'tv' ? current : undefined}/>}</div></div>
@@ -561,11 +602,35 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader)}
     <div className={`studio-layout-owner${studio?' layout':''}`}>
-    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
+    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?<><span className="arc-left-nav-label">Navigation</span>{arcLeftToggle}</>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
+    {isArcDockShell && leftDockOpen && (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize left navigation dock"
+        aria-valuemin={MIN_LEFT_DOCK_WIDTH}
+        aria-valuenow={leftDockWidth}
+        title="Drag to resize · Double-click to reset"
+        className={`arc-dock-splitter${draggingLeftDock ? ' is-dragging' : ''}`}
+        onPointerDown={onLeftSplitterPointerDown}
+        onDoubleClick={handleResetLeftWidth}
+      />
+    )}
     <div data-studio-preserve ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled||studio ? "st-stage" : "workspace-content-owner"}>
       {isArcDockShell && (
         <div className="arc-mid-topbar" role="toolbar" aria-label="Workspace pane toolbar">
           <div className="arc-mid-breadcrumb">
+            {!leftDockOpen && (
+              <button
+                type="button"
+                className="arc-mid-icon-btn"
+                aria-label="Show left sidebar (Ctrl+B)"
+                title="Show Sidebar (Ctrl+B)"
+                onClick={toggleLeftDock}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+              </button>
+            )}
             <span>ARC</span>
             <span aria-hidden="true">/</span>
             <strong className="arc-mid-crumb-title">
@@ -698,7 +763,6 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         aria-orientation="vertical"
         aria-label="Resize right dock"
         aria-valuemin={MIN_RIGHT_DOCK_WIDTH}
-        aria-valuemax={MAX_RIGHT_DOCK_WIDTH}
         aria-valuenow={rightDockWidth}
         title="Drag to resize · Double-click to reset"
         className={`arc-dock-splitter${draggingDock ? ' is-dragging' : ''}`}

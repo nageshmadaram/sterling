@@ -1573,3 +1573,205 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
 .srd-launcher-empty p {
   margin: 0;
 }
+
+/* ─── Antigravity Viewport Lock, Unrestricted Resizing, Zero Phantom Scrolls & Middle Surface Unification ─── */
+
+@media (min-width: 1024px) {
+  /* Lock outer ARC shell strictly to viewport so NO phantom outer scrollbars appear */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
+    flex: 0 0 52px !important;
+    height: 52px !important;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: hidden !important;
+  }
+
+  /* Left dock: free resizing (NO fixed width or max-width cap!) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
+    flex: 0 0 auto !important;
+    width: 212px;
+    max-width: none !important;
+    min-width: 0;
+    height: 100% !important;
+    max-height: 100% !important;
+    position: relative !important;
+    top: 0 !important;
+    border-right: 0 !important;
+    padding: 0 10px 10px !important;
+  }
+
+  /* Left navigation bar inner header containing Ctrl+B toggle */
+  .arc-left-nav-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 38px;
+    padding: 0 2px 0 8px;
+    border-bottom: 1px solid var(--arc-dock-border);
+    margin-bottom: 6px;
+    flex: 0 0 auto;
+  }
+
+  .arc-left-nav-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--arc-dock-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Left dock scroll container: scroll ONLY when items truly overflow */
+  .arc-left-nav-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .arc-left-nav-scroll:hover {
+    scrollbar-color: var(--arc-dock-border-strong) transparent;
+  }
+
+  /* Middle dock: single unified scrollable surface, NO gray box inside white */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > .st-stage {
+    --su-canvas: var(--arc-dock-mid-bg);
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > .st-stage:hover {
+    scrollbar-color: var(--arc-dock-border-strong) transparent;
+  }
+
+  .arc-mid-topbar {
+    top: 0 !important;
+    position: sticky !important;
+  }
+
+  /* Right dock: NO fixed max-width cap! */
+  .srd-dock {
+    height: 100% !important;
+    max-height: 100% !important;
+    position: relative !important;
+    top: 0 !important;
+    min-width: 220px !important;
+    max-width: none !important;
+  }
+
+  .srd-body,
+  .srd-inner-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .srd-body:hover,
+  .srd-inner-sidebar:hover {
+    scrollbar-color: var(--arc-dock-border-strong) transparent;
+  }
+
+  /* Sleek thin WebKit scrollbars (invisible until hover) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] :is(.arc-left-nav-scroll, .st-stage, .srd-body, .srd-inner-sidebar)::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] :is(.arc-left-nav-scroll, .st-stage, .srd-body, .srd-inner-sidebar)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] :is(.arc-left-nav-scroll, .st-stage, .srd-body, .srd-inner-sidebar)::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] :is(.arc-left-nav-scroll, .st-stage, .srd-body, .srd-inner-sidebar):hover::-webkit-scrollbar-thumb {
+    background: var(--arc-dock-border-strong);
+  }
+
+  /* Unify Holdings / Orders / Positions summary strip into 1 balanced row (fixes orphaned P&L) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .st-summary-strip {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
+    gap: 14px !important;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .st-summary-strip > div {
+    background: var(--arc-dock-right-bg) !important;
+    border-radius: 12px !important;
+    padding: 16px 18px !important;
+  }
+
+  /* Fix Holdings / ledger toolbar alignment */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .st-ledger-toolbar input[type="search"],
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .st-ledger-toolbar input[type="text"] {
+    height: 36px !important;
+    border: 1px solid var(--arc-dock-border) !important;
+    border-radius: 8px !important;
+    background: var(--arc-dock-right-bg) !important;
+    padding: 0 12px !important;
+  }
+
+  /* Remove excessive bottom padding that caused phantom scrolling on empty pages */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] .st-kite {
+    padding: 20px 24px 32px !important;
+  }
+}
+
+/* Compact New Tab Launcher so all views + commands fit comfortably without scrolling */
+.srd-launcher {
+  gap: 8px !important;
+  margin-top: 0 !important;
+}
+
+.srd-launcher-search {
+  height: 30px !important;
+  font-size: 12px !important;
+}
+
+.srd-launcher-group,
+.srd-launcher-section {
+  gap: 1px !important;
+}
+
+.srd-launcher-heading {
+  padding: 4px 6px 2px !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher-item {
+  padding: 4px 8px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.srd-launcher-item strong {
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.srd-launcher-item span {
+  font-size: 10.5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
