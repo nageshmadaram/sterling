@@ -449,4 +449,56 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     expect(screen.queryByText(/Aug 2026/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Scan again' })).toBeTruthy();
   });
+
+  it('overlays exact live Kite LTP onto unhit EOD_EXIT rows without overwriting STOP_HIT exits', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/api/v1/kite/status') {
+        return Promise.resolve({ connected: true, account_id: 'acct-live-1', message: 'Connected' });
+      }
+      if (url.startsWith('/api/v1/kite/ltp?')) {
+        return Promise.resolve({
+          'NFO:ADANIPORTS27JAN1820PE': { last_price: 37.35, instrument_token: 12345 },
+          'NFO:NIFTY2710525050PE': { last_price: 55.0, instrument_token: 54321 },
+        });
+      }
+      return Promise.resolve({
+        ...MULTI_DAY_FEED,
+        source: 'live_kite',
+        scan_state: 'ready',
+        signals: [
+          makeRow({
+            id: 'adani-eod',
+            session_date: '2027-01-01',
+            symbol: 'ADANIPORTS27JAN1820PE',
+            exchange: 'NFO',
+            display_contract: 'ADANIPORTS 1820 PE',
+            underlying: 'ADANIPORTS',
+            asset_class: 'stock',
+            side: 'PE',
+            entry_price: 35.0,
+            current_price: 36.8,
+            points_diff: 1.8,
+            status: 'EOD_EXIT',
+          }),
+          makeRow({
+            id: 'nifty-stop',
+            session_date: '2027-01-01',
+            symbol: 'NIFTY2710525050PE',
+            exchange: 'NFO',
+            display_contract: 'NIFTY 25050 PE',
+            side: 'PE',
+            entry_price: 120.0,
+            current_price: 96.0,
+            points_diff: -24.0,
+            status: 'STOP_HIT',
+          }),
+        ],
+      });
+    });
+    renderBoard();
+    expect(await screen.findByText('₹37.35 (+2.35)')).toBeTruthy();
+    expect(screen.queryByText('₹36.80 (+1.80)')).toBeNull();
+    // Closed STOP_HIT row preserves its realised stop-loss exit price.
+    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
+  });
 });
