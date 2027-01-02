@@ -400,8 +400,15 @@ export function StudioRightDock({
       const t = ev.target as Node;
       if (settingsRef.current && !settingsRef.current.contains(t)) setSettingsOpen(false);
     };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setSettingsOpen(false);
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [settingsOpen]);
 
   const toggleInnerSidebar = useCallback(() => {
@@ -417,6 +424,7 @@ export function StudioRightDock({
     const startX = ev.clientX;
     const startW = innerWidth;
     setDraggingInner(true);
+    document.body.classList.add('arc-is-resizing');
     const onMove = (moveEv: PointerEvent) => {
       setInnerWidth(clampInnerWidth(startW + (startX - moveEv.clientX)));
     };
@@ -425,6 +433,7 @@ export function StudioRightDock({
       setInnerWidth(next);
       try { localStorage.setItem('sterling.arc.rightInnerSidebarWidth', String(next)); } catch {}
       setDraggingInner(false);
+      document.body.classList.remove('arc-is-resizing');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -729,7 +738,7 @@ export function StudioRightDock({
 
           {activeTab === 'inspector' && (
             inspected ? (
-              <div className="srd-panel">
+              <div key={inspected.id} className="srd-panel">
                 <div className="srd-insp-head">
                   <div>
                     <h3 className="srd-insp-title">{inspected.title}</h3>
@@ -856,19 +865,20 @@ export function StudioRightDock({
 
         {/* Resizable inner sub-window (Antigravity's Artifacts-style sidebar inside right dock) */}
         {innerOpen && (
-          <>
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize right dock sidebar"
-              className={`srd-inner-splitter${draggingInner ? ' is-dragging' : ''}`}
-              onPointerDown={onInnerSplitterDown}
-            />
-            <nav
-              className="srd-inner-sidebar"
-              aria-label="Dock items"
-              style={{ width: `${innerWidth}px` }}
-            >
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize right dock sidebar"
+            className={`srd-inner-splitter${draggingInner ? ' is-dragging' : ''}`}
+            onPointerDown={onInnerSplitterDown}
+          />
+        )}
+        <nav
+          className={`srd-inner-sidebar${innerOpen ? '' : ' is-collapsed'}`}
+          aria-label="Dock items"
+          aria-hidden={!innerOpen}
+          style={innerOpen ? { width: `${innerWidth}px` } : { width: '0px' }}
+        >
               <div className="srd-inner-heading">Views</div>
               {LAUNCHABLE_TABS.map((id) => (
                 <button
@@ -909,8 +919,6 @@ export function StudioRightDock({
                 ))
               )}
             </nav>
-          </>
-        )}
       </div>
     </aside>
   );

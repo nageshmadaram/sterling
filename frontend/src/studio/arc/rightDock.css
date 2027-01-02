@@ -1,15 +1,25 @@
-/* Antigravity-style 3-pane dock shell for ARC desktop */
+/* Antigravity-style 3-pane dock shell for ARC desktop — Material 3 Motion & Craft */
 
 .stellar-app[data-edition="studio"][data-workspace="kite"] {
   --arc-dock-left-bg: #e7e8e5;
   --arc-dock-mid-bg: #ffffff;
   --arc-dock-right-bg: #f3f4f1;
   --arc-dock-border: rgba(20, 30, 22, 0.1);
+  --arc-dock-border-strong: rgba(20, 30, 22, 0.16);
   --arc-dock-ink: #1e241f;
   --arc-dock-muted: #5c665d;
   --arc-dock-hover: rgba(20, 30, 22, 0.06);
   --arc-dock-active: #ffffff;
   --arc-dock-accent: #187951;
+  --arc-dock-shadow-tab: 0 1px 2px rgba(15, 25, 18, 0.08), 0 0 0 1px var(--arc-dock-border);
+  --arc-dock-shadow-pop: 0 14px 36px -8px rgba(15, 25, 18, 0.18), 0 2px 6px rgba(15, 25, 18, 0.06);
+  /* Google Material 3 motion curves */
+  --arc-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --arc-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --arc-ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --arc-dur-instant: 90ms;
+  --arc-dur-fast: 150ms;
+  --arc-dur-std: 220ms;
 }
 
 .stellar-app[data-edition="studio"][data-workspace="kite"][data-tone="dark"] {
@@ -17,11 +27,77 @@
   --arc-dock-mid-bg: #101512;
   --arc-dock-right-bg: #1a201c;
   --arc-dock-border: rgba(235, 242, 236, 0.1);
+  --arc-dock-border-strong: rgba(235, 242, 236, 0.18);
   --arc-dock-ink: #edf1eb;
   --arc-dock-muted: #9aa69c;
-  --arc-dock-hover: rgba(255, 255, 255, 0.07);
+  --arc-dock-hover: rgba(255, 255, 255, 0.075);
   --arc-dock-active: #252d27;
   --arc-dock-accent: #88d9ae;
+  --arc-dock-shadow-tab: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--arc-dock-border);
+  --arc-dock-shadow-pop: 0 18px 40px -8px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Global cursor lock while dragging any dock splitter */
+body.arc-is-resizing,
+body.arc-is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* Material 3 keyframes */
+@keyframes arc-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes arc-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes arc-dock-enter {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes arc-split-enter {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes arc-chip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 /* Header left brand + Ctrl+B left sidebar toggle */
@@ -1116,4 +1192,190 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-btn--sel
   flex-direction: column;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* ─── Material 3 Motion, Tactile Splitters & Accessibility Polish ─── */
+
+@media (min-width: 1024px) {
+  /* Smooth animated Left Dock collapse (replaces abrupt display:none) */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
+    transition:
+      flex-basis var(--arc-dur-std) var(--arc-ease-standard),
+      width var(--arc-dur-std) var(--arc-ease-standard),
+      padding var(--arc-dur-std) var(--arc-ease-standard),
+      opacity var(--arc-dur-fast) var(--arc-ease-standard),
+      border-color var(--arc-dur-fast) var(--arc-ease-standard);
+    will-change: width, opacity;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"][data-left-dock="hidden"] > .layout > aside:not(.srd-dock) {
+    display: flex !important;
+    flex-basis: 0px !important;
+    width: 0px !important;
+    min-width: 0px !important;
+    padding-left: 0px !important;
+    padding-right: 0px !important;
+    border-right-color: transparent !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+  }
+
+  /* Smooth Right Dock entrance */
+  .srd-dock[data-studio-right-dock="open"],
+  .srd-dock[data-studio-right-dock="maximized"] {
+    animation: arc-dock-enter var(--arc-dur-std) var(--arc-ease-decel);
+  }
+
+  /* Smooth Middle Split Pane entrance */
+  .arc-mid-split-pane {
+    animation: arc-split-enter var(--arc-dur-std) var(--arc-ease-decel);
+  }
+
+  /* Tactile splitter grip pill */
+  .arc-dock-splitter::before,
+  .srd-inner-splitter::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3px;
+    height: 36px;
+    transform: translate(-50%, -50%) scaleY(0.7);
+    border-radius: 999px;
+    background: var(--arc-dock-border-strong);
+    opacity: 0;
+    transition:
+      opacity var(--arc-dur-fast) var(--arc-ease-standard),
+      transform var(--arc-dur-fast) var(--arc-ease-decel),
+      background var(--arc-dur-fast) var(--arc-ease-standard);
+    z-index: 2;
+  }
+
+  .arc-dock-splitter:hover::before,
+  .arc-dock-splitter.is-dragging::before,
+  .srd-inner-splitter:hover::before,
+  .srd-inner-splitter.is-dragging::before {
+    opacity: 1;
+    transform: translate(-50%, -50%) scaleY(1);
+    background: var(--arc-dock-accent);
+  }
+
+  /* Smooth inner sidebar collapse */
+  .srd-inner-sidebar {
+    transition:
+      width var(--arc-dur-std) var(--arc-ease-standard),
+      padding var(--arc-dur-std) var(--arc-ease-standard),
+      opacity var(--arc-dur-fast) var(--arc-ease-standard);
+    will-change: width, opacity;
+  }
+
+  .srd-inner-sidebar.is-collapsed {
+    width: 0px !important;
+    min-width: 0px !important;
+    padding-left: 0px !important;
+    padding-right: 0px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+  }
+
+  /* Subtle frosted glass on sticky middle toolbar */
+  .arc-mid-topbar {
+    background: color-mix(in srgb, var(--arc-dock-mid-bg) 88%, transparent);
+    backdrop-filter: saturate(1.15) blur(8px);
+    -webkit-backdrop-filter: saturate(1.15) blur(8px);
+  }
+}
+
+/* Crisp popover entrance + elevated shadow */
+.arc-popover,
+.srd-popover {
+  transform-origin: top right;
+  box-shadow: var(--arc-dock-shadow-pop);
+  animation: arc-popover-enter var(--arc-dur-fast) var(--arc-ease-decel);
+}
+
+/* Smooth tab & inspector content transitions */
+.srd-panel,
+.srd-launcher,
+.srd-empty {
+  animation: arc-content-enter 180ms var(--arc-ease-decel);
+}
+
+/* Header restore chip entrance */
+.arc-dock-restore-chip {
+  animation: arc-chip-enter var(--arc-dur-fast) var(--arc-ease-decel);
+  transition: background var(--arc-dur-fast) var(--arc-ease-standard), border-color var(--arc-dur-fast) var(--arc-ease-standard), transform var(--arc-dur-instant) var(--arc-ease-standard);
+}
+
+.arc-dock-restore-chip:active,
+.arc-dock-toggle-btn:active,
+.arc-mid-icon-btn:active,
+.srd-icon-btn:active {
+  transform: scale(0.94);
+}
+
+/* Active tab elevation */
+.srd-tab.is-active {
+  box-shadow: var(--arc-dock-shadow-tab);
+}
+
+.srd-tab {
+  transition: background var(--arc-dur-fast) var(--arc-ease-standard), box-shadow var(--arc-dur-fast) var(--arc-ease-standard);
+}
+
+/* Keyboard shortcut micro-pills inside menus */
+.arc-popover-item kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--arc-dock-border);
+  background: var(--arc-dock-hover);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+/* Crisp active focus rings for keyboard navigation */
+html:root body .stellar-app[data-edition="studio"] :is(
+  button.arc-dock-toggle-btn,
+  button.arc-dock-restore-chip,
+  button.arc-mid-icon-btn,
+  button.arc-split-tab,
+  button.arc-popover-item,
+  button.srd-tab-btn,
+  button.srd-tab-close,
+  button.srd-icon-btn,
+  button.srd-inner-item,
+  button.srd-launcher-item,
+  button.srd-btn
+):focus-visible {
+  outline: 2px solid var(--arc-dock-accent) !important;
+  outline-offset: 1px !important;
+}
+
+/* Strict accessibility: respect user's reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock),
+  .srd-dock,
+  .arc-mid-split-pane,
+  .srd-inner-sidebar,
+  .srd-inner-splitter::before,
+  .arc-dock-splitter::before,
+  .arc-popover,
+  .srd-popover,
+  .srd-panel,
+  .srd-launcher,
+  .srd-empty,
+  .arc-dock-restore-chip,
+  .srd-tab,
+  .arc-dock-toggle-btn,
+  .arc-mid-icon-btn,
+  .srd-icon-btn {
+    animation: none !important;
+    transition: none !important;
+  }
 }
