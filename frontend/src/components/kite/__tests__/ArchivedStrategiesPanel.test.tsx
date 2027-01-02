@@ -8,13 +8,24 @@ let simulation = false;
 vi.mock('../../../store/useViewStore', () => ({ useIsSimulation: () => simulation }));
 vi.mock('../../../utils/api', () => ({ api: { get: vi.fn(), put: vi.fn() } }));
 const row = { id: 'intraday', name: 'Intraday Pack', description: 'Pivot Break, MA Ribbon, VWAP SuperTrend', enabled: false };
+const toolRow = { id: 'astro', name: 'Astrology', description: 'Financial astrology, planetary cycles and timing research.', enabled: false };
 function mount() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><ArchivedStrategiesPanel /></QueryClientProvider>);
 }
-beforeEach(() => { vi.clearAllMocks(); simulation = false; vi.mocked(api.get).mockResolvedValue({ strategies: [row] }); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  simulation = false;
+  vi.mocked(api.get).mockImplementation(async (url: string) =>
+    url.includes('archived-tools') ? { tools: [toolRow] } : { strategies: [row] },
+  );
+});
 describe('Archived settings', () => {
   it('loads server state and persists enable, then disable', async () => {
-    vi.mocked(api.put).mockImplementation(async (_url, body: any) => ({ strategies: [{ ...row, enabled: body.enabled }] }) as any);
+    vi.mocked(api.put).mockImplementation(async (url, body: any) =>
+      url.includes('archived-tools')
+        ? ({ tools: [{ ...toolRow, enabled: body.enabled }] } as any)
+        : ({ strategies: [{ ...row, enabled: body.enabled }] } as any),
+    );
     mount();
     const toggle = await screen.findByRole('checkbox', { name: 'Enable Intraday Pack' });
     expect(toggle).not.toBeChecked();
@@ -24,11 +35,17 @@ describe('Archived settings', () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).not.toBeChecked());
     expect(api.put).toHaveBeenLastCalledWith('/api/v1/config/archived-strategies/intraday', { enabled: false });
+
+    const astroToggle = await screen.findByRole('checkbox', { name: 'Enable Astrology' });
+    expect(astroToggle).not.toBeChecked();
+    fireEvent.click(astroToggle);
+    await waitFor(() => expect(astroToggle).toBeChecked());
+    expect(api.put).toHaveBeenLastCalledWith('/api/v1/config/archived-tools/astro', { enabled: true });
   });
   it('shows failed save without claiming enabled', async () => {
     vi.mocked(api.put).mockRejectedValue(new Error('Storage unavailable'));
     mount();
-    const toggle = await screen.findByRole('checkbox');
+    const toggle = await screen.findByRole('checkbox', { name: 'Enable Intraday Pack' });
     fireEvent.click(toggle);
     expect(await screen.findByRole('alert')).toHaveTextContent('Storage unavailable');
     expect(toggle).not.toBeChecked();

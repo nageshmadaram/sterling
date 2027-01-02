@@ -46,6 +46,7 @@ import type {NavItem} from '../kite/KiteLayout';
 import {moduleLabel, stellarModules, STELLAR_NAV_GROUPS} from './stellarNavigation';
 import {useStellarPreferences} from './stellarPreferences';
 import {StellarCommandPalette, type StellarCommand} from './StellarCommandPalette';
+import {useArchivedTools} from '../../hooks/useArchivedTools';
 
 export type StellarDestination = Workspace | 'home' | 'hub' | 'administration' | 'github';
 type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; githubAllowed?:boolean; utilityInfo?:boolean; utilityInfoPage?:'about'|'help'|null; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
@@ -63,9 +64,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const navId = useId();
   const order = useExperienceOptions(state => state.options.navOrder);
   const pinnedIds=useExperienceOptions(state=>state.options.pinnedNavigation);
+  const {isToolVisible}=useArchivedTools();
   // The left navigation is the discovery surface even for user-hidden shortcuts.
-  // Actual workspace admission remains with the session policy and router.
-  const modules = stellarModules([], order);
+  // Archived tools (Astrology, Backtest, Data) stay hidden by default until enabled in Settings -> Archived.
+  const modules = stellarModules([], order).filter(module=>isToolVisible(module.id));
   const pinnedModules=pinnedIds.map(id=>modules.find(module=>module.id===id))
     .filter((module):module is (typeof modules)[number]=>module!==undefined);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
@@ -324,7 +326,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     ? expOptions.mobileBarOrder.filter(id=>id!=='more'&&!expOptions.mobileBarHidden.includes(id))
     : ['dashboard','signals','watchlist','orders'];
   const dockItems:Navigation[]=dockIds
-    .filter(id=>id==='signals'||id==='watchlist'?canKite:canOpenKiteNavigation(id,expOptions))
+    .filter(id=>id==='signals'||id==='watchlist'?canKite:(canOpenKiteNavigation(id,expOptions)&&isToolVisible(id)))
     .map(id=>mobileCatalog[id])
     .filter((item):item is Navigation=>Boolean(item));
   const statusDockItem:Navigation={

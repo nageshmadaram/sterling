@@ -14,6 +14,7 @@ import type { KiteInstrument } from '../../types/kite';
 import { k } from '../../styles/kiteUI';
 import { NavItem } from './KiteLayout';
 import { toggleKiteStatusCard } from '../../store/useKiteStatusCardStore';
+import { useArchivedTools } from '../../hooks/useArchivedTools';
 
 export interface CommandItem {
   id: string;
@@ -134,6 +135,7 @@ export function KiteCommandPalette({
   );
 
   const navigation=useExperienceOptions(state=>state.options);
+  const {isToolVisible}=useArchivedTools();
   const resultsRef = useRef<HTMLDivElement>(null);
   const modalRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,modalRef,onClose);
@@ -197,7 +199,7 @@ export function KiteCommandPalette({
 
   const baseCommands = commands
     .filter(command=>command.category !== 'Docks' || onToggleDock)
-    .filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation))
+    .filter(command=>!command.id.startsWith('nav-')||(canOpenKiteNavigation(command.id.slice(4),navigation)&&isToolVisible(command.id.slice(4))))
     .map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command);
 
   const q = query.trim().toLowerCase();

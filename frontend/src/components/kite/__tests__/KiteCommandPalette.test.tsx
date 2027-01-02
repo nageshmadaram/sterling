@@ -2,14 +2,19 @@ import {afterEach,beforeEach,it,expect,vi} from 'vitest';
 import {render,fireEvent,screen,cleanup} from '@testing-library/react';
 import {KiteCommandPalette} from '../KiteCommandPalette';
 import {readExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
-beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:{...readExperienceOptions(),navHidden:['astro']}});});
+beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:{...readExperienceOptions(),navHidden:['holdings']}});});
 afterEach(cleanup);
-it('can find a hidden shortcut through authorized command search',()=>{
+it('can find a hidden shortcut while excluding archived tools by default',()=>{
   const navigate=vi.fn();render(<KiteCommandPalette open onClose={vi.fn()} onNavClick={navigate}/>);
-  const search=screen.getByRole('textbox');fireEvent.change(search,{target:{value:'Astrology'}});
+  const search=screen.getByRole('textbox');
+  fireEvent.change(search,{target:{value:'Astrology'}});
   fireEvent.keyDown(search,{key:'Enter'});
-  expect(navigate).toHaveBeenCalledWith('astro');
-  fireEvent.change(search,{target:{value:'Orders'}});fireEvent.keyDown(search,{key:'Enter'});
+  expect(navigate).not.toHaveBeenCalledWith('astro');
+  fireEvent.change(search,{target:{value:'Holdings'}});
+  fireEvent.keyDown(search,{key:'Enter'});
+  expect(navigate).toHaveBeenCalledWith('holdings');
+  fireEvent.change(search,{target:{value:'Orders'}});
+  fireEvent.keyDown(search,{key:'Enter'});
   expect(navigate).toHaveBeenCalledWith('orders');
 });
 

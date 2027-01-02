@@ -11,6 +11,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {useArchivedTools} from '../../hooks/useArchivedTools';
 import {PcrVersionSwitcher} from './FeatureVersionSettings';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
@@ -181,6 +182,7 @@ export function KiteTab() {
     canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options)&&
     !['pr-report','release-tracker'].includes(preferredSection) ? preferredSection : 'dashboard';
   const pcrVersion=useExperienceOptions(s=>s.options.pcrVersion);
+  const {isToolVisible}=useArchivedTools();
   const params = new URLSearchParams(window.location.search);
   // An opaque native-broker callback hint selects only the research screen.
   // ResearchSourceShell independently verifies the signed-in owner and account.
@@ -369,8 +371,26 @@ export function KiteTab() {
       />
     );
   } else {
+    const archivedNotice = (label: string) => (
+      <section style={{ padding: 24, maxWidth: 460 }}>
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>{label} is archived</h3>
+        <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--k-dim, #64748b)' }}>
+          This tool is archived by default. You can enable it anytime in Settings → Archived.
+        </p>
+        <button
+          type="button"
+          className="sterling-retry-button"
+          onClick={() => {
+            openSettingsSection('archived');
+            handleNavClick('connect');
+          }}
+        >
+          Open Archived Settings
+        </button>
+      </section>
+    );
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
-    else if (nav === 'astro') content = <AstroPane />;
+    else if (nav === 'astro') content = isToolVisible('astro') ? <AstroPane /> : archivedNotice('Astrology');
     else if (nav === 'pcr' || nav === 'options-intelligence') {
       content = <section aria-label="PCR workspace" className="pcr-workspace">
         {pcrVersion==='extended' ? <OptionsIntelligencePane key="extended-pcr" /> : <DefaultPcrView/>}
@@ -386,8 +406,8 @@ export function KiteTab() {
         if(handleNavClick(canonical.module)!==false)history.replaceState(history.state,'',url);
       }else setMoreTab(tab);
     }} />;
-    else if (nav === 'data') content = control ? <ResearchResourcePage kind="data"/> : <DataLakePane />;
-    else if (nav === 'backtest') content = control ? <ResearchResourcePage kind="backtest"/> : <UnifiedBacktestPane />;
+    else if (nav === 'data') content = isToolVisible('data') ? (control ? <ResearchResourcePage kind="data"/> : <DataLakePane />) : archivedNotice('Data');
+    else if (nav === 'backtest') content = isToolVisible('backtest') ? (control ? <ResearchResourcePage kind="backtest"/> : <UnifiedBacktestPane />) : archivedNotice('Backtest');
     else if (nav === 'connect') content = <ConnectPane />;
     else if (nav === 'help') content = <HelpPane />;
     else if (nav === 'changelog') content = <ChangelogPane />;
