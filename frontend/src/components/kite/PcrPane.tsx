@@ -55,8 +55,19 @@ export function PcrPane({ versionToggle }: { versionToggle?: React.ReactNode } =
   const [sessionIso, setSessionIso] = useState("");
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [metricOpen, setMetricOpen] = useState(false);
   useMobileBackLayer(prefsOpen,()=>setPrefsOpen(false),'pcr-options');
+  useMobileBackLayer(metricOpen,()=>setMetricOpen(false),'pcr-metric');
   const prefsRef = useRef<HTMLDivElement>(null);
+  const metricRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!metricOpen) return;
+    const onDown = (e: PointerEvent) => { if (!metricRef.current?.contains(e.target as Node)) setMetricOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMetricOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [metricOpen]);
   const writePrefs = (fn: (p: Prefs) => Prefs) => {
     setPrefs((p) => {
       const next = fn(p);
@@ -368,30 +379,61 @@ export function PcrPane({ versionToggle }: { versionToggle?: React.ReactNode } =
     <div className="kite-pcr">
       <style>{PCR_CSS}</style>
       <div className="kp-desk">
-        <header className="kp-head">
+        <header className={versionToggle ? "kp-head pcr-unified-bar" : "kp-head"}>
           <div className="kp-head-row">
             {versionToggle ? (
               <>
-                <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
+                <h1 className="pcr-unified-title">PCR</h1>
                 {versionToggle}
+                <div className="pcr-switcher pcr-metric-switcher" ref={metricRef}>
+                  <button
+                    type="button"
+                    className="pcr-switcher-trigger"
+                    aria-haspopup="menu"
+                    aria-expanded={metricOpen}
+                    aria-label="PCR metric"
+                    onClick={() => setMetricOpen((v) => !v)}
+                  >
+                    <span>{metric === "oi" ? "OI" : metric === "volume" ? "Volume" : "ΔOI"}</span>
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  </button>
+                  {metricOpen && (
+                    <div className="pcr-switcher-menu" role="menu" aria-label="Choose PCR metric">
+                      {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={metric === id}
+                          onClick={() => { setMetric(id); setMetricOpen(false); }}
+                        >
+                          <span>{label}</span>
+                          {metric === id && <span className="pcr-switcher-dot" aria-hidden="true" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
-              <div className="kp-desk-route">
-                <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
-                <RouteBreadcrumbs items={[
-                  {label:'Home',onSelect:()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'dashboard'}))},
-                  {label:'PCR Desk'},
-                ]}/>
-              </div>
+              <>
+                <div className="kp-desk-route">
+                  <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
+                  <RouteBreadcrumbs items={[
+                    {label:'Home',onSelect:()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'dashboard'}))},
+                    {label:'PCR Desk'},
+                  ]}/>
+                </div>
+                <div className="kp-tabs" role="tablist" aria-label="PCR metric">
+                  {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>
+                  ))}
+                </div>
+              </>
             )}
-            <div className="kp-tabs" role="tablist" aria-label="PCR metric">
-              {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
-                <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>
-              ))}
-            </div>
             <div className="kp-tools" ref={prefsRef}>
-              <button type="button" className="kp-gear" data-on={prefsOpen} aria-expanded={prefsOpen} aria-label="Settings" onClick={() => setPrefsOpen((v) => !v)}>
-                <Glyph name="sliders" size={16} weight={1.8} />
+              <button type="button" className={versionToggle ? "kp-gear pcr-kebab-btn" : "kp-gear"} data-on={prefsOpen} aria-expanded={prefsOpen} aria-label="Settings" onClick={() => setPrefsOpen((v) => !v)}>
+                <Glyph name={versionToggle ? "kebab" : "sliders"} size={versionToggle ? 18 : 16} weight={1.8} />
               </button>
               {prefsOpen ? (
                 <div className="kp-prefs" role="dialog" aria-label="Settings">

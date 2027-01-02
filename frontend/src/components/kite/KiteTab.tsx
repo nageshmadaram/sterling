@@ -11,7 +11,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {PcrVersionToggle} from './FeatureVersionSettings';
+import {PcrVersionSwitcher} from './FeatureVersionSettings';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -99,7 +99,7 @@ const MORE_TABS: { id: MoreTab; label: string }[] = [
 
 function DefaultPcrView() {
   useArcPageTitle('pcr', 'PCR');
-  return <PcrPane key="default-pcr" versionToggle={<PcrVersionToggle/>}/>;
+  return <PcrPane key="default-pcr" versionToggle={<PcrVersionSwitcher/>}/>;
 }
 
 function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; onTabChange: (t: MoreTab) => void }) {

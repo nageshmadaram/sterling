@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useArcPageTitle} from '../../studio/arc/pageTitles';
 import {useKiteStatus} from '../../hooks/useKite';
 import {useView} from '../../store/useViewStore';
-import {PcrVersionToggle} from '../../components/kite/FeatureVersionSettings';
+import {PcrVersionSwitcher} from '../../components/kite/FeatureVersionSettings';
 import {PcrBoardHistory} from './PcrBoardHistory';
 import {PcrSignalWorkspace} from './PcrSignalWorkspace';
 import {PcrAnalysisWorkspace} from './PcrAnalysisWorkspace';
@@ -16,7 +16,11 @@ function ExtendedPcrAccount({account,connected}:{account:string;connected:boolea
  const [analysis,setAnalysis]=useState(false);
  useArcPageTitle('pcr',analysis?'PCR analysis':'PCR');
  return <>
-  <header className="pcr-workspace-header"><PcrVersionToggle/>{connected&&<button type="button" className="pcr-analysis-btn" onClick={()=>setAnalysis(v=>!v)}>{analysis?'Signals':'Analysis'}</button>}</header>
+  <header className="pcr-workspace-header pcr-unified-bar">
+   <h1 className="pcr-unified-title">{analysis?'PCR analysis':'PCR'}</h1>
+   <PcrVersionSwitcher/>
+   {connected&&<button type="button" className="pcr-analysis-btn" onClick={()=>setAnalysis(v=>!v)}>{analysis?'Signals':'Analysis'}</button>}
+  </header>
   {!connected?<section className="pcr-signal-workspace"><h2 className="pcr-screen-reader">PCR Signals</h2><p role="status">Connect an authorized Zerodha Kite account in the Broker book.</p>{account&&<PcrBoardHistory account={account} now={Date.now()} open={false}/>}</section>:
    analysis?<PcrAnalysisWorkspace account={account}/>:<PcrSignalWorkspace account={account}/>}
  </>;

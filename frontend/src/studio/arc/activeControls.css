@@ -243,26 +243,48 @@ html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab[aria-se
 [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-detail{border:0!important;background:transparent!important;padding:0 4px!important;min-height:22px!important;height:22px!important;color:var(--su-muted,#64748b)!important;font-weight:600!important;font-size:10px!important;box-shadow:none!important}
 [data-edition="studio"] :is(.sterling-signal-board,.signals-workspace) button.sb-card-expand{padding:0!important;width:22px!important;min-width:22px!important;height:22px!important;min-height:22px!important;flex:0 0 22px!important;border:0!important;border-radius:6px!important;background:transparent!important;color:var(--su-muted,#94a3b8)!important;box-shadow:none!important}
 
+/* Unified single-line PCR bar & custom single-value pill switchers (no native select, no duplicate rows) */
+.pcr-unified-bar{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px 6px}
+.pcr-unified-title{margin:0!important;font:700 20px/1.15 var(--su-font,inherit)!important;letter-spacing:-0.03em!important;color:var(--su-ink,var(--k-text,#111827))!important;flex:0 0 auto!important}
+.pcr-switcher{position:relative;display:inline-flex;align-items:center;flex:0 0 auto}
+.pcr-switcher-trigger{display:inline-flex;align-items:center;gap:5px;min-height:30px;height:30px;padding:0 10px;border:0;border-radius:999px;background:var(--su-well,rgba(15,23,42,.06));color:var(--su-ink,var(--k-text,#111827));font:600 12px/1 var(--su-font,inherit);cursor:pointer;white-space:nowrap;box-shadow:none}
+.pcr-switcher-trigger[aria-expanded="true"]{background:var(--su-ink,#111827);color:var(--su-paper,#ffffff)}
+.pcr-switcher-menu{position:absolute;top:calc(100% + 5px);left:0;z-index:50;min-width:120px;padding:4px;border-radius:12px;border:1px solid var(--su-edge,rgba(15,23,42,.1));background:var(--su-paper,var(--k-surface,#ffffff));box-shadow:var(--su-float,0 10px 30px rgba(15,23,42,.14));display:grid;gap:2px}
+.pcr-switcher-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--su-ink,var(--k-text,#111827));font:500 12.5px/1 var(--su-font,inherit);text-align:left;cursor:pointer;box-shadow:none}
+.pcr-switcher-menu button[aria-checked="true"]{background:var(--su-well,rgba(15,23,42,.06));font-weight:700}
+.pcr-switcher-dot{width:6px;height:6px;border-radius:999px;background:var(--su-ink,#111827);flex:0 0 6px}
+.pcr-workspace .kp-tools{margin-left:auto;position:relative;flex:0 0 auto}
+.pcr-workspace .pcr-analysis-btn{margin-left:auto}
+.pcr-workspace .pcr-kebab-btn{border:0!important;background:transparent!important;color:var(--su-ink,#111827)!important;width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;box-shadow:none!important}
+/* Hide the redundant outer shell heading + duplicate ⋮ ONLY when PCR renders its own unified single-line bar */
+[data-edition="studio"].st-kite:has(.pcr-workspace)>.control-page-header,
+[data-edition="studio"].sterling-workspace-shell:has(.pcr-workspace)>.su-classic-page-heading{display:none!important}
+
 /* Unified PCR workspace wrapper so Extended <-> Default switches with zero CSS shift */
-[data-edition="studio"] .pcr-workspace{width:100%;min-width:0;display:flex;flex-direction:column;gap:6px}
+[data-edition="studio"] .pcr-workspace{width:100%;min-width:0;display:flex;flex-direction:column;gap:4px}
 [data-edition="studio"] .pcr-workspace .kite-pcr{background:transparent!important;min-height:0!important;height:auto!important;width:100%!important}
 [data-edition="studio"] .pcr-workspace .kp-desk{width:100%!important;min-width:0!important}
-[data-edition="studio"] .pcr-workspace .kite-pcr .kp-gear{border:0!important;background:var(--su-well,rgba(15,23,42,.06))!important;box-shadow:none!important}
-[data-edition="studio"] .pcr-workspace .pcr-workspace-header .pcr-analysis-btn{border:0!important;background:var(--su-well,rgba(15,23,42,.06))!important;box-shadow:none!important}
+[data-edition="studio"] .pcr-workspace .pcr-unified-bar{padding:0 8px 6px!important;margin:0!important;min-height:38px!important}
+[data-edition="studio"] .pcr-workspace .pcr-unified-bar .kp-head-row{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;padding:0!important}
+[data-edition="studio"] .pcr-workspace .pcr-switcher-trigger{min-height:28px!important;height:28px!important;padding:0 10px!important;border:0!important;border-radius:999px!important;font:600 12px/1 var(--su-font)!important;box-shadow:none!important}
+[data-edition="studio"] .pcr-workspace .pcr-switcher-trigger[aria-expanded="false"]{background:var(--su-well,rgba(15,23,42,.06))!important;color:var(--su-ink,#111827)!important}
+[data-edition="studio"] .pcr-workspace .pcr-switcher-trigger[aria-expanded="true"]{background:var(--su-ink,#111827)!important;color:var(--su-paper,#ffffff)!important}
+[data-edition="studio"] .pcr-workspace .pcr-switcher-menu button{min-height:32px!important;padding:0 10px!important;border:0!important;border-radius:8px!important;box-shadow:none!important}
+[data-edition="studio"] .pcr-workspace .pcr-workspace-header .pcr-analysis-btn{border:0!important;background:var(--su-well,rgba(15,23,42,.06))!important;box-shadow:none!important;margin-left:auto!important}
 [data-edition="studio"] .pcr-workspace .pcr-version-toggle{border:0!important}
 [data-edition="studio"] .pcr-workspace .kite-pcr .kp-tabs{border:0!important}
 
-/* Mobile-first true edge-to-edge white sheet & Nifty Regime-identical flat hairline rows across all active strategies. */
+/* Mobile-first true edge-to-edge white sheet & compact headers across ALL ARC pages (beats designAtlas.css 24-28px gap). */
 @media(max-width:900px){
  [data-edition="studio"].sterling-workspace-shell{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
  .stellar-app[data-studio-preview="v1"] .st-kite{padding:6px 4px calc(108px + env(safe-area-inset-bottom,0px))!important}
  .stellar-app[data-edition="studio"]:has(.su-dock-shell[data-status-open="true"]) .sterling-workspace-shell,
  .stellar-app[data-studio-preview="v1"]:has(.su-dock-shell[data-status-open="true"]) .st-kite{padding-bottom:calc(154px + env(safe-area-inset-bottom,0px))!important}
- .stellar-app[data-edition="studio"] .control-page-header{margin-bottom:8px!important;gap:8px!important;padding-inline:4px!important}
- .stellar-app[data-edition="studio"] .control-page-header h1,
- [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading h1{font-size:22px!important;line-height:1.18!important;letter-spacing:-0.03em!important}
+ html body .stellar-app[data-edition="studio"][data-tone] :is(.control-page-header,.su-classic-page-heading),
+ html body [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading:not([hidden]){margin:0 4px 6px!important;min-height:34px!important;gap:8px!important;padding:0!important}
+ html body .stellar-app[data-edition="studio"][data-tone] :is(.control-page-header,.su-classic-page-heading) h1,
+ html body [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading h1{font-size:21px!important;line-height:1.15!important;letter-spacing:-0.03em!important}
  .stellar-app[data-edition="studio"] .control-page-header p{margin-top:2px!important;font-size:12px!important}
- [data-edition="studio"].sterling-workspace-shell .su-classic-page-heading:not([hidden]){margin:0 4px 8px!important;gap:10px!important}
  [data-edition="studio"].sterling-workspace-shell .kw-pane{padding:8px 0!important;border-radius:16px!important}
  [data-edition="studio"].sterling-workspace-shell .kw-pane-header{padding:0 10px 6px!important}
  [data-edition="studio"].sterling-workspace-shell .kw-pane-title{font-size:18px!important;line-height:1.25!important}
@@ -270,14 +292,11 @@ html body [data-edition="studio"][data-tone] .signal-engine-tabs .sb-tab[aria-se
  [data-edition="studio"] .signal-engine-tabs{margin:0 8px 6px!important;gap:6px!important}
  [data-edition="studio"] .su-workspace-ticker{margin-bottom:8px!important}
  [data-edition="studio"] .pcr-workspace{padding-inline:0!important}
- [data-edition="studio"] .pcr-workspace-header{padding:0 10px 4px!important}
+ [data-edition="studio"] .pcr-workspace .pcr-unified-bar{padding:2px 8px 6px!important;margin:0!important;min-height:36px!important;gap:7px!important}
+ [data-edition="studio"] .pcr-workspace .pcr-unified-title{font-size:20px!important}
+ [data-edition="studio"] .pcr-workspace .pcr-switcher-trigger{min-height:28px!important;height:28px!important;padding:0 9px!important;font-size:11.5px!important}
  [data-edition="studio"] .kite-pcr .kp-head{padding:0 8px 6px!important;margin:0 0 6px!important}
- [data-edition="studio"] .kite-pcr .kp-head-row{flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important}
- [data-edition="studio"] .kite-pcr .pcr-version-toggle{flex:0 0 auto!important;padding:2px!important;gap:1px!important}
- [data-edition="studio"] .kite-pcr .pcr-version-toggle button{min-height:26px!important;height:26px!important;padding:0 9px!important;font-size:11px!important}
- [data-edition="studio"] .kite-pcr .kp-tabs{margin-left:auto!important;min-height:30px!important;height:30px!important;padding:2px!important;gap:1px!important;overflow:hidden!important}
- [data-edition="studio"] .kite-pcr .kp-tabs button{min-height:26px!important;height:26px!important;padding:0 8px!important;font-size:11px!important}
- [data-edition="studio"] .kite-pcr .kp-gear{min-width:30px!important;width:30px!important;height:30px!important;min-height:30px!important;flex:0 0 30px!important}
+ [data-edition="studio"] .kite-pcr .kp-head-row{flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important}
  [data-edition="studio"] .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:12.5px!important;font-weight:650!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
  [data-edition="studio"] .kite-pcr :is(.kp-card,.kp-tile,.kp-sheet){padding:12px 12px!important;border-radius:0!important;border:0!important;border-bottom:1px solid var(--su-edge,rgba(15,23,42,.08))!important;box-shadow:none!important}
  [data-edition="studio"] .pcr-feed-toolbar{padding-inline:8px!important;border-bottom-color:var(--su-edge,rgba(15,23,42,.08))!important}
