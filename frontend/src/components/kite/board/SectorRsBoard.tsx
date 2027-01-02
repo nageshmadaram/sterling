@@ -8,149 +8,37 @@ import { openSettingsSection } from '../config/registry';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
 import { istDay } from './TodaySignalPriority';
+import { SectorRsAnalysisDesk } from './SectorRsAnalysisDesk';
+import type {
+  SectorRsCandidate,
+  SectorRsConfig,
+  SectorRsDayAnchor,
+  SectorRsDaySector,
+  SectorRsDaySummary,
+  SectorRsFeedSignal,
+  SectorRsLevels,
+  SectorRsSignalsFeedPayload,
+  SectorRsSignalStatus,
+  SectorRsSnapshot,
+  SectorRsSnapshotAnchor,
+  SectorRsSnapshotSector,
+} from './sectorRsTypes';
 import './SectorRsBoard.css';
 
-export type SectorRsSignalStatus =
-  | 'ACTIVE'
-  | 'TARGET_HIT'
-  | 'STOP_HIT'
-  | 'EOD_EXIT'
-  | 'SKIPPED'
-  | 'OPTIMAL_ENTRY'
-  | 'ARMED_WATCH'
-  | 'TOO_EARLY'
-  | 'TOO_LATE'
-  | 'LOW_RR'
-  | 'INVALIDATED';
-
-export interface SectorRsDayAnchor {
-  regime: 'BULLISH' | 'BEARISH' | 'NEUTRAL_CHOP' | 'PRE_30M_CLOSE' | string;
-  symbol: string;
-  chg_pct: number;
-  clv: number;
-  body_ratio: number;
-  or_high: number;
-  or_low: number;
-  reason: string;
-}
-
-export interface SectorRsDaySector {
-  index_key: string;
-  label: string;
-  rs_score: number | null;
-  chg_prev_pct: number | null;
-  rank: number | null;
-  picked: boolean;
-  overlap_warning: boolean;
-  available: boolean;
-}
-
-export interface SectorRsDaySummary {
-  session_date: string;
-  anchor: SectorRsDayAnchor;
-  sectors: SectorRsDaySector[];
-  unmapped_sectors: string[];
-}
-
-export interface SectorRsLevels {
-  pdh: number | null;
-  pdl: number | null;
-  pdc: number | null;
-  orh_30: number;
-  orl_30: number;
-  swing_high_15: number;
-  swing_low_15: number;
-  ema20_15: number;
-  atr_15: number;
-}
-
-export interface SectorRsFeedSignal {
-  id: string;
-  session_date: string;
-  signal_time: string;
-  symbol: string;
-  symbol_key: string;
-  exchange: string;
-  sector_key: string;
-  sector_label: string;
-  direction: 'LONG' | 'SHORT';
-  side: 'BUY' | 'SELL';
-  setup_type: string;
-  entry_price: number;
-  current_price: number;
-  live_ltp?: number;
-  stop_loss: number;
-  target: number;
-  target_2?: number;
-  exit_price: number | null;
-  exit_time: string | null;
-  points_diff: number;
-  points_pct: number;
-  status: SectorRsSignalStatus;
-  proximity_state: string;
-  signed_dist_pct: number;
-  chase_risk_ratio: number;
-  chase_band: number;
-  nominal_rr: number;
-  effective_rr: number;
-  rs_vs_nifty: number;
-  rs_vs_sector: number;
-  consolidated_rank: number;
-  selected_pick: boolean;
-  overlap_blocked: boolean;
-  levels: SectorRsLevels;
-  historical: boolean;
-  order_eligible: boolean;
-  reason: string;
-}
-
-export interface SectorRsSignalsFeedPayload {
-  strategy: 'sector_rs';
-  strategy_name: string;
-  source: string;
-  source_note?: string | null;
-  scan_state?: 'ready' | 'scanning' | 'disconnected' | 'simulation' | 'account_mismatch' | 'error' | 'empty' | 'idle';
-  scanned_count?: number;
-  universe_count?: number;
-  market_open: boolean;
-  as_of: string;
-  total_signals: number;
-  active_count: number;
-  closed_count: number;
-  wins: number;
-  losses: number;
-  net_points: number;
-  mapping_source: string;
-  unmapped_sectors: string[];
-  days: SectorRsDaySummary[];
-  signals: SectorRsFeedSignal[];
-  rules_summary?: {
-    style: string;
-    entry_window: string;
-    eod_exit: string;
-    filters: string;
-  };
-  read_only: boolean;
-  live_execution: boolean;
-  auto_execution: boolean;
-  disclaimer: string;
-}
-
-export interface SectorRsConfig {
-  clv_bull: number;
-  clv_bear: number;
-  min_body_ratio: number;
-  top_sectors: number;
-  per_sector_stocks: number;
-  max_exhaustion_pct: number;
-  max_stop_pct: number;
-  min_effective_rr: number;
-  max_concurrent_picks: number;
-  allow_overlap_bank_fin: boolean;
-  anchor_index: string;
-  sector_keys: string[];
-  sector_members: Record<string, string[]>;
-}
+export type {
+  SectorRsCandidate,
+  SectorRsConfig,
+  SectorRsDayAnchor,
+  SectorRsDaySector,
+  SectorRsDaySummary,
+  SectorRsFeedSignal,
+  SectorRsLevels,
+  SectorRsSignalsFeedPayload,
+  SectorRsSignalStatus,
+  SectorRsSnapshot,
+  SectorRsSnapshotAnchor,
+  SectorRsSnapshotSector,
+};
 
 interface SectorRsConfigResponse {
   config: SectorRsConfig;
@@ -388,6 +276,8 @@ function ChevronIcon({ open }: { open: boolean }) {
  * - Strictly read-only / manual ticket handoff (`order_eligible && !historical && status === 'ACTIVE'`).
  */
 export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
+  const [viewMode, setViewMode] = useState<'signals' | 'analysis'>('signals');
+  const [analysisDate, setAnalysisDate] = useState<string>('');
   const [scope, setScope] = useState<'all' | 'picked' | 'live'>('all');
   const [filter, setFilter] = useState<FilterMode>({ kind: 'all' });
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -424,7 +314,27 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
     },
   });
 
+  const snapshotQuery = useQuery<SectorRsSnapshot>({
+    queryKey: ['sector-rs-snapshot', liveAccountId, analysisDate],
+    enabled: viewMode === 'analysis' && Boolean(liveAccountId),
+    retry: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams({ account_id: liveAccountId });
+      if (analysisDate) qs.set('session_date', analysisDate);
+      return api.get<SectorRsSnapshot>(`/api/v1/sector-rs/snapshot?${qs.toString()}`, { signal });
+    },
+  });
+
   const handleForceRefresh = async () => {
+    if (viewMode === 'analysis') {
+      if (liveAccountId) {
+        void snapshotQuery.refetch();
+      }
+      void feedQuery.refetch();
+      return;
+    }
     const params = new URLSearchParams();
     if (liveAccountId) params.set('account_id', liveAccountId);
     params.set('force', 'true');
@@ -633,29 +543,59 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
     setDayToggle((prev) => ({ ...prev, [date]: !isDayExpanded(date, index) }));
   };
 
-  const handleTicket = (row: SectorRsFeedSignal) => {
+  const openManualTicket = (params: {
+    symbol: string;
+    exchange: string;
+    direction: 'LONG' | 'SHORT';
+    entry: number;
+    stopLoss: number;
+    target: number;
+    lastPrice: number;
+  }) => {
     const slPct =
-      row.entry_price > 0
-        ? Number((Math.abs((row.entry_price - row.stop_loss) / row.entry_price) * 100).toFixed(2))
+      params.entry > 0
+        ? Number((Math.abs((params.entry - params.stopLoss) / params.entry) * 100).toFixed(2))
         : undefined;
     const tgtPct =
-      row.entry_price > 0
-        ? Number((Math.abs((row.target - row.entry_price) / row.entry_price) * 100).toFixed(2))
+      params.entry > 0
+        ? Number((Math.abs((params.target - params.entry) / params.entry) * 100).toFixed(2))
         : undefined;
     openOrderWindow({
-      symbol: row.symbol,
-      exchange: row.exchange || 'NSE',
-      initialSide: row.direction === 'LONG' ? 'BUY' : 'SELL',
+      symbol: params.symbol,
+      exchange: params.exchange || 'NSE',
+      initialSide: params.direction === 'LONG' ? 'BUY' : 'SELL',
       initialQty: 1,
       lotSize: 1,
-      lastPrice: row.current_price,
+      lastPrice: params.lastPrice,
       tag: 'SECTOR_RS',
       fromSignal: true,
-      planStop: row.stop_loss,
+      planStop: params.stopLoss,
       initialSlPct: slPct,
       initialTgtPct: tgtPct,
     });
   };
+
+  const handleTicket = (row: SectorRsFeedSignal) =>
+    openManualTicket({
+      symbol: row.symbol,
+      exchange: row.exchange,
+      direction: row.direction,
+      entry: row.entry_price,
+      stopLoss: row.stop_loss,
+      target: row.target,
+      lastPrice: row.current_price,
+    });
+
+  const handleCandidateTicket = (c: SectorRsCandidate) =>
+    openManualTicket({
+      symbol: c.tradingsymbol,
+      exchange: c.exchange,
+      direction: c.direction,
+      entry: c.entry,
+      stopLoss: c.stop_loss,
+      target: c.target_1,
+      lastPrice: c.ltp,
+    });
 
   const calendarCells = useMemo(() => {
     const { year, month } = calMonth;
@@ -672,71 +612,81 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
     return cells;
   }, [calMonth, sessionCounts]);
 
+  const analysisSessions = useMemo(
+    () => (feed?.days ?? []).map((d) => d.session_date).filter(Boolean),
+    [feed?.days],
+  );
+  const activeAnalysisIso = analysisDate || snapshotQuery.data?.session_date || analysisSessions[0] || todayIso;
+  const selectedDayMeta = useMemo(
+    () => (feed?.days ?? []).find((d) => d.session_date === activeAnalysisIso) ?? feed?.days?.[0],
+    [feed?.days, activeAnalysisIso],
+  );
+  const selectedDaySignals = useMemo(
+    () => baseRows.filter((r) => r.session_date === activeAnalysisIso),
+    [baseRows, activeAnalysisIso],
+  );
+
   const rangeLabel = formatRangeBadge(filter, todayIso);
   const netCls = stats.netPoints > 0 ? 'srs-pos' : stats.netPoints < 0 ? 'srs-neg' : 'srs-flat';
   const monthPrefix = `${String(calMonth.year).padStart(4, '0')}-${String(calMonth.month + 1).padStart(2, '0')}`;
   const monthHasSignals = sessionDates.some((d) => d.startsWith(monthPrefix));
+  const refreshing = feedQuery.isFetching || isScanning || (viewMode === 'analysis' && snapshotQuery.isFetching);
 
   return (
     <section className="sector-rs-board" aria-label="Sector RS signals">
       <div className="srs-bar-wrap" ref={popoverRef}>
         <header className="srs-toolbar">
           <div className="srs-toolbar-left">
-            <button
-              type="button"
-              className="srs-pill"
-              aria-pressed={scope === 'all'}
-              onClick={() => setScope('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className="srs-pill"
-              aria-pressed={scope === 'picked'}
-              onClick={() => setScope('picked')}
-            >
-              Pick #1
-            </button>
-            <button
-              type="button"
-              className="srs-pill"
-              aria-pressed={scope === 'live'}
-              onClick={() => setScope('live')}
-            >
-              Live
-            </button>
-            {stats.total > 0 && (
-              <span className="srs-stats-inline" aria-label="Summary">
-                {stats.active > 0 && (
-                  <span className="srs-live-dot" title={`${stats.active} active now`} />
-                )}
-                <span>{stats.wins}W/{stats.losses}L</span>
-                <span className="srs-dot">·</span>
-                <span className={netCls}>{fmtSignedPts(stats.netPoints)}</span>
-              </span>
+            <div className="srs-mode-switch" role="group" aria-label="Sector RS view mode">
+              <button
+                type="button"
+                className="srs-mode-btn"
+                aria-pressed={viewMode === 'signals'}
+                onClick={() => {
+                  setViewMode('signals');
+                  setCalendarOpen(false);
+                }}
+              >
+                Signals
+              </button>
+              <button
+                type="button"
+                className="srs-mode-btn"
+                aria-pressed={viewMode === 'analysis'}
+                onClick={() => {
+                  setViewMode('analysis');
+                  setCalendarOpen(false);
+                }}
+              >
+                Analysis
+              </button>
+            </div>
+            {stats.active > 0 && (
+              <span className="srs-live-dot" title={`${stats.active} active now`} />
             )}
           </div>
 
           <div className="srs-toolbar-right">
+            {viewMode === 'signals' && (
+              <button
+                type="button"
+                className={`srs-icon-btn ${filter.kind === 'range' ? 'srs-icon-btn--active' : ''}`}
+                aria-haspopup="dialog"
+                aria-expanded={calendarOpen}
+                aria-label="Open calendar"
+                title="Filter by date or range"
+                onClick={toggleCalendar}
+              >
+                <CalendarIcon />
+                {rangeLabel && <span className="srs-icon-label">{rangeLabel}</span>}
+              </button>
+            )}
             <button
               type="button"
-              className={`srs-icon-btn ${filter.kind === 'range' ? 'srs-icon-btn--active' : ''}`}
-              aria-haspopup="dialog"
-              aria-expanded={calendarOpen}
-              aria-label="Open calendar"
-              title="Filter by date or range"
-              onClick={toggleCalendar}
-            >
-              <CalendarIcon />
-              {rangeLabel && <span className="srs-icon-label">{rangeLabel}</span>}
-            </button>
-            <button
-              type="button"
-              className={`srs-icon-btn ${feedQuery.isFetching || isScanning ? 'srs-spin' : ''}`}
+              className={`srs-icon-btn ${refreshing ? 'srs-spin' : ''}`}
               aria-label="Refresh signals"
               title="Refresh"
-              disabled={feedQuery.isFetching}
+              disabled={viewMode === 'signals' ? feedQuery.isFetching : snapshotQuery.isFetching}
               onClick={() => void handleForceRefresh()}
             >
               <RefreshIcon />
@@ -752,6 +702,66 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
             </button>
           </div>
         </header>
+
+        {viewMode === 'signals' ? (
+          <div className="srs-subbar">
+            <div className="srs-subbar-left">
+              <button
+                type="button"
+                className="srs-pill"
+                aria-pressed={scope === 'all'}
+                onClick={() => setScope('all')}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className="srs-pill"
+                aria-pressed={scope === 'picked'}
+                onClick={() => setScope('picked')}
+              >
+                Pick #1
+              </button>
+              <button
+                type="button"
+                className="srs-pill"
+                aria-pressed={scope === 'live'}
+                onClick={() => setScope('live')}
+              >
+                Live
+              </button>
+            </div>
+            {stats.total > 0 && (
+              <span className="srs-stats-inline" aria-label="Summary">
+                <span>{stats.wins}W/{stats.losses}L</span>
+                <span className="srs-dot">·</span>
+                <span className={netCls}>{fmtSignedPts(stats.netPoints)}</span>
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="srs-subbar">
+            <div className="srs-subbar-left">
+              <select
+                className="srs-session-select"
+                aria-label="Analysis session date"
+                value={analysisDate || activeAnalysisIso}
+                onChange={(e) => setAnalysisDate(e.target.value)}
+              >
+                {(analysisSessions.length > 0 ? analysisSessions : [activeAnalysisIso]).map((d) => (
+                  <option key={d} value={d}>
+                    {formatDayTitle(d, todayIso)} · {formatDayShort(d)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="srs-subbar-right">
+              <span className="srs-an-chip">
+                {snapshotQuery.data?.market_open || feed?.market_open ? 'Live NSE' : 'Session snapshot'}
+              </span>
+            </div>
+          </div>
+        )}
 
         {calendarOpen && (
           <div className="srs-calendar" role="dialog" aria-label="Filter by date or range">
@@ -890,23 +900,53 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
         )}
       </div>
 
-      {feed && (feed.unmapped_sectors?.length ?? 0) > 0 && (
-        <div className="srs-banner" role="status">
-          <div className="srs-banner-copy">
-            <strong>Sector stocks not mapped yet:</strong> {feed.unmapped_sectors.join(', ')}. Assign stocks from your live Kite catalog in Settings (no static stock lists are used).
+      {viewMode === 'analysis' ? (
+        isSimulation ? (
+          <div className="srs-state-card" role="status">
+            <div className="srs-state-badge">Simulation</div>
+            <div className="srs-state-title">Live Kite account required</div>
+            <div className="srs-state-note">
+              Switch from Simulation to a connected Zerodha Kite account for live 30m/15m Sector RS analysis.
+            </div>
           </div>
-          <button
-            type="button"
-            className="srs-retry-btn"
-            style={{ marginTop: 0 }}
-            onClick={() => openSettingsSection('sectorRs')}
-          >
-            Map Stocks
-          </button>
-        </div>
-      )}
+        ) : !liveAccountId && !selectedDayMeta ? (
+          <div className="srs-state-card" role="status">
+            <div className="srs-state-badge srs-state-badge--warn">Disconnected</div>
+            <div className="srs-state-title">Kite not connected</div>
+            <div className="srs-state-note">
+              Connect Zerodha Kite to inspect Nifty 30m anchor, 6-sector RS tornado rankings, and 15m S/R proximity levels.
+            </div>
+          </div>
+        ) : (
+          <SectorRsAnalysisDesk
+            snapshot={snapshotQuery.data}
+            snapshotLoading={snapshotQuery.isFetching}
+            snapshotError={snapshotQuery.isError}
+            dayFallback={selectedDayMeta}
+            daySignals={selectedDaySignals}
+            onRetrySnapshot={() => void snapshotQuery.refetch()}
+            onOpenChart={onOpenChart}
+            onOrderCandidate={handleCandidateTicket}
+          />
+        )
+      ) : (
+        <>
+          {feed && (feed.unmapped_sectors?.length ?? 0) > 0 && (
+            <div className="srs-an-inline-action" role="status">
+              <span>
+                Unmapped: <strong>{feed.unmapped_sectors.join(', ')}</strong>
+              </span>
+              <button
+                type="button"
+                className="srs-an-link-btn"
+                onClick={() => openSettingsSection('sectorRs')}
+              >
+                Map Stocks →
+              </button>
+            </div>
+          )}
 
-      {feedQuery.isLoading && !feed && (
+          {feedQuery.isLoading && !feed && (
         <div className="srs-empty">Loading Sector RS feed…</div>
       )}
 
@@ -1346,6 +1386,8 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
           </details>
           <span>{feed.read_only ? 'Manual ticket only' : 'Paper'}</span>
         </footer>
+      )}
+        </>
       )}
     </section>
   );
