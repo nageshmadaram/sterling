@@ -87,3 +87,34 @@ def test_bse_screen_isolated_and_expires(monkeypatch):
     assert p.summary(now)["sensex"]["upcoming"]==[dict(date="2027-01-05",symbol="TCS",kind="board")]
     assert p.summary(now)["clearance"] is False
     assert p.summary(now+p.timedelta(days=30))["sensex"] is None
+
+
+@pytest.mark.parametrize("name,venue",[("NIFTY","NFO"),("SENSEX","BFO")])
+def test_scoped_partial_research(monkeypatch,tmp_path,name,venue):
+    from types import SimpleNamespace
+    from app.services import pcr_mode_rotation
+    from app.services.pcr_btst_exchange import digest
+    members=p.SENSEX|frozenset(f"S{i}" for i in range(20))
+    snap=p.Snapshot(members,now.date(),(),None,frozenset(["SBIN","AXISBANK"]))
+    monkeypatch.setenv(p.ENV,"1")
+    monkeypatch.setattr(p,"_snapshot",snap)
+    monkeypatch.setattr(p,"_next",p.time.monotonic()+60)
+    monkeypatch.setattr(pcr_mode_rotation,"enrollment",lambda *_:["BTST"])
+    file=tmp_path/"review.json"
+    monkeypatch.setenv(btst.REVIEW_FILE_ENV,str(file))
+    monkeypatch.delenv(btst.ENV,raising=False)
+    monkeypatch.setenv("STERLING_PCR_BTST_PARTIAL_SCOPE",digest(["a","b"]))
+    t=int(now.timestamp()*1000)
+    plan=SimpleNamespace(entry_start_ms=t-500,entry_cutoff_ms=t+500,exit_cutoff_ms=t+86400000)
+    args=(name,venue,plan,t)
+    g=btst.grant("a","b",*args)
+    assert g["event_status"]=="partial" and g["event_coverage_through_ms"] is None
+    assert len(g["exchange_symbols"])==(50 if venue=="NFO" else 30)
+    with pytest.raises(p.ReplayError):btst.grant("a","other",*args)
+    file.write_text("[]")
+    file.chmod(0o600)
+    with pytest.raises(p.ReplayError):btst.grant("a","b",*args)
+    file.unlink()
+    from dataclasses import replace
+    monkeypatch.setattr(p,"_snapshot",replace(snap,events=((now.date(),"SBIN","ex"),)))
+    with pytest.raises(p.ReplayError,match="overlaps"):btst.grant("a","b",*args)

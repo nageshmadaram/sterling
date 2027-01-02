@@ -83,3 +83,15 @@ It expires January 20, 2027 IST. Review new disclosures before replacing it.
 The BFO scan checks all 30 symbols against the BSE cash master and flags known issuer
 events from the shared NSE calendar through the next BSE session. This does not cover
 BSE-only disclosures, index changes or unreported events. Public checks never authorize a signal.
+
+### Account opt-in for partial overnight research
+
+STERLING_PCR_BTST_PARTIAL_SCOPE is the exchange adapter digest of the owner and account pair.
+It requires current BTST enrollment, enabled public checks and an absent configured private
+review file. Any existing private file takes precedence, including invalid or expired reviews.
+Known member events on either date block the public path. Unknown events remain explicitly
+unverified. No through-time is asserted. Every other candidate check applies, including
+fresh quotes for the full reference basket, Financial Services sector breadth (India API industry),
+VWAP, scenarios, spread and entry economics. Public membership is indicative.
+The compact saved and current cards carry the warning. Replay remains strict.
+Remove the opt-in to restore mandatory reviewed clearance for all new scans.

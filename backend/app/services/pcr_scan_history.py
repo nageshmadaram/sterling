@@ -62,6 +62,8 @@ def build_payload(account,*,job_id,ordinal,plan_hash,scope,result):
             or not card["quote_ms"]<=card["signal_ms"]<=evaluated):
             raise ValueError("Invalid automatic history card")
         compact={k:card[k] for k in CARD_FIELDS}
+        if mode=="btst" and card.get("overnight_coverage")=="partial":
+            compact["overnight_coverage"]="partial"
         # These are the existing reviewed compact presentation projections.
         # Never copy arbitrary provider, account or broker payload fields.
         for k in ("planning","intelligence"):

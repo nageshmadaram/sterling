@@ -50,6 +50,7 @@ class Snapshot:
     membership_date: date
     events: tuple
     updated: datetime | None
+    financials: frozenset = frozenset()
 
 
 def constituents(raw,now):
@@ -109,7 +110,10 @@ async def _get(client,url):
 
 
 async def fetch(client,now):
-    members,asof=constituents(await _get(client,MEMBERS),now)
+    raw=await _get(client,MEMBERS)
+    members,asof=constituents(raw,now)
+    financials=frozenset(row["symbol"] for row in json.loads(raw)["data"]["members"]
+                         if row["industry"].strip()=="Financial Services")
     try:
         revision=json.loads(await _get(client,HEAD))["sha"]
         if not re.fullmatch("[0-9a-f]{40}",revision):
@@ -121,7 +125,7 @@ async def fetch(client,now):
         events,updated=calendar(status,data,members | SENSEX,now)
     except (httpx.HTTPError,ValueError,KeyError,TypeError,csv.Error,AttributeError,OverflowError):
         events,updated=(),None
-    return Snapshot(members,asof,events,updated)
+    return Snapshot(members,asof,events,updated,financials)
 
 
 _snapshot=None
@@ -194,3 +198,32 @@ def precheck(master,now,venue="NFO"):
     if any(symbol in names and today<=d<=exit_day for d,symbol,_ in snap.events):
         return "known_event"
     return "unconfirmed"
+
+
+def research_context(owner,account,name,exchange,plan,now):
+    """Opt-in research only. No assertion of overnight clearance or verified membership."""
+    from app.services.pcr_btst_exchange import INDICES,digest
+    from app.services.pcr_mode_rotation import enrollment
+    from app.engines.pcr.sampled_replay import day
+    scope=os.getenv("STERLING_PCR_BTST_PARTIAL_SCOPE")
+    if (not scope or scope!=digest([owner,account]) or "BTST" not in enrollment(owner,account)
+            or (name,exchange) not in INDICES):
+        raise ReplayError("BTST partial research unavailable")
+    moment=datetime.fromtimestamp(now/1000,store.IST)
+    snap=_snapshot
+    if not snap or not summary(moment) or not plan.entry_start_ms<=now<plan.entry_cutoff_ms:
+        raise ReplayError("Public BTST context unavailable")
+    venue,count=INDICES[name,exchange]
+    today=moment.date()
+    names=snap.members if exchange=="NFO" else sensex_members(today)
+    sector=sorted(names & snap.financials)
+    if len(names)!=count or not names<=snap.members or not 2<=len(sector)<count:
+        raise ReplayError("Incomplete public breadth basket")
+    end=date.fromisoformat(day(plan.exit_cutoff_ms))
+    if any(today<=d<=end and symbol in names for d,symbol,_ in snap.events):
+        raise ReplayError("Known member event overlaps BTST window")
+    return dict(owner=owner,account=account,underlying=name,exchange=exchange,
+                exchange_symbols=sorted(names),sector_members=[venue+":"+x for x in sector],
+                membership_evidence_id=digest([name,str(snap.membership_date),sorted(names),sector]),
+                event_evidence_id=digest(["partial",str(snap.updated),str(snap.events)]),
+                event_status="partial",event_coverage_through_ms=None)
