@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
-import { useKiteStatus } from '../../../hooks/useKite';
+import { useKiteLtp, useKiteStatus } from '../../../hooks/useKite';
 import { useIsSimulation } from '../../../store/useViewStore';
 import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
@@ -14,6 +14,7 @@ export type SignalRow = {
   session_date: string;
   signal_time: string;
   symbol: string;
+  exchange?: 'NFO' | 'BFO';
   display_contract: string;
   underlying: string;
   asset_class?: 'index' | 'stock';
@@ -342,10 +343,60 @@ export function NiftyRegimeBoard() {
   const todayIso = resolveTodayIso(feed?.as_of);
 
   // Only real triggered trade signals — never static WATCH/BASELINE_REF rows.
-  const baseRows = useMemo(
+  const rawBaseRows = useMemo(
     () => (feed?.signals ?? []).filter((r) => r.status !== 'BASELINE_REF'),
     [feed?.signals],
   );
+
+  // Reuse Sterling's shared live Kite LTP hook/ticker cache so every open,
+  // carried, or unhit EOD row matches Zerodha Kite to the exact paisa.
+  const quoteKeyOf = (r: SignalRow): string => {
+    if (!r.symbol) return '';
+    if (r.symbol.includes(':')) return r.symbol;
+    const exch = r.exchange ?? (r.underlying === 'SENSEX' || r.underlying === 'BANKEX' ? 'BFO' : 'NFO');
+    return `${exch}:${r.symbol}`;
+  };
+  const isLiveQuotable = (r: SignalRow): boolean =>
+    !r.carried_to_id && (r.status === 'ACTIVE' || r.status === 'EOD_EXIT' || r.status === 'CARRIED');
+
+  const liveQuoteSymbols = useMemo(() => {
+    if (!isLiveSource || !liveAccountId) return [];
+    const seen = new Set<string>();
+    const syms: string[] = [];
+    for (const r of rawBaseRows) {
+      if (!isLiveQuotable(r)) continue;
+      const key = quoteKeyOf(r);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        syms.push(key);
+      }
+    }
+    return syms;
+  }, [rawBaseRows, isLiveSource, liveAccountId]);
+
+  const { data: liveLtp } = useKiteLtp(
+    liveQuoteSymbols,
+    liveQuoteSymbols.length > 0 && isLiveSource && Boolean(liveAccountId),
+  );
+
+  const baseRows = useMemo(() => {
+    if (!liveLtp) return rawBaseRows;
+    return rawBaseRows.map((r) => {
+      if (!isLiveQuotable(r)) return r;
+      const key = quoteKeyOf(r);
+      const px = liveLtp[key]?.last_price;
+      if (typeof px !== 'number' || !Number.isFinite(px) || px <= 0) return r;
+      const diff = Math.round((px - r.entry_price) * 100) / 100;
+      const pct = r.entry_price > 0 ? Math.round((diff / r.entry_price) * 10000) / 100 : 0;
+      return {
+        ...r,
+        current_price: Math.round(px * 100) / 100,
+        points_diff: diff,
+        points_pct: pct,
+        pnl_per_lot_inr: Math.round(diff * r.lot_size * 100) / 100,
+      };
+    });
+  }, [rawBaseRows, liveLtp]);
 
   const hasStocks = useMemo(
     () => baseRows.some((r) => r.asset_class === 'stock') || (feed?.stock_count ?? 0) > 0,
@@ -527,7 +578,7 @@ export function NiftyRegimeBoard() {
     if (!row.order_eligible || row.historical || row.status !== 'ACTIVE') return;
     openOrderWindow({
       symbol: row.symbol,
-      exchange: 'NFO',
+      exchange: row.exchange ?? (row.underlying === 'SENSEX' || row.underlying === 'BANKEX' ? 'BFO' : 'NFO'),
       initialSide: 'BUY',
       initialQty: row.lot_size,
       lotSize: row.lot_size,

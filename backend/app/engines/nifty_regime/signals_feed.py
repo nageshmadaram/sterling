@@ -151,11 +151,13 @@ def _evaluate_trade_lifecycle(
         eod_bar = eod_candidates[-1] if eod_candidates else after[-1]
         exit_px = _r2(eod_bar["close"])
         exit_time = eod_bar["hhmm"]
-        latest_px = float(eod_bar["close"])
+        # Use actual last traded bar of the session for current_price fallback
+        # so unhit EOD rows don't lag behind official close by the 15:15–15:30 move.
+        latest_px = float(after[-1]["close"])
 
     return {
         "status": status,
-        "current_price": _r2(exit_px if exit_px is not None else latest_px),
+        "current_price": _r2(latest_px if status == "EOD_EXIT" else (exit_px if exit_px is not None else latest_px)),
         "last_price": _r2(latest_px),
         "exit_price": exit_px,
         "exit_time": exit_time,
