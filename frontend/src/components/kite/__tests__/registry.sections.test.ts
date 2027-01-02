@@ -12,7 +12,7 @@ describe('settings section registry', () => {
   // so the compiler enforces the list even before the runtime assertions below.
   const EVERY_SECTION: Record<SectionId, true> = {
     featureVersions: true, github: true, account: true, users: true, truedata: true, diagnostics: true, mode: true, manualRules: true,
-    autoRules: true, engine: true, niftyRegime: true,
+    autoRules: true, engine: true, sectorRs: true, niftyRegime: true,
     gammaMove: true, emaTrend: true, snapback: true, apex: true, stepup: true, vector: true, priceRules: true, archived: true,
     markets: true, notifications: true,
     push: true, alertChannels: true, feedTest: true, experience: true, dataLake: true,
@@ -29,7 +29,7 @@ describe('settings section registry', () => {
     }
   });
 
-  it.each(['diagnostics', 'niftyRegime', 'gammaMove', 'snapback', 'apex', 'stepup', 'vector', 'priceRules', 'users'] as SectionId[])(
+  it.each(['diagnostics', 'sectorRs', 'niftyRegime', 'gammaMove', 'snapback', 'apex', 'stepup', 'vector', 'priceRules', 'users'] as SectionId[])(
     'can deep-link and persist %s',
     (section) => {
       localStorage.clear();

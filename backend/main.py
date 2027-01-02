@@ -797,6 +797,9 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.nifty_regime import router as nifty_regime_router
     app.include_router(nifty_regime_router, prefix="/api/v1")
 
+    from app.api.v1.endpoints.sector_rs import router as sector_rs_router
+    app.include_router(sector_rs_router, prefix="/api/v1")
+
     from app.api.v1.endpoints.family_operations import router as family_operations_router
     app.include_router(family_operations_router, prefix="/api/v1")
 

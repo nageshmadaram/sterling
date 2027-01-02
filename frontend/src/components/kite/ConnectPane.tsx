@@ -47,6 +47,7 @@ import { GammaMoveSettingsPanel } from './GammaMoveSettingsPanel';
 import { ApexSettingsPanel } from './board/ApexBoard';
 import { StepUpSettingsPanel } from './board/StepUpNextPane';
 import { VectorSettingsPanel } from './board/VectorBoard';
+import { SectorRsSettingsPanel } from './board/SectorRsBoard';
 import { NiftyRegimeSettingsPanel } from './board/NiftyRegimeBoard';
 import { ArchivedStrategiesPanel } from './ArchivedStrategiesPanel';
 import { SnapbackSettings } from '../SnapbackSettings';
@@ -1150,6 +1151,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   manualRules: <Icons.Filter />,
   autoRules: <Icons.Pulse />,
   engine: <Icons.Chart />,
+  sectorRs: <Icons.Chart />,
   niftyRegime: <Icons.Chart />,
   gammaMove: <Icons.Pulse />,
   snapback: <Icons.Chart />,
@@ -1186,6 +1188,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'What happens when the algo places an order.' },
   { id: 'engine', label: 'SuperTrend', eyebrow: 'Scan, entry & exit', group: 'Signal engines',
     pageDescription: 'Scan, entry and exit for the SuperTrend engine.' },
+  { id: 'sectorRs', label: 'Sector RS', eyebrow: 'Nifty 30m RS · Top 3 sectors & LTP gate', group: 'Signal engines',
+    pageDescription: 'Top-down Nifty 30m relative strength ranking across 6 sectors, Top-3 constituent gainers/losers, 30m/15m S/R levels, and consolidated LTP proximity selection.' },
   { id: 'niftyRegime', label: 'Nifty Regime', eyebrow: 'Read-only · Black-76 & 4 playbooks', group: 'Signal engines',
     pageDescription: 'Nifty 50 Options Regime Strategy desk with 30 Dec 2026 baseline, Black-76 pricing, 4 playbooks, 20-concept field guide, and STERLING_SIGNAL/v1 JSON.' },
   { id: 'gammaMove', label: 'Gamma Unwind', eyebrow: 'Zones, E2, E1 & gates', group: 'Signal engines',
@@ -1465,6 +1469,8 @@ export function ConnectPane() {
                 <SuperTrendEnginePanel />
               </>
             )}
+
+            {section === 'sectorRs' && (sim ? <SimDeniedNote what="Sector RS market-data settings" /> : <SectorRsSettingsPanel />)}
 
             {section === 'niftyRegime' && <NiftyRegimeSettingsPanel />}
 
