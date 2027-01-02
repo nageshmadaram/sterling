@@ -587,6 +587,22 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       )}
     </div>
   );
+  const handleResetAllLayout=useCallback(()=>{
+    setLeftDockOpen(true);
+    setLeftDockWidth(DEFAULT_LEFT_DOCK_WIDTH);
+    setRightDockOpen(true);
+    setRightDockWidth(DEFAULT_RIGHT_DOCK_WIDTH);
+    setRightDockMaximized(false);
+    setSplitOpen(false);
+    try{
+      localStorage.setItem('sterling.arc.leftDockOpen','1');
+      localStorage.setItem('sterling.arc.leftDockWidth',String(DEFAULT_LEFT_DOCK_WIDTH));
+      localStorage.setItem('sterling.arc.rightDockOpen','1');
+      localStorage.setItem('sterling.arc.rightDockWidth',String(DEFAULT_RIGHT_DOCK_WIDTH));
+      localStorage.setItem('sterling.arc.splitOpen','0');
+    }catch{}
+    window.dispatchEvent(new CustomEvent('sterling-reset-dock-layout'));
+  },[]);
   const openOverviewTab=(tab:RightDockTabId)=>{
     handleAddRightTab(tab);
     setRightDockOpenPersist(true);
@@ -596,7 +612,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     {enabled && <a href={lightV2 ? '#sterling-lightv2-stage' : '#sterling-main'} className="st-skip-link">Skip to workspace</a>}
 
     {enabled && overlayNavigation && drawer && createPortal(<div className="st-modal-backdrop st-drawer-backdrop" onClick={event => {if (event.target === event.currentTarget) setDrawer(false);}}><aside ref={drawerRef} id={lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'} className="st-sidebar st-drawer" role="dialog" aria-modal="true" aria-label="SterlingHQ navigation" tabIndex={-1}>{sidebar}</aside></div>, document.body)}
-    {studio && <PreviewHeader brand={<button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<><button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>}{arcRightHeaderTools}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
+    {studio && <PreviewHeader brand={<button type="button" className="brand" onClick={onChoose} aria-label="Choose workspace"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#171e1a"/><path d="M7 19L14 7H25L21 13H15L12 19ZM25 13L18 25H7L11 19H17L20 13Z" fill="#d7f877"/></svg><span>Sterling</span></button>} workspaces={previewWorkspaces.map(id=><button key={id} type="button" className={current===id?'sel':undefined} aria-current={current===id?'page':undefined} onClick={()=>navigate(id)}><Glyph name={WORKSPACE_GLYPHS[id]} size={17}/>{id==='kite'?'ARC':id==='tv'?'Space':'Echo'}</button>)} tools={<>{!isArcDockShell&&<button type="button" className="icon su-screen-catalog" aria-label="All screens" onClick={openStudioCommands}><Glyph name="layers" size={20}/><span className="wide">All screens</span></button>}{current==='tv'||current==='radio'?<div id="workspace-toolbar" className="su-media-toolbar"/>:(!isArcDockShell&&<button type="button" className="icon" aria-label="Search" onClick={openStudioCommands}><Glyph name="search" size={20}/></button>)}{session&&<AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/>}</>}/>}
     {!studio && (enabled ? <header className="st-app-header"><div className="st-command-header"><button className={lightV2 ? 'st-icon-button st-lightv2-trigger st-header-nav-trigger' : 'st-icon-button st-header-nav-trigger'} type="button" aria-label={overlayNavigation?(drawer?'Close navigation':'Open navigation'):(preferences.collapsed?'Expand navigation':'Collapse navigation')} aria-controls={overlayNavigation?(lightV2 ? 'sterling-lightv2-navigation' : 'sterling-mobile-navigation'):undefined} aria-expanded={overlayNavigation?drawer:!preferences.collapsed} onClick={() => overlayNavigation ? setDrawer(previous=>!previous) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name="nav-breadcrumb" size={22}/></button><div className="st-workspace-identity"><button type="button" className="st-header-brand-text" aria-label="SterlingHQ choose workspace" onClick={()=>{setDrawer(false);onChoose();}}>SterlingHQ</button><span className="workspace-identity-separator" aria-hidden="true"/><button type="button" className="st-workspace-name" aria-label={`Current workspace: ${workspaceIdentity}. Choose workspace`} onClick={()=>{setDrawer(false);onChoose();}}><strong data-testid="workspace-active-name">{workspaceIdentity}</strong></button></div><div className="st-breadcrumb">
         {!(current==='kite'&&activeModule==='pcr')&&<RouteBreadcrumbs items={breadcrumb}/>}
 </div><div className="st-header-actions"><time className="st-header-time" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)} <small>IST</small></time><button type="button" className="st-header-search" aria-label="Open command palette" onClick={() => setPalette(true)}><Glyph name="search" size={16}/><span>Search anything</span><kbd>Ctrl / ⌘ K</kbd></button>{!lightV2 && <button className="st-icon-button st-mode-toggle" type="button" aria-label={`Switch to ${control ? 'SterlingHQ Control' : 'Stellar'} ${dark ? 'Light' : 'Dark'}`} onClick={() => {appearance.update({preset:control ? (dark ? 'sterling-control' : 'sterling-control-dark') : (dark ? 'stellar' : 'stellar-dark'),base:dark ? 'light' : 'dark'}); setTheme(dark ? 'light' : 'dark');}}><Glyph name={dark ? 'sun' : 'moon'} size={18}/></button>}{session && <AccountMenu showEurope={current === 'kite' && canKite && allowed} mediaKind={current === 'radio' || current === 'tv' ? current : undefined}/>}</div></div>
@@ -604,7 +620,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader)}
     <div className={`studio-layout-owner${studio?' layout':''}`}>
-    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?<><span className="arc-left-nav-label">Navigation</span>{arcLeftToggle}</>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
+    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?<>{arcLeftToggle}<button type="button" className="arc-dock-toggle-btn" aria-label="Search commands" title="Search" onClick={openStudioCommands}><Glyph name="search" size={14}/></button></>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
     {isArcDockShell && leftDockOpen && (
       <div
         role="separator"
@@ -646,6 +662,18 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
             </strong>
           </div>
           <div className="arc-mid-actions" ref={midActionsRef}>
+            <button
+              type="button"
+              className="arc-mid-icon-btn"
+              aria-label="Reset layout to default widths"
+              title="Reset layout"
+              onClick={handleResetAllLayout}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
             <button
               type="button"
               className={`arc-mid-icon-btn${splitOpen ? ' is-active' : ''}`}
@@ -730,6 +758,17 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
                 </div>
               )}
             </div>
+            {!rightDockOpen && (
+              <button
+                type="button"
+                className="arc-mid-icon-btn"
+                aria-label="Show Auxiliary Pane (Ctrl+Shift+B)"
+                title="Show Auxiliary Pane (Ctrl+Shift+B)"
+                onClick={() => setRightDockOpenPersist(true)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+              </button>
+            )}
           </div>
         </div>
       )}

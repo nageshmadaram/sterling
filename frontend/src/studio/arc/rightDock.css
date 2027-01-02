@@ -1870,3 +1870,51 @@ body.arc-is-resizing .srd-inner-sidebar {
     z-index: 20 !important;
   }
 }
+
+/* ─── Exact User Alignment Fixes: Restore 52px Top Bar, Clean Left Nav Icons, Flat New Tab Row ─── */
+
+@media (min-width: 1024px) {
+  /* Restore original 52px top header bar & align Sterling logo flush with Left Nav icon rail */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
+    flex: 0 0 52px !important;
+    height: 52px !important;
+    padding: 0 16px !important;
+    align-items: center !important;
+  }
+
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > header .brand {
+    flex: 0 0 auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  /* Left Dock header: ONLY [Toggle Sidebar] [Search], left-aligned, NO text, NO underline */
+  .arc-left-nav-header {
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    padding-left: 12px !important;
+    padding-right: 10px !important;
+    border-bottom: 0 !important;
+  }
+
+  /* Right Dock tab bar: flat surface matching pane, NO colored pill box on New Tab */
+  .srd-header {
+    background: var(--arc-dock-right-bg) !important;
+    padding: 0 8px !important;
+  }
+
+  .srd-tab,
+  .srd-tab.is-active {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 5px !important;
+  }
+
+  .srd-tab.is-active {
+    border-bottom: 2px solid var(--arc-dock-ink) !important;
+    border-radius: 0 !important;
+  }
+}
