@@ -1233,8 +1233,8 @@ async def _capture_scalp(body,user,scheduled=None):
                         raise HTTPException(409,"Option book unavailable")
                     return book["sell"][0]["price"]
                 ask=await _run(user,reference,expected_account_id=body.account_id)
-                rules=replace(rules,scenario_exit_price=ask+body.target_points+
-                    body.round_trip_cost/(contract.lot_size*body.lots))
+                rules=replace(rules,scenario_exit_price=scalp.scheduled_exit_price(
+                    ask,body.target_points,body.round_trip_cost,contract.lot_size*body.lots))
                 validate_rules(rules)
                 await guard()
             check_account()
@@ -2024,7 +2024,7 @@ async def pcr_market_schedule(body: BoardSchedule, request: Request,
             # Freeze a hypothetical exit before observing any streaming ticks.
             target=max(1.,a["target_rupees"]/(a["lots"]*lot))
             body=PcrTransientScalp(account_id=account,underlying=name,exchange="NFO",expiry=expiry,
-                symbol=symbol,duration_ms=12000,lots=a["lots"],round_trip_cost=a["cost_rupees"],
+                symbol=symbol,duration_ms=15000,lots=a["lots"],round_trip_cost=a["cost_rupees"],
                 target_points=target,loss_budget=a["loss_budget"],max_spread_points=a["max_spread_points"],
                 scenario_exit_price=target,  # refreshed under the recorder lease
                 max_source_lag_ms=3000,max_gap_ms=3000,min_entry_delay_ms=1000,max_entry_delay_ms=3000,
