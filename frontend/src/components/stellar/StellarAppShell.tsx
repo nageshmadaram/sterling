@@ -828,6 +828,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         prefs={rightDockPrefs}
         recentSignals={recentSignals}
         onSelectRecentSignal={() => {}}
+        onRemoveRecentSignal={(sig) => setRecentSignals(prev => prev.filter(x => !(x.source === sig.source && x.id === sig.id)))}
         onSelectTab={handleSelectRightTab}
         onAddTab={handleAddRightTab}
         onCloseTab={handleCloseRightTab}

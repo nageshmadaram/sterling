@@ -2116,3 +2116,141 @@ body.arc-is-resizing .srd-inner-sidebar {
   font-size: 12px;
   color: var(--arc-dock-muted);
 }
+
+/* ─── Right Dock Cleanup: No Settings Line, Matching Surface Colors, Close × on Signals, Flat Chart, Uniform Workspace Pills ─── */
+
+@media (min-width: 1024px) {
+  /* Remove border line above Settings at bottom of Left Navigation Bar */
+  .arc-left-nav-footer {
+    border-top: 0 !important;
+  }
+
+  /* Right Dock bigger area = Middle Panel color; inner Views sidebar = Left Nav color */
+  .srd-dock,
+  .srd-header,
+  .srd-subheader,
+  .srd-body {
+    background: var(--arc-dock-mid-bg) !important;
+  }
+
+  .srd-inner-sidebar {
+    background: var(--arc-dock-left-bg) !important;
+  }
+
+  /* Uniform ARC / Space / Echo top switcher pills across all 3 workspaces */
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .switch {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .switch > button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 7px !important;
+    min-width: 92px !important;
+    height: 36px !important;
+    padding: 0 14px !important;
+    border-radius: 10px !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--su-muted, #5c665d) !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+  }
+
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .switch > button.sel,
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .switch > button[aria-current="page"] {
+    background: var(--su-well, #eef1eb) !important;
+    color: var(--su-ink, #1e241f) !important;
+  }
+}
+
+/* Signal row with inline × remove button inside Right Dock inner sidebar */
+.srd-inner-sig-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 5px;
+}
+
+.srd-inner-sig-row:hover {
+  background: var(--arc-dock-hover);
+}
+
+.srd-inner-sig-row.is-active {
+  background: var(--arc-dock-active);
+}
+
+.srd-inner-sig-row > button.srd-inner-item {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+}
+
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-remove {
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  margin-right: 2px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--arc-dock-muted) !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  opacity: 0.55;
+  box-shadow: none !important;
+}
+
+.srd-inner-sig-row:hover button.srd-inner-remove,
+html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-inner-remove:hover {
+  opacity: 1 !important;
+  color: var(--arc-dock-ink) !important;
+  background: var(--arc-dock-hover) !important;
+}
+
+/* Flat collapsible chart inside Right Dock Inspector — no big horizontal header bar, no rounded box */
+.srd-chart-embed {
+  margin-top: 8px !important;
+  padding-top: 6px !important;
+  border-top: 1px solid var(--arc-dock-border) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  min-height: 0 !important;
+}
+
+.srd-chart-embed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--arc-dock-muted);
+  margin-bottom: 4px;
+}
+
+/* Hide InstrumentPane's redundant wide horizontal tab bar & rounded frame inside the embedded dock chart */
+.srd-chart-embed [role="tablist"],
+.srd-chart-embed .st-section-tabs,
+.srd-chart-embed .sdl-tabs {
+  display: none !important;
+}
+
+.srd-chart-embed * {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}

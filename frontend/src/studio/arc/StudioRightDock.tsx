@@ -102,6 +102,7 @@ export interface StudioRightDockProps {
   prefs: StudioRightDockPrefs;
   recentSignals: InspectedSignalPayload[];
   onSelectRecentSignal: (sig: InspectedSignalPayload) => void;
+  onRemoveRecentSignal?: (sig: InspectedSignalPayload) => void;
   onSelectTab: (tab: RightDockTabId) => void;
   onAddTab: (tab: RightDockTabId) => void;
   onCloseTab: (tab: RightDockTabId) => void;
@@ -413,6 +414,7 @@ export function StudioRightDock({
   prefs,
   recentSignals,
   onSelectRecentSignal,
+  onRemoveRecentSignal,
   onSelectTab,
   onAddTab,
   onCloseTab,
@@ -430,6 +432,7 @@ export function StudioRightDock({
   const [launcherQuery, setLauncherQuery] = useState('');
   const [launcherIdx, setLauncherIdx] = useState(0);
   const [symbolCopied, setSymbolCopied] = useState(false);
+  const [chartOpen, setChartOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [innerOpen, setInnerOpen] = useState<boolean>(readInnerOpen);
   const [innerWidth, setInnerWidth] = useState<number>(readInnerWidth);
@@ -998,13 +1001,27 @@ export function StudioRightDock({
 
                 {(inspected.chartSymbol || inspected.orderSymbol) && (
                   <div className="srd-chart-embed" aria-label={`Live chart for ${inspected.chartSymbol || inspected.orderSymbol}`}>
-                    <Suspense fallback={<div className="srd-chart-loading">Loading chart…</div>}>
-                      <LazyInstrumentPane
-                        key={inspected.chartSymbol || inspected.orderSymbol}
-                        symbol={(inspected.chartSymbol || inspected.orderSymbol)!}
-                        initialTab="chart"
-                      />
-                    </Suspense>
+                    <div className="srd-chart-embed-head">
+                      <span>Chart</span>
+                      <button
+                        type="button"
+                        className="srd-icon-btn"
+                        aria-label={chartOpen ? 'Hide chart' : 'Show chart'}
+                        title={chartOpen ? 'Close chart' : 'Open chart'}
+                        onClick={() => setChartOpen((v) => !v)}
+                      >
+                        {chartOpen ? '×' : '+'}
+                      </button>
+                    </div>
+                    {chartOpen && (
+                      <Suspense fallback={<div className="srd-chart-loading">Loading chart…</div>}>
+                        <LazyInstrumentPane
+                          key={inspected.chartSymbol || inspected.orderSymbol}
+                          symbol={(inspected.chartSymbol || inspected.orderSymbol)!}
+                          initialTab="chart"
+                        />
+                      </Suspense>
+                    )}
                   </div>
                 )}
 
@@ -1071,10 +1088,11 @@ export function StudioRightDock({
                     {splitOpen ? 'Close Split View' : 'Split Middle View Right'}
                   </button>
                 )}
-                <button type="button" className="srd-btn" onClick={() => onNavigateModule('signals')}>Go to Signals</button>
-                <button type="button" className="srd-btn" onClick={() => onNavigateModule('orders')}>Go to Orders</button>
-                <button type="button" className="srd-btn" onClick={() => onNavigateModule('positions')}>Go to Positions</button>
-                <button type="button" className="srd-btn" onClick={() => onNavigateModule('holdings')}>Go to Holdings</button>
+                <button type="button" className="srd-btn" onClick={() => { onAddTab('inspector'); onSelectTab('inspector'); }}>Open Inspector</button>
+                <button type="button" className="srd-btn" onClick={() => { onAddTab('orders'); onSelectTab('orders'); }}>Open Orders</button>
+                <button type="button" className="srd-btn" onClick={() => { onAddTab('positions'); onSelectTab('positions'); }}>Open Positions</button>
+                <button type="button" className="srd-btn" onClick={() => { onAddTab('holdings'); onSelectTab('holdings'); }}>Open Holdings</button>
+                <button type="button" className="srd-btn" onClick={() => { onAddTab('watchlist'); onSelectTab('watchlist'); }}>Open Watchlist</button>
               </div>
             </div>
           )}
@@ -1120,21 +1138,42 @@ export function StudioRightDock({
                 <div className="srd-inner-empty">Click a signal row</div>
               ) : (
                 recentSignals.slice(0, 12).map((sig) => (
-                  <button
+                  <div
                     key={`${sig.source}-${sig.id}`}
-                    type="button"
-                    className={`srd-inner-item${activeTab === 'inspector' && inspected?.id === sig.id ? ' is-active' : ''}`}
-                    title={sig.subtitle || sig.title}
-                    onClick={() => {
-                      setInspected(sig);
-                      onSelectRecentSignal(sig);
-                      onAddTab('inspector');
-                      onSelectTab('inspector');
-                    }}
+                    className={`srd-inner-sig-row${activeTab === 'inspector' && inspected?.id === sig.id ? ' is-active' : ''}`}
                   >
-                    <span className="srd-inner-dot" data-tone={sig.sideTone} />
-                    <span className="srd-inner-label">{sig.title}</span>
-                  </button>
+                    <button
+                      type="button"
+                      className={`srd-inner-item${activeTab === 'inspector' && inspected?.id === sig.id ? ' is-active' : ''}`}
+                      title={sig.subtitle || sig.title}
+                      onClick={() => {
+                        setInspected(sig);
+                        onSelectRecentSignal(sig);
+                        onAddTab('inspector');
+                        onSelectTab('inspector');
+                      }}
+                    >
+                      <span className="srd-inner-dot" data-tone={sig.sideTone} />
+                      <span className="srd-inner-label">{sig.title}</span>
+                    </button>
+                    {onRemoveRecentSignal && (
+                      <button
+                        type="button"
+                        className="srd-inner-remove"
+                        aria-label={`Remove ${sig.title}`}
+                        title={`Remove ${sig.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveRecentSignal(sig);
+                          if (inspected?.source === sig.source && inspected?.id === sig.id) {
+                            setInspected(null);
+                          }
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 ))
               )}
             </nav>
