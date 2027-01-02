@@ -25,6 +25,54 @@ def _schema(conn):
         (owner,account,day,instrument_class,signal_ms DESC,id DESC)""")
 
 
+    fields = {r[1] for r in conn.execute("PRAGMA table_info(pcr_board_signals)")}
+    for name, kind in (("stop_reference","REAL"), ("target_reference","REAL"),
+                       ("hit","TEXT"), ("hit_ms","INTEGER")):
+        if name not in fields:
+            conn.execute(f"ALTER TABLE pcr_board_signals ADD COLUMN {name} {kind}")
+
+
+def levels(c):
+    plan = c.get("dynamic_levels") or {}
+    sl, target = plan.get("stop_reference"), plan.get("target_reference")
+    return (sl if positive(sl) and sl < c["entry_reference"] else None,
+            target if positive(target) and target > c["entry_reference"] else None)
+
+
+def observations(basket):
+    """Only use actual leg observations collected in the authenticated sweep."""
+    marks = {}
+    for item in basket.get("items", ()):
+        for frame in item.get("frames", ()):
+            for series in frame.get("expiries", ()):
+                for pair in series["rows"]:
+                    for side in ("call_", "put_"):
+                        ts, price = pair.get(side+"asof_ms"), pair.get(side+"price")
+                        if stamp(ts) and positive(price):
+                            key = (frame["exchange"], series["expiry"], pair[side+"symbol"])
+                            marks.setdefault(key, []).append((ts, price))
+    return marks
+
+
+def track(conn, owner, account, marks):
+    days = {datetime.fromtimestamp(t/1000,store.IST).date().isoformat()
+            for samples in marks.values() for t,_ in samples}
+    for day in days:
+        rows = conn.execute("""SELECT id,exchange,expiry,symbol,signal_ms,stop_reference,target_reference
+            FROM pcr_board_signals WHERE owner=? AND account=? AND day=? AND hit IS NULL
+            AND (stop_reference IS NOT NULL OR target_reference IS NOT NULL)""",
+            (owner, account, day)).fetchall()
+        for key, venue, expiry, symbol, start, sl, target in rows:
+            for t, price in sorted(marks.get((venue,expiry,symbol), ())):
+                if t <= start or datetime.fromtimestamp(t/1000,store.IST).date().isoformat() != day:
+                    continue
+                hit = "sl" if sl and price <= sl else "target" if target and price >= target else None
+                if hit:
+                    conn.execute("UPDATE pcr_board_signals SET hit=?,hit_ms=? WHERE id=? AND hit IS NULL",
+                                 (hit,t,key))
+                    break
+
+
 def _decision(row):
     c = row["card"]
     if (row["instrument_class"] not in ("index","stock") or row["exchange"] not in ("NFO","BFO")
@@ -40,17 +88,17 @@ def _decision(row):
         raise ValueError("Invalid board signal")
     day = datetime.fromtimestamp(c["signal_ms"]/1000,store.IST).date().isoformat()
     return (day,row["instrument_class"],c["underlying"],c["exchange"],c["expiry"],
-            c["symbol"],c["side"],c["strike"],c["signal_ms"],c["entry_reference"],c["max_entry"])
+            c["symbol"],c["side"],c["strike"],c["signal_ms"],c["entry_reference"],c["max_entry"],*levels(c))
 
 
-def save(owner, account, grant, guard, rows):
+def save(owner, account, grant, guard, rows, marks=None):
     """One bounded retry of the same decisions after a transient storage failure."""
     count = sum(r["state"] == "candidate" for r in rows)
     logger = logging.getLogger(__name__)
     for attempt in (1, 2):
         started = time.monotonic()
         try:
-            saved = _save_once(owner, account, grant, guard, rows)
+            saved = _save_once(owner, account, grant, guard, rows, marks) if marks else _save_once(owner, account, grant, guard, rows)
         except store.ResearchError as exc:
             transient = isinstance(exc, store.ResearchUnavailable)
             retry = transient and attempt == 1 and time.monotonic() - started < 5
@@ -66,7 +114,7 @@ def save(owner, account, grant, guard, rows):
             return saved
 
 
-def _save_once(owner, account, grant, guard, rows):
+def _save_once(owner, account, grant, guard, rows, marks=None):
     policy = grant.get("board_history")
     if not valid_policy(policy) or not callable(guard):
         raise store.ResearchError("Board history permission required")
@@ -74,7 +122,7 @@ def _save_once(owner, account, grant, guard, rows):
         decisions = [_decision(r) for r in rows if r["state"] == "candidate"]
     except (ValueError,TypeError,KeyError) as exc:
         raise store.ResearchError("Board signal could not be verified") from exc
-    if not decisions:
+    if not decisions and not marks:
         return 0
     if len(decisions) > 1024:
         raise store.ResearchError("Invalid board history sweep size")
@@ -88,15 +136,18 @@ def _save_once(owner, account, grant, guard, rows):
         before = conn.total_changes
         conn.executemany("""INSERT INTO pcr_board_signals
             (owner,account,day,instrument_class,underlying,exchange,expiry,symbol,side,
-             strike,signal_ms,entry_reference,max_entry) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+             strike,signal_ms,entry_reference,max_entry,stop_reference,target_reference) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(owner,account,exchange,symbol,signal_ms) DO NOTHING""",
             ((owner,account,*values) for values in decisions))
         if (conn.execute("SELECT COUNT(*) FROM pcr_board_signals WHERE owner=? AND account=?",
                          (owner,account)).fetchone()[0] > ACCOUNT_LIMIT
                 or conn.execute("SELECT COUNT(*) FROM pcr_board_signals").fetchone()[0] > TOTAL_LIMIT):
             raise store.ResearchError("Board history quota exceeded")
+        inserted = conn.total_changes-before
+        if marks:
+            track(conn, owner, account, marks)
         guard(conn)
-        return conn.total_changes-before
+        return inserted
 
 
 def read(owner,account,day,*,symbol="",index_page=0,stock_page=0):
@@ -111,6 +162,8 @@ def read(owner,account,day,*,symbol="",index_page=0,stock_page=0):
             exists = conn.execute("""SELECT 1 FROM sqlite_master
                 WHERE type='table' AND name='pcr_board_signals'""").fetchone()
             if exists:
+                fields = {r[1] for r in conn.execute("PRAGMA table_info(pcr_board_signals)")}
+                extra = ",stop_reference,target_reference,hit,hit_ms" if "hit_ms" in fields else ""
                 prior = "SELECT day FROM pcr_board_signals WHERE owner=? AND account=? AND day<?"
                 params = (owner,account,reply["day"])
                 if symbol.strip():
@@ -130,7 +183,7 @@ def read(owner,account,day,*,symbol="",index_page=0,stock_page=0):
                     args += (symbol.strip().upper(),)*2
                 part["total"] = conn.execute("SELECT COUNT(*) FROM pcr_board_signals"+clause,args).fetchone()[0]
                 part["rows"] = [dict(r) for r in conn.execute("""SELECT id,underlying,exchange,
-                    expiry,symbol,side,strike,signal_ms,entry_reference,max_entry FROM pcr_board_signals"""
+                    expiry,symbol,side,strike,signal_ms,entry_reference,max_entry""" + extra + " FROM pcr_board_signals"
                     +clause+" ORDER BY signal_ms DESC,id DESC LIMIT ? OFFSET ?",(*args,PAGE,page*PAGE))]
         return {**reply,"page_size":PAGE}
     except sqlite3.Error:

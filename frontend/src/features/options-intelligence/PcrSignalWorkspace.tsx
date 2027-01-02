@@ -109,7 +109,7 @@ export function PcrSignalWorkspace({account}:{account:string}){
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  const message=status.isPending?'Checking market status…':status.isError?'Market status unavailable.':!status.data?.connected?'Connect Zerodha Kite.':status.data.market==='closed'?'Market closed. No fresh signals.':status.data.market==='unknown'?'Market session unavailable.':job?.state==='running'?'Scanning eligible instruments…':job?.state==='interrupted'?'Scan interrupted.':job?.state==='completed'?'Scan complete.':(ready||approvedReady||scalpReady)?'Ready for authorized research.':'No automatic plan configured for this view.';
- const otherHistory=<PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} compact autoLoad historyDays={15} refreshRevision={archiveRevision}/>;
+ const otherHistory=<PcrSavedOpportunities key={account+':history:'+horizon} account={account} strategy={horizon} compact autoLoad live={sessionReady} historyDays={15} refreshRevision={archiveRevision}/>;
  const daily=status.data?.board_history===true&&(horizon==='All'||horizon==='Intraday');
  const historyPane=daily?<PcrBoardHistory key={account} account={account} now={clock} open={sessionReady}/>:null;
  return <section className="pcr-signal-workspace" aria-label="Extended PCR signals">

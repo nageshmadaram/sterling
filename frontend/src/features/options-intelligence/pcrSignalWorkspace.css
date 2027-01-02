@@ -80,3 +80,10 @@
 .pcr-row>div b{font-size:14px;font-weight:600}
 .pcr-row>small{font-size:11.5px;opacity:.8}
 .pcr-row+.pcr-row{margin-top:6px}
+.pcr-level-grid,.pcr-row>.pcr-level-grid,.pcr-btst>.pcr-level-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;font-size:11px;font-variant-numeric:tabular-nums;align-items:start}
+.pcr-level-grid>span{display:grid;gap:2px;overflow-wrap:anywhere}
+.pcr-level-grid>span b{font-size:12.5px}
+.pcr-level-grid [data-level=sl]{color:var(--k-red,#b91c1c)}
+.pcr-level-grid [data-level=target]{color:var(--k-green,#15803d)}
+.pcr-level-grid>strong{grid-column:1/3;font-size:11.5px}
+.pcr-level-grid>small{grid-column:3/5;text-align:right;font-size:10.5px}

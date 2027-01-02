@@ -4,7 +4,7 @@ import {PcrJobMetadata} from './PcrJobMetadata';
 import {PlanningReferences,validPlanning,type PlanningLevels} from './PcrPlanningReferences';
 
 const base='/api/v1/kite/research-workspace/pcr';
-export type Card={overnight_coverage?:'partial';underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
+export type Card={dynamic_levels?:import('./PcrLevels').DynamicLevels|null;overnight_coverage?:'partial';underlying:string;exchange:string;expiry:string;mode:string;side:'call'|'put'|'dual';
  strike:number;symbol:string;spot:number;ltp:number;max_entry:number;entry_reference:number;quantity:number;quote_ms:number;signal_ms:number;full_loss_reference:number;planning?:PlanningLevels;intelligence?:unknown};
 type Row={underlying:string;exchange:string;expiry:string;mode:string;observations:number;
  state:'pending'|'collecting'|'candidate'|'wait'|'incomplete';reason:string|null;card:Card|null;evaluated_ms:number|null};

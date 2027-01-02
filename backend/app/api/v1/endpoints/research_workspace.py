@@ -1051,6 +1051,8 @@ async def _foreground_scan(body,user,*,scheduled=False):
                         stop_rupees=stop,overnight=btst_mode)
                     if body.planning_stop_rupees is not None and levels["stop_reference"] is None:
                         raise EconomicsError("Configured stop has no positive below-entry reference for selected contract")
+                    from app.services.pcr_card_intelligence import dynamic_levels
+                    card["dynamic_levels"]=dynamic_levels(frames,card)
                     card["planning"]=levels
                 except EconomicsError as error:
                     result={"status":"wait","reason":str(error),"card":None,"decision":None}
@@ -1807,7 +1809,8 @@ async def _board_sample(body, user, session_check, disconnected):
             from app.services import pcr_board_history as history
             try:
                 batch["history_saved"] = await run_in_threadpool(
-                    history.save, owner, account, grant, getattr(session_check,"write_guard",None), rows)
+                    history.save, owner, account, grant, getattr(session_check,"write_guard",None), rows,
+                    history.observations(basket))
             except store.ResearchError:
                 batch["history_error"] = "History save failed. This scan may be missing from saved signals."
             await check(scope)

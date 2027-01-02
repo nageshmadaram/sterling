@@ -21,3 +21,11 @@ export function readScalpObservation(signal:ScalpSignal|null):ScalpObservation|n
   return e;
  }catch{return null;}
 }
+
+export function scalpLevels(signal:ScalpSignal|null){
+ const prior=readScalpObservation(signal);
+ if(!signal||!prior)return {};
+ const entry=prior.entry_reference;
+ const risk=Math.max(signal.ask-signal.bid,Math.abs(signal.bid-prior.prior_bid));
+ return risk>0&&risk<entry?{entry,stop:entry-risk,target:entry+2*risk}:{entry};
+}

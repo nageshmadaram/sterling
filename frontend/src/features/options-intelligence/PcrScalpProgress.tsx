@@ -1,5 +1,5 @@
+import {scalpLevels} from './pcrScalpObservation';
 import {PcrSignalRow} from './PcrSignalRow';
-import {readScalpObservation} from './pcrScalpObservation';
 import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
@@ -29,7 +29,7 @@ export function PcrScalpProgress({account,enabled,compact=false}:{account:string
  if(compact)return <>
   {enabled&&progress.isError&&<p role="alert">Scalp feed unavailable.</p>}
   {fresh.map(r=><PcrSignalRow key={r.symbol} contract={r.symbol} expiry={r.expiry} mode="Scalp" state="Provisional"
-    time={r.signal?.callback_ms} entry={readScalpObservation(r.signal)?.entry_reference} cap={r.signal?.entry_cap} quantity={r.signal?.quantity}/>)}
+    time={r.signal?.callback_ms} {...scalpLevels(r.signal)} cap={r.signal?.entry_cap} quantity={r.signal?.quantity}/>)}
  </>;
  return <section className="pcr-signal-workspace" aria-label="Provisional Scalp observations">
   {!compact&&<><div className="pcr-signal-line"><h3>Scalp capture observations</h3><small>{fresh.length} provisional</small></div>

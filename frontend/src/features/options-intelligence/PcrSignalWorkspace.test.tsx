@@ -112,7 +112,7 @@ it('keeps the event warning visible on compact current and saved BTST cards',()=
  const {rerender}=render(<SignalCard card={c} now={now}/>);
  expect(screen.getByText('NIFTY 1400 CE')).toBeTruthy();
  expect(screen.getByText('Overnight events unverified')).toBeTruthy();
- expect(screen.getByText('Target ₹26.50')).toBeTruthy();
+ expect(screen.getByText('Target').textContent).toBe('Target ₹26.50');
  rerender(<SignalCard card={c} now={now} historical/>);
  expect(screen.getByText(/Saved research/)).toBeTruthy();
  expect(screen.getByText('Overnight events unverified')).toBeTruthy();
@@ -130,4 +130,30 @@ it.each([['continuation','Intraday'],['directional','Expiry'],['dual','Dual · C
  rerender(<PcrDecisionRow card={c}/>);
  expect(container.textContent).toContain('Saved research');
  expect(container.textContent).not.toContain('Current research');
+});
+
+import {PcrLevels,exitHit} from './PcrLevels';
+it('shows frozen dynamic levels over fixed planning references and distinguishes historical LTP',()=>{
+ const c={...card,dynamic_levels:{stop_reference:23.5,target_reference:26.5}};
+ const {container}=render(<PcrDecisionRow card={c}/>);
+ expect(container.textContent).toContain('Signal LTP ₹25.10');
+ expect(container.textContent).toContain('SL ₹23.50');
+ expect(container.textContent).not.toContain('SL hit');
+});
+it('requires an observed exit and preserves its status after a price reversal',()=>{
+ expect(exitHit({status:'incomplete',reason:'observed_stop',exit_ms:null})).toBeUndefined();
+ const hit=exitHit({status:'completed',reason:'observed_net_target',exit_ms:now});
+ render(<PcrLevels entry={10} stop={8} target={14} ltp={7} hit={hit}/>);
+ expect(screen.getByText('Target hit')).toBeTruthy();
+ expect(screen.queryByText('SL hit')).toBeNull();
+});
+
+import {observedPremium} from './PcrLiveLevels';
+it('requires fresh synchronized post-signal legs for a combined price',()=>{
+ const t=Date.parse('2026-12-31T10:00:00+05:30');
+ const quotes={a:{last_price:10,timestamp:'2026-12-31 10:00:00'},b:{last_price:15,timestamp:'2026-12-31 10:00:01'}};
+ expect(observedPremium(quotes,['a','b'],t-500,t+2000)).toBe(25);
+ expect(observedPremium(quotes,['a','b'],t,t+2000)).toBeUndefined();
+ expect(observedPremium(quotes,['a','b'],t-500,t+31000)).toBeUndefined();
+ expect(observedPremium(quotes,['a','missing'],t-500,t+2000)).toBeUndefined();
 });

@@ -64,3 +64,16 @@ def test_dual_evidence_is_combined_and_scope_bound():
     assert e["scope"]["side"]=="dual"
     with pytest.raises(ReplayError):
         build(frames,{**pair,"ltp":25},session_allowed=lambda *_:True)
+
+
+def test_dynamic_levels_follow_range_spread_and_contract():
+    from app.services.pcr_card_intelligence import dynamic_levels
+    frames,card=fixture()
+    card["entry_reference"]=25
+    last=frames[-1]["expiries"][0]["rows"][0]
+    last.update(call_bid=24.95,call_ask=25,call_tick_size=.05)
+    assert dynamic_levels(frames,card)==dict(stop_reference=24,target_reference=27)
+    last["call_bid"]=23
+    assert dynamic_levels(frames,card)==dict(stop_reference=23,target_reference=29)
+    last["call_symbol"]="different"
+    assert dynamic_levels(frames,card) is None

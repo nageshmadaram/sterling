@@ -131,3 +131,16 @@ def test_retry_refuses_revoked_session(grant,monkeypatch):
         save(grant,[row(T)],guard)
     assert len(calls)==2
     assert history.read("owner","acct",DAY)["stock"]["total"]==0
+
+
+def test_dynamic_first_hit_persists_on_wait(grant):
+    r = row(T)
+    r["card"]["dynamic_levels"] = dict(stop_reference=8,target_reference=14)
+    assert save(grant,[r]) == 1
+    def observe(samples):
+        return history.save("owner","acct",grant,lambda conn:None,[dict(state="wait")],
+                            {("NFO","2027-01-28","AXISBANK100CE"): samples})
+    assert observe([(T,7),(T+20,15),(T+10,8)]) == 0
+    assert observe([(T+30,16)]) == 0
+    saved = history.read("owner","acct",DAY)["stock"]["rows"][0]
+    assert (saved["hit"], saved["hit_ms"],saved["target_reference"]) == ("sl",T+10,14)

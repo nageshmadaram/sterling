@@ -47,3 +47,41 @@ def build(frames, card, *, session_allowed):
             or any(sum(result[k].values())>2**53-1 for k in ("totals","prior_totals","additions","reductions"))):
         raise ReplayError("Nonfinite card changes")
     return result
+
+
+def dynamic_levels(frames, card):
+    """Freeze a display-only 2R range at the decision, including paired premium."""
+    try:
+        sides = ("call", "put") if card["side"] == "dual" else (card["side"],)
+        prices = []
+        for frame in frames[-3:]:
+            if (frame["exchange"],frame["underlying"]) != (card["exchange"],card["underlying"]):
+                return None
+            series, = [e for e in frame["expiries"] if e["expiry"] == card["expiry"]]
+            row, = [r for r in series["rows"] if r["strike"] == card["strike"]]
+            if " + ".join(row[s+"_symbol"] for s in sides) != card["symbol"]:
+                return None
+            if any(row[s+"_asof_ms"] > card["signal_ms"] for s in sides):
+                return None
+            price = sum(row[s+"_price"] for s in sides)
+            if not isfinite(price) or price <= 0:
+                return None
+            prices.append(price)
+        if len(prices) != 3:
+            return None
+        spread = sum(row[s+"_ask"]-row[s+"_bid"] for s in sides)
+        tick = max(row[s+"_tick_size"] for s in sides)
+        entry = card["entry_reference"]
+        distance = max(max(prices)-min(prices), spread)
+        if not (0 < tick and 0 < distance < entry and isfinite(entry) and spread >= 0):
+            return None
+        from decimal import Decimal, ROUND_DOWN, ROUND_UP
+        def align(value, direction):
+            step = Decimal(str(tick))
+            return float((Decimal(str(round(value, 9))) / step).to_integral_value(rounding=direction)*step)
+        stop = align(entry-distance, ROUND_DOWN)
+        if stop <= 0:
+            return None
+        return dict(stop_reference=stop, target_reference=align(entry+2*(entry-stop), ROUND_UP))
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
+import { PRICE_ROLE_META, type PriceRole } from '../../components/kite/board/signalPriceDisplay';
 import { pcrPrice } from './PcrCompactSignalCard';
+import { PcrLevels } from './PcrLevels';
+import { PcrLiveLevels, useObservedLevels } from './PcrLiveLevels';
 
 type Asset = 'index' | 'stock';
 type Signal = {
@@ -15,6 +18,10 @@ type Signal = {
   signal_ms: number;
   entry_reference: number;
   max_entry: number;
+  stop_reference?: number | null;
+  target_reference?: number | null;
+  hit?: 'sl' | 'target' | null;
+  hit_ms?: number | null;
 };
 type Group = { rows: Signal[]; total: number; page: number };
 type History = Record<Asset, Group> & {
@@ -143,6 +150,10 @@ function HistoryDay(props: DayProps) {
     refetchInterval: open && day === today && !pages.index && !pages.stock ? 45_000 : false,
   });
   const data = result.isError ? undefined : result.data;
+  const symbols =
+    open && day === today && data
+      ? [...new Set(groups.flatMap((g) => data[g].rows.flatMap((r) => r.symbol.split(' + ').map((s) => `${r.exchange}:${s}`))))]
+      : [];
   const prior = data?.previous_day;
   const older = prior && /^\d{4}-\d{2}-\d{2}$/.test(prior) && prior < day ? prior : null;
   function reset() {
@@ -187,114 +198,48 @@ function HistoryDay(props: DayProps) {
         {!data ? (
           result.isError ? null : <p style={{ fontSize: 12, opacity: 0.7 }}>Loading saved signals…</p>
         ) : (
-          <div className="pcr-market-columns">
-            {!data.index.total && !data.stock.total && <p>{symbol ? 'No matching signals.' : 'No signals saved for this date.'}</p>}
-            {groups.map((asset) => {
-              const group = data[asset];
-              const title = asset === 'index' ? 'Indices' : 'Stocks';
-              const offset = group.page * data.page_size;
-              const uniqueRows = dedupeSignals(group.rows);
-              const uniqueCount = uniqueRows.length;
-              if (!uniqueCount && !group.total) return null;
-              return (
-                <section
-                  key={asset}
-                  aria-label={'Saved ' + title.toLowerCase()}
-                  className="pcr-history-group"
-                >
-                  <h3 style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span>{title}</span>
-                    <small style={{ fontSize: 11, opacity: 0.65 }}>{uniqueCount} saved</small>
-                  </h3>
-                  {!uniqueRows.length && (
-                    <p style={{ margin: '2px 0', fontSize: 11.5, opacity: 0.68 }}>
-                      {symbol ? 'No matching signals.' : 'No signals saved for this date.'}
-                    </p>
-                  )}
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    {uniqueRows.map((r, idx) => {
-                      const isCall = r.side === 'call';
-                      const sideText = isCall ? 'CE' : 'PE';
-                      return (
-                        <details
-                          key={r.id}
-                          style={{
-                            borderTop: idx === 0 ? 0 : '1px solid var(--k-border, rgba(15,23,42,0.08))',
-                            padding: '8px 0',
-                          }}
-                        >
-                          <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-                              <strong style={{ fontSize: 13, letterSpacing: '-0.015em' }}>
-                                {r.underlying} {r.strike} {sideText}
-                              </strong>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
-                                <span
-                                  style={{
-                                    fontSize: 8.5,
-                                    fontWeight: 700,
-                                    letterSpacing: '0.045em',
-                                    textTransform: 'uppercase',
-                                    padding: '2px 4px',
-                                    borderRadius: 3,
-                                    lineHeight: 1,
-                                    color: 'var(--k-dim, #64748b)',
-                                    background: 'rgba(100,116,139,0.12)',
-                                  }}
-                                  title="Saved signal entry reference price"
-                                >
-                                  ENTRY
-                                </span>
-                                <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                  ₹{pcrPrice(r.entry_reference)}
-                                </strong>
-                              </span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 10.5, color: 'var(--k-dim, #64748b)' }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
-                                <span
-                                  style={{
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    fontSize: 9,
-                                    fontWeight: 700,
-                                    color: isCall ? '#15803d' : '#3730a3',
-                                    background: isCall ? 'rgba(21,128,61,0.12)' : 'rgba(67,56,202,0.1)',
-                                  }}
-                                >
-                                  {sideText}
-                                </span>
-                                <time dateTime={new Date(r.signal_ms).toISOString()}>
-                                  {new Date(r.signal_ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })}
-                                </time>
-                                <span>·</span>
-                                <span>{shortExpiry(r.expiry)}</span>
-                                <span>·</span>
-                                <span>{r.exchange}</span>
-                              </span>
-                              <span style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.72, textTransform: 'uppercase' }}>
-                                SAVED
-                              </span>
-                            </div>
-                          </summary>
-                          <p style={{ margin: '6px 0 0', paddingTop: 6, borderTop: '1px dashed var(--k-border, rgba(15,23,42,0.1))', fontSize: 11, opacity: 0.78 }}>
-                            {r.symbol} · Maximum entry ₹{pcrPrice(r.max_entry)} · Research only
-                          </p>
-                        </details>
-                      );
-                    })}
-                  </div>
-                  {group.total > data.page_size && (
-                    <header>
-                      <button type="button" disabled={!group.page} onClick={() => setPages({ ...pages, [asset]: group.page - 1 })}>Newer</button>
-                      <small>{offset + 1}–{offset + group.rows.length} of {group.total}</small>
-                      <button type="button" disabled={offset + group.rows.length >= group.total} onClick={() => setPages({ ...pages, [asset]: group.page + 1 })}>Older</button>
-                    </header>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+          <PcrLiveLevels symbols={symbols}>
+            <div className="pcr-market-columns">
+              {!data.index.total && !data.stock.total && <p>{symbol ? 'No matching signals.' : 'No signals saved for this date.'}</p>}
+              {groups.map((asset) => {
+                const group = data[asset];
+                const title = asset === 'index' ? 'Indices' : 'Stocks';
+                const offset = group.page * data.page_size;
+                const uniqueRows = dedupeSignals(group.rows);
+                const uniqueCount = uniqueRows.length;
+                if (!uniqueCount && !group.total) return null;
+                return (
+                  <section
+                    key={asset}
+                    aria-label={'Saved ' + title.toLowerCase()}
+                    className="pcr-history-group"
+                  >
+                    <h3 style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span>{title}</span>
+                      <small style={{ fontSize: 11, opacity: 0.65 }}>{uniqueCount} saved</small>
+                    </h3>
+                    {!uniqueRows.length && (
+                      <p style={{ margin: '2px 0', fontSize: 11.5, opacity: 0.68 }}>
+                        {symbol ? 'No matching signals.' : 'No signals saved for this date.'}
+                      </p>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      {uniqueRows.map((r, idx) => (
+                        <BoardHistoryRow key={r.id} row={r} isFirst={idx === 0} />
+                      ))}
+                    </div>
+                    {group.total > data.page_size && (
+                      <header>
+                        <button type="button" disabled={!group.page} onClick={() => setPages({ ...pages, [asset]: group.page - 1 })}>Newer</button>
+                        <small>{offset + 1}–{offset + group.rows.length} of {group.total}</small>
+                        <button type="button" disabled={offset + group.rows.length >= group.total} onClick={() => setPages({ ...pages, [asset]: group.page + 1 })}>Older</button>
+                      </header>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </PcrLiveLevels>
         )}
       </section>
       {older && (depth < 2 || more ? (
@@ -305,5 +250,134 @@ function HistoryDay(props: DayProps) {
         </button>
       ))}
     </>
+  );
+}
+
+function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean }) {
+  const levels =
+    r.stop_reference && r.target_reference
+      ? { stop_reference: r.stop_reference, target_reference: r.target_reference }
+      : null;
+  const live = useObservedLevels(r.exchange, r.symbol, r.signal_ms, levels);
+  const hit = r.hit ?? live.hit ?? null;
+  const isCall = r.side === 'call';
+  const sideText = isCall ? 'CE' : 'PE';
+  const hasLevels = Boolean(r.stop_reference || r.target_reference);
+  const headlineRole: PriceRole =
+    hit === 'sl' && r.stop_reference
+      ? 'EXIT'
+      : hit === 'target' && r.target_reference
+        ? 'EXIT'
+        : typeof live.price === 'number' && live.price > 0
+          ? 'LTP'
+          : 'ENTRY';
+  const headlinePrice =
+    hit === 'sl' && r.stop_reference
+      ? r.stop_reference
+      : hit === 'target' && r.target_reference
+        ? r.target_reference
+        : typeof live.price === 'number' && live.price > 0
+          ? live.price
+          : r.entry_reference;
+  const roleMeta = PRICE_ROLE_META[headlineRole];
+  const roleColor =
+    headlineRole === 'EXIT'
+      ? hit === 'target'
+        ? 'var(--k-green, #15803d)'
+        : 'var(--k-red, #b91c1c)'
+      : 'var(--k-dim, #64748b)';
+  const roleBg =
+    headlineRole === 'EXIT'
+      ? hit === 'target'
+        ? 'rgba(21,128,61,0.1)'
+        : 'rgba(185,28,28,0.1)'
+      : headlineRole === 'LTP'
+        ? 'transparent'
+        : 'rgba(100,116,139,0.12)';
+  const statusText = hit === 'sl' ? 'SL HIT' : hit === 'target' ? 'TARGET HIT' : 'SAVED';
+  const statusColor = hit === 'sl' ? 'var(--k-red, #b91c1c)' : hit === 'target' ? 'var(--k-green, #15803d)' : undefined;
+
+  return (
+    <details
+      style={{
+        borderTop: isFirst ? 0 : '1px solid var(--k-border, rgba(15,23,42,0.08))',
+        padding: '8px 0',
+      }}
+    >
+      <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <strong style={{ fontSize: 13, letterSpacing: '-0.015em' }}>
+            {r.underlying} {r.strike} {sideText}
+          </strong>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+            <span
+              style={{
+                fontSize: 8.5,
+                fontWeight: 700,
+                letterSpacing: '0.045em',
+                textTransform: 'uppercase',
+                padding: headlineRole === 'LTP' ? 0 : '2px 4px',
+                borderRadius: 3,
+                lineHeight: 1,
+                color: roleColor,
+                background: roleBg,
+              }}
+              title={roleMeta.hint}
+            >
+              {roleMeta.label}
+            </span>
+            <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+              ₹{pcrPrice(headlinePrice)}
+            </strong>
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 10.5, color: 'var(--k-dim, #64748b)' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+            <span
+              style={{
+                padding: '1px 5px',
+                borderRadius: 4,
+                fontSize: 9,
+                fontWeight: 700,
+                color: isCall ? '#15803d' : '#3730a3',
+                background: isCall ? 'rgba(21,128,61,0.12)' : 'rgba(67,56,202,0.1)',
+              }}
+            >
+              {sideText}
+            </span>
+            <time dateTime={new Date(r.signal_ms).toISOString()}>
+              {new Date(r.signal_ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' })}
+            </time>
+            <span>·</span>
+            <span>{shortExpiry(r.expiry)}</span>
+            <span>·</span>
+            <span>{r.exchange}</span>
+          </span>
+          <span
+            style={{
+              fontSize: 9.5,
+              fontWeight: 700,
+              opacity: hit ? 1 : 0.72,
+              color: statusColor,
+              textTransform: 'uppercase',
+            }}
+          >
+            {statusText}
+          </span>
+        </div>
+        {hasLevels && (
+          <PcrLevels
+            entry={r.entry_reference}
+            stop={r.stop_reference}
+            target={r.target_reference}
+            hit={hit}
+            ltp={live.price}
+          />
+        )}
+      </summary>
+      <p style={{ margin: '6px 0 0', paddingTop: 6, borderTop: '1px dashed var(--k-border, rgba(15,23,42,0.1))', fontSize: 11, opacity: 0.78 }}>
+        {r.symbol} · Maximum entry ₹{pcrPrice(r.max_entry)} · Research only
+      </p>
+    </details>
   );
 }

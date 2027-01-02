@@ -1,5 +1,7 @@
+import {scalpLevels} from './pcrScalpObservation';
+import {exitHit} from './PcrLevels';
 import {PcrDecisionRow,PcrSignalRow} from './PcrSignalRow';
-import {readScalpObservation} from './pcrScalpObservation';
+import {PcrLiveLevels,useObservedLevels} from './PcrLiveLevels';
 import {BtstSignal} from './BtstSignal';
 import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
@@ -235,27 +237,36 @@ export function filterOpportunities(rows:Row[],strategy:Strategy,asset:Asset,inc
  return rows.filter(r=>(strategy==='All'||r.strategy===strategy)&&(asset==='All'||r.instrument_class===asset)&&(includeWait||r.status!=='wait'));
 }
 
+function scalpSymbol(r:Row){
+ if(isTransient(r))return String(r.request.symbol);
+ if(!isAutomatic(r)&&!isContext(r)&&r.strategy==='Scalp')return String((r.request.contract as Record<string,unknown>).symbol);
+ return '';
+}
 function SavedSignal({row:r}:{row:Row}){
- const common={mode:r.strategy,expiry:r.expiry,state:'Saved research'};
+ const signalData=!isAutomatic(r)&&!isTransient(r)&&!isContext(r)&&r.strategy==='Scalp'?r.result.signal:null;
+ const levels=scalpLevels(signalData);
+ const live=useObservedLevels(r.exchange,scalpSymbol(r),signalData?.callback_ms??r.created_ms,
+   levels.stop&&levels.target?{stop_reference:levels.stop,target_reference:levels.target}:null);
+ const common={mode:r.strategy,expiry:r.expiry,state:'Saved research',historical:true};
  if(isAutomatic(r))return r.result.card?<PcrDecisionRow card={r.result.card} reconstructed={r.subtype==='historical_reconstruction'}/>:null;
- if(isTransient(r))return <PcrSignalRow {...common} contract={String(r.request.symbol)} cap={r.result.entry_cap} quantity={r.result.quantity} time={r.result.evaluated_ms}/>;
+ if(isTransient(r))return <PcrSignalRow {...common} contract={String(r.request.symbol)} historical={false} ltp={live.price} cap={r.result.entry_cap} quantity={r.result.quantity} time={r.result.evaluated_ms}/>;
  if(isContext(r)){
   const {strike,side}=r.result.selection;
   return <PcrSignalRow {...common} contract={[r.underlying,strike,side==='dual'?'CE + PE':side==='call'?'CE':side==='put'?'PE':''].join(' ')}
-    state="Historical · Entry unavailable"/>;
+    hit={exitHit(r.result.outcome)} state="Historical · Entry unavailable"/>;
  }
  if(r.strategy==='Scalp'){
   const signal=r.result.signal;
   return <PcrSignalRow {...common} contract={String((r.request.contract as Record<string,unknown>).symbol)}
-    state={'Replay · '+(r.result.replay?.status??'Incomplete')} time={signal?.callback_ms}
-    entry={readScalpObservation(signal)?.entry_reference} cap={signal?.entry_cap} quantity={signal?.quantity}/>;
+    ltp={live.price} historical={false} hit={live.hit} state={'Replay · '+(r.result.replay?.status??'Incomplete')} time={signal?.callback_ms}
+    {...scalpLevels(signal)} cap={signal?.entry_cap} quantity={signal?.quantity}/>;
  }
  const c=r.result.card;
  return c?<PcrSignalRow {...common} contract={c.symbol} time={c.signal_ms} state={r.result.setup_state==='RESEARCH_CANDIDATE'?'Saved research':r.result.setup_state==='MISSED'?'Missed':'Invalidated'}
-   entry={c.entry_reference} cap={c.max_entry} quantity={c.quantity} stop={c.stop_reference} target={c.target_reference}/>:null;
+   ltp={c.ltp} hit={exitHit({...r.result,status:r.result.sampled_state})} entry={c.entry_reference} cap={c.max_entry} quantity={c.quantity} stop={c.stop_reference} target={c.target_reference}/>:null;
 }
 
-export function PcrSavedOpportunities({account,strategy,compact=false,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;compact?:boolean;autoLoad?:boolean;refreshRevision?:number;historyDays?:7|15}){
+export function PcrSavedOpportunities({account,strategy,compact=false,live=false,autoLoad=false,refreshRevision=0,historyDays}:{account:string;strategy:Strategy;compact?:boolean;live?:boolean;autoLoad?:boolean;refreshRevision?:number;historyDays?:7|15}){
   const [index,setIndex]=useState<Index|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [recoveryMessage,setRecoveryMessage]=useState(''),[recovering,setRecovering]=useState(false);
   const [newHistory,setNewHistory]=useState(false);const lastRevision=useRef(refreshRevision);
@@ -353,6 +364,13 @@ export function PcrSavedOpportunities({account,strategy,compact=false,autoLoad=f
   },[refreshRevision,autoLoad]);
   const simple=!!historyDays&&(compact||strategy==="BTST");
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
+  const today=Math.floor((Date.now()+19800000)/86400000);
+  const symbols=live&&simple?rows.flatMap(r=>{
+   const c=isAutomatic(r)?r.result.card:null;
+   if(Math.floor(((c?.signal_ms??r.history_ms??r.created_ms)+19800000)/86400000)!==today||r.subtype==='historical_reconstruction')return [];
+   const symbol=c?.symbol??scalpSymbol(r);
+   return symbol?symbol.split(' + ').map(s=>r.exchange+':'+s):[];
+  }):[];
   const day=(r:Row)=>new Date(r.history_ms??r.created_ms).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'});
   return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
     <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{simple?(strategy==='All'?'Saved signals':strategy)+' · '+(index?.view_until_ms&&index.view_from_ms?Math.round((index.view_until_ms-index.view_from_ms)/86400000):historyDays)+' days':historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
@@ -379,7 +397,7 @@ export function PcrSavedOpportunities({account,strategy,compact=false,autoLoad=f
       {!simple&&!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?(index.view_wait!>0&&index.view_candidates===0?'Only WAIT evaluations in this date range. Enable Include WAIT to inspect them.':'No recorded signals match this date range and filters.'):'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations and explicitly reconstructed research appear here. Missing inputs cannot be reconstructed.</small>}</div>}
       {!simple&&historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('more')}>Load more results in this period</button>}
       {!simple&&historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
-      <div className="pcr-card-grid">{rows.map((r,i)=><div key={r.id}>
+      <PcrLiveLevels symbols={symbols}><div className="pcr-card-grid">{rows.map((r,i)=><div key={r.id}>
         {historyDays&&(!i||day(rows[i-1])!==day(r))&&<h4>{day(r)}</h4>}
         {!simple&&historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':r.history_time_basis==='reconstructed_decision_time'?'Reconstructed decision time':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {simple?<SavedSignal row={r}/>:isTransient(r)?<PcrCompactSignalCard underlying={r.underlying} expiry={r.expiry}
@@ -389,7 +407,7 @@ export function PcrSavedOpportunities({account,strategy,compact=false,autoLoad=f
         </PcrCompactSignalCard>:isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
         {!simple&&r.strategy!=='BTST'&&<details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':r.instrument_class==='index'?'Index':'Unknown instrument class'}</p>
         <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>}
-      </div>)}</div>
+      </div>)}</div></PcrLiveLevels>
       {simple&&<button type="button" disabled={busy} onClick={()=>void load(index.next_cursor?'more':'earlier')}>{index.next_cursor?'Load more':'Older signals'}</button>}
     </>}
   </section>;

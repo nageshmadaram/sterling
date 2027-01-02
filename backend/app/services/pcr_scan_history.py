@@ -66,7 +66,7 @@ def build_payload(account,*,job_id,ordinal,plan_hash,scope,result):
             compact["overnight_coverage"]="partial"
         # These are the existing reviewed compact presentation projections.
         # Never copy arbitrary provider, account or broker payload fields.
-        for k in ("planning","intelligence"):
+        for k in ("planning","intelligence","dynamic_levels"):
             if card.get(k) is not None:compact[k]=card[k]
     req={"account_id":account,**scope,"job_id":job_id,"evaluation_ordinal":ordinal,
          "plan_sha256":plan_hash,"observations":3}

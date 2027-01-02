@@ -322,6 +322,7 @@ def results(basket,plans,cycle,now,*,aggregate=True):
                 forward_method='parity')
             card=result['card']
             if card:
+                card['dynamic_levels']=pcr_card_intelligence.dynamic_levels(frames,card)
                 card['planning']=planning_levels(debit=card['debit'],size=card['quantity'],
                     round_trip_cost=p.cost_rupees,target_rupees=p.target_rupees,
                     stop_rupees=p.planning_stop_rupees,overnight=False)
