@@ -251,6 +251,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   },[]);
   const onLeftSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
     ev.preventDefault();
+    try{ev.currentTarget.setPointerCapture?.(ev.pointerId);}catch{}
     const startX=ev.clientX;
     const startWidth=leftDockWidth;
     const rightReserve=rightDockOpen?rightDockWidth:0;
@@ -273,6 +274,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   },[leftDockWidth,rightDockOpen,rightDockWidth]);
   const onSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
     ev.preventDefault();
+    try{ev.currentTarget.setPointerCapture?.(ev.pointerId);}catch{}
     const startX=ev.clientX;
     const startWidth=rightDockWidth;
     const leftReserve=leftDockOpen?leftDockWidth:0;
