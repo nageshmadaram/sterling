@@ -80,5 +80,15 @@ describe('mobile pull to refresh',()=>{
     const refresh=vi.fn();render(<div data-testid="pane"><MobilePullToRefresh onRefresh={refresh}/></div>);const pane=screen.getByTestId('pane');touch(pane,'touchstart',0);
     const event=new Event('touchmove',{bubbles:true,cancelable:true});Object.defineProperty(event,'touches',{value:[{clientX:0,clientY:180}]});event.preventDefault();fireEvent(pane,event);fireEvent.touchEnd(pane);expect(refresh).not.toHaveBeenCalled();
   });
+  it('allows pulling from passive signal row surfaces while keeping action buttons blocked',()=>{
+    const refresh=vi.fn();
+    render(<div><MobilePullToRefresh onRefresh={refresh}/><button type="button" data-pull-surface="true"><span>Row head</span></button><button type="button">Buy</button></div>);
+    const buy=screen.getByRole('button',{name:'Buy'});
+    touch(buy,'touchstart',0);touch(buy,'touchmove',180);fireEvent.touchEnd(buy);
+    expect(refresh).not.toHaveBeenCalled();
+    const rowSpan=screen.getByText('Row head');
+    touch(rowSpan,'touchstart',0);touch(rowSpan,'touchmove',180);fireEvent.touchEnd(rowSpan);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
 
 });

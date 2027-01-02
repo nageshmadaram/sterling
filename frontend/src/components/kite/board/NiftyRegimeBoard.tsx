@@ -969,6 +969,7 @@ export function NiftyRegimeBoard() {
                 <button
                   type="button"
                   className="nr-day-head"
+                  data-pull-surface="true"
                   aria-expanded={expanded}
                   onClick={() => toggleDay(group.date, idx)}
                 >
@@ -1046,6 +1047,7 @@ export function NiftyRegimeBoard() {
                             <button
                               type="button"
                               className="nr-row-head"
+                              data-pull-surface="true"
                               aria-expanded={isRowOpen}
                               aria-label={`${row.display_contract} details`}
                               onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
@@ -1065,6 +1067,7 @@ export function NiftyRegimeBoard() {
                               <button
                                 type="button"
                                 className="nr-meta-tap"
+                                data-pull-surface="true"
                                 tabIndex={-1}
                                 onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                               >
@@ -1100,6 +1103,7 @@ export function NiftyRegimeBoard() {
                               <button
                                 type="button"
                                 className="nr-row-levels"
+                                data-pull-surface="true"
                                 tabIndex={-1}
                                 onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                               >

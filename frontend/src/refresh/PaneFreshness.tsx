@@ -97,7 +97,9 @@ export function PullToRefresh({ target }: { target: RefObject<HTMLElement | null
     const start = (event: TouchEvent) => {
       cancel();
       if (event.touches.length !== 1 || busy) return;
-      if((event.target as HTMLElement).closest?.('input,textarea,select,button,summary,a,[contenteditable=true],canvas,[role=dialog]'))return;
+      const target = event.target as HTMLElement;
+      const blocked = target.closest?.('input,textarea,select,button,summary,a,[contenteditable=true],canvas,[role=dialog]');
+      if (blocked && !(blocked.matches('button,summary') && blocked.hasAttribute('data-pull-surface'))) return;
       gesture.current = atTop(event.target) ? { x:event.touches[0].clientX,y: event.touches[0].clientY, active: false } : null;
     };
     const move = (event: TouchEvent) => {

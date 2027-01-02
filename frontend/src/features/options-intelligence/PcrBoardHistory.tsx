@@ -306,7 +306,7 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
         padding: '8px 0',
       }}
     >
-      <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <summary data-pull-surface="true" style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
           <strong style={{ fontSize: 13, letterSpacing: '-0.015em' }}>
             {r.underlying} {r.strike} {sideText}

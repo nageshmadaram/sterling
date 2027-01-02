@@ -11,7 +11,8 @@ export function MobilePullToRefresh({onRefresh=reloadPage}:{onRefresh?:()=>void}
   const start=(event:TouchEvent)=>{
    reset();if(event.touches.length!==1)return;
    const target=event.target as HTMLElement;
-   if(target.closest('input,textarea,select,button,summary,a,[contenteditable=true],[role="dialog"],canvas,[aria-label$="chart workspace"]'))return;
+   const blocked=target.closest('input,textarea,select,button,summary,a,[contenteditable=true],[role="dialog"],canvas,[aria-label$="chart workspace"]');
+   if(blocked && !(blocked.matches('button,summary') && blocked.hasAttribute('data-pull-surface')))return;
    let node:HTMLElement|null=target;
    while(node){if(node.scrollTop>0)return;node=node.parentElement;}
    startY=event.touches[0].clientY;startX=event.touches[0].clientX;setNote('');
