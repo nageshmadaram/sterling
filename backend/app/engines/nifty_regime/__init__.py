@@ -39,6 +39,7 @@ from app.engines.nifty_regime.pricing import (
 from app.engines.nifty_regime.signals_feed import (
     build_pdf_baseline_watch_signals,
     build_signals_feed,
+    evaluate_overnight_carry_exception,
     expand_carry_forward_signals,
     scan_archive_sessions,
 )
@@ -79,6 +80,7 @@ __all__ = [
     "daily_gamma_scalp_breakeven",
     "ensure_background_scan",
     "evaluate_all_playbooks",
+    "evaluate_overnight_carry_exception",
     "expand_carry_forward_signals",
     "expected_move",
     "get_baseline_snapshot",

@@ -57,6 +57,15 @@ export type SignalRow = {
   origin_reason?: string | null;
   carried_to_date?: string | null;
   carried_to_id?: string | null;
+  carry_eligible?: boolean;
+  carry_size_factor?: number;
+  carry_structure?: string;
+  carry_dte?: number | null;
+  carry_eod_pct?: number;
+  carry_close_strength?: number | null;
+  carry_event_checked?: boolean;
+  carry_event_note?: string;
+  carry_reason?: string;
 };
 
 export type SessionSummary = {
@@ -91,6 +100,7 @@ export type SignalsFeedPayload = {
     target_pct: number;
     entry_window: string;
     eod_exit: string;
+    overnight_policy?: string;
     pdf_filters: string;
   };
   read_only: boolean;
@@ -1212,8 +1222,21 @@ export function NiftyRegimeBoard() {
                                     </div>
                                   );
                                 })()}
+                                {(row.carry_eligible === true || row.carry_eligible === false || isCarried) && (
+                                  <div className="nr-kv">
+                                    <dt>Overnight Policy</dt>
+                                    <dd>
+                                      {row.carry_eligible === true || isCarried
+                                        ? 'Exception · ½ size / spread'
+                                        : 'Intraday exit @ 15:15'}
+                                    </dd>
+                                  </div>
+                                )}
                               </dl>
                               <div className="nr-drawer-reason">{row.reason}</div>
+                              {row.carry_reason && (
+                                <div className="nr-drawer-note">{row.carry_reason}</div>
+                              )}
                               {isCarried && row.origin_date && (
                                 <div className="nr-drawer-actions">
                                   <button
@@ -1397,6 +1420,9 @@ export function NiftyRegimeBoard() {
             <div className="nr-rules-body">
               <div>{feed.rules_summary.style}</div>
               <div>−{feed.rules_summary.stop_loss_pct}% SL · +{feed.rules_summary.target_pct}% Target · {feed.rules_summary.entry_window}</div>
+              {feed.rules_summary.overnight_policy && (
+                <div>{feed.rules_summary.overnight_policy}</div>
+              )}
             </div>
           </details>
         </footer>
