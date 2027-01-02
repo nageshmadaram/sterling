@@ -502,6 +502,49 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   white-space: nowrap;
 }
 
+.nr-price-wrap {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.nr-price-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.nr-price-role--live {
+  padding: 0;
+  color: var(--k-dim, var(--su-secondary, #64748b));
+  background: transparent;
+}
+
+.nr-price-role--muted {
+  color: var(--k-dim, var(--su-secondary, #64748b));
+  background: rgba(100, 116, 139, 0.12);
+}
+
+.nr-price-role--exit-win {
+  color: var(--k-green, #15803d);
+  background: rgba(21, 128, 61, 0.1);
+}
+
+.nr-price-role--exit-loss {
+  color: var(--k-red, #b91c1c);
+  background: rgba(185, 28, 28, 0.1);
+}
+
 .nr-price-delta {
   flex: 0 0 auto;
   font-size: 12.5px;
@@ -603,8 +646,19 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   box-shadow: none !important;
 }
 
+.nr-level-hit--sl {
+  color: var(--k-red, #b91c1c);
+  font-weight: 600;
+}
+
+.nr-level-hit--tgt {
+  color: var(--k-green, #15803d);
+  font-weight: 600;
+}
+
 .nr-level-ltp {
-  color: var(--k-dim, var(--su-secondary, #64748b));
+  color: var(--k-text, var(--su-ink, #111827));
+  opacity: 0.78;
   font-weight: 600;
 }
 

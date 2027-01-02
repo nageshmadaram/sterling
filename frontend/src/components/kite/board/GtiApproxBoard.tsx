@@ -212,7 +212,27 @@ export function GtiApproxBoard() {
                     <summary style={{ listStyle: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
                         <strong style={{ fontSize: 13.5, letterSpacing: '-0.015em' }}>NIFTY · {x.side}</strong>
-                        <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>{fmt(x.entry)}</strong>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                          <span
+                            style={{
+                              fontSize: 8.5,
+                              fontWeight: 700,
+                              letterSpacing: '0.045em',
+                              textTransform: 'uppercase',
+                              padding: '2px 4px',
+                              borderRadius: 3,
+                              lineHeight: 1,
+                              color: x.exit_price != null ? ((x.index_r ?? 0) > 0 ? '#15803d' : '#b91c1c') : 'var(--k-dim, #64748b)',
+                              background: x.exit_price != null ? ((x.index_r ?? 0) > 0 ? 'rgba(21,128,61,0.1)' : 'rgba(185,28,28,0.1)') : 'rgba(100,116,139,0.12)',
+                            }}
+                            title={x.exit_price != null ? 'Realised index exit price' : 'Signal index entry price'}
+                          >
+                            {x.exit_price != null ? 'EXIT' : 'ENTRY'}
+                          </span>
+                          <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+                            {fmt(x.exit_price != null ? x.exit_price : x.entry)}
+                          </strong>
+                        </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 11, color: 'var(--k-dim, #64748b)' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
@@ -221,7 +241,7 @@ export function GtiApproxBoard() {
                           </span>
                           <span>{shortTime(x.signal_at)}</span>
                           <span>·</span>
-                          <span>{x.signal}</span>
+                          <span>In {fmt(x.entry)}</span>
                         </span>
                         <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{x.status}</span>
                       </div>
