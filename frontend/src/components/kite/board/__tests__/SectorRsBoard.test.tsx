@@ -582,6 +582,7 @@ describe('SectorRsBoard', () => {
             { key: 'NSE:NIFTY AUTO', symbol: 'NIFTY AUTO', name: 'NIFTY AUTO', selected: true, enabled: true, is_anchor: false, resolved_count: 49, manual_count: 0, source: 'classification' },
             { key: 'NSE:NIFTY IT', symbol: 'NIFTY IT', name: 'NIFTY IT', selected: true, enabled: true, is_anchor: false, resolved_count: 40, manual_count: 0, source: 'classification' },
             { key: 'NSE:NIFTY METAL', symbol: 'NIFTY METAL', name: 'NIFTY METAL', selected: false, enabled: false, is_anchor: false, resolved_count: 25, manual_count: 0, source: 'classification' },
+            { key: 'NSE:NIFTY500 SHARIAH', symbol: 'NIFTY500 SHARIAH', name: 'NIFTY500 SHARIAH', selected: false, enabled: false, is_anchor: false, resolved_count: 0, manual_count: 0, source: 'none' },
           ],
           classification_summary: {
             source: 'operator_classification',
@@ -605,11 +606,12 @@ describe('SectorRsBoard', () => {
 
     expect(await screen.findByText(/Ranked Indices \(2 \/ 20 active\)/)).toBeTruthy();
     expect(screen.getByText(/Using 1,485 imported classification stocks automatically\./)).toBeTruthy();
+    expect(screen.queryByText('NIFTY500 SHARIAH')).toBeNull();
 
     // Add NIFTY METAL from the clean hairline broker index list
     const addButtons = screen.getAllByRole('button', { name: 'Add' });
-    expect(addButtons.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(addButtons[addButtons.length - 1]);
+    expect(addButtons).toHaveLength(1);
+    fireEvent.click(addButtons[0]);
     expect(screen.getByText(/Ranked Indices \(3 \/ 20 active\)/)).toBeTruthy();
   });
 });

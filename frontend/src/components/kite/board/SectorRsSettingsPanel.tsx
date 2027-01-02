@@ -81,9 +81,29 @@ export function SectorRsSettingsPanel() {
     return current.sector_keys[0] ?? '';
   }, [activeSector, current]);
 
+  const hasMembers = (idx: SectorRsIndexOption): boolean => {
+    const manualCount = current?.sector_members[idx.key]?.length ?? 0;
+    return (idx.resolved_count ?? 0) > 0 || manualCount > 0;
+  };
+
   const equityCount = useMemo(
-    () => availableIndices.filter(isEquityIndex).length,
-    [availableIndices],
+    () =>
+      availableIndices.filter((idx) => {
+        const manualCount = current?.sector_members[idx.key]?.length ?? 0;
+        const enabled = current?.sector_keys.includes(idx.key) ?? false;
+        return (isEquityIndex(idx) && ((idx.resolved_count ?? 0) > 0 || manualCount > 0)) || enabled;
+      }).length,
+    [availableIndices, current],
+  );
+
+  const populatedCount = useMemo(
+    () =>
+      availableIndices.filter((idx) => {
+        const manualCount = current?.sector_members[idx.key]?.length ?? 0;
+        const enabled = current?.sector_keys.includes(idx.key) ?? false;
+        return (idx.resolved_count ?? 0) > 0 || manualCount > 0 || enabled;
+      }).length,
+    [availableIndices, current],
   );
 
   const filteredIndices = useMemo(() => {
@@ -92,6 +112,7 @@ export function SectorRsSettingsPanel() {
     const needle = indexQuery.trim().toLowerCase();
     return availableIndices.filter((idx) => {
       const enabled = activeSet.has(idx.key);
+      if (!enabled && !hasMembers(idx)) return false;
       if (indexFilter === 'active' && !enabled) return false;
       if (indexFilter === 'equity' && !needle && !enabled && !isEquityIndex(idx)) return false;
       if (!needle) return true;
@@ -369,7 +390,7 @@ export function SectorRsSettingsPanel() {
               <input
                 type="search"
                 className="srs-cfg-search"
-                placeholder={`Search ${availableIndices.length} NSE indices (METAL, FMCG, ENERGY, PSU BANK)…`}
+                placeholder={`Search ${populatedCount} indices with stocks (METAL, FMCG, ENERGY)…`}
                 value={indexQuery}
                 onChange={(e) => setIndexQuery(e.target.value)}
                 aria-label="Search NSE indices"
@@ -397,7 +418,7 @@ export function SectorRsSettingsPanel() {
                   aria-pressed={indexFilter === 'all'}
                   onClick={() => setIndexFilter('all')}
                 >
-                  All ({availableIndices.length})
+                  All ({populatedCount})
                 </button>
               </div>
             </div>
