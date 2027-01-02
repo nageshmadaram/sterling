@@ -478,12 +478,125 @@ html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-day-h
   font-variant-numeric: tabular-nums;
 }
 
-/* One calm container per day, hairline dividers between rows */
+/* Flat edge-to-edge ledger per day, hairline dividers between rows (matches mobile cleanly) */
 .srs-day-card {
-  border: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
-  border-radius: 12px;
+  border: 0;
+  border-top: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  border-bottom: 1px solid var(--k-border, var(--su-edge, rgba(15, 23, 42, 0.1)));
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Pill-styled Top-N dropdown selector */
+.srs-top-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-pill--dropdown {
+  gap: 5px;
+  padding: 0 11px 0 12px !important;
+}
+
+.srs-pill-caret {
+  font-size: 9px;
+  opacity: 0.72;
+  line-height: 1;
+}
+
+.srs-top-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 45;
+  min-width: 128px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--k-border, rgba(15, 23, 42, 0.14));
   background: var(--k-bg, var(--su-paper, #ffffff));
-  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-top-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  color: var(--k-text, var(--su-ink, #111827)) !important;
+  font: inherit;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-top-item:hover {
+  background: rgba(15, 23, 42, 0.06) !important;
+}
+
+html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-top-item--active {
+  background: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* Desktop wide ledger layout: utilize horizontal width instead of leaving empty space */
+@container srs-desk (min-width: 680px) {
+  .srs-row-main {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.15fr) minmax(175px, 1.1fr) minmax(185px, 1.1fr) auto;
+    align-items: center;
+    gap: 0 16px;
+    padding: 9px 10px;
+  }
+
+  .srs-row-head {
+    grid-column: 1 / -1;
+    display: contents !important;
+  }
+
+  html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-row-head .srs-contract {
+    grid-column: 1;
+    grid-row: 1;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-row-head .srs-price-wrap {
+    grid-column: 4;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .srs-row-meta {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .srs-row-foot {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .srs-row-drawer {
+    padding: 10px 14px 12px;
+    border-top: 1px dashed var(--k-border, rgba(15, 23, 42, 0.1));
+  }
 }
 
 .srs-day-context {

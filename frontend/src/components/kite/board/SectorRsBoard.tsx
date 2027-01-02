@@ -56,7 +56,8 @@ const FULL_MONTHS = [
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const INITIAL_DAYS_SHOWN = 3;
 const LOAD_MORE_DAYS = 3;
-const DEFAULT_EXPANDED_DAYS = 2;
+const DEFAULT_EXPANDED_DAYS = 1;
+const TOP_PICK_OPTIONS: ReadonlyArray<'all' | 1 | 2 | 3 | 5> = ['all', 1, 2, 3, 5];
 
 function resolveTodayIso(asOf?: string): string {
   if (asOf && /^\d{4}-\d{2}-\d{2}/.test(asOf)) return asOf.slice(0, 10);
@@ -168,7 +169,7 @@ type DayGroup = {
 function groupByDate(
   rows: SectorRsFeedSignal[],
   daysMeta: SectorRsDaySummary[],
-  scope: 'all' | 'picked' | 'live',
+  topLimit: 'all' | number,
   todayIso: string,
 ): DayGroup[] {
   const dayByDate = new Map<string, SectorRsDaySummary>();
@@ -185,7 +186,7 @@ function groupByDate(
 
   // When viewing All without triggering today's signals yet (pre-09:45 or Neutral/Chop),
   // keep today's day context card visible so traders see why no trades fired.
-  if (scope === 'all' && daysMeta.length > 0) {
+  if (topLimit === 'all' && daysMeta.length > 0) {
     const latest = daysMeta[0];
     if (latest?.session_date === todayIso && !map.has(latest.session_date)) {
       map.set(latest.session_date, []);
@@ -260,7 +261,8 @@ function ChevronIcon({ open }: { open: boolean }) {
 export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
   const [viewMode, setViewMode] = useState<'signals' | 'analysis'>('signals');
   const [analysisDate, setAnalysisDate] = useState<string>('');
-  const [scope, setScope] = useState<'all' | 'picked' | 'live'>('all');
+  const [topLimit, setTopLimit] = useState<'all' | number>('all');
+  const [pickMenuOpen, setPickMenuOpen] = useState(false);
   const [filter, setFilter] = useState<FilterMode>({ kind: 'all' });
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => parseYearMonth(resolveTodayIso()));
@@ -391,14 +393,13 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
   }, [rawRows, liveLtp]);
 
   const filteredByScope = useMemo(() => {
-    if (scope === 'picked') return baseRows.filter((r) => r.selected_pick);
-    if (scope === 'live') return baseRows.filter((r) => r.status === 'ACTIVE');
-    return baseRows;
-  }, [baseRows, scope]);
+    if (topLimit === 'all') return baseRows;
+    return baseRows.filter((r) => (r.consolidated_rank || 1) <= topLimit);
+  }, [baseRows, topLimit]);
 
   const allGroups = useMemo(
-    () => groupByDate(filteredByScope, feed?.days ?? [], scope, todayIso),
-    [filteredByScope, feed?.days, scope, todayIso],
+    () => groupByDate(filteredByScope, feed?.days ?? [], topLimit, todayIso),
+    [filteredByScope, feed?.days, topLimit, todayIso],
   );
 
   const { sessionDates, sessionCounts } = useMemo(() => {
@@ -439,14 +440,18 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
   }, [hasMoreDays, displayedGroups.length]);
 
   useEffect(() => {
-    if (!calendarOpen) return;
+    if (!calendarOpen && !pickMenuOpen) return;
     const onPointerDown = (ev: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(ev.target as Node)) {
         setCalendarOpen(false);
+        setPickMenuOpen(false);
       }
     };
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setCalendarOpen(false);
+      if (ev.key === 'Escape') {
+        setCalendarOpen(false);
+        setPickMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -454,7 +459,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [calendarOpen]);
+  }, [calendarOpen, pickMenuOpen]);
 
   const stats = useMemo(() => {
     const rows = filteredGroups.flatMap((g) => g.rows);
@@ -472,6 +477,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
       const anchor = filter.kind === 'range' ? filter.end : sessionDates[0] ?? todayIso;
       setCalMonth(parseYearMonth(anchor));
     }
+    setPickMenuOpen(false);
     setCalendarOpen((open) => !open);
   };
 
@@ -621,30 +627,45 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
           <div className="srs-toolbar-left">
             {viewMode === 'signals' ? (
               <>
-                <button
-                  type="button"
-                  className="srs-pill"
-                  aria-pressed={scope === 'all'}
-                  onClick={() => setScope('all')}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  className="srs-pill"
-                  aria-pressed={scope === 'picked'}
-                  onClick={() => setScope('picked')}
-                >
-                  Pick #1
-                </button>
-                <button
-                  type="button"
-                  className="srs-pill"
-                  aria-pressed={scope === 'live'}
-                  onClick={() => setScope('live')}
-                >
-                  Live
-                </button>
+                <div className="srs-top-wrap">
+                  <button
+                    type="button"
+                    className="srs-pill srs-pill--dropdown"
+                    aria-haspopup="menu"
+                    aria-expanded={pickMenuOpen}
+                    aria-label="Filter top picks"
+                    onClick={() => {
+                      setPickMenuOpen((o) => !o);
+                      setCalendarOpen(false);
+                    }}
+                  >
+                    <span>{topLimit === 'all' ? 'All picks' : `Top ${topLimit}`}</span>
+                    <span className="srs-pill-caret" aria-hidden="true">▾</span>
+                  </button>
+                  {pickMenuOpen && (
+                    <div className="srs-top-menu" role="menu" aria-label="Choose top picks limit">
+                      {TOP_PICK_OPTIONS.map((opt) => {
+                        const selected = topLimit === opt;
+                        return (
+                          <button
+                            key={String(opt)}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={selected}
+                            className={`srs-top-item ${selected ? 'srs-top-item--active' : ''}`}
+                            onClick={() => {
+                              setTopLimit(opt);
+                              setPickMenuOpen(false);
+                            }}
+                          >
+                            <span>{opt === 'all' ? 'All picks' : `Top ${opt}`}</span>
+                            {selected && <span aria-hidden="true">✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
                 {stats.active > 0 && (
                   <span className="srs-live-dot" title={`${stats.active} active now`} aria-label="Live feed" />
                 )}
@@ -942,14 +963,14 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
             <div className="srs-state-card">
               <div className="srs-state-title">No matching signals</div>
               <div className="srs-state-note">
-                No {scope === 'picked' ? 'Pick #1' : scope === 'live' ? 'active' : 'Sector RS'} signals in this view.
+                No {topLimit === 'all' ? 'Sector RS' : `Top ${topLimit}`} signals in this view.
               </div>
               <button
                 type="button"
                 className="srs-retry-btn"
                 onClick={() => {
                   setFilter({ kind: 'all' });
-                  setScope('all');
+                  setTopLimit('all');
                 }}
               >
                 Show all signals
