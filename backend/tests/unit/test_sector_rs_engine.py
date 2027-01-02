@@ -257,3 +257,33 @@ def test_causal_feed_lifecycle_and_sqlite_roundtrip(tmp_path, monkeypatch):
     )
     assert lc_sl["status"] == "STOP_HIT"
 
+    # Also verify historical intrabar trigger fill when 09:45 bar closes above the 0.35% close band
+    stock_15_cross = {
+        "NSE:M&M": [
+            Candle(_ts(9, 15, day=1), 2998, 3012, 2992, 3008),
+            Candle(_ts(9, 30, day=1), 3008, 3020, 3002, 3017),
+            Candle(_ts(9, 45, day=1), 3017, 3042, 3016, 3040),   # crosses entry ~3021.51 & closes above chase band
+            Candle(_ts(10, 0, day=1), 3040, 3098, 3036, 3095),   # reaches target
+        ]
+    }
+    _, cross_rows = evaluate_session_feed_rows(
+        session_date="2027-01-01",
+        now_ist=_ts(16, 0, day=2),
+        is_live_session=False,
+        anchor_bars_30m=anchor_30,
+        anchor_prev_close=24500.0,
+        sector_specs=_specs(),
+        sector_bars_30m=sec_bars,
+        sector_prev_close=sec_prev,
+        sector_members=members,
+        stock_bars_30m=stock_30,
+        stock_bars_15m=stock_15_cross,
+        stock_prev_bars_30m=stock_prev_30,
+        stock_prev_close={"NSE:M&M": 2970.0},
+        stock_ltp={},
+        cfg=cfg,
+    )
+    assert len(cross_rows) == 1
+    assert cross_rows[0]["signal_time"] == "09:45 IST"
+    assert cross_rows[0]["status"] == "TARGET_HIT"
+

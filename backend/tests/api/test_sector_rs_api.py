@@ -263,3 +263,49 @@ def test_sector_rs_config_rejects_unknown_catalog_stock(monkeypatch):
     search = client.get("/api/v1/sector-rs/catalog-search", params={"account_id": "acc1", "kind": "stock", "q": "M&M"})
     assert search.status_code == 200
     assert search.json()["items"][0]["key"] == "NSE:M&M"
+
+
+def test_operator_classification_aliases_bank_split_and_lapsed_ttl(monkeypatch):
+    master = _sample_master() + [
+        {"exchange": "NSE", "segment": "NSE", "instrument_type": "EQ", "tradingsymbol": "SBIN", "name": "STATE BANK OF INDIA", "instrument_token": 302, "isin": "INE062A01020"},
+        {"exchange": "NFO", "segment": "NFO-FUT", "instrument_type": "FUT", "tradingsymbol": "SBIN27JANFUT", "name": "SBIN", "expiry": "2027-01-28", "instrument_token": 9302},
+        {"exchange": "NSE", "segment": "NSE", "instrument_type": "EQ", "tradingsymbol": "BAJFINANCE", "name": "BAJAJ FINANCE LTD", "instrument_token": 303, "isin": "INE296A01024"},
+        {"exchange": "NFO", "segment": "NFO-FUT", "instrument_type": "FUT", "tradingsymbol": "BAJFINANCE27JANFUT", "name": "BAJFINANCE", "expiry": "2027-01-28", "instrument_token": 9303},
+    ]
+    from app.services.strategy_universe import discover, selected_keys
+
+    day = date(2027, 1, 2)
+    catalog = discover(master, [], day)
+    selected = selected_keys(catalog, {"mode": "auto", "segments": ["NSE", "NFO"], "include": [], "exclude": []})
+
+    doc_payload = {
+        "source": "Nifty Total Market CSV",
+        "known_at": "2026-12-11T09:00:00+05:30",
+        "valid_until": "2026-12-19T00:40:00+05:30",
+        "rows": [
+            {"key": "NSE:M&M", "isin": "INE101A01026", "sector": "AUTOMOBILE AND AUTO COMPONENTS"},
+            {"key": "NSE:SBIN", "isin": "INE062A01020", "sector": "FINANCIAL SERVICES"},
+            {"key": "NSE:BAJFINANCE", "isin": "INE296A01024", "sector": "FINANCIAL SERVICES"},
+        ],
+    }
+
+    monkeypatch.setattr(svc.strategy_universe_config, "load_classification", lambda _k, _now: (None, "CLASSIFICATION_EXPIRED_OR_INVALID"))
+    monkeypatch.setattr(svc.db, "is_available", lambda: True)
+    import json as _json
+    monkeypatch.setattr(svc.db, "get_config_strict", lambda _k, _d="": _json.dumps(doc_payload))
+
+    doc, issue = svc._load_sector_classification("u_key", datetime(2027, 1, 2, 20, 0, tzinfo=IST))
+    assert doc is not None
+    assert issue is None
+
+    members, source = svc.resolve_sector_members(
+        catalog,
+        selected,
+        tuple(k for k, _ in svc.DEFAULT_SECTOR_INDICES),
+        {},
+        doc,
+    )
+    assert source == "operator_classification"
+    assert members["NSE:NIFTY AUTO"] == ["NSE:M&M"]
+    assert members["NSE:NIFTY BANK"] == ["NSE:SBIN"]
+    assert members["NSE:NIFTY FIN SERVICE"] == ["NSE:BAJFINANCE"]
