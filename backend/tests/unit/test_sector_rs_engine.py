@@ -12,6 +12,9 @@ from app.engines.sector_rs import (
     classify_ltp_proximity,
     evaluate_nifty_30m_anchor,
     evaluate_session,
+    evaluate_session_feed_rows,
+    evaluate_trade_lifecycle,
+    signal_store,
 )
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -183,3 +186,74 @@ def test_full_6_stage_bullish_consolidation_picks_closest_ltp():
     assert by_sym["MARUTI"].state == "TOO_LATE"
     assert by_sym["INFY"].state in ("ARMED_WATCH", "TOO_EARLY")
     assert sum(1 for c in res.candidates if c.selected_pick) == 1
+
+
+def test_causal_feed_lifecycle_and_sqlite_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setattr(signal_store, "_db_path", lambda: tmp_path / "sector_rs_test.sqlite3")
+    cfg = StrategyConfig(max_concurrent_picks=1)
+    anchor_30 = [
+        Candle(_ts(9, 15, day=1), 24540, 24645, 24530, 24628),
+        Candle(_ts(9, 45, day=1), 24628, 24670, 24615, 24660),
+    ]
+    sec_bars = {
+        "NSE:NIFTY AUTO": [Candle(_ts(9, 15, day=1), 22100, 22360, 22080, 22340)],
+        "NSE:NIFTY REALTY": [Candle(_ts(9, 15, day=1), 1005, 1016, 1004, 1014)],
+        "NSE:NIFTY IT": [Candle(_ts(9, 15, day=1), 40200, 40450, 40180, 40420)],
+    }
+    sec_prev = {"NSE:NIFTY AUTO": 22000.0, "NSE:NIFTY REALTY": 1000.0, "NSE:NIFTY IT": 40000.0}
+    members = {"NSE:NIFTY AUTO": ["NSE:M&M"]}
+    stock_30 = {"NSE:M&M": [Candle(_ts(9, 15, day=1), 2998, 3020, 2992, 3017), Candle(_ts(9, 45, day=1), 3017, 3098, 3012, 3095)]}
+    stock_15 = {
+        "NSE:M&M": [
+            Candle(_ts(9, 15, day=1), 2998, 3012, 2992, 3008),
+            Candle(_ts(9, 30, day=1), 3008, 3020, 3002, 3017),
+            Candle(_ts(9, 45, day=1), 3017, 3020, 3010, 3016),
+            Candle(_ts(10, 0, day=1), 3016, 3026, 3014, 3024),   # optimal entry trigger near 3021.51
+            Candle(_ts(10, 15, day=1), 3024, 3098, 3022, 3094),  # hits target_1 (~3092/PDH 3095)
+        ]
+    }
+    stock_prev_30 = {"NSE:M&M": [Candle(_ts(15, 0, day=1), 2960, 3095, 2955, 2970)]}
+
+    day_summary, rows = evaluate_session_feed_rows(
+        session_date="2027-01-01",
+        now_ist=_ts(16, 0, day=2),
+        is_live_session=False,
+        anchor_bars_30m=anchor_30,
+        anchor_prev_close=24500.0,
+        sector_specs=_specs(),
+        sector_bars_30m=sec_bars,
+        sector_prev_close=sec_prev,
+        sector_members=members,
+        stock_bars_30m=stock_30,
+        stock_bars_15m=stock_15,
+        stock_prev_bars_30m=stock_prev_30,
+        stock_prev_close={"NSE:M&M": 2970.0},
+        stock_ltp={},
+        cfg=cfg,
+    )
+    assert day_summary["anchor"]["regime"] == "BULLISH"
+    assert len(rows) == 1
+    assert rows[0]["status"] == "TARGET_HIT"
+    assert rows[0]["points_diff"] > 0
+    assert rows[0]["signal_time"] == "10:00 IST"
+
+    scope = signal_store.scope_key("u1", "a1")
+    saved = signal_store.upsert_feed(scope, rows, [day_summary], today_iso="2027-01-02", universe_count=1, mapping_source="account_sector_map")
+    assert saved == 1
+    loaded_sigs, loaded_days, meta = signal_store.load_feed(scope, reference_date="2027-01-02")
+    assert len(loaded_sigs) == 1
+    assert len(loaded_days) == 1
+    assert loaded_sigs[0]["id"] == rows[0]["id"]
+    assert meta["universe_count"] == 1
+
+    lc_sl = evaluate_trade_lifecycle(
+        "LONG",
+        [Candle(_ts(10, 15, day=1), 3022, 3098, 2980, 3090)],  # touches both SL and T1 -> conservative STOP_HIT
+        "10:00",
+        3022.0,
+        2994.0,
+        3092.0,
+        is_live_session=False,
+    )
+    assert lc_sl["status"] == "STOP_HIT"
+

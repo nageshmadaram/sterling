@@ -6,6 +6,8 @@ from app.engines.sector_rs.engine import (
     consolidate_signals,
     evaluate_nifty_30m_anchor,
     evaluate_session,
+    evaluate_session_feed_rows,
+    evaluate_trade_lifecycle,
     rank_sectors,
     select_top_constituents,
 )
@@ -45,6 +47,8 @@ __all__ = [
     "consolidate_signals",
     "evaluate_nifty_30m_anchor",
     "evaluate_session",
+    "evaluate_session_feed_rows",
+    "evaluate_trade_lifecycle",
     "rank_sectors",
     "select_top_constituents",
 ]
