@@ -603,6 +603,11 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
   box-shadow: none !important;
 }
 
+.nr-level-ltp {
+  color: var(--k-dim, var(--su-secondary, #64748b));
+  font-weight: 600;
+}
+
 /* Status tags & compact C/F directional tags */
 .nr-tag {
   font-size: 9.5px;
