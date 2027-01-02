@@ -41,8 +41,8 @@ function entry(item: Navigation) {
 export function PreviewHeader(p:{brand:Content;workspaces:Content;tools:Content}) {
  return <header>{p.brand}<div className="switch" role="group" aria-label="Workspaces">{p.workspaces}</div><div className="tools">{p.tools}</div></header>
 }
-export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[];header?:Content;footer?:Content;width?:number}) {
- return <aside aria-label="Workspace navigation" className={p.footer||p.header?'has-dock-footer':undefined} style={p.width?{width:`${p.width}px`,flexBasis:`${p.width}px`}:undefined}>{p.header&&<div className="arc-left-nav-header">{p.header}</div>}<div className="arc-left-nav-scroll"><small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</div>{p.footer&&<div className="arc-left-nav-footer">{p.footer}</div>}</aside>
+export function PreviewNavigation(p:{workspace:'ARC'|'Space'|'Echo';primary:readonly Navigation[];secondary:readonly Navigation[];header?:Content;search?:Content;footer?:Content;width?:number}) {
+ return <aside aria-label="Workspace navigation" className={p.footer||p.header||p.search?'has-dock-footer':undefined} style={p.width?{width:`${p.width}px`,flexBasis:`${p.width}px`}:undefined}>{p.header&&<div className="arc-left-nav-header">{p.header}</div>}{p.search&&<div className="arc-left-nav-search">{p.search}</div>}<div className="arc-left-nav-scroll">{p.primary.length>0&&<small>{{ARC:'TRADING',Space:'WATCH',Echo:'LISTEN'}[p.workspace]}</small>}{p.primary.map(entry)}{p.secondary.length>0&&<small>TOOLS</small>}{p.secondary.map(entry)}</div>{p.footer&&<div className="arc-left-nav-footer">{p.footer}</div>}</aside>
 }
 export function PreviewDock({items,statusTray,statusOpen,pnlSlot}:{items:readonly Navigation[];statusTray?:Content;statusOpen?:boolean;pnlSlot?:Content}) {
  return <div className="su-dock-shell" data-status-open={statusOpen?'true':undefined}>

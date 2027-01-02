@@ -144,6 +144,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [midMenuOpen,setMidMenuOpen]=useState(false);
   const [overviewMenuOpen,setOverviewMenuOpen]=useState(false);
   const [linkCopied,setLinkCopied]=useState(false);
+  const [leftNavQuery,setLeftNavQuery]=useState('');
   const [pinnedModulesMap,setPinnedModulesMap]=useState<Record<string,boolean>>(()=>{
     try{return JSON.parse(localStorage.getItem('sterling.arc.pinnedViews')||'{}')||{};}catch{return {};}
   });
@@ -559,10 +560,12 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const previewMobile:Navigation[]=[...dockItems,statusDockItem,moreDockItem];
   const isArcDockShell=studio&&current==='kite'&&allowed;
   const settingsNavItem=previewItems.find(item=>item.id==='connect');
-  const leftPrimaryItems=allowed?previewItems.slice(0,6):[];
+  const navFilterTerm=leftNavQuery.trim().toLowerCase();
+  const filterNav=(items:readonly Navigation[])=>navFilterTerm?items.filter(item=>item.label.toLowerCase().includes(navFilterTerm)):items;
+  const leftPrimaryItems=allowed?filterNav(previewItems.slice(0,6)):[];
   const leftSecondaryItems=!allowed?[]:current==='tv'||current==='radio'
     ?[{id:'sources',label:'Sources',icon:<Glyph name="layers" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent(`sterling-${current}-command`,{detail:{action:'sources'}}))},{id:'appearance',label:'Appearance',icon:<Glyph name="settings" size={20}/>,active:false,onOpen:()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}}))}]
-    :previewItems.slice(6).filter(item=>!isArcDockShell||item.id!=='connect');
+    :filterNav(previewItems.slice(6).filter(item=>!isArcDockShell||item.id!=='connect'));
   const activeModuleTitle=moduleLabel(activeModule);
   const isPinned=Boolean(pinnedModulesMap[activeModule]);
   const arcLeftToggle=isArcDockShell&&(
@@ -620,7 +623,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader)}
     <div className={`studio-layout-owner${studio?' layout':''}`}>
-    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?<>{arcLeftToggle}<button type="button" className="arc-dock-toggle-btn" aria-label="Search commands" title="Search" onClick={openStudioCommands}><Glyph name="search" size={14}/></button></>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
+    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?arcLeftToggle:undefined} search={isArcDockShell?<div className="arc-left-search-field"><Glyph name="search" size={14}/><input type="search" value={leftNavQuery} placeholder="Search" aria-label="Search navigation and commands" onChange={e=>setLeftNavQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setLeftNavQuery('');}else if(e.key==='Enter'){openStudioCommands();}}}/></div>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
     {isArcDockShell && leftDockOpen && (
       <div
         role="separator"

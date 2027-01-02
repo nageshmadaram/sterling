@@ -20,11 +20,11 @@
  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>header .switch{padding:0!important;background:transparent!important;box-shadow:none!important;border:0!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .su-arc-workspace{gap:10px;font:400 14px var(--su-font)!important;padding:8px 0!important;background:transparent!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .su-screen-catalog{display:none!important}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside{width:auto;padding:28px 18px!important;background:transparent!important;border:0;top:72px}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside small{padding:20px 14px 7px!important;font:400 10px var(--su-font)!important;color:var(--su-muted);letter-spacing:.7px}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside>small:first-child{display:none}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside button{font:400 14px/1.5 var(--su-font)!important;min-height:44px;margin-bottom:3px;padding:10px 14px!important;gap:12px;border-radius:16px!important;color:var(--su-muted);background:transparent!important}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside button.black{background:var(--su-well)!important;color:var(--su-ink)!important}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside:not(.srd-dock){width:auto;padding:28px 18px!important;background:transparent!important;border:0;top:72px}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside:not(.srd-dock) small{padding:20px 14px 7px!important;font:400 10px var(--su-font)!important;color:var(--su-muted);letter-spacing:.7px}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside:not(.srd-dock)>small:first-child{display:none}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside:not(.srd-dock) button{font:400 14px/1.5 var(--su-font)!important;min-height:44px;margin-bottom:3px;padding:10px 14px!important;gap:12px;border-radius:16px!important;color:var(--su-muted);background:transparent!important}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout>aside:not(.srd-dock) button.black{background:var(--su-well)!important;color:var(--su-ink)!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-summary-strip{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:24px!important;padding:0!important;background:transparent!important;margin-bottom:24px!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-summary-strip>div{padding:20px 24px!important;border:0!important;border-radius:20px!important;background:var(--su-paper)!important;min-width:0}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-summary-strip dt{font:400 12px/1.5 var(--su-font)!important;color:var(--su-muted);text-transform:none;letter-spacing:normal}
