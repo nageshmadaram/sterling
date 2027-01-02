@@ -6,6 +6,7 @@ import { useIsSimulation } from '../../../store/useViewStore';
 import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
 import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from './signalPriceDisplay';
+import { computeOptionCostBreakeven } from './signalPrimer';
 import './NiftyRegimeBoard.css';
 
 export type SignalStatus = 'ACTIVE' | 'TARGET_HIT' | 'STOP_HIT' | 'EOD_EXIT' | 'CARRIED' | 'BASELINE_REF';
@@ -1193,6 +1194,24 @@ export function NiftyRegimeBoard() {
                                     <dd>{fmtPrice(row.live_ltp!)}</dd>
                                   </div>
                                 )}
+                                {(() => {
+                                  const exitForCost = isClosed ? row.current_price : row.entry_price;
+                                  const cost = computeOptionCostBreakeven({
+                                    exchange: row.exchange ?? (row.underlying === 'SENSEX' || row.underlying === 'BANKEX' ? 'BFO' : 'NFO'),
+                                    entryPrice: row.entry_price,
+                                    exitPrice: exitForCost,
+                                    quantity: row.lot_size,
+                                  });
+                                  if (!cost) return null;
+                                  return (
+                                    <div className="nr-kv">
+                                      <dt>Est. Costs (2026)</dt>
+                                      <dd title={`2026 statutory + ₹20/order brokerage. Breakeven ≈ +${cost.breakevenPremiumPts.toFixed(2)} prem pts or ${cost.breakevenSpotPts.toFixed(2)} spot pts at |Δ|=0.50.`}>
+                                        ₹{cost.roundTripCost.toFixed(2)} · BE {cost.breakevenSpotPts.toFixed(2)} pts
+                                      </dd>
+                                    </div>
+                                  );
+                                })()}
                               </dl>
                               <div className="nr-drawer-reason">{row.reason}</div>
                               {isCarried && row.origin_date && (

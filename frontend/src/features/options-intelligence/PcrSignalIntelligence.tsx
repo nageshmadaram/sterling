@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import {classifyPriceOiRegime} from '../../components/kite/board/signalPrimer';
 import type {EvidenceCard} from './pcrCardEvidence';
 
 import {readIntelligence,formatChange,type Intelligence} from './pcrCardEvidence';
@@ -53,6 +54,7 @@ export function PcrSignalIntelligence({card:c,partial}:{card:EvidenceCard|null;p
  {partial&&name==='Market Intelligence'?<><div className="pcr-intel-two"><Metric label="Stock Price"><Change value={partial.spot_change} fixed/></Metric><Metric label={partial.premiumLabel}><Change value={partial.premium_change} fixed/></Metric></div><Note>{partial.spot_change===null?'Previous decision observation unavailable.':'Previous aligned decision tick comparison; PCR context unavailable.'}</Note></>:partial&&name==='Stock Movement'?<div className="pcr-intel-value">{price(partial.spot)} <Change value={partial.spot_change} suffix=" pts" fixed/></div>:<Note>Observation data unavailable.</Note>}
  </Section>;})}</div>;
  const label=c.side==='dual'?'Pair':c.side==='call'?'Call':'Put',direction=priceDirection(c,e);
+ const oiRegime=classifyPriceOiRegime(e.premium_change,e.oi_change);
  const ce=e.totals.call,pe=e.totals.put,total=ce+pe,oldPcr=e.prior_totals.call?e.prior_totals.put/e.prior_totals.call:null,pcr=ce?pe/ce:null;
  const ceNet=ce-e.prior_totals.call,peNet=pe-e.prior_totals.put,maxNet=Math.max(Math.abs(ceNet),Math.abs(peNet));
  const balance=ce&&pe!==ce?Math.abs(pe-ce)/ce*100:null;
@@ -62,7 +64,7 @@ export function PcrSignalIntelligence({card:c,partial}:{card:EvidenceCard|null;p
  <Note>{direction==='CE'?'Stock and call prices are moving upward together.':direction==='PE'?'Stock price is falling while put premium is rising.':c.side==='dual'?'Combined CE + PE premium is non-directional evidence.':'Stock and selected premium do not confirm a common direction.'}</Note></Section>
  <Section title="Price & Open Interest" direction={direction!=='ND'&&e.oi_change>0?direction:'ND'}>
  <div className="pcr-intel-two"><Metric label={label+' Premium'}>{price(c.ltp)} <Change value={e.premium_change} fixed/></Metric><Metric label={label+' OI'}>{fmt(e.oi)} <Change value={e.oi_change}/></Metric></div>
- <Note>{label+' premium '+(e.premium_change>0?'rose':e.premium_change<0?'fell':'was unchanged')+' as '+(c.side==='dual'?'combined selected-strike OI ':'outstanding OI ')+(e.oi_change>0?'increased':e.oi_change<0?'decreased':'was unchanged')+'.'}</Note></Section>
+ <Note>{oiRegime?<><strong data-tone={oiRegime.tone}>{oiRegime.label}</strong>{' · '+oiRegime.detail+'. '}</>:null}{label+' premium '+(e.premium_change>0?'rose':e.premium_change<0?'fell':'was unchanged')+' as '+(c.side==='dual'?'combined selected-strike OI ':'outstanding OI ')+(e.oi_change>0?'increased':e.oi_change<0?'decreased':'was unchanged')+'.'}</Note></Section>
  <Section title="Fresh Positions">
  {sides.map((side,i)=>{const net=side==='call'?ceNet:peNet;return <div className="pcr-intel-fresh" key={side}><div className="pcr-intel-fresh-row"><span>{side==='call'?'CE':'PE'}</span><div className="pcr-intel-bar" aria-hidden="true"><i data-tone={i===0?'up':'down'} style={{width:(maxNet?Math.abs(net)/maxNet*100:0)+'%'}}/></div><Change value={net}/></div><div className="pcr-intel-fresh-detail"><span>Added <Change value={e.additions[side]}/></span><span>Reduced <Change value={-e.reductions[side]}/></span></div></div>;})}
  <Note>{growthText(ceNet,peNet)}</Note></Section>
