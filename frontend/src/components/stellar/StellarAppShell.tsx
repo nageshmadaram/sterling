@@ -71,8 +71,8 @@ function initialModule(): NavItem {
 }
 const DEFAULT_LEFT_DOCK_WIDTH = 212;
 const MIN_LEFT_DOCK_WIDTH = 160;
-const DEFAULT_RIGHT_DOCK_WIDTH = 380;
-const MIN_RIGHT_DOCK_WIDTH = 220;
+const DEFAULT_RIGHT_DOCK_WIDTH = 520;
+const MIN_RIGHT_DOCK_WIDTH = 260;
 const MIN_MIDDLE_PANE_WIDTH = 260;
 const clampLeftWidth = (v: number, rightReserve = 0) => {
   const max = typeof window !== 'undefined' ? Math.max(MIN_LEFT_DOCK_WIDTH, window.innerWidth - rightReserve - MIN_MIDDLE_PANE_WIDTH) : Math.max(MIN_LEFT_DOCK_WIDTH, v);
@@ -137,6 +137,8 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [leftDockOpen,setLeftDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.leftDockOpen',true));
   const [leftDockWidth,setLeftDockWidth]=useState<number>(readLeftDockWidth);
   const [draggingLeftDock,setDraggingLeftDock]=useState(false);
+  const [layoutLocked,setLayoutLocked]=useState<boolean>(()=>readDockBool('sterling.arc.layoutLocked',false));
+  const toggleLayoutLock=useCallback(()=>setLayoutLocked(prev=>{const next=!prev;try{localStorage.setItem('sterling.arc.layoutLocked',next?'1':'0');}catch{}return next;}),[]);
   const [rightDockOpen,setRightDockOpen]=useState<boolean>(()=>readDockBool('sterling.arc.rightDockOpen',true));
   const [rightDockMaximized,setRightDockMaximized]=useState<boolean>(false);
   const [splitOpen,setSplitOpen]=useState<boolean>(()=>readDockBool('sterling.arc.splitOpen',false));
@@ -251,6 +253,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     try{localStorage.setItem('sterling.arc.rightDockWidth',String(DEFAULT_RIGHT_DOCK_WIDTH));}catch{}
   },[]);
   const onLeftSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
+    if(layoutLocked)return;
     ev.preventDefault();
     try{ev.currentTarget.setPointerCapture?.(ev.pointerId);}catch{}
     const startX=ev.clientX;
@@ -272,8 +275,9 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     };
     window.addEventListener('pointermove',onMove);
     window.addEventListener('pointerup',onUp);
-  },[leftDockWidth,rightDockOpen,rightDockWidth]);
+  },[layoutLocked,leftDockWidth,rightDockOpen,rightDockWidth]);
   const onSplitterPointerDown=useCallback((ev:React.PointerEvent<HTMLDivElement>)=>{
+    if(layoutLocked)return;
     ev.preventDefault();
     try{ev.currentTarget.setPointerCapture?.(ev.pointerId);}catch{}
     const startX=ev.clientX;
@@ -296,7 +300,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     };
     window.addEventListener('pointermove',onMove);
     window.addEventListener('pointerup',onUp);
-  },[leftDockOpen,leftDockWidth,rightDockWidth]);
+  },[layoutLocked,leftDockOpen,leftDockWidth,rightDockWidth]);
   const queryClient=useContext(QueryClientContext);
   const expOptions=useExperienceOptions(state=>state.options);
   const openStudioCommands=()=>{if(studio&&!enabled&&current==='kite')window.dispatchEvent(new CustomEvent('kite-open-command-palette'));else setPalette(true);};
@@ -623,7 +627,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader)}
     <div className={`studio-layout-owner${studio?' layout':''}`}>
-    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?arcLeftToggle:undefined} search={isArcDockShell?<div className="arc-left-search-field"><Glyph name="search" size={14}/><input type="search" value={leftNavQuery} placeholder="Search" aria-label="Search navigation and commands" onChange={e=>setLeftNavQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setLeftNavQuery('');}else if(e.key==='Enter'){openStudioCommands();}}}/></div>:undefined} footer={isArcDockShell&&settingsNavItem?<button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
+    {studio ? <PreviewNavigation workspace={previewWorkspace} primary={leftPrimaryItems} secondary={leftSecondaryItems} width={isArcDockShell&&leftDockOpen?leftDockWidth:undefined} header={isArcDockShell?arcLeftToggle:undefined} search={isArcDockShell?<div className="arc-left-search-field"><Glyph name="search" size={14}/><input type="search" value={leftNavQuery} placeholder="Search" aria-label="Search navigation and commands" onChange={e=>setLeftNavQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setLeftNavQuery('');}else if(e.key==='Enter'){openStudioCommands();}}}/></div>:undefined} footer={isArcDockShell&&settingsNavItem?<div className="arc-left-footer-row"><button type="button" className={settingsNavItem.active?'black':undefined} title={settingsNavItem.label} aria-current={settingsNavItem.active?'page':undefined} onClick={settingsNavItem.onOpen}>{settingsNavItem.icon}<span>{settingsNavItem.label}</span></button><div className="arc-left-footer-tools"><button type="button" className={`arc-footer-icon-btn${layoutLocked?' is-active':''}`} aria-label={layoutLocked?'Unlock panel widths':'Lock panel widths'} aria-pressed={layoutLocked} title={layoutLocked?'Layout locked — click to unlock widths':'Lock current panel widths'} onClick={toggleLayoutLock}>{layoutLocked?<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.75-1.4"/></svg>}</button><button type="button" className="arc-footer-icon-btn" aria-label="Reset panel widths" title="Reset panel widths to default" onClick={handleResetAllLayout}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button></div></div>:undefined}/> : enabled && !overlayNavigation && <aside className="st-sidebar" aria-label="SterlingHQ navigation">{sidebar}</aside>}
     {isArcDockShell && leftDockOpen && (
       <div
         role="separator"
@@ -631,10 +635,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         aria-label="Resize left navigation dock"
         aria-valuemin={MIN_LEFT_DOCK_WIDTH}
         aria-valuenow={leftDockWidth}
-        title="Drag to resize · Double-click to reset"
-        className={`arc-dock-splitter${draggingLeftDock ? ' is-dragging' : ''}`}
+        title={layoutLocked ? 'Layout locked — unlock next to Settings' : 'Drag to resize · Double-click to reset'}
+        className={`arc-dock-splitter${draggingLeftDock ? ' is-dragging' : ''}${layoutLocked ? ' is-locked' : ''}`}
         onPointerDown={onLeftSplitterPointerDown}
-        onDoubleClick={handleResetLeftWidth}
+        onDoubleClick={()=>{if(!layoutLocked)handleResetLeftWidth();}}
       />
     )}
     <div data-studio-preserve ref={stageRef} key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled||studio ? "st-stage" : "workspace-content-owner"}>
@@ -808,10 +812,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         aria-label="Resize right dock"
         aria-valuemin={MIN_RIGHT_DOCK_WIDTH}
         aria-valuenow={rightDockWidth}
-        title="Drag to resize · Double-click to reset"
-        className={`arc-dock-splitter${draggingDock ? ' is-dragging' : ''}`}
+        title={layoutLocked ? 'Layout locked — unlock next to Settings' : 'Drag to resize · Double-click to reset'}
+        className={`arc-dock-splitter${draggingDock ? ' is-dragging' : ''}${layoutLocked ? ' is-locked' : ''}`}
         onPointerDown={onSplitterPointerDown}
-        onDoubleClick={handleResetRightWidth}
+        onDoubleClick={()=>{if(!layoutLocked)handleResetRightWidth();}}
       />
     )}
     {isArcDockShell && (

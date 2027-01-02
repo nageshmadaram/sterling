@@ -1,6 +1,10 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
+
+const LazyInstrumentPane = lazy(() =>
+  import('../../components/kite/InstrumentPane').then((m) => ({ default: m.InstrumentPane })),
+);
 
 export type RightDockTabId =
   | 'new-tab'
@@ -989,6 +993,18 @@ export function StudioRightDock({
                   <div className="srd-note">
                     <div className="srd-note-label">Setup Note</div>
                     <p>{inspected.reason}</p>
+                  </div>
+                )}
+
+                {(inspected.chartSymbol || inspected.orderSymbol) && (
+                  <div className="srd-chart-embed" aria-label={`Live chart for ${inspected.chartSymbol || inspected.orderSymbol}`}>
+                    <Suspense fallback={<div className="srd-chart-loading">Loading chart…</div>}>
+                      <LazyInstrumentPane
+                        key={inspected.chartSymbol || inspected.orderSymbol}
+                        symbol={(inspected.chartSymbol || inspected.orderSymbol)!}
+                        initialTab="chart"
+                      />
+                    </Suspense>
                   </div>
                 )}
 

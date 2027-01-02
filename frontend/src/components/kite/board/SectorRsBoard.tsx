@@ -683,7 +683,11 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
       orderSymbol: row.symbol,
       orderLabel: row.side === 'BUY' ? 'Manual Buy' : 'Manual Sell',
       chartSymbol: row.symbol_key,
-      onOpenChart: onOpenChart ? () => onOpenChart(row.symbol_key) : undefined,
+      onOpenChart: hasGlobalRightDock
+        ? undefined
+        : onOpenChart
+          ? () => onOpenChart(row.symbol_key)
+          : undefined,
       onOrder: canTicket
         ? () => openManualTicket({
             symbol: row.symbol,
