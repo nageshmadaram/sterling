@@ -25,6 +25,7 @@ export type SignalRow = {
   lot_size: number;
   entry_price: number;
   current_price: number;
+  live_ltp?: number;
   points_diff: number;
   points_pct: number;
   pnl_per_lot_inr: number;
@@ -358,13 +359,15 @@ export function NiftyRegimeBoard() {
   };
   const isLiveQuotable = (r: SignalRow): boolean =>
     !r.carried_to_id && (r.status === 'ACTIVE' || r.status === 'EOD_EXIT' || r.status === 'CARRIED');
+  const isClosedLeaf = (r: SignalRow): boolean =>
+    !r.carried_to_id && (r.status === 'STOP_HIT' || r.status === 'TARGET_HIT');
 
   const liveQuoteSymbols = useMemo(() => {
     if (!isLiveSource || !liveAccountId) return [];
     const seen = new Set<string>();
     const syms: string[] = [];
     for (const r of rawBaseRows) {
-      if (!isLiveQuotable(r)) continue;
+      if (!isLiveQuotable(r) && !isClosedLeaf(r)) continue;
       const key = quoteKeyOf(r);
       if (key && !seen.has(key)) {
         seen.add(key);
@@ -382,15 +385,23 @@ export function NiftyRegimeBoard() {
   const baseRows = useMemo(() => {
     if (!liveLtp) return rawBaseRows;
     return rawBaseRows.map((r) => {
-      if (!isLiveQuotable(r)) return r;
+      const quotable = isLiveQuotable(r);
+      const closedLeaf = !quotable && isClosedLeaf(r);
+      if (!quotable && !closedLeaf) return r;
       const key = quoteKeyOf(r);
       const px = liveLtp[key]?.last_price;
       if (typeof px !== 'number' || !Number.isFinite(px) || px <= 0) return r;
+      const roundedPx = Math.round(px * 100) / 100;
+      if (closedLeaf) {
+        // Keep realised stop/target exit price and P&L intact; expose live LTP separately.
+        return { ...r, live_ltp: roundedPx };
+      }
       const diff = Math.round((px - r.entry_price) * 100) / 100;
       const pct = r.entry_price > 0 ? Math.round((diff / r.entry_price) * 10000) / 100 : 0;
       return {
         ...r,
-        current_price: Math.round(px * 100) / 100,
+        current_price: roundedPx,
+        live_ltp: roundedPx,
         points_diff: diff,
         points_pct: pct,
         pnl_per_lot_inr: Math.round(diff * r.lot_size * 100) / 100,
@@ -983,6 +994,12 @@ export function NiftyRegimeBoard() {
                       const isHighlighted = highlightedId === row.id;
                       const isCarried = row.carried_forward === true && Boolean(row.origin_date);
                       const hasForward = Boolean(row.carried_to_date && row.carried_to_id);
+                      const showClosedLtp =
+                        isClosedLeaf(row) &&
+                        typeof row.live_ltp === 'number' &&
+                        Number.isFinite(row.live_ltp) &&
+                        row.live_ltp > 0 &&
+                        Math.abs(row.live_ltp - row.current_price) >= 0.01;
                       const shortContract = row.display_contract;
 
                       return (
@@ -1082,6 +1099,12 @@ export function NiftyRegimeBoard() {
                               <span>SL {fmtPrice(row.stop_loss)}</span>
                               <span className="nr-dot">·</span>
                               <span>TGT {fmtPrice(row.target)}</span>
+                              {showClosedLtp && (
+                                <>
+                                  <span className="nr-dot">·</span>
+                                  <span className="nr-level-ltp">LTP {fmtPrice(row.live_ltp!)}</span>
+                                </>
+                              )}
                             </button>
                           </div>
 
@@ -1116,6 +1139,12 @@ export function NiftyRegimeBoard() {
                                   <dt>SL / Target</dt>
                                   <dd>{fmtPrice(row.stop_loss)} / {fmtPrice(row.target)}</dd>
                                 </div>
+                                {showClosedLtp && (
+                                  <div className="nr-kv">
+                                    <dt>Exit / Live LTP</dt>
+                                    <dd>{fmtPrice(row.current_price)} / {fmtPrice(row.live_ltp!)}</dd>
+                                  </div>
+                                )}
                               </dl>
                               <div className="nr-drawer-reason">{row.reason}</div>
                               {isCarried && row.origin_date && (

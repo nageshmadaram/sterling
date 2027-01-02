@@ -498,7 +498,14 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     renderBoard();
     expect(await screen.findByText('₹37.35 (+2.35)')).toBeTruthy();
     expect(screen.queryByText('₹36.80 (+1.80)')).toBeNull();
-    // Closed STOP_HIT row preserves its realised stop-loss exit price.
+    // Unhit EOD_EXIT row already shows live LTP on Line 1 — no redundant LTP readout on Line 3.
+    expect(screen.queryByText('LTP ₹37.35')).toBeNull();
+    // Closed STOP_HIT row preserves its realised stop-loss exit price AND shows live Kite LTP quietly.
     expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
+    expect(screen.getByText('LTP ₹55.00')).toBeTruthy();
+    // Expanding the closed row shows Exit / Live LTP side-by-side.
+    screen.getByRole('button', { name: 'NIFTY 25050 PE details' }).click();
+    expect(await screen.findByText('Exit / Live LTP')).toBeTruthy();
+    expect(screen.getByText('₹96.00 / ₹55.00')).toBeTruthy();
   });
 });
