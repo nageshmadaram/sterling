@@ -129,6 +129,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [splitView,setSplitView]=useState<SplitViewId>('orders');
   const [midMenuOpen,setMidMenuOpen]=useState(false);
   const [overviewMenuOpen,setOverviewMenuOpen]=useState(false);
+  const [linkCopied,setLinkCopied]=useState(false);
   const [pinnedModulesMap,setPinnedModulesMap]=useState<Record<string,boolean>>(()=>{
     try{return JSON.parse(localStorage.getItem('sterling.arc.pinnedViews')||'{}')||{};}catch{return {};}
   });
@@ -176,6 +177,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   useEffect(()=>{
     if(!(studio&&current==='kite'&&allowed))return;
     const onKey=(ev:KeyboardEvent)=>{
+      if(ev.key==='Escape'){
+        if(midMenuOpen||overviewMenuOpen){setMidMenuOpen(false);setOverviewMenuOpen(false);return;}
+        if(rightDockMaximized){setRightDockMaximized(false);return;}
+      }
       const target=ev.target as HTMLElement|null;
       const inField=target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable);
       if(inField)return;
@@ -187,7 +192,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     };
     window.addEventListener('keydown',onKey);
     return ()=>window.removeEventListener('keydown',onKey);
-  },[studio,current,allowed,toggleLeftDock,toggleRightDock,toggleSplit]);
+  },[studio,current,allowed,midMenuOpen,overviewMenuOpen,rightDockMaximized,toggleLeftDock,toggleRightDock,toggleSplit]);
   const handleAddRightTab=useCallback((tab:RightDockTabId)=>{
     setRightDockTabs(prev=>{
       const next=prev.includes(tab)?prev:[...prev,tab];
@@ -231,6 +236,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     const startX=ev.clientX;
     const startWidth=rightDockWidth;
     setDraggingDock(true);
+    document.body.classList.add('arc-is-resizing');
     const onMove=(moveEv:PointerEvent)=>{
       const next=clampDockWidth(startWidth+(startX-moveEv.clientX));
       setRightDockWidth(next);
@@ -240,6 +246,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       setRightDockWidth(next);
       try{localStorage.setItem('sterling.arc.rightDockWidth',String(next));}catch{}
       setDraggingDock(false);
+      document.body.classList.remove('arc-is-resizing');
       window.removeEventListener('pointermove',onMove);
       window.removeEventListener('pointerup',onUp);
     };
@@ -583,8 +590,12 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
                     <span>{splitOpen ? 'Close Split' : 'Split Right'}</span>
                     <kbd>Ctrl+\</kbd>
                   </button>
-                  <button type="button" role="menuitem" className="arc-popover-item" onClick={() => { try { navigator.clipboard?.writeText(window.location.href); } catch {} setMidMenuOpen(false); }}>
-                    <span>Copy link</span>
+                  <button type="button" role="menuitem" className="arc-popover-item" onClick={() => {
+                    try { navigator.clipboard?.writeText(window.location.href); } catch {}
+                    setLinkCopied(true);
+                    window.setTimeout(() => { setLinkCopied(false); setMidMenuOpen(false); }, 650);
+                  }}>
+                    <span>{linkCopied ? 'Copied ✓' : 'Copy link'}</span>
                   </button>
                   <div className="arc-popover-sep" />
                   <button type="button" role="menuitem" className="arc-popover-item" onClick={() => { goModule('connect'); setMidMenuOpen(false); }}>
