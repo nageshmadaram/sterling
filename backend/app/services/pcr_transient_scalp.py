@@ -141,6 +141,7 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
                 "provider_entitlement_verified":False,"exchange_sequence_verified":False,
                 "wire_arrival_verified":False,"new_subscriptions":0,"retention":"transient_memory_only",
                 "market_wide":False,"performance_verified":False}
+        all_rows = rows
         if decision_only:
             # consume_transient has already checked continuity for the whole tap.
             rows=decision_window(rows,cash_token,contract.token)
@@ -161,6 +162,10 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
                     "bid":t.bid,"ask":t.ask,"entry_cap":d["entry_cap"],"quantity":d["quantity"]}
                 from app.services.pcr_scalp_observation import evidence
                 result["signal"]["evidence"]=evidence(ticks,d)
+                if decision_only:
+                    from app.services.pcr_hits import scalp_exit
+                    result["observed_exit"] = scalp_exit(all_rows, contract.token, result["signal"],
+                                                         rules.max_hold_ms, session_allowed)
                 if len(ticks)>=5:
                     result["replay"]=engine.evaluate(ticks,rules=rules,session_allowed=session_allowed)
                 else:

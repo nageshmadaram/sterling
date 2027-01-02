@@ -117,3 +117,74 @@ def test_btst_review_must_stay_identical_across_scheduled_reads(enrolled,monkeyp
     with pytest.raises(modes.store.ResearchError):current('u','a')
     modes.automatic._jobs['u']=SimpleNamespace(account='a',owner='u',grant=scope,ended_ms=t,permission_check=current)
     assert modes.automatic.get('u','a') is None
+
+
+@pytest.mark.parametrize('mode',['Intraday','Expiry','Dual','BTST'])
+@pytest.mark.parametrize('hit,price',[('sl',8),('target',14)])
+async def test_hit_survives_reload_and_close(enrolled,monkeypatch,mode,hit,price):
+    from app.services import pcr_hits as hits
+    from app.services.pcr_provider import Scope,KiteResearchProvider
+    t = clock(15,3)
+    observed = clock(9,25)+86400000 if mode=='BTST' else clock(15,4)
+    monkeypatch.setattr(modes,'enrollment',lambda *_:modes.EXTRA)
+    monkeypatch.setattr(modes.automatic,'now_ms',lambda:observed)
+    monkeypatch.setattr(time,'time_ns',lambda:t*1000000)
+    symbol = 'C + P' if mode=='Dual' else 'C'
+    card = dict(signal_ms=t,symbol=symbol,exchange="NFO",entry_reference=10,
+                dynamic_levels=dict(stop_reference=8,target_reference=14))
+    payload=dict(strategy=mode,subtype='automatic_observation',status='candidate',
+                 reply=dict(request={},result=dict(card=card),later_snapshot_ids=[]))
+    with modes.store.connection() as conn:
+        for account in ('a','b'):
+            ledger._persist(conn,'u',account,payload)
+    assert bool(hits.pending('u','a',t+1)) == (mode!='BTST')
+    async def check(scope): assert scope.account=='a'
+    class Client:
+        async def get_quote(self,keys):
+            stamp=datetime.fromtimestamp(observed/1000,modes.store.IST).isoformat()
+            return {k:dict(timestamp=stamp,last_price=price/len(keys)) for k in keys}
+    reader=KiteResearchProvider(Scope('kite','u','a'),Client(),check)
+    await hits.observe(reader,'u','a',['NFO'],lambda _:None)
+    assert hits.pending('u','a',observed)==[]
+    hits.commit([('target' if hit=='sl' else 'sl',observed+1000,'u','a',ledger.index('u','a')['rows'][0]['id'])],lambda _:None)
+    monkeypatch.setattr(time,'time_ns',lambda:(observed+86400000)*1000000)
+    for read in (ledger.index,ledger.history,ledger.history):
+        saved,=read('u','a')['rows']
+        assert (saved['hit'],saved['hit_ms'])==(hit,observed)
+        assert 'hit' not in read('u','b')['rows'][0]
+
+
+def test_dual_requires_synchronized_post_entry_prices():
+    from app.services.pcr_hits import detect
+    t=clock(14,30)
+    r=dict(mode='Dual',venue='NFO',symbol='C + P',start_ms=t-10000,end_ms=t+10000,
+           stop=8,target=14,owner='x',account='a',id='1')
+    def leg(offset):
+        return dict(timestamp=datetime.fromtimestamp(t/1000+offset,modes.store.IST).isoformat(),last_price=8)
+    for delta in (-2,1,-11):
+        assert detect(r,{'NFO:C':leg(0),'NFO:P':leg(delta)},t) is None
+    assert detect(r,{'NFO:C':leg(0)},t) is None
+
+
+@pytest.mark.parametrize('price,hit',[(8,'sl'),(14,'target')])
+def test_scalp_exit_from_later_ticks(enrolled,monkeypatch,price,hit):
+    from app.services.pcr_hits import scalp_exit
+    monkeypatch.setattr(scalp,'permission',lambda *_:enrolled)
+    t=clock(13,0)
+    signal=dict(callback_ms=t,entry_cap=11,quantity=100,bid=9,ask=10,
+                evidence=dict(entry_reference=10,prior_bid=7))
+    def tick(ms,p):
+        return dict(callback_unix_ms=t+ms,tick=dict(last_price=p,mode='full',tradable=True,
+                    instrument_token=42,exchange_timestamp=(t+ms)//1000))
+    observed=scalp_exit([tick(0,6),tick(1000,price),tick(2000,6)],42,signal,5000,lambda *_:True)
+    assert observed==dict(hit=hit,hit_ms=t+1000)
+    assert not scalp_exit([tick(6000,price)],42,signal,5000,lambda *_:True)
+    contract=('ABC','2027-01-25','ABCCE',1,42,100)
+    result=dict(contract=dict(account='a',underlying='ABC',symbol='ABCCE',token=42,expiry=contract[1],side='call'),
+        strike=100,status='candidate',live_entry_authorized=False,signal=signal,observed_exit=observed)
+    monkeypatch.setattr(time,'time_ns',lambda:(t+6000)*1000000)
+    modes.save_scalp('u','a',contract,result,lambda _:None,enrolled)
+    monkeypatch.setattr(time,'time_ns',lambda:(t+86400000)*1000000)
+    for read in (ledger.index,ledger.history):
+        saved,=read('u','a')['rows']
+        assert saved['result']['hit']==hit and 'bid' not in str(saved)

@@ -210,3 +210,27 @@ it('keeps the Scalp cap distinct from an actual entry in compact history',async(
  expect(container.textContent).toContain('Max ₹11.00');
  expect(container.textContent).not.toContain('Entry ₹');
 });
+
+it.each([['Intraday','continuation'],['Expiry','directional'],['Dual','dual'],['BTST','btst'],['Scalp','scalp']])(
+ 'restores %s hits after remount without live prices',async(strategy,mode)=>{
+ const result={qualified:false,live_entry_authorized:false,actual_net_pnl:null,performance_verified:false,evaluated_ms:t};
+ const signal={...row,strategy,history_ms:t,history_time_basis:'signal_observation',
+  ...(mode==='scalp'?{
+   subtype:'transient_decision',instrument_class:'stock',request:{account_id:'a',symbol:'ABC100CE',strike:100,side:'call'},
+   result:{...result,version:'pcr-transient-decision-v1',hit:'sl',entry_reference:10,stop_reference:8,target_reference:14,entry_cap:11,quantity:100}
+  }:{
+   hit:'target',subtype:'automatic_observation',
+   request:{...request,mode,job_id:'1'.repeat(32),plan_sha256:'2'.repeat(64),observations:3,evaluation_ordinal:1},
+   result:{...result,version:'pcr-automatic-history-v1',status:'candidate',reason:null,
+    card:{underlying:'NIFTY',exchange:'NFO',expiry:row.expiry,mode,side:mode==='dual'?'dual':'call',strike:100,
+    symbol:mode==='dual'?'C + P':'C',spot:99,ltp:8,max_entry:12,entry_reference:10,quantity:50,
+    quote_ms:t-100,signal_ms:t,full_loss_reference:500,dynamic_levels:{stop_reference:8,target_reference:14}}}
+  })};
+ get.mockResolvedValue({...index,...historyMeta,rows:[signal],history_days:15,from_ms:t+1-15*86400000,
+  until_ms:t+1,strategy:'All',matching_count:1,next_cursor:null});
+ for(let i=0;i<2;i++){
+  const page=render(<PcrSavedOpportunities account="a" strategy="All" historyDays={15} autoLoad compact/>);
+  await screen.findByText(mode==='scalp'?'SL hit':'Target hit');
+  page.unmount();
+ }
+});

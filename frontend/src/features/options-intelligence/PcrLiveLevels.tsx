@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
+import {createContext,useContext,type ReactNode} from 'react';
 import {useKiteQuote} from '../../hooks/useKite';
 import type {DynamicLevels} from './PcrLevels';
 
@@ -30,8 +30,5 @@ export function useObservedLevels(exchange:string,symbol:string,time:number,leve
  const quotes=useContext(Quotes);
  const keys=symbol.split(' + ').map(s=>exchange+':'+s);
  const price=observedPremium(quotes,keys,time,Date.now());
- const [first,setFirst]=useState<'sl'|'target'>();
- const hit=price&&levels?(price<=levels.stop_reference?'sl':price>=levels.target_reference?'target':undefined):undefined;
- useEffect(()=>{if(hit)setFirst(old=>old??hit);},[hit]);
- return {price,hit:first??hit};
+ return {price};
 }

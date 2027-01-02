@@ -258,7 +258,7 @@ function BoardHistoryRow({ row: r, isFirst }: { row: Signal; isFirst: boolean })
       ? { stop_reference: r.stop_reference, target_reference: r.target_reference }
       : null;
   const live = useObservedLevels(r.exchange, r.symbol, r.signal_ms, levels);
-  const hit = r.hit ?? live.hit ?? null;
+  const hit = r.hit ?? null;
   const isCall = r.side === 'call';
   const sideText = isCall ? 'CE' : 'PE';
   const hasLivePrice = typeof live.price === 'number' && Number.isFinite(live.price) && live.price > 0;

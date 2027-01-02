@@ -1788,6 +1788,16 @@ async def _board_sample(body, user, session_check, disconnected):
             if s.frames and s.frames[0]["date"]!=datetime.now(store.IST).date().isoformat():
                 raise HTTPException(409,"Market date changed. Restart the scan.")
             reader=KiteResearchProvider(scope,client,check)
+            if getattr(session_check,"observe",None) and "board_history" in grant:
+                from app.services import pcr_hits
+                try:
+                    changed = await pcr_hits.observe(reader,owner,account,venues,session_check.write_guard)
+                    if changed:
+                        session_check.exits_changed()
+                except Exception as exc:
+                    import logging
+                    logging.getLogger(__name__).warning("PCR exit sampling unavailable (%s)",type(exc).__name__)
+                    await check(scope)
             return await board.acquire(reader,venues,s.frames[0] if s.frames else None)
         async with asyncio.timeout(65):
             basket=await _run(user,read,expected_account_id=account)
@@ -1867,6 +1877,9 @@ async def _scheduled_board_sweep(lane, user, account, venues, grant, session, ge
     guard.write_guard = write_guard
     if getattr(lane,"rotation",None):
         guard.observe = lane.rotation.observe
+        def exits_changed():
+            lane.rotation.revision += 1
+        guard.exits_changed = exits_changed
 
     async def disconnected():
         return not lane.active()

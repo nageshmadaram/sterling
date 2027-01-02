@@ -231,6 +231,14 @@ def save_scalp(owner,account,contract,result,guard,permission):
     decision=dict(version="pcr-transient-decision-v1",evaluated_ms=signal["callback_ms"],
         entry_cap=signal["entry_cap"],quantity=signal["quantity"],qualified=False,
         live_entry_authorized=False,actual_net_pnl=None,performance_verified=False)
+    from app.services.pcr_hits import scalp_levels
+    levels = scalp_levels(signal)
+    if levels:
+        decision.update(levels)
+        observed = result.get("observed_exit") or {}
+        if (observed.get("hit") in ("sl","target") and stamp(observed.get("hit_ms"))
+                and signal["callback_ms"] < observed["hit_ms"] <= signal["callback_ms"]+5000):
+            decision.update(hit=observed["hit"],hit_ms=observed["hit_ms"])
     payload=dict(strategy="Scalp",subtype="transient_decision",instrument_class="stock",
         underlying=name,exchange="NFO",expiry=expiry,status="candidate",qualified=False,live=False,
         reply=dict(account_id=account,request=dict(account_id=account,symbol=symbol,side=c["side"],
