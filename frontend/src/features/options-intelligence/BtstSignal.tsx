@@ -1,0 +1,13 @@
+import type {Card} from './PcrAutomaticScan';
+
+export function BtstSignal({card:c,current=false}:{card:Card;current?:boolean}){
+ const time=new Date(c.signal_ms).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'});
+ const expiry=new Date(c.expiry+'T00:00:00Z').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short'});
+ return <article className="pcr-btst">
+  <div><strong>{c.underlying} {c.strike} {c.side==='call'?'CE':'PE'}</strong><span>{expiry} expiry</span></div>
+  <div><span>Entry ₹{c.entry_reference.toFixed(2)}</span><span>Max ₹{c.max_entry.toFixed(2)}</span>
+   {c.planning?.target_reference!=null&&<span>Target ₹{c.planning.target_reference.toFixed(2)}</span>}</div>
+  <small>{current?'Research':'Saved research'} · BTST · {time} IST · Qty {c.quantity}</small>
+  {c.overnight_coverage==='partial'&&<strong className="pcr-btst-warning">Overnight events unverified</strong>}
+ </article>;
+}

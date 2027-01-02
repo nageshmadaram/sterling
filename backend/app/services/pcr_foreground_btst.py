@@ -82,6 +82,16 @@ def _review_input():
 
 
 def grant(owner,account,underlying,exchange,plan,now):
+    path=os.getenv(REVIEW_FILE_ENV)
+    # Never override an existing review (including a veto, stale file or invalid file).
+    if path and os.path.isabs(path) and os.getenv("STERLING_PCR_BTST_PARTIAL_SCOPE") and not os.getenv(ENV):
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            from app.services.pcr_btst_public import research_context
+            return research_context(owner,account,underlying,exchange,plan,now)
+        except OSError:
+            raise ReplayError("Private BTST review unavailable") from None
     raw=_review_input()
     if not raw or len(raw)>131072:
         raise ReplayError("Reviewed BTST event and breadth evidence not configured")
@@ -230,7 +240,8 @@ def evaluate(frames,receipts,curve,*,expiry,rules,btst_rules,plan,evidence,now,s
         scenarios=[engine.Scenario("up",rules.up_bps,rules.iv_shift_pp),
                    engine.Scenario("down",rules.down_bps,rules.iv_shift_pp),engine.Scenario("flat",0,0)]
         decision=engine.discover(obs,expiry=expiry,rules=br,plan=plan,daily=daily,valuation=val,scenarios=scenarios,
-                                 next_session=next_session,session_allowed=session_allowed)
+                                 next_session=next_session,session_allowed=session_allowed,
+                                 partial_research=evidence["event_status"]=="partial")
         out.update(status=decision["status"],reason=decision["reason"],decision=decision)
         if decision["status"]!="candidate":return out
         qty=q["quantity"]
@@ -249,6 +260,8 @@ def evaluate(frames,receipts,curve,*,expiry,rules,btst_rules,plan,evidence,now,s
               "event_evidence_id":evidence["event_evidence_id"],"membership_evidence_id":evidence["membership_evidence_id"],
               "event_coverage_through_ms":evidence["event_coverage_through_ms"],
               "event_authority_independently_verified":False,"overnight_stop_guaranteed":False,"overnight_outcome":None}}
+        if evidence["event_status"]=="partial":
+            out["card"]["overnight_coverage"]="partial"
         return out
     except ReplayError as exc:
         out.update(status="wait",reason=str(exc),card=None)

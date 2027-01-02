@@ -106,3 +106,14 @@ it('renders zero denominators, no fresh positions and equally near ties without 
  expect(section('Price & Open Interest').getByText('ND')).toBeTruthy();
  expect(section('Fresh Positions').getByText('Both sides recorded equal net OI changes.')).toBeTruthy();
 });
+
+it('keeps the event warning visible on compact current and saved BTST cards',()=>{
+ const c:Card={...card,mode:'btst',underlying:'NIFTY',overnight_coverage:'partial'};
+ const {rerender}=render(<SignalCard card={c} now={now}/>);
+ expect(screen.getByText('NIFTY 1400 CE')).toBeTruthy();
+ expect(screen.getByText('Overnight events unverified')).toBeTruthy();
+ expect(screen.getByText('Target ₹26.50')).toBeTruthy();
+ rerender(<SignalCard card={c} now={now} historical/>);
+ expect(screen.getByText(/Saved research/)).toBeTruthy();
+ expect(screen.getByText('Overnight events unverified')).toBeTruthy();
+});

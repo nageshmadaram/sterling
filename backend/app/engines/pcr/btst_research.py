@@ -49,7 +49,7 @@ class DailyContext:
     sector_advancing_fraction: float
     market_advancing_fraction: float
     event_status: str
-    event_coverage_through_ms: int
+    event_coverage_through_ms: int | None
     source_id: str
     vwap_origin: str = "spot"
     vwap_comparison_price: float | None = None
@@ -210,7 +210,7 @@ def scenario_values(v,scenarios,decision,plan,strike,side,r,scope,expiry):
     return values
 
 
-def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_session,session_allowed):
+def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_session,session_allowed,partial_research=False):
     validate_rules(rules)
     if not callable(next_session) or not callable(session_allowed) or len(observations)!=3:
         raise ReplayError("Three observations and explicit session policies required")
@@ -239,12 +239,14 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
         out.update(side=d["side"],strike=d["strike"],decision_available_ms=decision,calendar_nights=nights)
         if not d["challenger_candidate"]:
             raise ReplayError("Directional PCR continuation evidence absent")
+        partial=(partial_research is True and isinstance(daily,DailyContext)
+                 and daily.event_status=="partial" and daily.event_coverage_through_ms is None)
         if (not isinstance(daily,DailyContext) or (daily.provider,daily.underlying,daily.exchange)!=scope
                 or not label(daily.source_id) or not timestamp(daily.asof_ms) or not timestamp(daily.available_ms)
                 or not 0<=daily.available_ms-daily.asof_ms<=rules.max_receipt_lag_ms
                 or not 0<=decision-daily.available_ms<=rules.max_context_age_ms
                 or day(daily.asof_ms)!=plan.entry_date
-                or not timestamp(daily.event_coverage_through_ms)
+                or (not partial and not timestamp(daily.event_coverage_through_ms))
                 or not all(bounded(x,.000001,1e12) for x in (daily.day_open,daily.day_high,daily.day_low,daily.vwap))
                 or not daily.day_low<=daily.day_open<=daily.day_high or daily.day_low>=daily.day_high
                 or not daily.day_low<=ctx[-1]["spot"]<=daily.day_high
@@ -273,8 +275,10 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
                 "entry_cap":cap>0 and q["buy_exact"]["worst_price"]<=cap}
         for x in values:
             x["scenario_net_pnl"]=(x["model_exit_price"]-float(q["buy_exact"]["vwap"]))*q["quantity"]-rules.round_trip_cost
-        out.update(status="candidate" if all(checks.values()) else "wait",checks=checks,
-                   reason=None if all(checks.values()) else "BTST context or economics gate failed",
+        passed=all(value or (partial and key=="event_coverage") for key,value in checks.items())
+        reason="Overnight events unverified" if partial else None
+        out.update(status="candidate" if passed else "wait",checks=checks,
+                   reason=reason if passed else "BTST context or economics gate failed",
                    scenarios=values,entry_cap=float(cap),quantity=q["quantity"],decision_spot=spot,
                    contract_identity=q["identity"],tick_size=q["tick"],scope=q["scope"],
                    model_only=True,calendar_id=plan.calendar_id,vwap_origin=daily.vwap_origin)

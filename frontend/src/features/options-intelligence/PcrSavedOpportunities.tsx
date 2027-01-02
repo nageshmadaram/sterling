@@ -1,3 +1,4 @@
+import {BtstSignal} from './BtstSignal';
 import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import {validDecisionCard,type Card} from './PcrAutomaticScan';
@@ -150,6 +151,7 @@ function validAutomatic(r:AutomaticRow,account:string){
 }
 function AutomaticCard({row,comfy}:{row:AutomaticRow;comfy:boolean}){
  const c=row.result.card;
+ if(c?.mode==='btst')return <BtstSignal card={c}/>;
  return <PcrCompactSignalCard underlying={row.underlying} expiry={row.expiry} strike={c?.strike??null} side={c?.side??null}
    horizon={row.strategy==='BTST'?'BTST':row.strategy==='Dual'?'DU':row.strategy==='Expiry'?'EX':'IN'}
    timestamp={c?.signal_ms??row.result.evaluated_ms} premium={c?.ltp??null} change={c?c.ltp-c.entry_reference:null}
@@ -327,21 +329,22 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
     if(historyDays&&busy){setNewHistory(true);return;}
     void load();
   },[refreshRevision,autoLoad]);
+  const simple=!!historyDays&&strategy==="BTST";
   const rows=filterOpportunities(index?.rows??[],strategy,asset,wait);
   const day=(r:Row)=>new Date(r.history_ms??r.created_ms).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'});
   return <section className={historyDays?'pcr-history':'pcr-coverage'} aria-label="Saved historical opportunities">
-    <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
+    <div className={historyDays?'pcr-history-toolbar':undefined}><h4>{simple?'BTST · 15 days':historyDays?'Historical signals · last '+historyDays+' days':'Saved historical opportunities'}</h4>
     <button type="button" aria-label={historyDays?'Refresh history':undefined} disabled={busy} onClick={()=>void load()}>{historyDays?'Refresh':index?'Refresh saved opportunities':'Load saved opportunities'}</button></div>
     {!historyDays&&<p>Account archive, not live signals. All research horizon publication adapters exist; contextual and scalp adapters still require trusted provider authorization. Instrument class is unknown unless enrolled stock metadata is available.</p>}
     {historyDays&&busy&&<p role="status">Loading recorded signals…</p>}
     {historyDays&&newHistory&&<p role="status">New saved evaluations available. Refresh to start a new 15/7-day history snapshot.</p>}
-    {historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only saved evaluations or explicitly reconstructed research; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}{typeof index.stored_chain_receipt_count==='number'&&<small>{index.stored_chain_receipt_count} chain observations with chronological saved receipts. {index.recovery_status==='no_chain_or_stream_inputs'?'No stored inputs to recover from in this period.':index.recovery_status==='chain_receipt_evidence_missing'?'Chain receipt evidence missing; no receipt-aware reconstruction.':'Stored inputs require replay validation before historical reconstruction.'} {index.archive_count}/{index.archive_record_limit??4096} account result slots used.</small>}</div>}
+    {!simple&&historyDays&&index&&<div className="pcr-history-range"><p>{new Date(index.view_from_ms!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} – {new Date(index.view_until_ms!-1).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} IST · {index.view_candidates} candidates · {index.view_wait} WAIT · {index.rows.length}/{index.view_matching} loaded</p><small>{index.archive_count===0?'No saved evaluations exist for this account.': 'Only saved evaluations or explicitly reconstructed research; absent dates do not prove that no opportunity occurred.'}</small>{typeof index.stored_chain_captures==='number'&&typeof index.stored_stream_sessions==='number'&&<small>Most recently requested period, all horizons: {index.stored_chain_captures} stored chain observations · {index.stored_stream_sessions} stream recording manifests. These counts describe archived inputs, not replayable or complete market coverage.</small>}{typeof index.stored_chain_receipt_count==='number'&&<small>{index.stored_chain_receipt_count} chain observations with chronological saved receipts. {index.recovery_status==='no_chain_or_stream_inputs'?'No stored inputs to recover from in this period.':index.recovery_status==='chain_receipt_evidence_missing'?'Chain receipt evidence missing; no receipt-aware reconstruction.':'Stored inputs require replay validation before historical reconstruction.'} {index.archive_count}/{index.archive_record_limit??4096} account result slots used.</small>}</div>}
     {historyDays&&index&&(strategy==='All'||strategy==='Intraday')&&typeof index.stored_chain_receipt_count==='number'&&index.stored_chain_receipt_count>=3&&<><button type="button" disabled={busy||recovering} onClick={()=>void recover()}>{recovering?'Recovering saved inputs…':'Recover continuation from saved inputs'}</button><small>Current approved continuation rules only; retrospective results are labeled separately.</small></>}
     {historyDays&&index&&(strategy==='All'||strategy==='Scalp')&&typeof index.stored_stream_sessions==='number'&&index.stored_stream_sessions>0&&<><button type="button" disabled={busy||recovering} onClick={()=>void recoverScalp()}>{recovering?'Recovering saved inputs…':'Recover stored scalp research'}</button><small>Normally stopped owned recordings under current approved contract rules only. No original live-signal or new broker-data claim.</small></>}
     {recoveryMessage&&<p role="status">{recoveryMessage}</p>}
     {error&&<p role="alert">{error}</p>}
     {index&&<>
-      {(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
+      {!simple&&(!historyDays||index.rows.length>0)&&<details className="pcr-history-options" open={!historyDays}><summary>History filters and details</summary><nav aria-label="Saved opportunity instrument class">
         {([['All','All instruments'],['index','Indices'],['stock','Stocks'],['unknown','Unknown class']] as const).map(([v,label])=><button key={v} type="button" aria-pressed={asset===v} onClick={()=>setAsset(v)}>{label}</button>)}
       </nav>
       {historyDays?<details><summary>Outcome coverage</summary><PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/></details>:<PcrArchiveOutcomeSummary rows={filterOpportunities(index.rows,strategy,asset,true).map(archiveObservation)} truncated={index.truncated} selected={strategy}/>}
@@ -350,19 +353,20 @@ export function PcrSavedOpportunities({account,strategy,autoLoad=false,refreshRe
       <p role="status">{rows.length} matching / {index.rows.length} loaded{historyDays?'':' · 0 qualified'}{index.truncated?(historyDays?' · More history available':' · Latest 50 saved results only'):''}</p>
       {strategy!=='All'&&!index.connected_strategies.includes(strategy)&&<p>{strategy} publication adapter not connected.</p>}
       </details>}
-      {!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?(index.view_wait!>0&&index.view_candidates===0?'Only WAIT evaluations in this date range. Enable Include WAIT to inspect them.':'No recorded signals match this date range and filters.'):'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations and explicitly reconstructed research appear here. Missing inputs cannot be reconstructed.</small>}</div>}
+      {simple&&!rows.length&&<p>No BTST signals in this period.</p>}
+      {!simple&&!rows.length&&<div className="pcr-feed-empty"><p>{historyDays?(index.view_wait!>0&&index.view_candidates===0?'Only WAIT evaluations in this date range. Enable Include WAIT to inspect them.':'No recorded signals match this date range and filters.'):'No matching saved research outcomes.'}</p>{historyDays&&<small>Only saved observations and explicitly reconstructed research appear here. Missing inputs cannot be reconstructed.</small>}</div>}
       {historyDays&&index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('more')}>Load more results in this period</button>}
       {historyDays&&!index.next_cursor&&<button type="button" disabled={busy} onClick={()=>void load('earlier')}>Load earlier 7 days</button>}
       <div className="pcr-card-grid">{rows.map((r,i)=><div key={r.id}>
         {historyDays&&(!i||day(rows[i-1])!==day(r))&&<h4>{day(r)}</h4>}
-        {historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':r.history_time_basis==='reconstructed_decision_time'?'Reconstructed decision time':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
+        {!simple&&historyDays&&r.history_ms&&<p>{r.history_time_basis==='saved_at_only'?'Saved time (original signal time unavailable)':r.history_time_basis==='reconstructed_decision_time'?'Reconstructed decision time':'Signal observation'}: {new Date(r.history_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {isTransient(r)?<PcrCompactSignalCard underlying={r.underlying} expiry={r.expiry}
           strike={Number(r.request.strike)} side={r.request.side==='call'?'call':'put'} horizon="SC"
           timestamp={r.result.evaluated_ms} premium={null} change={null} status="Recorded research">
           <p>{String(r.request.symbol)} · Entry cap ₹{r.result.entry_cap.toFixed(2)} · Qty {r.result.quantity}</p>
         </PcrCompactSignalCard>:isAutomatic(r)?<AutomaticCard row={r} comfy={comfy}/>:isContext(r)?<ContextCard row={r} comfy={comfy}/>:r.strategy==='Scalp'?<ScalpCard row={r} comfy={comfy}/>:<PcrLifecycleCard result={{...r.result,decision:undefined}} comfy={comfy}/>}
-        <details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':r.instrument_class==='index'?'Index':'Unknown instrument class'}</p>
-        <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>
+        {!simple&&r.strategy!=='BTST'&&<details><summary>Saved research provenance · {r.id.slice(0,12)}</summary><p>{r.underlying} · {r.exchange} · {r.expiry} · {r.instrument_class==='stock'?'Enrolled stock option':r.instrument_class==='index'?'Index':'Unknown instrument class'}</p>
+        <pre>{JSON.stringify({identity:r.id,request:r.request,later_snapshot_ids:r.later_snapshot_ids},null,2)}</pre></details>}
       </div>)}</div>
     </>}
   </section>;

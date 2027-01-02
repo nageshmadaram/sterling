@@ -1,3 +1,4 @@
+import {BtstSignal} from './BtstSignal';
 import {PcrBoardHistory} from './PcrBoardHistory';
 import {PcrMarketBoard} from './PcrMarketBoard';
 import {KiteResearchMonitor} from './KiteResearchMonitor';
@@ -41,6 +42,7 @@ const fmt=(x:number|null|undefined)=>x==null?'—':x.toLocaleString('en-IN',{max
 const isFresh=(c:Card,now:number)=>c.quote_ms<=now&&now-c.quote_ms<=30000;
 export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;historical?:boolean}){
  const fresh=!historical&&isFresh(c,now);
+ if(c.mode==='btst')return <BtstSignal card={c} current={fresh}/>;
  const mode=category(c.mode),short=mode==='Intraday'?'IN':mode==='Expiry'?'EX':mode==='Dual'?'DU':mode==='Scalp'?'SC':'BTST';
  return <PcrCompactSignalCard underlying={c.underlying} expiry={c.expiry} strike={c.strike} side={c.side} horizon={short}
   timestamp={c.signal_ms} premium={c.ltp} change={c.ltp-c.entry_reference} status={historical?'Historical':fresh?'Current research':'Expired research'} premiumLabel={c.side==='dual'?'Combined CE + PE':undefined}>
@@ -123,22 +125,33 @@ export function PcrSignalWorkspace({account}:{account:string}){
       occupied={busy||(job?.state==='running'&&!status.data?.active_mode)||manual} now={clock} onRunning={setBatch}
       renderCard={(card,expired)=><SignalCard card={card} now={clock} historical={expired}/>}/>}
 
-  <div className="pcr-feed-status">{!background&&!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
+  {horizon!=='BTST'&&<div className="pcr-feed-status">{!background&&!(status.data?.board_auto&&status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday'))&&<p role="status">{message}</p>}
    {job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
    <details className="pcr-feed-controls"><summary>Scan controls</summary>
     <p>{fresh.length} fresh · {evaluated}/{job?.enrolled??0} scanned{(job?.planned_sweeps??1)>1?' · '+(job?.completed_sweeps??0)+'/'+job?.planned_sweeps+' sweeps · '+(job?.completed_evaluations??0)+' evaluations':''}{job?.history_retention_enabled===true?' · '+(job.saved_history_count??0)+' saved to history':''}</p>
     {job?.state!=='running'&&<div className="pcr-signal-actions">{(horizon==='All'||horizon==='Intraday')&&<button type="button" disabled={batch||manual||!ready||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('sweep')}>Scan all eligible</button>}{horizon!=='Scalp'&&<button type="button" disabled={batch||manual||!approvedReady||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('approved')}>Scan approved {horizon==='All'?'plans':horizon}</button>}{rollingReady&&<button type="button" disabled={batch||manual||busy||jobs.isError||jobs.isPending||cooling} onClick={()=>void act('repeat')}>Repeat approved intraday · {status.data?.approved_rolling_sweeps} sweeps</button>}</div>}
    </details>
-  </div>
+  </div>}
+  {horizon==='BTST'&&job?.state==='running'&&<button type="button" disabled={busy} onClick={()=>void act('stop')}>Stop scan</button>}
   {status.data?.connected&&!status.isError&&(horizon==='All'||horizon==='Intraday')&&
     <details className="pcr-feed-controls" key={horizon} open={manual} onToggle={e=>{if(batch&&status.data?.board_auto){e.currentTarget.open=false;return;}setManual(e.currentTarget.open);}}>
      <summary>{batch&&status.data?.board_auto?'Pause automatic scans for single-symbol research':'Single-symbol research'}</summary>
      {manual&&<KiteResearchMonitor key={account} account={account} market={status.data.market} occupied={batch||job?.state==='running'||busy}/>}
     </details>}
   {background&&!sessionReady&&status.data?.market!=='closed'&&<p role="status">{message}</p>}
-  {background&&sessionReady&&<p role="status">{modeText[modeState??'pending']}</p>}
+  {background&&sessionReady&&(horizon!=='BTST'||!['window','pending','candidate','wait','queued'].includes(modeState??'pending'))&&<p role="status">{modeText[modeState??'pending']}</p>}
+  {!background&&status.data&&!status.isError&&horizon==='Scalp' &&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
+  {!background&&status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>No approved {horizon} scan for this account. Only saved results can appear.</p>}
+  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
+  {horizon==='Scalp'&&(!background||status.data?.scalp_configured)&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
+   <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
+  {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
+  {horizon!=='BTST'&&!background&&!daily&&status.data&&!status.isError&&horizon!=='Scalp'&&(studio?<details className="pcr-history-note"><summary>Saved history</summary><p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p></details>:<p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p>)}
+  {daily&&horizon!=='All'?<details><summary>Other saved research</summary>{otherHistory}</details>:otherHistory}
+  {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
+</>}</details>}
   {reference&&reference.members===50&&reference.clearance===false&&
-    <details className="pcr-feed-controls"><summary>NIFTY 50{reference.sensex?" & SENSEX":""} · Public data · Partial coverage</summary>
+    <details className="pcr-feed-controls"><summary>Event calendar</summary>
       <p>NIFTY members as of {reference.members_asof} · India API, sourced from NSE Indices Limited.</p>
       <p>{reference.events_asof?'Board meetings and ex-dates as of '+new Date(reference.events_asof).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Event list unavailable'}
       {reference.next_event?' · Next listed date '+reference.next_event:''}</p>
@@ -151,15 +164,5 @@ export function PcrSignalWorkspace({account}:{account:string}){
       </section>}
       <small>Source: ekdost-nse-data. Public updates cannot confirm overnight clearance.</small>
     </details>}
-  {!background&&status.data&&!status.isError&&horizon==='Scalp' &&!status.data.scalp_configured&&<p>Scalp recording is not configured for this account. Only saved results can appear.</p>}
-  {!background&&status.data&&!status.isError&&horizon!=='All'&&horizon!=='Intraday'&&horizon!=='Scalp'&&!approved.length&&<p>No approved {horizon} scan for this account. Only saved results can appear.</p>}
-  {(error||jobs.isError)&&<p role="alert">{error||'Signal feed unavailable.'}</p>}
-  {horizon==='Scalp'&&(!background||status.data?.scalp_configured)&&<><PcrScalpProgress key={account+':progress'} account={account} enabled={scalpReady} compact/>
-   <details className="pcr-feed-controls"><summary>Capture controls</summary><PcrDurableStream key={account} account={account} onSaved={()=>setArchiveRevision(v=>v+1)} canStart={scalpReady&&job?.state!=='running'} canRepeat={status.data?.scalp_repeat_configured===true} autoReconnect/></details></>}
-  {horizon!=='Scalp'&&visible.length>0&&<div className="pcr-card-grid">{visible.map(c=><SignalCard key={JSON.stringify([account,c.exchange,c.expiry,c.symbol,c.mode,c.signal_ms])} card={c} now={clock}/>)}</div>}
-  {!background&&!daily&&status.data&&!status.isError&&horizon!=='Scalp'&&(studio?<details className="pcr-history-note"><summary>Saved history</summary><p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p></details>:<p className="pcr-intel-note">Approved plan history: {status.data.automatic_history_configured===true?'Configured':'Not configured'} · Universe history: {status.data.universe_history_configured===true?'Configured':'Not configured'}. {status.data.automatic_history_configured!==true&&status.data.universe_history_configured!==true?'Automatic scans remain transient; no original saved decisions from those scans.':'Retention also requires valid session, capacity and actual completed evaluations.'}</p>)}
-  {daily&&horizon!=='All'?<details><summary>Other saved research</summary>{otherHistory}</details>:otherHistory}
-  {horizon!=='Scalp'&&job?.history_retention_enabled!==true&&cards.some(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon))&&<details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Earlier in this scan</summary>{history&&<><p>Previous scan candidates · not current entry prices</p>{cards.filter(c=>!fresh.includes(c)&&(horizon==='All'||category(c.mode)===horizon)).map(c=><SignalCard key={JSON.stringify([c.exchange,c.symbol,c.mode,c.signal_ms])} card={c} now={clock} historical/>)}
-</>}</details>}
  </section>;
 }

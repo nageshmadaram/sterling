@@ -264,6 +264,19 @@ def test_current_btst_candidate_requires_daily_evidence_and_overnight_scenarios(
     assert c["btst_evidence"]["overnight_outcome"] is None
     assert not c["btst_evidence"]["overnight_stop_guaranteed"]
     assert c["btst_evidence"]["next_session"]=="2026-11-18"
+    partial=dict(evidence,event_status="partial",event_coverage_through_ms=None)
+    flagged=btst.evaluate(frames,receipts,curve,evidence=partial,**args)
+    assert flagged["status"]=="candidate" and flagged["card"]["overnight_coverage"]=="partial"
+    assert flagged["decision"]["checks"]["event_coverage"] is False
+    from app.services.pcr_scan_history import build_payload
+    scope={k:flagged["card"][k] for k in ("mode","underlying","exchange","expiry")}
+    reply=dict(scope,account_id="a",observations=3,qualified=False,live_entry_authorized=False,
+               retention="transient_memory_only",result=flagged,evaluated_ms=T+2100)
+    saved=build_payload("a",job_id="a"*32,ordinal=1,plan_hash="b"*64,scope=scope,result=reply)
+    assert saved["reply"]["result"]["card"]["overnight_coverage"]=="partial"
+    assert saved["live"] is False
+    partial["market_breadth"]=0
+    assert btst.evaluate(frames,receipts,curve,evidence=partial,**args)["status"]=="wait"
     # Spot below the futures VWAP is not a reason to compare unlike prices.
     assert frames[-1]["spot"]<evidence["vwap"]<evidence["future_price"]
     for bad in (None,{**evidence,"event_status":"unknown"},{**evidence,"future_price":102},

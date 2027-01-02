@@ -42,10 +42,10 @@ const btstFields=[
 ] as const;
 type BtstEvidence={next_session:string;exit_start_ms:number;exit_cutoff_ms:number;
  reference_future:string;reference_price:number;reference_vwap:number;market_count:number;sector_count:number;
- event_evidence_id:string;membership_evidence_id:string;event_coverage_through_ms:number;
+ event_evidence_id:string;membership_evidence_id:string;event_coverage_through_ms:number|null;
  event_authority_independently_verified:false;overnight_stop_guaranteed:false;overnight_outcome:null};
 const modeLabels:Record<Mode,string>={continuation:'Continuation',context_continuation:'Contextual continuation',breakout:'Breakout',reversal:'Reversal',directional:'Expiry directional',dual:'Expiry dual premium',hero_zero:'Hero Zero',btst:'BTST'};
-type Card={underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put'|'dual';symbol:string;
+type Card={overnight_coverage?:'partial';underlying:string;exchange:string;expiry:string;strike:number;side:'call'|'put'|'dual';symbol:string;
  signal_ms:number;quote_ms:number;spot:number;ltp:number;bid:number;ask:number;entry_reference:number;
  max_entry:number;quantity:number;debit:number;full_loss_reference:number;planning?:PlanningLevels;
  mode?:Mode;context_source_id?:string|null;valuation_source_id?:string;btst_evidence?:BtstEvidence;forward_method:'futures'|'parity';forward_proxy:number;forward_low:number|null;forward_high:number|null};
@@ -61,7 +61,7 @@ const fmt=(v:number)=>v.toLocaleString('en-IN',{maximumFractionDigits:2});
 function validBtst(e:BtstEvidence|undefined,c:Card){
  return !!e&&/^\d{4}-\d{2}-\d{2}$/.test(e.next_session)&&e.next_session<c.expiry&&
  integer(e.exit_start_ms)&&integer(e.exit_cutoff_ms)&&e.exit_start_ms>c.signal_ms&&e.exit_cutoff_ms>e.exit_start_ms&&
- integer(e.event_coverage_through_ms)&&e.event_coverage_through_ms>=e.exit_cutoff_ms&&
+ (c.overnight_coverage==='partial'?e.event_coverage_through_ms===null:e.event_coverage_through_ms!==null&&integer(e.event_coverage_through_ms)&&e.event_coverage_through_ms>=e.exit_cutoff_ms)&&
  typeof e.reference_future==='string'&&e.reference_future.startsWith(c.exchange+':')&&positive(e.reference_price)&&positive(e.reference_vwap)&&
  integer(e.market_count)&&e.market_count<=250&&integer(e.sector_count)&&e.sector_count>=2&&e.sector_count<=e.market_count&&
  [e.event_evidence_id,e.membership_evidence_id].every(v=>typeof v==='string'&&v.length>0&&v.length<=128)&&
@@ -208,7 +208,7 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation',guide
      <label>Expiry liquidation start (IST)<input type="datetime-local" value={exitStart} onChange={e=>{setExitStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
      <label>Expiry liquidation cutoff (IST)<input type="datetime-local" value={exitCutoff} onChange={e=>{setExitCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
     </>}
-    {mode==='btst'&&<><p>Cash-settled NIFTY/SENSEX index research only, before expiry. Requires server-reviewed overnight event coverage and breadth membership. Uses a reference future's own VWAP, not index VWAP. No overnight stop or outcome inferred.</p>
+    {mode==='btst'&&<><p>Cash-settled NIFTY/SENSEX index research only, before expiry. Incomplete overnight coverage is flagged. Uses a reference future's own VWAP, not index VWAP. No overnight stop or outcome inferred.</p>
      <label>BTST closing window start (IST)<input type="datetime-local" value={entryStart} onChange={e=>{setEntryStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
      <label>BTST closing cutoff (IST)<input type="datetime-local" value={entryCutoff} onChange={e=>{setEntryCutoff(e.target.value);setReply(null);setCoverage([]);}}/></label>
      <label>Next-session exit start (IST)<input type="datetime-local" value={exitStart} onChange={e=>{setExitStart(e.target.value);setReply(null);setCoverage([]);}}/></label>
@@ -259,7 +259,8 @@ export function PcrForegroundScan({scope,expiry,initialMode='continuation',guide
     {c.planning&&<PlanningReferences planning={c.planning} dual={c.side==='dual'}/>}
     {c.context_source_id&&<p>Context evidence: {c.context_source_id.slice(0,12)}</p>}
     {c.valuation_source_id&&<p>Conditional valuation evidence: {c.valuation_source_id.slice(0,12)}</p>}
-    {c.btst_evidence&&<dl><div><dt>Next admitted session</dt><dd>{c.btst_evidence.next_session}</dd></div><div><dt>Reference future / price / VWAP</dt><dd>{c.btst_evidence.reference_future} · {fmt(c.btst_evidence.reference_price)} / {fmt(c.btst_evidence.reference_vwap)}</dd></div><div><dt>Reviewed market / sector basket size</dt><dd>{c.btst_evidence.market_count} / {c.btst_evidence.sector_count}</dd></div><div><dt>Operator event evidence</dt><dd>{c.btst_evidence.event_evidence_id}</dd></div><div><dt>Overnight outcome</dt><dd>Unavailable; no guaranteed stop</dd></div></dl>}
+    {c.overnight_coverage==='partial'&&<strong className="pcr-btst-warning">Overnight events unverified</strong>}
+    {c.btst_evidence&&<dl><div><dt>Next admitted session</dt><dd>{c.btst_evidence.next_session}</dd></div><div><dt>Reference future / price / VWAP</dt><dd>{c.btst_evidence.reference_future} · {fmt(c.btst_evidence.reference_price)} / {fmt(c.btst_evidence.reference_vwap)}</dd></div><div><dt>Market / sector basket size</dt><dd>{c.btst_evidence.market_count} / {c.btst_evidence.sector_count}</dd></div><div><dt>Event reference</dt><dd>{c.btst_evidence.event_evidence_id}</dd></div><div><dt>Overnight outcome</dt><dd>Unavailable; no guaranteed stop</dd></div></dl>}
     <p>Conditional model cap only; no verified stop, target fill, performance or entry authorization.</p>
   </details>}
  </section>;
