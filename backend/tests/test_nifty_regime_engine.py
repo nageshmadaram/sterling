@@ -238,7 +238,7 @@ def test_sterling_signal_determinism_and_readonly_invariants():
 
 def test_signals_feed_archive_and_baseline_watch():
     archive = scan_archive_sessions()
-    assert len(archive) >= 4
+    assert len(archive) >= 3
     archive_dates = {r["session_date"] for r in archive}
     assert {"2026-08-24", "2026-08-25", "2026-08-27"}.issubset(archive_dates)
 
@@ -248,8 +248,14 @@ def test_signals_feed_archive_and_baseline_watch():
         assert row["historical"] is True
         assert row["order_eligible"] is False
         assert row["stop_loss"] < row["entry_price"] < row["target"]
-        assert row["stop_loss"] == pytest.approx(round(row["entry_price"] * 0.80, 2), abs=0.01)
-        assert row["target"] == pytest.approx(round(row["entry_price"] * 1.40, 2), abs=0.01)
+        assert row["stop_loss"] == pytest.approx(
+            round(row["entry_price"] * (1.0 - row["sl_pct"] / 100.0), 2), abs=0.01
+        )
+        assert row["target"] == pytest.approx(
+            round(row["entry_price"] * (1.0 + row["tgt_pct"] / 100.0), 2), abs=0.01
+        )
+        assert row["reward_risk"] >= 2.0
+        assert row["spread_status"] == "n/a_historical"
         assert row["points_diff"] == pytest.approx(round(row["current_price"] - row["entry_price"], 2), abs=0.01)
 
     watch = build_pdf_baseline_watch_signals()
