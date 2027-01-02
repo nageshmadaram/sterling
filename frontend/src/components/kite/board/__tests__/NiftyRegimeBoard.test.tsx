@@ -489,6 +489,7 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
             side: 'PE',
             entry_price: 120.0,
             current_price: 96.0,
+            exit_price: 96.0,
             points_diff: -24.0,
             status: 'STOP_HIT',
           }),
@@ -498,16 +499,17 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     renderBoard();
     expect(await screen.findByText('₹37.35 (+2.35)')).toBeTruthy();
     expect(screen.queryByText('₹36.80 (+1.80)')).toBeNull();
-    // Unhit EOD_EXIT row explicitly labels its headline price as LTP — no redundant Live readout on Line 3.
-    expect(screen.getByText('LTP')).toBeTruthy();
-    expect(screen.queryByText('Live ₹37.35')).toBeNull();
-    // Closed STOP_HIT row labels its headline price as EXIT, preserves realised SL P&L, and shows Live ₹55.00.
-    expect(screen.getByText('EXIT')).toBeTruthy();
-    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
-    expect(screen.getByText('Live ₹55.00')).toBeTruthy();
-    // Expanding the closed row separates Exit Price and Live LTP cleanly.
+    // Both open EOD_EXIT and closed STOP_HIT rows show LTP consistently on Line 1.
+    expect(screen.getAllByText('LTP').length).toBe(2);
+    expect(screen.getByText('₹55.00 (−65.00)')).toBeTruthy();
+    // Closed STOP_HIT row puts the exit price right beside STOPPED on Line 2 and drops redundant Live / hit SL from Line 3.
+    expect(screen.getByText('STOPPED ₹96.00')).toBeTruthy();
+    expect(screen.queryByText('SL ₹96.00')).toBeNull();
+    expect(screen.queryByText('Live ₹55.00')).toBeNull();
+    // Expanding the closed row still keeps realised Exit Price and Live LTP clearly separated.
     screen.getByRole('button', { name: 'NIFTY 25050 PE details' }).click();
     expect(await screen.findByText('Exit Price')).toBeTruthy();
+    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
     expect(screen.getByText('Live LTP')).toBeTruthy();
     expect(screen.getByText('₹55.00')).toBeTruthy();
   });

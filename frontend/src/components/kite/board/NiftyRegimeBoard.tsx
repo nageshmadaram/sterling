@@ -996,10 +996,22 @@ export function NiftyRegimeBoard() {
                       const isCarried = row.carried_forward === true && Boolean(row.origin_date);
                       const hasForward = Boolean(row.carried_to_date && row.carried_to_id);
                       const isClosed = row.status === 'STOP_HIT' || row.status === 'TARGET_HIT';
-                      const priceRole: PriceRole = isClosed
-                        ? 'EXIT'
-                        : hasForward
-                          ? 'EOD'
+                      const hasLiveQuote =
+                        isClosedLeaf(row) &&
+                        typeof row.live_ltp === 'number' &&
+                        Number.isFinite(row.live_ltp) &&
+                        row.live_ltp > 0;
+                      const headlinePrice = isClosed && hasLiveQuote ? row.live_ltp! : row.current_price;
+                      const headlineDiff =
+                        isClosed && hasLiveQuote
+                          ? Math.round((row.live_ltp! - row.entry_price) * 100) / 100
+                          : row.points_diff;
+                      const headlineDeltaClass =
+                        headlineDiff > 0 ? 'nr-pos' : headlineDiff < 0 ? 'nr-neg' : 'nr-flat';
+                      const priceRole: PriceRole = hasForward
+                        ? 'EOD'
+                        : isClosed && !hasLiveQuote
+                          ? 'EXIT'
                           : 'LTP';
                       const roleMeta = PRICE_ROLE_META[priceRole];
                       const roleClassName =
@@ -1011,10 +1023,10 @@ export function NiftyRegimeBoard() {
                             ? 'nr-price-role nr-price-role--muted'
                             : 'nr-price-role nr-price-role--live';
                       const showClosedLtp =
-                        isClosedLeaf(row) &&
-                        typeof row.live_ltp === 'number' &&
-                        row.live_ltp > 0 &&
+                        isClosed &&
+                        hasLiveQuote &&
                         hasDistinctLiveLtp(row.current_price, row.live_ltp);
+                      const closedExitPrice = row.current_price;
                       const shortContract = row.display_contract;
 
                       return (
@@ -1043,8 +1055,8 @@ export function NiftyRegimeBoard() {
                                 <span className={roleClassName} title={roleMeta.hint}>
                                   {roleMeta.label}
                                 </span>
-                                <span className={`nr-price-delta ${deltaClass}`}>
-                                  {fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})
+                                <span className={`nr-price-delta ${headlineDeltaClass}`}>
+                                  {fmtPrice(headlinePrice)} ({fmtSignedPts(headlineDiff)})
                                 </span>
                               </span>
                             </button>
@@ -1104,7 +1116,9 @@ export function NiftyRegimeBoard() {
                                   </button>
                                 ) : (
                                   (!isCarried || row.status !== 'CARRIED') && (
-                                    <span className={st.className}>{st.label}</span>
+                                    <span className={st.className}>
+                                      {isClosed ? `${st.label} ${fmtPrice(closedExitPrice)}` : st.label}
+                                    </span>
                                   )
                                 )}
                               </div>
@@ -1116,19 +1130,11 @@ export function NiftyRegimeBoard() {
                               tabIndex={-1}
                               onClick={() => setExpandedSignalId(isRowOpen ? null : row.id)}
                             >
-                              <span className={row.status === 'STOP_HIT' ? 'nr-level-hit--sl' : undefined}>
-                                SL {fmtPrice(row.stop_loss)}
-                              </span>
-                              <span className="nr-dot">·</span>
-                              <span className={row.status === 'TARGET_HIT' ? 'nr-level-hit--tgt' : undefined}>
-                                TGT {fmtPrice(row.target)}
-                              </span>
-                              {showClosedLtp && (
-                                <>
-                                  <span className="nr-dot">·</span>
-                                  <span className="nr-level-ltp">Live {fmtPrice(row.live_ltp!)}</span>
-                                </>
+                              {row.status !== 'STOP_HIT' && <span>SL {fmtPrice(row.stop_loss)}</span>}
+                              {row.status !== 'STOP_HIT' && row.status !== 'TARGET_HIT' && (
+                                <span className="nr-dot">·</span>
                               )}
+                              {row.status !== 'TARGET_HIT' && <span>TGT {fmtPrice(row.target)}</span>}
                             </button>
                           </div>
 
