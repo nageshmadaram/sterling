@@ -13,7 +13,7 @@
  :scope[data-edition="studio"][data-tone] .st-settings-navigation button>span:first-child{width:20px!important;height:20px!important}
  :scope[data-edition="studio"][data-tone] .kite-rail-group{font:400 10px/1.5 var(--su-font)!important;letter-spacing:.7px!important;padding:20px 12px 8px!important;color:var(--su-muted)!important}
  :scope[data-edition="studio"][data-tone] .st-settings-editor{padding:0 0 100px!important;overflow:visible!important;background:transparent!important}
- :scope[data-edition="studio"][data-tone] .settings-editor{max-width:840px!important;margin:0!important}
+ :scope[data-edition="studio"][data-tone] .settings-editor{max-width:none!important;margin:0!important}
  :scope[data-edition="studio"][data-tone] :is(.sk-settings-group,.settings-panel){border:0!important;border-radius:20px!important;background:var(--su-paper)!important;box-shadow:none!important;margin:0 0 20px!important;min-width:0}
  :scope[data-edition="studio"][data-tone] .sk-settings-group>summary{padding:20px 24px!important;grid-template-columns:14px minmax(0,1fr)!important;gap:10px 14px;min-height:72px;border:0!important;border-radius:20px;background:transparent!important}
  :scope[data-edition="studio"][data-tone] .sk-section-title{font:500 16px/1.4 var(--su-font)!important}

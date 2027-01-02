@@ -13,8 +13,8 @@
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--su-focus);outline-offset:3px}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) :is(.st-card,.st-work-region,.st-module-canvas,.st-summary-strip,.st-ledger-scroll){box-shadow:none!important;border:0!important}
  :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) :is(.control-page-header,.su-classic-page-heading){margin-bottom:28px!important}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-kite{padding:36px 40px 80px!important;max-width:1400px;margin-inline:auto;min-width:0}
- :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout{grid-template-columns:200px minmax(0,1fr)!important;max-width:1600px}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve]) .st-kite{padding:20px 24px 64px!important;max-width:none!important;margin-inline:0!important;width:100%;min-width:0}
+ :scope[data-edition="studio"][data-tone]:not([data-studio-preserve])>.layout{grid-template-columns:200px minmax(0,1fr)!important;max-width:none!important;width:100%}
  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>header{height:72px!important;padding:0 32px!important;gap:28px!important;border:0;background:var(--su-paper)}
  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>header .brand{flex:0 0 156px;font-size:19px!important;letter-spacing:-.5px;font-weight:500}
  :scope.stellar-app[data-edition="studio"][data-tone]:not([data-studio-preserve])>header .switch{padding:0!important;background:transparent!important;box-shadow:none!important;border:0!important}

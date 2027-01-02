@@ -1149,3 +1149,117 @@ html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.
     font-size: 10px;
   }
 }
+
+/* ── Desktop 3-Column Master-Detail Inspector Pane ───────────────────────── */
+.nifty-regime-board--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0 24px;
+  align-items: start;
+}
+
+.nr-desk-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nr-desk-inspector {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  border-left: 1px solid var(--k-border, rgba(15, 23, 42, 0.1));
+  padding: 6px 4px 16px 20px;
+}
+
+.nr-insp-body,
+.nr-insp-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nr-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nr-insp-symbol {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--k-text, var(--su-ink, #111827));
+}
+
+.nr-insp-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--k-dim, var(--su-secondary, #64748b));
+}
+
+html:root body .nifty-regime-board.nifty-regime-board.nifty-regime-board button.nr-insp-close {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border: 1px solid var(--k-border, rgba(15, 23, 42, 0.14)) !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--k-dim, #64748b) !important;
+  font-size: 15px !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.nr-insp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nr-insp-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.nr-insp-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--k-dim, #64748b);
+}
+
+.nr-insp-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--k-border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--k-border, rgba(15, 23, 42, 0.08));
+}
+
+.nr-insp-stats dt {
+  font-size: 10.5px;
+  color: var(--k-dim, #64748b);
+}
+
+.nr-insp-stats dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nr-insp-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--k-dim, #64748b);
+}

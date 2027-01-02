@@ -376,7 +376,21 @@ export function NiftyRegimeBoard() {
   const [visibleDayLimit, setVisibleDayLimit] = useState<number>(INITIAL_DAYS_SHOWN);
   const [dayToggle, setDayToggle] = useState<Record<string, boolean>>({});
   const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
+  const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1120px)').matches
+      : false,
+  );
   const [originPreview, setOriginPreview] = useState<SignalRow | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1120px)');
+    const sync = () => setIsDesktopSplit(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -699,8 +713,18 @@ export function NiftyRegimeBoard() {
   const netTone = stats.netPoints > 0 ? 'nr-pos' : stats.netPoints < 0 ? 'nr-neg' : 'nr-flat';
   const rangeLabel = formatRangeBadge(filter, todayIso);
 
+  const selectedRow = useMemo(() => {
+    if (!expandedSignalId) return null;
+    for (const g of filteredGroups) {
+      const hit = g.rows.find((r) => r.id === expandedSignalId);
+      if (hit) return hit;
+    }
+    return null;
+  }, [expandedSignalId, filteredGroups]);
+
   return (
-    <section className="nifty-regime-board" aria-label="Nifty Signals desk">
+    <section className={`nifty-regime-board ${isDesktopSplit ? 'nifty-regime-board--split' : ''}`} aria-label="Nifty Signals desk">
+      <div className="nr-desk-main">
       {/* Ultra-clean single toolbar */}
       <div className="nr-bar-wrap" ref={popoverRef}>
         <header className="nr-toolbar">
@@ -1228,7 +1252,7 @@ export function NiftyRegimeBoard() {
                             </div>
                           </div>
 
-                          {isRowOpen && (
+                          {!isDesktopSplit && isRowOpen && (
                             <div className="nr-row-drawer">
                               <dl className="nr-kv-grid">
                                 <div className="nr-kv">
@@ -1583,6 +1607,99 @@ export function NiftyRegimeBoard() {
             </div>
           </details>
         </footer>
+      )}
+      </div>
+
+      {isDesktopSplit && (
+        <aside className="nr-desk-inspector" aria-label="Signal inspector">
+          {selectedRow ? (() => {
+            const st = statusMeta(selectedRow.status);
+            const canBuy = selectedRow.order_eligible === true && !selectedRow.historical && selectedRow.status === 'ACTIVE';
+            const isClosed = selectedRow.status === 'STOP_HIT' || selectedRow.status === 'TARGET_HIT';
+            const deltaClass = selectedRow.points_diff > 0 ? 'nr-pos' : selectedRow.points_diff < 0 ? 'nr-neg' : 'nr-flat';
+            return (
+              <div className="nr-insp-body">
+                <div className="nr-insp-head">
+                  <div>
+                    <div className="nr-insp-symbol">{selectedRow.display_contract}</div>
+                    <div className="nr-insp-sub">{selectedRow.symbol}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="nr-insp-close"
+                    aria-label="Close inspector"
+                    onClick={() => setExpandedSignalId(null)}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="nr-insp-badges">
+                  <span className={`nr-side-pill ${selectedRow.side === 'CE' ? 'nr-side-pill--ce' : 'nr-side-pill--pe'}`}>
+                    BUY {selectedRow.side}
+                  </span>
+                  <span className={st.className}>
+                    {isClosed ? `${st.label} ${fmtPrice(selectedRow.current_price)}` : st.label}
+                  </span>
+                </div>
+
+                <dl className="nr-kv-grid nr-insp-grid">
+                  <div className="nr-kv">
+                    <dt>Entry / Time</dt>
+                    <dd>{fmtPrice(selectedRow.entry_price)} · {compactTime(selectedRow.signal_time)}</dd>
+                  </div>
+                  <div className="nr-kv">
+                    <dt>SL / Target</dt>
+                    <dd>{fmtPrice(selectedRow.stop_loss)} / {fmtPrice(selectedRow.target)}</dd>
+                  </div>
+                  <div className="nr-kv">
+                    <dt>{isClosed ? 'Exit Price' : 'Current P&L'}</dt>
+                    <dd className={deltaClass}>
+                      {fmtPrice(selectedRow.current_price)} ({fmtSignedPts(selectedRow.points_diff)})
+                    </dd>
+                  </div>
+                  {selectedRow.risk_per_lot_inr != null && (
+                    <div className="nr-kv">
+                      <dt>Risk / Size</dt>
+                      <dd>{Math.round(selectedRow.risk_per_lot_inr).toLocaleString('en-IN')}/lot</dd>
+                    </div>
+                  )}
+                  <div className="nr-kv">
+                    <dt>Overnight Policy</dt>
+                    <dd>{selectedRow.carry_eligible ? 'Exception · ½ size' : 'Intraday exit @ 15:15'}</dd>
+                  </div>
+                </dl>
+
+                {selectedRow.reason && <div className="nr-drawer-reason">{selectedRow.reason}</div>}
+
+                {canBuy && (
+                  <div className="nr-drawer-actions">
+                    <button
+                      type="button"
+                      className="nr-buy-btn"
+                      onClick={() => handleBuy(selectedRow)}
+                    >
+                      Buy
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })() : (
+            <div className="nr-insp-empty">
+              <div className="nr-insp-kicker">Session Summary</div>
+              <dl className="nr-insp-stats">
+                <div><dt>Signals</dt><dd>{stats.total}</dd></div>
+                <div><dt>Win / Loss</dt><dd>{stats.wins}W {stats.losses}L</dd></div>
+                <div><dt>Net Pts</dt><dd className={netTone}>{fmtSignedPts(stats.netPoints)}</dd></div>
+                <div><dt>Active</dt><dd>{stats.active}</dd></div>
+              </dl>
+              <p className="nr-insp-hint">
+                Select any signal row on the left to inspect entry, stop loss, target, and risk details here.
+              </p>
+            </div>
+          )}
+        </aside>
       )}
     </section>
   );

@@ -269,8 +269,22 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
   const [visibleDayLimit, setVisibleDayLimit] = useState<number>(INITIAL_DAYS_SHOWN);
   const [dayToggle, setDayToggle] = useState<Record<string, boolean>>({});
   const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
+  const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1120px)').matches
+      : false,
+  );
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1120px)');
+    const sync = () => setIsDesktopSplit(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   const isSimulation = useIsSimulation();
   const kiteStatus = useKiteStatus();
@@ -620,8 +634,18 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
   const monthHasSignals = sessionDates.some((d) => d.startsWith(monthPrefix));
   const refreshing = feedQuery.isFetching || isScanning || (viewMode === 'analysis' && snapshotQuery.isFetching);
 
+  const selectedEntry = useMemo(() => {
+    if (!expandedSignalId) return null;
+    for (const g of filteredGroups) {
+      const hit = g.rows.find((r) => r.id === expandedSignalId);
+      if (hit) return { row: hit, summary: g.summary };
+    }
+    return null;
+  }, [expandedSignalId, filteredGroups]);
+
   return (
-    <section className="sector-rs-board" aria-label="Sector RS signals">
+    <section className={`sector-rs-board ${isDesktopSplit && viewMode === 'signals' ? 'sector-rs-board--split' : ''}`} aria-label="Sector RS signals">
+      <div className="srs-desk-main">
       <div className="srs-bar-wrap" ref={popoverRef}>
         <header className="srs-toolbar">
           <div className="srs-toolbar-left">
@@ -1244,7 +1268,7 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
                               </div>
                             </div>
 
-                            {isRowOpen && (
+                            {!isDesktopSplit && isRowOpen && (
                               <div className="srs-row-drawer">
                                 <dl className="srs-kv-grid">
                                   <div className="srs-kv">
@@ -1370,6 +1394,124 @@ export function SectorRsBoard({ onOpenChart }: SectorRsBoardProps) {
         </footer>
       )}
         </>
+      )}
+      </div>
+
+      {isDesktopSplit && viewMode === 'signals' && (
+        <aside className="srs-desk-inspector" aria-label="Signal inspector">
+          {selectedEntry ? (() => {
+            const { row, summary } = selectedEntry;
+            const anchor = summary?.anchor;
+            const st = statusMeta(row.status);
+            const canTicket = row.order_eligible === true && !row.historical && row.status === 'ACTIVE';
+            const isClosed = row.status === 'STOP_HIT' || row.status === 'TARGET_HIT';
+            const closedExitPrice = row.exit_price ?? row.current_price;
+            const deltaClass = row.points_diff > 0 ? 'srs-pos' : row.points_diff < 0 ? 'srs-neg' : 'srs-flat';
+            return (
+              <div className="srs-insp-body">
+                <div className="srs-insp-head">
+                  <div>
+                    <div className="srs-insp-symbol">{row.symbol}</div>
+                    <div className="srs-insp-sub">
+                      {row.symbol_key} · {row.sector_label}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="srs-insp-close"
+                    aria-label="Close inspector"
+                    onClick={() => setExpandedSignalId(null)}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="srs-insp-badges">
+                  <span className={`srs-side-pill ${row.side === 'BUY' ? 'srs-side-pill--buy' : 'srs-side-pill--sell'}`}>
+                    {row.side}
+                  </span>
+                  <span className={st.className}>
+                    {isClosed ? `${st.label} ${fmtPrice(closedExitPrice)}` : st.label}
+                  </span>
+                  {row.selected_pick && <span className="srs-tag srs-tag--win">PICK #1</span>}
+                </div>
+
+                <dl className="srs-kv-grid srs-insp-grid">
+                  <div className="srs-kv">
+                    <dt>Entry / SL</dt>
+                    <dd>{fmtPrice(row.entry_price)} / {fmtPrice(row.stop_loss)}</dd>
+                  </div>
+                  <div className="srs-kv">
+                    <dt>T1 / T2 · Eff R:R</dt>
+                    <dd>{fmtPrice(row.target)} / {fmtPrice(row.target_2)} · {row.effective_rr.toFixed(2)}R</dd>
+                  </div>
+                  <div className="srs-kv">
+                    <dt>Session Window</dt>
+                    <dd>{compactTime(row.signal_time)}{row.exit_time ? ` → ${compactTime(row.exit_time)}` : ''}</dd>
+                  </div>
+                  <div className="srs-kv">
+                    <dt>RS vs Nifty / Sector</dt>
+                    <dd>{fmtPct(row.rs_vs_nifty)} / {fmtPct(row.rs_vs_sector)}</dd>
+                  </div>
+                  {anchor && (
+                    <div className="srs-kv">
+                      <dt>Nifty 30m Bias</dt>
+                      <dd>{anchor.regime} ({fmtPct(anchor.chg_pct)} · CLV {anchor.clv.toFixed(2)})</dd>
+                    </div>
+                  )}
+                  <div className="srs-kv">
+                    <dt>30m OR / 15m Swing</dt>
+                    <dd>{row.levels.orl_30.toFixed(1)}–{row.levels.orh_30.toFixed(1)} · {row.levels.swing_low_15.toFixed(1)}–{row.levels.swing_high_15.toFixed(1)}</dd>
+                  </div>
+                  <div className="srs-kv">
+                    <dt>EMA20 / ATR(15)</dt>
+                    <dd>{row.levels.ema20_15.toFixed(2)} / {row.levels.atr_15.toFixed(2)}</dd>
+                  </div>
+                  <div className="srs-kv">
+                    <dt>{isClosed ? 'Realised Outcome' : 'Current P&L'}</dt>
+                    <dd className={deltaClass}>{fmtPrice(row.current_price)} ({fmtSignedPts(row.points_diff)})</dd>
+                  </div>
+                </dl>
+
+                {row.reason && <div className="srs-drawer-reason">{row.reason}</div>}
+
+                <div className="srs-drawer-actions">
+                  {canTicket && (
+                    <button
+                      type="button"
+                      className={`srs-buy-btn ${row.side === 'SELL' ? 'srs-buy-btn--sell' : ''}`}
+                      onClick={() => handleTicket(row)}
+                    >
+                      {row.side === 'BUY' ? 'Buy' : 'Sell'}
+                    </button>
+                  )}
+                  {onOpenChart && (
+                    <button
+                      type="button"
+                      className="srs-chart-btn"
+                      onClick={() => onOpenChart(row.symbol_key)}
+                    >
+                      Chart
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })() : (
+            <div className="srs-insp-empty">
+              <div className="srs-insp-kicker">Session Summary</div>
+              <dl className="srs-insp-stats">
+                <div><dt>Signals</dt><dd>{stats.total}</dd></div>
+                <div><dt>Win / Loss</dt><dd>{stats.wins}W {stats.losses}L</dd></div>
+                <div><dt>Net Pts</dt><dd className={netCls}>{fmtSignedPts(stats.netPoints)}</dd></div>
+                <div><dt>Active</dt><dd>{stats.active}</dd></div>
+              </dl>
+              <p className="srs-insp-hint">
+                Select any signal row on the left to inspect entry, stop loss, targets, relative strength, and chart actions here.
+              </p>
+            </div>
+          )}
+        </aside>
       )}
     </section>
   );

@@ -2013,7 +2013,7 @@ html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-an-ga
   flex-direction: column;
   gap: 12px;
   padding: 6px 18px 14px;
-  max-width: 780px;
+  max-width: 1120px;
   color: var(--k-text, var(--su-ink, #111827));
 }
 
@@ -2474,4 +2474,118 @@ html:root body .srs-cfg.srs-cfg.srs-cfg button.srs-cfg-ghost-btn {
   font-weight: 600 !important;
   cursor: pointer;
   box-shadow: none !important;
+}
+
+/* ── Desktop 3-Column Master-Detail Inspector Pane ───────────────────────── */
+.sector-rs-board--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0 24px;
+  align-items: start;
+}
+
+.srs-desk-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.srs-desk-inspector {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  border-left: 1px solid var(--k-border, rgba(15, 23, 42, 0.1));
+  padding: 6px 4px 16px 20px;
+}
+
+.srs-insp-body,
+.srs-insp-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.srs-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.srs-insp-symbol {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--k-text, var(--su-ink, #111827));
+}
+
+.srs-insp-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--k-dim, var(--su-secondary, #64748b));
+}
+
+html:root body .sector-rs-board.sector-rs-board.sector-rs-board button.srs-insp-close {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border: 1px solid var(--k-border, rgba(15, 23, 42, 0.14)) !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--k-dim, #64748b) !important;
+  font-size: 15px !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.srs-insp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.srs-insp-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.srs-insp-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--k-dim, #64748b);
+}
+
+.srs-insp-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--k-border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--k-border, rgba(15, 23, 42, 0.08));
+}
+
+.srs-insp-stats dt {
+  font-size: 10.5px;
+  color: var(--k-dim, #64748b);
+}
+
+.srs-insp-stats dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.srs-insp-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--k-dim, #64748b);
 }
