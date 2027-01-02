@@ -675,7 +675,7 @@ export function StudioRightDock({
       </div>
 
       {/* Sub-heading strip inside Right Dock (Antigravity-style heading + ⋮ + Toggle inner sidebar) */}
-      {activeTab !== 'new-tab' && (
+      {activeTab !== 'new-tab' && !(activeTab === 'inspector' && inspected) && (
       <div className="srd-subheader" onDoubleClick={onToggleMaximize} title="Double-click to maximize or restore">
         <span className="srd-subheader-title" title={activeHeading}>{activeHeading}</span>
         <div className="srd-subheader-actions">
