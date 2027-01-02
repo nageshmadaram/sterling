@@ -46,7 +46,7 @@ function dedupeSignals(rows: Signal[]): Signal[] {
   const seen = new Set<string>();
   const out: Signal[] = [];
   for (const r of rows) {
-    const key = `${r.symbol}|${Math.floor(r.signal_ms / 1000)}|${r.entry_reference.toFixed(2)}`;
+    const key = `${r.exchange}|${r.symbol}|${r.signal_ms}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(r);

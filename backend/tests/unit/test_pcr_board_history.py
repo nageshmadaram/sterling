@@ -144,3 +144,38 @@ def test_dynamic_first_hit_persists_on_wait(grant):
     assert observe([(T+30,16)]) == 0
     saved = history.read("owner","acct",DAY)["stock"]["rows"][0]
     assert (saved["hit"], saved["hit_ms"],saved["target_reference"]) == ("sl",T+10,14)
+
+
+@pytest.mark.parametrize("price,expected", [(8,"sl"),(14,"target")])
+async def test_original_contract_outside_new_strikes(grant,monkeypatch,price,expected):
+    from app.services import pcr_hits as hits, pcr_mode_rotation as modes
+    from app.services.pcr_provider import Scope,KiteResearchProvider
+    # Old board-only installations have no opportunity exits table.
+    assert hits.pending("owner","acct",T)==[]
+    r=row(T)
+    r["card"]["dynamic_levels"]=dict(stop_reference=8,target_reference=14)
+    save(grant,[r])
+    monkeypatch.setattr(modes.automatic,"now_ms",lambda:T+3000)
+    monkeypatch.setattr(modes,"enrollment",lambda *_:())
+    calls=[]
+    class Client:
+        async def get_quote(self,keys):
+            calls.append(keys)
+            return {k:dict(timestamp="2026-12-31 10:00:02",last_price=price) for k in keys}
+    async def check(scope):
+        assert scope.account=="acct"
+    reader=KiteResearchProvider(Scope("kite","owner","acct"),Client(),check)
+    item=dict(row=dict(exchange="NFO"),spot="NSE:AXISBANK",
+              selected=[(100,[("CE","AXISBANK100CE",1,100,.05)])])
+    async def sample():
+        return await hits.observe(reader,"owner","acct",["NFO"],lambda _:None,dict(items=[item]))
+    await sample()
+    assert not calls
+    item["selected"]=[(110,[("CE","AXISBANK110CE",2,100,.05)])]
+    assert await sample()==1
+    await sample()
+    assert calls==[["NFO:AXISBANK100CE"]]
+    assert not hits.pending("owner","acct",T+86400000)
+    for _ in range(2):
+        saved,=history.read("owner","acct",DAY)["stock"]["rows"]
+        assert (saved["hit"],saved["hit_ms"])==(expected,T+2000)
