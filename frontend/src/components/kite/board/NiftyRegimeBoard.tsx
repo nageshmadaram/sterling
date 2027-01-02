@@ -257,7 +257,7 @@ function compactTime(raw: string): string {
 
 function fmtPrice(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—';
-  return `₹${n.toFixed(2)}`;
+  return n.toFixed(2);
 }
 
 function fmtSignedPts(n: number): string {
@@ -268,9 +268,9 @@ function fmtSignedPts(n: number): string {
 }
 
 function fmtInrSigned(n: number): string {
-  if (!Number.isFinite(n)) return '₹0';
+  if (!Number.isFinite(n)) return '0';
   const sign = n > 0 ? '+' : n < 0 ? '−' : '';
-  return `${sign}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  return `${sign}${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 function levelPct(from: number, level: number): number | undefined {
@@ -1285,8 +1285,8 @@ export function NiftyRegimeBoard() {
                                   return (
                                     <div className="nr-kv">
                                       <dt>Est. Costs (2026)</dt>
-                                      <dd title={`2026 statutory + ₹20/order brokerage. Breakeven ≈ +${cost.breakevenPremiumPts.toFixed(2)} prem pts or ${cost.breakevenSpotPts.toFixed(2)} spot pts at |Δ|=0.50.`}>
-                                        ₹{cost.roundTripCost.toFixed(2)} · BE {cost.breakevenSpotPts.toFixed(2)} pts
+                                      <dd title={`2026 statutory + 20/order brokerage. Breakeven ≈ +${cost.breakevenPremiumPts.toFixed(2)} prem pts or ${cost.breakevenSpotPts.toFixed(2)} spot pts at |Δ|=0.50.`}>
+                                        {cost.roundTripCost.toFixed(2)} · BE {cost.breakevenSpotPts.toFixed(2)} pts
                                       </dd>
                                     </div>
                                   );
@@ -1310,9 +1310,9 @@ export function NiftyRegimeBoard() {
                                   <div className="nr-kv">
                                     <dt>Risk / Size</dt>
                                     <dd>
-                                      ₹{Math.round(row.risk_per_lot_inr).toLocaleString('en-IN')}/lot
+                                      {Math.round(row.risk_per_lot_inr).toLocaleString('en-IN')}/lot
                                       {row.oversized_lot
-                                        ? ' (> ₹5k cap)'
+                                        ? ' (> 5k cap)'
                                         : row.suggested_lots != null && row.suggested_lots > 0
                                           ? ` · ${row.suggested_lots} lot${row.suggested_lots === 1 ? '' : 's'}`
                                           : ''}

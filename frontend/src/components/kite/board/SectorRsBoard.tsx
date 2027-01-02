@@ -116,7 +116,7 @@ function compactTime(raw: string): string {
 
 function fmtPrice(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—';
-  return `₹${n.toFixed(2)}`;
+  return n.toFixed(2);
 }
 
 function fmtSignedPts(n: number): string {

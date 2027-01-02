@@ -143,8 +143,8 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     expect(buyPeBadge.className).toContain('nr-side-pill--pe');
     expect(buyPeBadge.className).not.toContain('nr-neg');
 
-    expect(screen.getByText('₹185.00 (+35.00)')).toBeTruthy();
-    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
+    expect(screen.getByText('185.00 (+35.00)')).toBeTruthy();
+    expect(screen.getByText('96.00 (−24.00)')).toBeTruthy();
 
     expect(screen.queryByText('Closed > OR high with EMA9>EMA21')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'NIFTY 25100 CE details' }));
@@ -370,8 +370,8 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     const modal = screen.getByRole('dialog', { name: 'Original signal from 30 Dec' });
     expect(within(modal).getByText('30 Dec 2026')).toBeTruthy();
     expect(within(modal).getByText('10:15 IST')).toBeTruthy();
-    expect(within(modal).getByText('₹32.40')).toBeTruthy();
-    expect(within(modal).getByText('₹36.00 (+3.60)')).toBeTruthy();
+    expect(within(modal).getByText('32.40')).toBeTruthy();
+    expect(within(modal).getByText('36.00 (+3.60)')).toBeTruthy();
     expect(within(modal).getByText('Closed < OR low (1884) with EMA9<EMA21')).toBeTruthy();
 
     // Jump straight to original signal row & open its drawer.
@@ -519,31 +519,31 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
       });
     });
     renderBoard();
-    expect(await screen.findByText('₹37.35 (+2.35)')).toBeTruthy();
-    expect(screen.queryByText('₹36.80 (+1.80)')).toBeNull();
+    expect(await screen.findByText('37.35 (+2.35)')).toBeTruthy();
+    expect(screen.queryByText('36.80 (+1.80)')).toBeNull();
     // Both open EOD_EXIT and closed STOP_HIT rows show LTP consistently on Line 1.
     expect(screen.getAllByText('LTP').length).toBe(2);
-    expect(screen.getByText('₹55.00 (−65.00)')).toBeTruthy();
+    expect(screen.getByText('55.00 (−65.00)')).toBeTruthy();
     // Footer shows compact analytics + live VIX badge.
     expect(screen.getByText(/PF 1\.85/)).toBeTruthy();
     expect(screen.getByText(/VIX 13\.4/)).toBeTruthy();
     // Closed STOP_HIT row puts the exit price right beside STOPPED on Line 2 and drops redundant Live / hit SL from Line 3.
-    expect(screen.getByText('STOPPED ₹96.00')).toBeTruthy();
-    expect(screen.queryByText('SL ₹96.00')).toBeNull();
-    expect(screen.queryByText('Live ₹55.00')).toBeNull();
+    expect(screen.getByText('STOPPED 96.00')).toBeTruthy();
+    expect(screen.queryByText('SL 96.00')).toBeNull();
+    expect(screen.queryByText('Live 55.00')).toBeNull();
     // Expanding the closed row still keeps realised Exit Price and Live LTP clearly separated.
     screen.getByRole('button', { name: 'NIFTY 25050 PE details' }).click();
     expect(await screen.findByText('Exit Price')).toBeTruthy();
-    expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
+    expect(screen.getByText('96.00 (−24.00)')).toBeTruthy();
     expect(screen.getByText('Live LTP')).toBeTruthy();
-    expect(screen.getByText('₹55.00')).toBeTruthy();
+    expect(screen.getByText('55.00')).toBeTruthy();
     // Expanding an intraday-only EOD_EXIT row displays Overnight Policy, Stop Mode, Risk/Size, and Entry Gates.
     screen.getByRole('button', { name: 'ADANIPORTS 1820 PE details' }).click();
     expect(await screen.findByText('Overnight Policy')).toBeTruthy();
     expect(screen.getByText('Intraday exit @ 15:15')).toBeTruthy();
     expect(screen.getByText(/DTE 2 < 4, EOD \+5\.1% < \+10%/)).toBeTruthy();
-    expect(screen.getByText('BE Lock ₹35.35')).toBeTruthy();
-    expect(screen.getByText(/₹3,500\/lot · 1 lot/)).toBeTruthy();
+    expect(screen.getByText('BE Lock 35.35')).toBeTruthy();
+    expect(screen.getByText(/3,500\/lot · 1 lot/)).toBeTruthy();
     expect(screen.getByText(/5 DTE · RVOL 1\.8× · Spread 0\.6% · VIX 13\.4/)).toBeTruthy();
   });
 });
