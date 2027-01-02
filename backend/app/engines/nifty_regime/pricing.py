@@ -480,3 +480,57 @@ def multi_leg_analytics(
             "curve": compact_curve,
         },
     }
+
+
+def price_oi_regime(price_change: float | None, oi_change: float | None) -> dict[str, str] | None:
+    """Classify (ΔPrice, ΔOI) into the 4 standard Price-OI regimes (Primer §02)."""
+    if (
+        price_change is None
+        or oi_change is None
+        or not isfinite(float(price_change))
+        or not isfinite(float(oi_change))
+        or float(price_change) == 0.0
+        or float(oi_change) == 0.0
+    ):
+        return None
+    dp = float(price_change)
+    doi = float(oi_change)
+    if dp > 0 and doi > 0:
+        return {"label": "Long build-up", "detail": "Fresh buying entering", "tone": "up"}
+    if dp < 0 and doi > 0:
+        return {"label": "Short build-up", "detail": "Fresh writing / supply", "tone": "down"}
+    if dp > 0 and doi < 0:
+        return {"label": "Short covering", "detail": "Trapped shorts exiting", "tone": "up"}
+    return {"label": "Long unwinding", "detail": "Old longs closing out", "tone": "down"}
+
+
+def cost_adjusted_breakeven(
+    *,
+    exchange: str = "NFO",
+    entry_price: float,
+    exit_price: float | None = None,
+    quantity: int,
+    delta: float = 0.50,
+) -> dict[str, float | str]:
+    """2026 cost-adjusted breakeven move reusing ``snapback_costs_v2.statutory_charges_v2``."""
+    from app.services.snapback_costs_v2 import COST_SCHEDULE_VERSION_V2, statutory_charges_v2
+
+    entry = _require_finite(entry_price, "entry_price", positive=True)
+    exit_px = _require_finite(exit_price if exit_price is not None else entry, "exit_price", positive=True)
+    qty = int(quantity)
+    if qty <= 0:
+        raise ValueError("quantity must be positive")
+    abs_delta = abs(_require_finite(delta, "delta", positive=True))
+    exch = str(exchange).upper()
+    buy_cost = statutory_charges_v2(exchange=exch, segment="OPTIONS", side="BUY", price=entry, quantity=qty)
+    sell_cost = statutory_charges_v2(exchange=exch, segment="OPTIONS", side="SELL", price=exit_px, quantity=qty)
+    total = float(buy_cost["total"]) + float(sell_cost["total"])
+    return {
+        "schedule_version": COST_SCHEDULE_VERSION_V2,
+        "exchange": exch,
+        "round_trip_cost_inr": _round(total, 2),
+        "breakeven_premium_pts": _round(total / qty, 2),
+        "breakeven_spot_pts": _round(total / (qty * abs_delta), 2),
+        "delta": _round(abs_delta, 4),
+    }
+

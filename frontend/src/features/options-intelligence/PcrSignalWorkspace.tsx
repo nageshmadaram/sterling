@@ -11,6 +11,7 @@ import {PcrSavedOpportunities} from './PcrSavedOpportunities';
 import {PcrDurableStream} from './PcrDurableStream';
 import {PcrScalpProgress} from './PcrScalpProgress';
 import {useKiteExchanges} from '../../hooks/useKiteExchanges';
+import {computeOptionCostBreakeven} from '../../components/kite/board/signalPrimer';
 import {PcrCompactSignalCard,PcrCardPlanning} from './PcrCompactSignalCard';
 import {PcrSignalIntelligence} from './PcrSignalIntelligence';
 import './pcrSignalWorkspace.css';
@@ -44,11 +45,12 @@ export function SignalCard({card:c,now,historical=false}:{card:Card;now:number;h
  const fresh=!historical&&isFresh(c,now);
  if(c.mode==='btst')return <BtstSignal card={c} current={fresh}/>;
  const mode=category(c.mode),short=mode==='Intraday'?'IN':mode==='Expiry'?'EX':mode==='Dual'?'DU':mode==='Scalp'?'SC':'BTST';
+ const costInfo=computeOptionCostBreakeven({exchange:c.exchange,entryPrice:c.entry_reference,quantity:c.quantity});
  return <PcrCompactSignalCard underlying={c.underlying} expiry={c.expiry} strike={c.strike} side={c.side} horizon={short}
   timestamp={c.signal_ms} premium={c.ltp} change={c.ltp-c.entry_reference} status={historical?'Historical':fresh?'Current research':'Expired research'} premiumLabel={c.side==='dual'?'Combined CE + PE':undefined}>
   <PcrCardPlanning stop={c.mode==='btst'?null:c.planning?.stop_reference} entry={c.entry_reference} target={c.planning?.target_reference} observed={c.ltp} pair={c.side==='dual'}/>
   <PcrSignalIntelligence card={c}/>
-  <p className="pcr-intel-foot">{c.symbol} · Expiry {c.expiry} · {c.mode==='btst'?'Overnight research; no guaranteed overnight stop. ':''}{c.side==='dual'?'Equal-unit pair; combined references, no atomic fill assumption. ':''}Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}. Conditional research, not actual fills or guaranteed stops.</p>
+  <p className="pcr-intel-foot">{c.symbol} · Expiry {c.expiry} · {c.mode==='btst'?'Overnight research; no guaranteed overnight stop. ':''}{c.side==='dual'?'Equal-unit pair; combined references, no atomic fill assumption. ':''}Max entry ₹{fmt(c.max_entry)} · Qty {c.quantity} · Full debit risk ₹{fmt(c.full_loss_reference)}.{costInfo?` Est. 2026 cost ₹${costInfo.roundTripCost.toFixed(2)} (BE ${costInfo.breakevenSpotPts.toFixed(2)} pts @Δ0.5).`:''} Conditional research, not actual fills or guaranteed stops.</p>
  </PcrCompactSignalCard>;
 }
 export function PcrSignalWorkspace({account}:{account:string}){
