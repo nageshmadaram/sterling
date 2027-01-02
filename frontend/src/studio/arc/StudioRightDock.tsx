@@ -191,12 +191,24 @@ export function PositionsMiniTab({ onNavigate }: { onNavigate: () => void }) {
     return [];
   }, [query.data]);
 
+  const totalPnl = useMemo(
+    () => rows.reduce((sum, pos) => sum + Number(pos.pnl ?? pos.m2m ?? 0), 0),
+    [rows],
+  );
+  const totalTone = totalPnl > 0 ? 'srd-pos' : totalPnl < 0 ? 'srd-neg' : '';
+
   return (
     <div className="srd-panel">
       <div className="srd-panel-head">
         <span>Positions ({rows.length})</span>
         <button type="button" className="srd-link-btn" onClick={onNavigate}>Open full →</button>
       </div>
+      {rows.length > 0 && (
+        <div className="srd-summary-bar">
+          <span>Net P&amp;L</span>
+          <strong className={totalTone}>{totalPnl > 0 ? '+' : ''}{fmtNum(totalPnl)}</strong>
+        </div>
+      )}
       {query.isLoading && <p className="srd-muted">Loading positions…</p>}
       {!query.isLoading && rows.length === 0 && (
         <p className="srd-muted">Flat — no open positions right now.</p>
@@ -243,12 +255,24 @@ export function HoldingsMiniTab({ onNavigate }: { onNavigate: () => void }) {
     return [];
   }, [query.data]);
 
+  const totalHoldingsPnl = useMemo(
+    () => rows.reduce((sum, h) => sum + Number(h.pnl ?? 0), 0),
+    [rows],
+  );
+  const holdingsTone = totalHoldingsPnl > 0 ? 'srd-pos' : totalHoldingsPnl < 0 ? 'srd-neg' : '';
+
   return (
     <div className="srd-panel">
       <div className="srd-panel-head">
         <span>Holdings ({rows.length})</span>
         <button type="button" className="srd-link-btn" onClick={onNavigate}>Open full →</button>
       </div>
+      {rows.length > 0 && (
+        <div className="srd-summary-bar">
+          <span>Total P&amp;L</span>
+          <strong className={holdingsTone}>{totalHoldingsPnl > 0 ? '+' : ''}{fmtNum(totalHoldingsPnl)}</strong>
+        </div>
+      )}
       {query.isLoading && <p className="srd-muted">Loading holdings…</p>}
       {!query.isLoading && rows.length === 0 && (
         <p className="srd-muted">No holdings returned for this account.</p>
@@ -736,6 +760,13 @@ export function StudioRightDock({
                 value={launcherQuery}
                 onChange={(e) => { setLauncherQuery(e.target.value); setLauncherIdx(0); }}
                 onKeyDown={(e) => {
+                  if (e.key === 'Escape' && launcherQuery) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setLauncherQuery('');
+                    setLauncherIdx(0);
+                    return;
+                  }
                   if (allLauncherActions.length === 0) return;
                   if (e.key === 'ArrowDown') {
                     e.preventDefault();
@@ -751,6 +782,19 @@ export function StudioRightDock({
                 }}
                 autoFocus
               />
+
+              {q && allLauncherActions.length === 0 && (
+                <div className="srd-launcher-empty">
+                  <p>No matches for &ldquo;{launcherQuery.trim()}&rdquo;</p>
+                  <button
+                    type="button"
+                    className="srd-btn"
+                    onClick={() => { setLauncherQuery(''); setLauncherIdx(0); }}
+                  >
+                    Clear search
+                  </button>
+                </div>
+              )}
 
               <div className="srd-launcher-group">
                 {filteredViews.map((tabId, idx) => (
@@ -881,12 +925,16 @@ export function StudioRightDock({
                   )}
                 </div>
 
-                {range && (
+                {range && (() => {
+                  const slDistPct = range.ltp > 0 ? ((range.sl - range.ltp) / range.ltp) * 100 : null;
+                  const tgtDistPct = range.ltp > 0 ? ((range.target - range.ltp) / range.ltp) * 100 : null;
+                  const fmtDist = (p: number | null) => p == null ? '' : ` (${p >= 0 ? '+' : ''}${p.toFixed(1)}%)`;
+                  return (
                   <div className="srd-range-card" aria-label="Stop loss, entry, live price, and target range">
                     <div className="srd-range-labels">
-                      <span className="srd-neg">SL {range.sl.toFixed(2)}</span>
+                      <span className="srd-neg">SL {range.sl.toFixed(2)}{fmtDist(slDistPct)}</span>
                       <span>Entry {range.entry.toFixed(2)}</span>
-                      <span className="srd-pos">TGT {range.target.toFixed(2)}</span>
+                      <span className="srd-pos">TGT {range.target.toFixed(2)}{fmtDist(tgtDistPct)}</span>
                     </div>
                     <div className="srd-range-track">
                       <div
@@ -911,7 +959,8 @@ export function StudioRightDock({
                       />
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {inspected.metrics.length > 0 && (
                   <dl className="srd-metrics">
