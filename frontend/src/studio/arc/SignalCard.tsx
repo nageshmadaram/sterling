@@ -1,15 +1,15 @@
 import { useId, type ReactNode } from 'react';
 import { ENGINE_LABEL, STATUS_LABEL, stamp, type BoardSignal } from '../../components/kite/board/boardTypes';
+import { PRICE_ROLE_META, hasDistinctLiveLtp, type PriceRole } from '../../components/kite/board/signalPriceDisplay';
 import { fmtPx } from '../../lib/format';
 import s from './signalCard.module.css';
-import { Glyph } from '../../art/glyphs/Glyph';
 
-function fmtSignedDelta(ltp: number | null, entry: number | null): { text: string; tone: 'pos' | 'neg' | 'flat' } | null {
-  if (typeof ltp !== 'number' || typeof entry !== 'number' || !Number.isFinite(ltp) || !Number.isFinite(entry)) {
+function fmtSignedDelta(price: number | null, entry: number | null): { text: string; tone: 'pos' | 'neg' | 'flat' } | null {
+  if (typeof price !== 'number' || typeof entry !== 'number' || !Number.isFinite(price) || !Number.isFinite(entry)) {
     return null;
   }
-  if (ltp === 0 && entry === 0) return null;
-  const diff = ltp - entry;
+  if (price === 0 && entry === 0) return null;
+  const diff = price - entry;
   if (!Number.isFinite(diff)) return null;
   if (diff > 0) return { text: `+${diff.toFixed(2)}`, tone: 'pos' };
   if (diff < 0) return { text: `−${Math.abs(diff).toFixed(2)}`, tone: 'neg' };
@@ -64,7 +64,8 @@ function compactSignalTime(row: BoardSignal, nowMs: number): string {
 
 /**
  * Unified 10/10 compact signal feed row shared by SuperTrend, EMA Trend,
- * Gamma Move, and Snapback — matching Nifty Regime's exact 3-line visual grammar.
+ * Gamma Move, and Snapback — matching Nifty Regime's exact 3-line visual grammar
+ * and unambiguous EXIT / EOD / LTP price labeling.
  */
 export function SignalCard({
   row,
@@ -90,8 +91,46 @@ export function SignalCard({
       <dd aria-label={value === null ? `${label}: Unavailable` : undefined}>{fmtPx(value)}</dd>
     </div>
   );
-  const delta = row.levels.ltp !== null && row.levels.ltp > 0 ? fmtSignedDelta(row.levels.ltp, row.levels.entry) : null;
+  const hasRealisedExit = row.levels.exit !== null && Number.isFinite(row.levels.exit);
+  const headlinePrice = hasRealisedExit ? row.levels.exit : row.levels.ltp;
+  const priceRole: PriceRole = hasRealisedExit
+    ? 'EXIT'
+    : row.historical && row.status === 'ended'
+      ? 'EOD'
+      : 'LTP';
+  const roleMeta = PRICE_ROLE_META[priceRole];
+  const delta =
+    headlinePrice !== null && (hasRealisedExit || headlinePrice > 0)
+      ? fmtSignedDelta(headlinePrice, row.levels.entry)
+      : null;
   const priceTone = delta ? s[delta.tone] : '';
+  const roleClass =
+    priceRole === 'EXIT'
+      ? delta?.tone === 'pos'
+        ? `${s.priceRole} ${s.roleExitWin}`
+        : `${s.priceRole} ${s.roleExitLoss}`
+      : priceRole === 'EOD'
+        ? `${s.priceRole} ${s.roleMuted}`
+        : `${s.priceRole} ${s.roleLive}`;
+  const showLiveComparison =
+    hasRealisedExit &&
+    typeof row.levels.ltp === 'number' &&
+    row.levels.ltp > 0 &&
+    hasDistinctLiveLtp(row.levels.exit, row.levels.ltp);
+  const showTrail =
+    row.levels.trail !== null &&
+    Number.isFinite(row.levels.trail) &&
+    (row.levels.stop === null || Math.abs(row.levels.trail - row.levels.stop) >= 0.01);
+  const stopHit =
+    hasRealisedExit &&
+    row.levels.stop !== null &&
+    row.direction === 'long' &&
+    row.levels.exit! <= row.levels.stop + 0.01;
+  const targetHit =
+    hasRealisedExit &&
+    row.levels.target !== null &&
+    row.direction === 'long' &&
+    row.levels.exit! >= row.levels.target - 0.01;
   const badgeText = row.instrument.optionType
     ? `BUY ${row.instrument.optionType}`
     : row.direction === 'long'
@@ -108,16 +147,21 @@ export function SignalCard({
       className={`${s.card} ${row.status === 'ended' ? s.ended : ''} ${expanded ? s.open : ''}`}
       aria-label={`${row.underlying} ${STATUS_LABEL[row.status]}`}
     >
-      {/* Line 1: Contract / underlying (left) | ₹LTP (±delta) tinted together (right) — matches Nifty Regime */}
+      {/* Line 1: Contract / underlying (left) | [EXIT/EOD/LTP] ₹Price (±delta) (right) — matches Nifty Regime */}
       <div className={s.lineTop}>
         <h3 className={s.title}>{compactTitle(row)}</h3>
-        <div className={`${s.priceWrap} ${priceTone}`}>
-          <strong className={s.price}>
-            {row.levels.ltp !== null ? `₹${fmtPx(row.levels.ltp)}` : fmtPx(row.levels.ltp)}
-          </strong>
-          {delta && (
-            <span className={s.delta}>({delta.text})</span>
-          )}
+        <div className={s.priceGroup}>
+          <span className={roleClass} title={roleMeta.hint}>
+            {roleMeta.label}
+          </span>
+          <div className={`${s.priceWrap} ${priceTone}`}>
+            <strong className={s.price}>
+              {headlinePrice !== null ? `₹${fmtPx(headlinePrice)}` : fmtPx(headlinePrice)}
+            </strong>
+            {delta && (
+              <span className={s.delta}>({delta.text})</span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -155,14 +199,28 @@ export function SignalCard({
         </div>
       </div>
 
-      {/* Line 3: Single crisp line matching Nifty Regime (SL · TGT · expiry · exit rule) */}
+      {/* Line 3: Single crisp line matching Nifty Regime (SL · TSL · TGT · Live · expiry · exit rule) */}
       <div className={s.lineSub}>
         <div className={s.levelsInline}>
-          <span>SL {row.levels.stop !== null ? `₹${fmtPx(row.levels.stop)}` : '—'}</span>
+          <span className={stopHit ? s.levelHitSl : undefined}>
+            SL {row.levels.stop !== null ? `₹${fmtPx(row.levels.stop)}` : '—'}
+          </span>
+          {showTrail && (
+            <>
+              <span className={s.dot}>·</span>
+              <span>TSL ₹{fmtPx(row.levels.trail)}</span>
+            </>
+          )}
           <span className={s.dot}>·</span>
-          <span>
+          <span className={targetHit ? s.levelHitTgt : undefined}>
             TGT {row.levels.target === null ? '—' : `₹${fmtPx(row.levels.target)}`}
           </span>
+          {showLiveComparison && (
+            <>
+              <span className={s.dot}>·</span>
+              <span className={s.liveInline}>Live ₹{fmtPx(row.levels.ltp)}</span>
+            </>
+          )}
           {expLabel && (
             <>
               <span className={s.dot}>·</span>
@@ -201,6 +259,9 @@ export function SignalCard({
           {level('Stop', row.levels.stop)}
           {level('Trailing stop', row.levels.trail)}
           {level('Target', row.levels.target)}
+          {showLiveComparison && (
+            <div><dt>Live LTP</dt><dd>₹{fmtPx(row.levels.ltp)}</dd></div>
+          )}
           <div><dt>Quantity</dt><dd>{row.sizing.quantity ?? '—'}</dd></div>
           <div><dt>Source timestamp</dt><dd>{stamp(row.sourceTimestampMs ?? row.atMs, nowMs)}</dd></div>
         </dl>

@@ -47,6 +47,49 @@
   white-space: nowrap;
 }
 
+.priceGroup {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.priceRole {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.roleLive {
+  padding: 0;
+  color: var(--su-muted, #64748b);
+  background: transparent;
+}
+
+.roleMuted {
+  color: var(--su-muted, #64748b);
+  background: rgba(100, 116, 139, 0.12);
+}
+
+.roleExitWin {
+  color: var(--k-green, #15803d);
+  background: rgba(21, 128, 61, 0.1);
+}
+
+.roleExitLoss {
+  color: var(--k-red, #b91c1c);
+  background: rgba(185, 28, 28, 0.1);
+}
+
 .priceWrap {
   flex: 0 0 auto;
   display: inline-flex;
@@ -231,6 +274,22 @@
 .exitRule {
   color: var(--su-muted, #94a3b8);
   font-weight: 400;
+}
+
+.levelHitSl {
+  color: var(--k-red, #b91c1c);
+  font-weight: 600;
+}
+
+.levelHitTgt {
+  color: var(--k-green, #15803d);
+  font-weight: 600;
+}
+
+.liveInline {
+  color: var(--su-ink, #111827);
+  opacity: 0.78;
+  font-weight: 600;
 }
 
 .inlineTools {

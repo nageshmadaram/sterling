@@ -228,9 +228,27 @@ function HistoryDay(props: DayProps) {
                               <strong style={{ fontSize: 13, letterSpacing: '-0.015em' }}>
                                 {r.underlying} {r.strike} {sideText}
                               </strong>
-                              <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                ₹{pcrPrice(r.entry_reference)}
-                              </strong>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                                <span
+                                  style={{
+                                    fontSize: 8.5,
+                                    fontWeight: 700,
+                                    letterSpacing: '0.045em',
+                                    textTransform: 'uppercase',
+                                    padding: '2px 4px',
+                                    borderRadius: 3,
+                                    lineHeight: 1,
+                                    color: 'var(--k-dim, #64748b)',
+                                    background: 'rgba(100,116,139,0.12)',
+                                  }}
+                                  title="Saved signal entry reference price"
+                                >
+                                  ENTRY
+                                </span>
+                                <strong style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                  ₹{pcrPrice(r.entry_reference)}
+                                </strong>
+                              </span>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 10.5, color: 'var(--k-dim, #64748b)' }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
@@ -255,7 +273,7 @@ function HistoryDay(props: DayProps) {
                                 <span>{r.exchange}</span>
                               </span>
                               <span style={{ fontSize: 9.5, fontWeight: 700, opacity: 0.72, textTransform: 'uppercase' }}>
-                                Entry
+                                SAVED
                               </span>
                             </div>
                           </summary>
