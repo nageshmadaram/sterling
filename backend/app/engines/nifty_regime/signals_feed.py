@@ -37,6 +37,14 @@ EOD_EXIT_HHMM = "15:15"
 MAX_SIGNALS_PER_DAY = 2
 MIN_COOLDOWN_BARS = 3  # 45 minutes on 15m candles
 
+# Default is strictly intraday (15:15 IST exit). Overnight carry-forward is an
+# exception allowed only for strong late-day trend closes with enough DTE,
+# sized at half size or converted to a debit spread (manual event check required).
+MIN_CARRY_DTE = 4
+MIN_CARRY_RETURN_PCT = 10.0
+MIN_CARRY_CLOSE_STRENGTH = 0.75
+CARRY_SIZE_FACTOR = 0.5
+
 
 def _r2(v: float) -> float:
     return round(float(v), 2)
@@ -211,6 +219,91 @@ def _eval_carry_day_bars(
     }
 
 
+def evaluate_overnight_carry_exception(
+    origin_signal: Mapping[str, Any],
+    day0_bars: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Check whether an unhit ``EOD_EXIT`` long option qualifies for overnight C/F.
+
+    Intraday 15:15 exit is the default. Overnight carry-forward is an exception
+    requiring ALL of:
+      1. ``DTE >= MIN_CARRY_DTE`` (4 calendar days — avoids expiry theta/gamma crush).
+      2. ``EOD return >= +MIN_CARRY_RETURN_PCT`` (+10% — never carry losers/chop).
+      3. Strong late-day close in the top 25% of the post-entry option range.
+      4. Spot closed on the trade's side of entry (CE: above entry, PE: below).
+
+    Live economic/earnings event feeds are not wired yet, so ``carry_event_note``
+    always reminds the trader to verify there is no major overnight event.
+    """
+    session_date = str(origin_signal.get("session_date") or "")[:10]
+    expiry = str(origin_signal.get("expiry") or "")[:10]
+    entry_px = float(origin_signal.get("entry_price") or 0.0)
+    eod_px = float(origin_signal.get("current_price") or 0.0)
+    entry_hhmm = str(origin_signal.get("signal_time") or "")[:5]
+    side = str(origin_signal.get("side") or "").upper()
+    spot_entry = float(origin_signal.get("spot_at_entry") or 0.0)
+    spot_eod = float(origin_signal.get("spot_current") or 0.0)
+
+    reasons: list[str] = []
+
+    dte: int | None = None
+    try:
+        if session_date and expiry:
+            dte = (datetime.strptime(expiry, "%Y-%m-%d").date() - datetime.strptime(session_date, "%Y-%m-%d").date()).days
+    except ValueError:
+        dte = None
+    if dte is None or dte < MIN_CARRY_DTE:
+        reasons.append(f"DTE {dte if dte is not None else '?'} < {MIN_CARRY_DTE}")
+
+    eod_pct = _r2(((eod_px - entry_px) / entry_px) * 100.0) if entry_px > 0 else 0.0
+    if eod_pct < MIN_CARRY_RETURN_PCT:
+        reasons.append(f"EOD {eod_pct:+.1f}% < +{int(MIN_CARRY_RETURN_PCT)}%")
+
+    close_strength: float | None = None
+    if day0_bars:
+        window = [b for b in day0_bars if (not entry_hhmm or str(b["hhmm"]) >= entry_hhmm) and str(b["hhmm"]) <= EOD_EXIT_HHMM]
+        if not window:
+            window = list(day0_bars)
+        hi = max(float(b["high"]) for b in window)
+        lo = min(float(b["low"]) for b in window)
+        last_close = float(window[-1]["close"])
+        if hi > lo:
+            close_strength = round((last_close - lo) / (hi - lo), 2)
+    if close_strength is None:
+        reasons.append("Close strength unavailable")
+    elif close_strength < MIN_CARRY_CLOSE_STRENGTH:
+        reasons.append(f"Close {int(round(close_strength * 100))}% < {int(MIN_CARRY_CLOSE_STRENGTH * 100)}%")
+
+    if spot_entry > 0 and spot_eod > 0:
+        if side == "CE" and spot_eod <= spot_entry:
+            reasons.append("Spot below entry")
+        elif side == "PE" and spot_eod >= spot_entry:
+            reasons.append("Spot above entry")
+
+    eligible = len(reasons) == 0
+    event_note = "Verify no overnight event/earnings"
+    if eligible:
+        summary = (
+            f"Exception C/F · {eod_pct:+.1f}% EOD · {dte} DTE · "
+            f"top {max(1, int(round((1.0 - close_strength) * 100)))}% close · "
+            f"½ size or debit spread ({event_note})"
+        )
+    else:
+        summary = f"Intraday exit @ {EOD_EXIT_HHMM} — {', '.join(reasons)}"
+
+    return {
+        "carry_eligible": eligible,
+        "carry_size_factor": CARRY_SIZE_FACTOR if eligible else 0.0,
+        "carry_structure": "half_size_or_debit_spread" if eligible else "intraday_eod_exit",
+        "carry_dte": dte,
+        "carry_eod_pct": eod_pct,
+        "carry_close_strength": close_strength,
+        "carry_event_checked": False,
+        "carry_event_note": event_note,
+        "carry_reason": summary,
+    }
+
+
 def expand_carry_forward_signals(
     origin_signal: dict[str, Any],
     opt_bars_by_day: Mapping[str, Sequence[dict[str, Any]]],
@@ -218,18 +311,26 @@ def expand_carry_forward_signals(
     today_iso: str = "",
     market_open: bool = False,
     spot_by_day: Mapping[str, float] | None = None,
+    exception_only: bool = True,
 ) -> list[dict[str, Any]]:
-    """Carry forward any unresolved ``EOD_EXIT`` signal onto subsequent trading days.
+    """Carry forward only exception-qualifying ``EOD_EXIT`` signals onto subsequent days.
 
-    Preserves the original Day 0 signal untouched (adding ``carried_to_date`` /
-    ``carried_to_id``) and appends one continuation row per following session
-    until ``STOP_HIT``, ``TARGET_HIT``, or the latest available candle.
+    Default policy is strictly intraday (``15:15 IST`` exit). When
+    ``exception_only=True`` (production default), an unresolved ``EOD_EXIT`` row
+    is carried forward ONLY if :func:`evaluate_overnight_carry_exception` passes
+    (>=4 DTE, >=+10% EOD, top-25% strong close, spot aligned), tagged with
+    half-size / debit-spread guidance and a manual event-risk reminder.
     """
     chain: list[dict[str, Any]] = [origin_signal]
     if origin_signal.get("status") != "EOD_EXIT":
         return chain
 
     origin_date = str(origin_signal["session_date"])
+    carry_meta = evaluate_overnight_carry_exception(origin_signal, opt_bars_by_day.get(origin_date))
+    origin_signal.update(carry_meta)
+    if exception_only and not carry_meta["carry_eligible"]:
+        return chain
+
     entry_px = float(origin_signal["entry_price"])
     sl_px = float(origin_signal["stop_loss"])
     tgt_px = float(origin_signal["target"])
@@ -611,11 +712,16 @@ def build_signals_feed(
         "sessions": sessions,
         "signals": filtered,
         "rules_summary": {
-            "style": "Long-option defined-risk (BUY CE / BUY PE) — 2:1 Reward:Risk",
+            "style": "Intraday-first long-option defined-risk (BUY CE / BUY PE) — 2:1 R:R",
             "stop_loss_pct": int(SL_PCT * 100),
             "target_pct": int(TGT_PCT * 100),
             "entry_window": f"{ENTRY_START_HHMM}–{ENTRY_END_HHMM} IST",
-            "eod_exit": f"{EOD_EXIT_HHMM} IST",
+            "eod_exit": f"{EOD_EXIT_HHMM} IST (intraday default)",
+            "overnight_policy": (
+                f"Exception C/F only: ≥{MIN_CARRY_DTE} DTE, ≥+{int(MIN_CARRY_RETURN_PCT)}% EOD, "
+                f"top {int(round((1.0 - MIN_CARRY_CLOSE_STRENGTH) * 100))}% close & spot aligned "
+                f"(½ size or debit spread; verify no overnight event)"
+            ),
             "pdf_filters": "Opening Range breakout + EMA9/EMA21 + range expansion + 20% SL / 40% Target across NSE indices & F&O stocks",
         },
         "read_only": True,

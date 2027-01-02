@@ -374,6 +374,7 @@ def test_expand_carry_forward_gap_expiry_and_deduped_stats():
         dict(origin),
         bars_by_day,
         spot_by_day={"2026-12-31": 1865.0, "2027-01-01": 1852.0},
+        exception_only=False,
     )
     assert len(chain) == 3
     d0, d1, d2 = chain
@@ -411,11 +412,93 @@ def test_expand_carry_forward_gap_expiry_and_deduped_stats():
     gap_chain = expand_carry_forward_signals(
         dict(origin),
         {"2026-12-31": [{"date": "2026-12-31", "hhmm": "09:15", "open": 22.0, "high": 28.0, "low": 21.0, "close": 24.0}]},
+        exception_only=False,
     )
     assert len(gap_chain) == 2
     assert gap_chain[1]["status"] == "STOP_HIT"
     assert gap_chain[1]["exit_price"] == 22.0
     assert gap_chain[1]["points_diff"] == pytest.approx(-10.4, abs=0.01)
+
+
+def test_overnight_carry_exception_gates():
+    from app.engines.nifty_regime import evaluate_overnight_carry_exception, expand_carry_forward_signals
+
+    base = {
+        "id": "kite-MNM-2027-01-01-1015-MM27JAN3000CE",
+        "session_date": "2027-01-01",
+        "signal_time": "10:15 IST",
+        "symbol": "MM27JAN3000CE",
+        "display_contract": "M&M 3000 CE",
+        "underlying": "M&M",
+        "asset_class": "stock",
+        "strike": 3000.0,
+        "side": "CE",
+        "action": "BUY",
+        "expiry": "2027-01-08",  # 7 DTE
+        "lot_size": 200,
+        "entry_price": 100.0,
+        "current_price": 115.0,  # +15%
+        "points_diff": 15.0,
+        "points_pct": 15.0,
+        "pnl_per_lot_inr": 3000.0,
+        "stop_loss": 80.0,
+        "target": 140.0,
+        "exit_price": 115.0,
+        "exit_time": "15:15 IST",
+        "status": "EOD_EXIT",
+        "spot_at_entry": 3000.0,
+        "spot_current": 3030.0,  # spot aligned
+        "reason": "Closed > OR high",
+        "historical": True,
+        "order_eligible": False,
+    }
+    strong_day0 = [
+        {"date": "2027-01-01", "hhmm": "10:15", "open": 98.0, "high": 102.0, "low": 96.0, "close": 100.0},
+        {"date": "2027-01-01", "hhmm": "15:15", "open": 112.0, "high": 116.0, "low": 110.0, "close": 115.0},
+    ]
+    next_day = {
+        "2027-01-01": strong_day0,
+        "2027-01-02": [{"date": "2027-01-02", "hhmm": "09:15", "open": 118.0, "high": 124.0, "low": 116.0, "close": 122.0}],
+    }
+
+    # Qualifies for exception overnight carry-forward (half size / debit spread).
+    ok = evaluate_overnight_carry_exception(base, strong_day0)
+    assert ok["carry_eligible"] is True
+    assert ok["carry_size_factor"] == 0.5
+    assert ok["carry_structure"] == "half_size_or_debit_spread"
+    assert ok["carry_event_checked"] is False
+    carried = expand_carry_forward_signals(dict(base), next_day)
+    assert len(carried) == 2
+    assert carried[0]["carried_to_date"] == "2027-01-02"
+    assert carried[1]["carry_size_factor"] == 0.5
+
+    # Low DTE -> stays strictly intraday.
+    low_dte = expand_carry_forward_signals({**base, "expiry": "2027-01-03"}, next_day)
+    assert len(low_dte) == 1
+    assert low_dte[0]["carry_eligible"] is False
+    assert "DTE 2 < 4" in low_dte[0]["carry_reason"]
+
+    # Weak/flat EOD return -> stays strictly intraday.
+    weak_ret = expand_carry_forward_signals({**base, "current_price": 104.0}, next_day)
+    assert len(weak_ret) == 1
+    assert weak_ret[0]["carry_eligible"] is False
+    assert "EOD +4.0% < +10%" in weak_ret[0]["carry_reason"]
+
+    # Weak close off session high -> stays strictly intraday.
+    weak_close_bars = [
+        {"date": "2027-01-01", "hhmm": "10:15", "open": 98.0, "high": 135.0, "low": 96.0, "close": 130.0},
+        {"date": "2027-01-01", "hhmm": "15:15", "open": 120.0, "high": 121.0, "low": 110.0, "close": 115.0},
+    ]
+    weak_close = expand_carry_forward_signals(dict(base), {**next_day, "2027-01-01": weak_close_bars})
+    assert len(weak_close) == 1
+    assert weak_close[0]["carry_eligible"] is False
+    assert "Close" in weak_close[0]["carry_reason"]
+
+    # Wrong spot side -> stays strictly intraday.
+    bad_spot = expand_carry_forward_signals({**base, "spot_current": 2990.0}, next_day)
+    assert len(bad_spot) == 1
+    assert bad_spot[0]["carry_eligible"] is False
+    assert "Spot below entry" in bad_spot[0]["carry_reason"]
 
 
 def test_signal_store_persistence_isolation_and_cold_load(tmp_path, monkeypatch):

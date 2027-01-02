@@ -187,6 +187,8 @@ def load_open_origins(scope: str, today_iso: str) -> list[dict[str, Any]]:
             continue
         if origin.get("status") != "EOD_EXIT":
             continue
+        if origin.get("carry_eligible") is False:
+            continue
         expiry = str(origin.get("expiry") or "")[:10]
         if expiry and today_iso and expiry < today_iso[:10]:
             continue

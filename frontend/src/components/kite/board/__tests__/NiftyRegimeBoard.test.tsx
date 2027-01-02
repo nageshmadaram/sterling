@@ -479,6 +479,8 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
             current_price: 36.8,
             points_diff: 1.8,
             status: 'EOD_EXIT',
+            carry_eligible: false,
+            carry_reason: 'Intraday exit @ 15:15 — DTE 2 < 4, EOD +5.1% < +10%',
           }),
           makeRow({
             id: 'nifty-stop',
@@ -512,5 +514,10 @@ describe('NiftyRegimeBoard (universal indices & F&O stocks feed)', () => {
     expect(screen.getByText('₹96.00 (−24.00)')).toBeTruthy();
     expect(screen.getByText('Live LTP')).toBeTruthy();
     expect(screen.getByText('₹55.00')).toBeTruthy();
+    // Expanding an intraday-only EOD_EXIT row displays the Overnight Policy & gate reason.
+    screen.getByRole('button', { name: 'ADANIPORTS 1820 PE details' }).click();
+    expect(await screen.findByText('Overnight Policy')).toBeTruthy();
+    expect(screen.getByText('Intraday exit @ 15:15')).toBeTruthy();
+    expect(screen.getByText(/DTE 2 < 4, EOD \+5\.1% < \+10%/)).toBeTruthy();
   });
 });
