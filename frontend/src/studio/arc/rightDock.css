@@ -2004,3 +2004,115 @@ body.arc-is-resizing .srd-inner-sidebar {
     color: var(--arc-dock-muted);
   }
 }
+
+/* ─── Unified Top Header (ARC / Space / Echo), Footer Lock+Reset, Embedded Right Dock Chart ─── */
+
+@media (min-width: 1024px) {
+  /* EXACT same top bar across ARC (kite), Space (tv), and Echo (radio) — zero jump on switch */
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header {
+    flex: 0 0 60px !important;
+    height: 60px !important;
+    padding: 0 20px !important;
+    gap: 20px !important;
+    background: var(--su-paper, #ffffff) !important;
+    border-bottom: 1px solid var(--su-edge, rgba(20, 30, 22, 0.08)) !important;
+    box-sizing: border-box !important;
+  }
+
+  .stellar-app[data-edition="studio"][data-tone="dark"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header {
+    background: var(--su-paper, #1d2420) !important;
+    border-bottom-color: var(--su-edge, rgba(235, 242, 236, 0.1)) !important;
+  }
+
+  .stellar-app[data-edition="studio"]:is([data-workspace="kite"], [data-workspace="tv"], [data-workspace="radio"]) > header .brand {
+    flex: 0 0 auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+  }
+
+  /* Left Navigation Footer: Settings + [Lock] [Reset] */
+  .arc-left-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .arc-left-footer-row > button {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .arc-left-footer-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+  }
+
+  html:root body .stellar-app[data-edition="studio"] button.arc-footer-icon-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: var(--arc-dock-muted) !important;
+    cursor: pointer;
+    box-shadow: none !important;
+  }
+
+  html:root body .stellar-app[data-edition="studio"] button.arc-footer-icon-btn:hover,
+  html:root body .stellar-app[data-edition="studio"] button.arc-footer-icon-btn.is-active {
+    background: var(--arc-dock-hover) !important;
+    color: var(--arc-dock-ink) !important;
+  }
+
+  html:root body .stellar-app[data-edition="studio"] button.arc-footer-icon-btn.is-active {
+    color: var(--arc-dock-accent) !important;
+  }
+
+  /* Locked splitter state */
+  .arc-dock-splitter.is-locked {
+    cursor: not-allowed !important;
+  }
+
+  .arc-dock-splitter.is-locked:hover::before,
+  .arc-dock-splitter.is-locked:hover::after {
+    background: var(--arc-dock-border) !important;
+    opacity: 0.45 !important;
+  }
+}
+
+/* Embedded live chart inside Right Dock Inspector (below Setup Note) */
+.srd-chart-embed {
+  margin-top: 8px;
+  border-top: 1px solid var(--arc-dock-border);
+  padding-top: 10px;
+  min-height: 360px;
+  max-height: 560px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--arc-dock-mid-bg);
+}
+
+.srd-chart-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  font-size: 12px;
+  color: var(--arc-dock-muted);
+}
