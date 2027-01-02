@@ -443,11 +443,21 @@ export function StudioRightDock({
       }
     };
     const onClear = () => setInspected(null);
+    const onResetLayout = () => {
+      setInnerWidth(DEFAULT_INNER_SIDEBAR_WIDTH);
+      setInnerOpen(true);
+      try {
+        localStorage.setItem('sterling.arc.rightInnerSidebarWidth', String(DEFAULT_INNER_SIDEBAR_WIDTH));
+        localStorage.setItem('sterling.arc.rightInnerSidebarOpen', '1');
+      } catch {}
+    };
     window.addEventListener(INSPECT_SIGNAL_EVENT, onInspect as EventListener);
     window.addEventListener(CLEAR_INSPECT_EVENT, onClear);
+    window.addEventListener('sterling-reset-dock-layout', onResetLayout);
     return () => {
       window.removeEventListener(INSPECT_SIGNAL_EVENT, onInspect as EventListener);
       window.removeEventListener(CLEAR_INSPECT_EVENT, onClear);
+      window.removeEventListener('sterling-reset-dock-layout', onResetLayout);
     };
   }, [onAddTab, onSelectTab, prefs.autoInspect]);
 
