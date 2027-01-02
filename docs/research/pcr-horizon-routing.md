@@ -95,3 +95,18 @@ fresh quotes for the full reference basket, Financial Services sector breadth (I
 VWAP, scenarios, spread and entry economics. Public membership is indicative.
 The compact saved and current cards carry the warning. Replay remains strict.
 Remove the opt-in to restore mandatory reviewed clearance for all new scans.
+
+### Scheduled observations
+
+Scheduled NIFTY and SENSEX Expiry, Dual and BTST use up to five nearest strike pairs
+from the selected listed expiry. The first spot determines the set before requesting
+option prices. All three readings require that set, including both sides. The OI and
+concentration comparisons therefore describe this local basket. Other readers keep their
+existing universes. Expiry and Dual require a same-day listing and enough time for
+three reads in the 12:30–15:15 IST entry window.
+
+Scheduled Scalp uses existing full-mode subscriptions. Within the bounded transient
+capture it selects the first option callback after each distinct cash exchange second,
+ending at the third sample. All intervening frames remain subject to sequence and source
+validation. No later retry within a capture, new subscription, tick storage or order.
+The application log records eligibility, failed check names and completion by mode.

@@ -475,3 +475,36 @@ async def test_research_spot_requires_exact_source_timestamp_and_token(monkeypat
     for patch in ({"timestamp":None},{"instrument_token":124},{"last_price":float("nan")}):
         get_quote.return_value={"NSE:NIFTY 50":{**quote,**patch}}
         assert await client.get_research_spot_quote(inst) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,venue", [("SENSEX","BFO"),("NIFTY","NFO")])
+async def test_scheduled_index_window_precedes_quote_limit_and_freezes_strikes(name,venue,monkeypatch):
+    today=datetime.now(IST).date()
+    expiry=(today+timedelta(days=10)).isoformat()
+    later=(today+timedelta(days=17)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    instrument=_index(underlying=name,spot_symbol="BSE:SENSEX" if venue=="BFO" else "NSE:NIFTY 50")
+    master=[]
+    for d,ks in [(later,range(19800,20001)),(expiry,range(19700,20301,100))]:
+        for k in ks:
+            for side in ("CE","PE"):
+                row=_row(underlying=name,option_exchange=venue,side=side,expiry=d,strike=k)
+                row["tradingsymbol"]=name+d.replace("-","")+str(k)+side
+                master.append(row)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=master))
+    monkeypatch.setattr(client,"_load_nfo_instruments",AsyncMock(return_value=master))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(side_effect=[20000.,20100.,20100.]))
+    calls=[]
+    async def quote(keys):
+        calls.append(keys)
+        q=_quotes(venue,name)
+        return {key:q[venue+":"+name+"FIXTURE"+key[-2:]] for key in (keys[:-1] if len(calls)==3 else keys)}
+    monkeypatch.setattr(client,"get_quote",quote)
+    first=await client.get_research_option_chain(instrument,window=(expiry,()))
+    assert len(first)==10 and {x.expiry_date for x in first}=={expiry}
+    strikes=tuple(sorted({x.strike for x in first}))
+    assert strikes==(19800,19900,20000,20100,20200)
+    second=await client.get_research_option_chain(instrument,window=(expiry,strikes))
+    assert len(second)==10 and calls[0]==calls[1]
+    assert await client.get_research_option_chain(instrument,window=(expiry,strikes))==[]

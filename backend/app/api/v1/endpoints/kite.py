@@ -1423,7 +1423,7 @@ async def research_option_chain(underlying: str = Query(...), user: UserContext 
     return {**result, "account_id": account_id} if account_id is not None else result
 
 
-async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool, account_id: str | None = None):
+async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool, account_id: str | None = None, window=None):
     """Live option chain for an index/stock, grouped by expiry with CE+PE per
     strike and the full Greek vector. Reuses the client's proven get_option_chain
     (strikes within ±20% of spot, nearest 3 expiries) + BSM greek enrichment."""
@@ -1441,7 +1441,7 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
         reader = getattr(c, "get_research_option_chain", None)
         if not callable(reader):
             return float(spot or 0.0), [], False, None
-        raw = await reader(inst)
+        raw = await reader(inst,window=window) if window is not None else await reader(inst)
         spot_reader = getattr(c, "get_research_spot_quote", None)
         reference = await spot_reader(inst) if callable(spot_reader) else None
         if reference is not None:

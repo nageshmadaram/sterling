@@ -169,6 +169,8 @@ class Rotation:
         for _,mode,_ in choices:
             prior=previous.get(mode)
             self.states[mode]=prior if prior in ("candidate","wait","incomplete") else "queued"
+        if self.states!=previous:
+            log.info("Extended PCR eligibility %s",self.states)
         if choices:
             return min(choices,key=lambda c:self.last.get(c[0],-1))
 
@@ -190,6 +192,7 @@ class Rotation:
                     raise store.ResearchError("Incomplete research publication")
                 candidate = job["rows"][0]["state"]=="candidate"
             self.states[mode] = "candidate" if candidate else "wait"
+            log.info("Extended PCR %s completed outcome=%s",mode,self.states[mode])
             self.revision += 1
         except asyncio.CancelledError:
             self.states[mode] = "stopped"

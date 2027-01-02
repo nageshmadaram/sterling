@@ -83,15 +83,22 @@ def resolve_contract(cash,deriv,account,underlying,expiry,symbol):
 
 
 def decision_window(rows,cash_token,option_token):
-    """Start once at the first cash tick. Never retry or skip an option after it."""
+    """Freeze the first option callback per distinct cash second, before reading prices.
+
+    Keep intervening frames for sequence and depth validation. Never restart
+    the window after a failed check or search later prices for a match.
+    """
     start=None
+    cash_time=last_used=None
     count=0
     for i,row in enumerate(rows):
-        token=row["tick"]["instrument_token"]
-        if start is None:
-            if token==cash_token:
+        tick=row["tick"]
+        if tick["instrument_token"]==cash_token:
+            if start is None:
                 start=i
-        elif token==option_token:
+            cash_time=tick.get("exchange_timestamp")
+        elif start is not None and tick["instrument_token"]==option_token and cash_time!=last_used:
+            last_used=cash_time
             count+=1
             if count==3:
                 return rows[start:i+1]
@@ -141,7 +148,8 @@ async def capture(owner,account,contract,cash_token,strike,*,rules,duration_ms,s
             return result
         try:
             ticks=scalp_ticks(rows,contract=contract,stock_tokens={contract.underlying:cash_token},
-                              capture_id=cid,max_lag_ms=rules.max_source_lag_ms)
+                              capture_id=cid,max_lag_ms=rules.max_source_lag_ms,
+                              **({"per_cash_second":True} if decision_only else {}))
             result["option_observations"]=len(ticks)
             if len(ticks)<3:
                 return result
