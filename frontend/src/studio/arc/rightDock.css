@@ -1524,3 +1524,52 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
   background: var(--arc-dock-hover) !important;
   box-shadow: inset 2px 0 0 var(--arc-dock-accent) !important;
 }
+
+/* ─── Staff UX Critique Pass: Vector Pin, Net P&L Summary Bar & Launcher Empty State ─── */
+
+.arc-mid-crumb-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.arc-pin-glyph {
+  color: var(--arc-dock-accent);
+  flex: 0 0 auto;
+}
+
+.srd-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--arc-dock-hover);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-summary-bar span {
+  color: var(--arc-dock-muted);
+  font-weight: 500;
+}
+
+.srd-summary-bar strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.srd-launcher-empty {
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--arc-dock-muted);
+  font-size: 12px;
+}
+
+.srd-launcher-empty p {
+  margin: 0;
+}

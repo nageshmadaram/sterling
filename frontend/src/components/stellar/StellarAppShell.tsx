@@ -537,6 +537,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         </button>
       ):(
         <button type="button" className="arc-dock-restore-chip" aria-label="Show Auxiliary Pane (Ctrl+Shift+B)" title="Toggle Auxiliary Pane (Ctrl+Shift+B)" onClick={()=>setRightDockOpenPersist(true)}>
+          {recentSignals.length>0&&<span className="srd-tab-dot" data-tone={recentSignals[0].sideTone} aria-hidden="true"/>}
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
           <span>Dock</span>
         </button>
@@ -567,9 +568,27 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
           <div className="arc-mid-breadcrumb">
             <span>ARC</span>
             <span aria-hidden="true">/</span>
-            <strong>{isPinned ? `📌 ${activeModuleTitle}` : activeModuleTitle}</strong>
+            <strong className="arc-mid-crumb-title">
+              {isPinned && (
+                <svg className="arc-pin-glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Pinned">
+                  <path d="M12 17v5" />
+                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                </svg>
+              )}
+              {activeModuleTitle}
+            </strong>
           </div>
           <div className="arc-mid-actions" ref={midActionsRef}>
+            <button
+              type="button"
+              className={`arc-mid-icon-btn${splitOpen ? ' is-active' : ''}`}
+              aria-label={splitOpen ? 'Close split view (Ctrl+\\)' : 'Split view right (Ctrl+\\)'}
+              aria-pressed={splitOpen}
+              title={splitOpen ? 'Close Split (Ctrl+\\)' : 'Split Right (Ctrl+\\)'}
+              onClick={toggleSplit}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            </button>
             <div className="arc-popover-wrap">
               <button
                 type="button"
