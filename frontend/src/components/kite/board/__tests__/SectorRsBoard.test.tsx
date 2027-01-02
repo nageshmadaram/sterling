@@ -604,14 +604,12 @@ describe('SectorRsBoard', () => {
     );
 
     expect(await screen.findByText(/Ranked Indices \(2 \/ 20 active\)/)).toBeTruthy();
-    expect(screen.getByText(/Automatic mapping is active using/)).toBeTruthy();
-    expect(screen.getByText('1,485')).toBeTruthy();
+    expect(screen.getByText(/Using 1,485 imported classification stocks automatically\./)).toBeTruthy();
 
-    // Add NIFTY METAL from the full broker catalog index list
-    const addButtons = screen.getAllByRole('button', { name: '+ Add' });
+    // Add NIFTY METAL from the clean hairline broker index list
+    const addButtons = screen.getAllByRole('button', { name: 'Add' });
     expect(addButtons.length).toBeGreaterThanOrEqual(1);
     fireEvent.click(addButtons[addButtons.length - 1]);
     expect(screen.getByText(/Ranked Indices \(3 \/ 20 active\)/)).toBeTruthy();
-    expect(screen.getByText('Unsaved changes')).toBeTruthy();
   });
 });

@@ -2,7 +2,12 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { useKiteStatus } from '../../../hooks/useKite';
-import { PanelCard, PanelSectionHeading, ConfigNote } from '../config/ConfigPrimitives';
+import {
+  PanelCard,
+  PanelSectionHeading,
+  ConfigNote,
+  SettingsDraftBar,
+} from '../config/ConfigPrimitives';
 import type {
   SectorRsCatalogSearchResponse,
   SectorRsConfig,
@@ -19,9 +24,17 @@ const DEFAULT_CORE_INDICES = [
   'NSE:NIFTY REALTY',
 ];
 
+const NON_EQUITY_INDEX_RE = /\b(?:BHARATBOND|G-SEC|GSEC|TBILL|SDL|GS\s*\d|LIQUID|BHARAT\s*22)\b/i;
+
 function displayIndexLabel(key: string, idx?: SectorRsIndexOption): string {
   if (idx?.symbol) return idx.symbol;
   return key.includes(':') ? key.split(':', 2)[1] : key;
+}
+
+function isEquityIndex(idx: SectorRsIndexOption): boolean {
+  const hay = `${idx.key} ${idx.symbol} ${idx.name}`;
+  if (NON_EQUITY_INDEX_RE.test(hay)) return false;
+  return hay.toUpperCase().includes('NIFTY') || hay.toUpperCase().includes('SENSEX') || (idx.resolved_count ?? 0) > 0;
 }
 
 export function SectorRsSettingsPanel() {
@@ -30,7 +43,7 @@ export function SectorRsSettingsPanel() {
   const accountId = kite.data?.connected && kite.data?.account_id ? kite.data.account_id : '';
   const [draft, setDraft] = useState<SectorRsConfig | null>(null);
   const [indexQuery, setIndexQuery] = useState('');
-  const [indexFilter, setIndexFilter] = useState<'all' | 'active' | 'available'>('all');
+  const [indexFilter, setIndexFilter] = useState<'equity' | 'active' | 'all'>('equity');
   const [activeSector, setActiveSector] = useState<string>('');
   const [stockSearch, setStockSearch] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -68,6 +81,11 @@ export function SectorRsSettingsPanel() {
     return current.sector_keys[0] ?? '';
   }, [activeSector, current]);
 
+  const equityCount = useMemo(
+    () => availableIndices.filter(isEquityIndex).length,
+    [availableIndices],
+  );
+
   const filteredIndices = useMemo(() => {
     if (!current) return [];
     const activeSet = new Set(current.sector_keys);
@@ -75,18 +93,24 @@ export function SectorRsSettingsPanel() {
     return availableIndices.filter((idx) => {
       const enabled = activeSet.has(idx.key);
       if (indexFilter === 'active' && !enabled) return false;
-      if (indexFilter === 'available' && enabled) return false;
+      if (indexFilter === 'equity' && !needle && !enabled && !isEquityIndex(idx)) return false;
       if (!needle) return true;
       return `${idx.key} ${idx.symbol} ${idx.name}`.toLowerCase().includes(needle);
     });
   }, [availableIndices, current, indexFilter, indexQuery]);
+
+  const MAX_VISIBLE_ROWS = 12;
+  const visibleIndices = useMemo(
+    () => (indexQuery.trim() || indexFilter === 'active' ? filteredIndices.slice(0, 30) : filteredIndices.slice(0, MAX_VISIBLE_ROWS)),
+    [filteredIndices, indexFilter, indexQuery],
+  );
 
   const saveMut = useMutation({
     mutationFn: (cfg: SectorRsConfig) =>
       api.put(`/api/v1/sector-rs/config?account_id=${encodeURIComponent(accountId)}`, cfg),
     onSuccess: () => {
       setDraft(null);
-      setSavedNotice('Settings saved. Open Sector RS to refresh signals with the updated rules.');
+      setSavedNotice('Saved. Refresh Sector RS to rescan with updated rules.');
       void qc.invalidateQueries({ queryKey: ['sector-rs-config', accountId] });
       void qc.invalidateQueries({ queryKey: ['sector-rs-signals', accountId] });
       void qc.invalidateQueries({ queryKey: ['sector-rs-snapshot', accountId] });
@@ -145,8 +169,8 @@ export function SectorRsSettingsPanel() {
   return (
     <PanelCard>
       <PanelSectionHeading
-        title="Sector RS — Strategy Rules & Index Universe"
-        description="Control 30m Nifty anchor rules, choose which live NSE indices to rank, tune risk/consolidation filters, and optionally override individual sector stock lists."
+        title="Sector RS"
+        description="Configure the 30-minute Nifty anchor, choose which live NSE indices to rank, tune risk thresholds, and optionally override stock lists."
       />
 
       {!accountId ? (
@@ -155,29 +179,31 @@ export function SectorRsSettingsPanel() {
         <ConfigNote>Loading Sector RS settings and live NSE indices…</ConfigNote>
       ) : (
         <div className="srs-cfg">
-          {/* 1. Strategy Rules & Risk Controls */}
-          <div className="srs-cfg-group">
-            <div className="srs-cfg-group-head">
-              <span className="srs-cfg-group-title">30m Anchor &amp; Regime</span>
-              <span className="srs-cfg-group-sub">Wait for 09:45 IST close before ranking sectors</span>
+          {/* 1. Anchor & Regime */}
+          <section className="srs-cfg-card">
+            <div className="srs-cfg-head">
+              <div>
+                <h4 className="srs-cfg-title">30m Anchor &amp; Regime</h4>
+                <p className="srs-cfg-sub">Waits for 09:45 IST close before ranking sectors.</p>
+              </div>
             </div>
-            <div className="srs-cfg-grid">
-              <label className="srs-cfg-field srs-cfg-field--wide">
-                <span>Anchor benchmark index</span>
-                <select
-                  value={current.anchor_index}
-                  onChange={(e) => updateField('anchor_index', e.target.value)}
-                >
-                  {availableIndices.map((idx) => (
-                    <option key={idx.key} value={idx.key}>
-                      {idx.symbol} ({idx.key})
-                    </option>
-                  ))}
-                  {!indexByKey.has(current.anchor_index) && (
-                    <option value={current.anchor_index}>{current.anchor_index}</option>
-                  )}
-                </select>
-              </label>
+            <label className="srs-cfg-field srs-cfg-field--full">
+              <span>Benchmark anchor index</span>
+              <select
+                value={current.anchor_index}
+                onChange={(e) => updateField('anchor_index', e.target.value)}
+              >
+                {availableIndices.map((idx) => (
+                  <option key={idx.key} value={idx.key}>
+                    {idx.symbol} — {idx.key}
+                  </option>
+                ))}
+                {!indexByKey.has(current.anchor_index) && (
+                  <option value={current.anchor_index}>{current.anchor_index}</option>
+                )}
+              </select>
+            </label>
+            <div className="srs-cfg-grid3">
               <label className="srs-cfg-field">
                 <span>Bull CLV min</span>
                 <input
@@ -212,14 +238,17 @@ export function SectorRsSettingsPanel() {
                 />
               </label>
             </div>
-          </div>
+          </section>
 
-          <div className="srs-cfg-group">
-            <div className="srs-cfg-group-head">
-              <span className="srs-cfg-group-title">Selection, Risk &amp; Consolidation</span>
-              <span className="srs-cfg-group-sub">Controls how many sectors, stocks, and final picks qualify</span>
+          {/* 2. Selection, Risk & Consolidation (balanced 3×2 grid) */}
+          <section className="srs-cfg-card">
+            <div className="srs-cfg-head">
+              <div>
+                <h4 className="srs-cfg-title">Selection, Risk &amp; Consolidation</h4>
+                <p className="srs-cfg-sub">How many sectors, stocks, and final picks qualify each session.</p>
+              </div>
             </div>
-            <div className="srs-cfg-grid">
+            <div className="srs-cfg-grid3">
               <label className="srs-cfg-field">
                 <span>Top sectors picked</span>
                 <input
@@ -251,7 +280,7 @@ export function SectorRsSettingsPanel() {
                 />
               </label>
               <label className="srs-cfg-field">
-                <span>Min eff. R:R</span>
+                <span>Min effective R:R</span>
                 <input
                   type="number"
                   step="0.1"
@@ -292,34 +321,35 @@ export function SectorRsSettingsPanel() {
               />
               <span>Allow simultaneous Bank Nifty and Financial Services picks</span>
             </label>
-          </div>
+          </section>
 
-          {/* 2. All Broker Catalog Indices (Add / Remove) */}
-          <div className="srs-cfg-group">
-            <div className="srs-cfg-group-head">
-              <span className="srs-cfg-group-title">
-                Ranked Indices ({current.sector_keys.length} / 20 active)
-              </span>
+          {/* 3. Ranked Indices Manager */}
+          <section className="srs-cfg-card">
+            <div className="srs-cfg-head">
+              <div>
+                <h4 className="srs-cfg-title">Ranked Indices ({current.sector_keys.length} / 20 active)</h4>
+                <p className="srs-cfg-sub">Add or remove any live NSE index from your broker catalog.</p>
+              </div>
               <button
                 type="button"
-                className="srs-cfg-link-btn"
+                className="srs-cfg-link"
                 onClick={resetCoreIndices}
               >
                 Reset default 6
               </button>
             </div>
 
-            <div className="srs-cfg-chip-row" aria-label="Active ranked indices">
+            <div className="srs-cfg-chips" aria-label="Active ranked indices">
               {current.sector_keys.map((sk) => {
                 const meta = indexByKey.get(sk);
                 const count = meta?.resolved_count ?? 0;
                 const manualCount = current.sector_members[sk]?.length ?? 0;
                 const label = displayIndexLabel(sk, meta);
                 return (
-                  <span key={sk} className="srs-cfg-chip srs-cfg-chip--active">
-                    <span>{label}</span>
-                    <span className="srs-cfg-chip-count">
-                      {manualCount > 0 ? `${manualCount} custom` : count > 0 ? `${count}` : '0'}
+                  <span key={sk} className="srs-cfg-chip">
+                    <span className="srs-cfg-chip-label">{label}</span>
+                    <span className="srs-cfg-chip-num">
+                      {manualCount > 0 ? `${manualCount}★` : count}
                     </span>
                     <button
                       type="button"
@@ -335,101 +365,122 @@ export function SectorRsSettingsPanel() {
               })}
             </div>
 
-            <div className="srs-cfg-browser-bar">
+            <div className="srs-cfg-toolbar">
               <input
                 type="search"
                 className="srs-cfg-search"
-                placeholder={`Search all ${availableIndices.length} NSE indices (e.g. METAL, FMCG, ENERGY, PSU BANK)…`}
+                placeholder={`Search ${availableIndices.length} NSE indices (METAL, FMCG, ENERGY, PSU BANK)…`}
                 value={indexQuery}
                 onChange={(e) => setIndexQuery(e.target.value)}
                 aria-label="Search NSE indices"
               />
-              <div className="srs-cfg-filter-pills" role="group" aria-label="Filter indices">
-                {(['all', 'active', 'available'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className="srs-cfg-mini-pill"
-                    aria-pressed={indexFilter === mode}
-                    onClick={() => setIndexFilter(mode)}
-                  >
-                    {mode === 'all' ? 'All' : mode === 'active' ? 'Active' : 'Not added'}
-                  </button>
-                ))}
+              <div className="srs-cfg-seg" role="group" aria-label="Filter indices">
+                <button
+                  type="button"
+                  className="srs-cfg-seg-btn"
+                  aria-pressed={indexFilter === 'equity'}
+                  onClick={() => setIndexFilter('equity')}
+                >
+                  Equity ({equityCount})
+                </button>
+                <button
+                  type="button"
+                  className="srs-cfg-seg-btn"
+                  aria-pressed={indexFilter === 'active'}
+                  onClick={() => setIndexFilter('active')}
+                >
+                  Active ({current.sector_keys.length})
+                </button>
+                <button
+                  type="button"
+                  className="srs-cfg-seg-btn"
+                  aria-pressed={indexFilter === 'all'}
+                  onClick={() => setIndexFilter('all')}
+                >
+                  All ({availableIndices.length})
+                </button>
               </div>
             </div>
 
-            <div className="srs-cfg-index-list" role="list" aria-label="Available broker NSE indices">
-              {filteredIndices.length === 0 ? (
-                <div className="srs-cfg-empty">No NSE indices match "{indexQuery}".</div>
+            <div className="srs-cfg-list" role="list" aria-label="Available broker NSE indices">
+              {visibleIndices.length === 0 ? (
+                <div className="srs-cfg-empty">No NSE indices match “{indexQuery}”.</div>
               ) : (
-                filteredIndices.map((idx) => {
-                  const enabled = current.sector_keys.includes(idx.key);
-                  const manualCount = current.sector_members[idx.key]?.length ?? 0;
-                  const resolvedCount = idx.resolved_count ?? 0;
-                  const statusLabel =
-                    manualCount > 0
-                      ? `${manualCount} custom`
-                      : resolvedCount > 0
-                        ? `${resolvedCount} auto`
-                        : 'no stocks yet';
-                  return (
-                    <div key={idx.key} className={`srs-cfg-index-row ${enabled ? 'srs-cfg-index-row--on' : ''}`} role="listitem">
-                      <div className="srs-cfg-index-info">
-                        <div className="srs-cfg-index-name">
-                          <span>{idx.symbol}</span>
+                <>
+                  {visibleIndices.map((idx) => {
+                    const enabled = current.sector_keys.includes(idx.key);
+                    const manualCount = current.sector_members[idx.key]?.length ?? 0;
+                    const resolvedCount = idx.resolved_count ?? 0;
+                    const countText =
+                      manualCount > 0
+                        ? `${manualCount} custom`
+                        : resolvedCount > 0
+                          ? `${resolvedCount} auto`
+                          : '0';
+                    return (
+                      <div
+                        key={idx.key}
+                        className={`srs-cfg-row ${enabled ? 'srs-cfg-row--on' : ''}`}
+                        role="listitem"
+                      >
+                        <div className="srs-cfg-row-main">
+                          <span className="srs-cfg-row-name">{idx.symbol}</span>
                           {current.anchor_index === idx.key && (
-                            <span className="srs-cfg-badge">Anchor</span>
+                            <span className="srs-cfg-tag">Anchor</span>
                           )}
+                          <span className="srs-cfg-row-meta">{idx.key}</span>
                         </div>
-                        <div className="srs-cfg-index-meta">
-                          {idx.key} · {statusLabel}
+                        <div className="srs-cfg-row-end">
+                          <span className={`srs-cfg-count ${resolvedCount === 0 && manualCount === 0 ? 'srs-cfg-count--dim' : ''}`}>
+                            {countText}
+                          </span>
+                          <button
+                            type="button"
+                            className={`srs-cfg-row-btn ${enabled ? 'srs-cfg-row-btn--on' : ''}`}
+                            disabled={enabled ? current.sector_keys.length <= 1 : current.sector_keys.length >= 20}
+                            onClick={() => toggleIndex(idx.key)}
+                          >
+                            {enabled ? 'Added' : 'Add'}
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className={`srs-cfg-act-btn ${enabled ? 'srs-cfg-act-btn--on' : ''}`}
-                        disabled={enabled ? current.sector_keys.length <= 1 : current.sector_keys.length >= 20}
-                        onClick={() => toggleIndex(idx.key)}
-                      >
-                        {enabled ? 'Added ✓' : '+ Add'}
-                      </button>
+                    );
+                  })}
+                  {filteredIndices.length > visibleIndices.length && (
+                    <div className="srs-cfg-empty">
+                      Showing {visibleIndices.length} of {filteredIndices.length} — type in search to find more indices.
                     </div>
-                  );
-                })
+                  )}
+                </>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* 3. Optional Custom Stock Overrides */}
-          <div className="srs-cfg-group">
-            <div className="srs-cfg-group-head">
-              <span className="srs-cfg-group-title">Custom Stock Overrides (Optional)</span>
+          {/* 4. Optional Custom Stock Overrides */}
+          <section className="srs-cfg-card">
+            <div className="srs-cfg-head">
+              <div>
+                <h4 className="srs-cfg-title">Custom Stock Overrides (Optional)</h4>
+                <p className="srs-cfg-sub">
+                  {totalImported > 0
+                    ? `Using ${totalImported.toLocaleString('en-IN')} imported classification stocks automatically. Add stocks here only to override an index.`
+                    : 'No imported classification found — assign stocks manually from the live Kite catalog.'}
+                </p>
+              </div>
               {effectiveOverrideSector && overrideList.length > 0 && (
                 <button
                   type="button"
-                  className="srs-cfg-link-btn"
+                  className="srs-cfg-link"
                   onClick={() => clearOverride(effectiveOverrideSector)}
                 >
-                  Clear override (use auto)
+                  Clear override
                 </button>
               )}
             </div>
 
-            <div className="srs-cfg-callout">
-              {totalImported > 0 ? (
-                <>
-                  Automatic mapping is active using <strong>{totalImported.toLocaleString('en-IN')}</strong> stocks from your imported classification. Leave an index empty to use its automatic stocks, or pick specific NSE equities below to override it.
-                </>
-              ) : (
-                <>
-                  No imported classification found for this account. Select an index below and add NSE stocks manually from the live Kite catalog.
-                </>
-              )}
-            </div>
-
-            <div className="srs-cfg-browser-bar">
+            <div className="srs-cfg-toolbar">
               <select
+                className="srs-cfg-select"
                 value={effectiveOverrideSector}
                 onChange={(e) => setActiveSector(e.target.value)}
                 aria-label="Target sector index"
@@ -440,7 +491,7 @@ export function SectorRsSettingsPanel() {
                   const rc = meta?.resolved_count ?? 0;
                   return (
                     <option key={sk} value={sk}>
-                      {displayIndexLabel(sk, meta)} ({mc > 0 ? `${mc} custom` : rc > 0 ? `${rc} auto` : '0'})
+                      {displayIndexLabel(sk, meta)} ({mc > 0 ? `${mc} custom` : `${rc} auto`})
                     </option>
                   );
                 })}
@@ -455,7 +506,7 @@ export function SectorRsSettingsPanel() {
             </div>
 
             {searchQuery.data?.items && searchQuery.data.items.length > 0 && (
-              <div className="srs-cfg-chip-row">
+              <div className="srs-cfg-chips">
                 {searchQuery.data.items.map((item) => {
                   const active = overrideList.includes(item.key);
                   return (
@@ -472,63 +523,47 @@ export function SectorRsSettingsPanel() {
               </div>
             )}
 
-            <div className="srs-cfg-override-status">
-              {overrideList.length > 0 ? (
-                <div className="srs-cfg-chip-row">
-                  {overrideList.map((sym) => (
-                    <span key={sym} className="srs-cfg-chip">
-                      <span>{sym.split(':', 2)[1] ?? sym}</span>
-                      <button
-                        type="button"
-                        className="srs-cfg-chip-x"
-                        aria-label={`Remove ${sym}`}
-                        onClick={() => toggleStockOverride(sym)}
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span>
-                  {effectiveOverrideSector}: using{' '}
-                  <strong>
-                    {overrideIndexMeta?.resolved_count
-                      ? `${overrideIndexMeta.resolved_count} imported classification stocks automatically`
-                      : 'no stocks yet (add manually above)'}
-                  </strong>
-                  .
-                </span>
-              )}
-            </div>
-          </div>
+            {overrideList.length > 0 ? (
+              <div className="srs-cfg-chips">
+                {overrideList.map((sym) => (
+                  <span key={sym} className="srs-cfg-chip">
+                    <span className="srs-cfg-chip-label">{sym.split(':', 2)[1] ?? sym}</span>
+                    <button
+                      type="button"
+                      className="srs-cfg-chip-x"
+                      aria-label={`Remove ${sym}`}
+                      onClick={() => toggleStockOverride(sym)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="srs-cfg-override-note">
+                {displayIndexLabel(effectiveOverrideSector, overrideIndexMeta)}:{' '}
+                <strong>
+                  {overrideIndexMeta?.resolved_count
+                    ? `${overrideIndexMeta.resolved_count} stocks auto-mapped`
+                    : 'no stocks yet'}
+                </strong>
+              </div>
+            )}
+          </section>
 
-          {/* 4. Save Bar */}
-          <div className="srs-cfg-savebar">
-            <button
-              type="button"
-              className="srs-cfg-save-btn"
-              onClick={() => saveMut.mutate(current)}
-              disabled={saveMut.isPending}
-            >
-              {saveMut.isPending ? 'Saving…' : 'Save Sector RS Settings'}
-            </button>
-            {isDirty && (
-              <button
-                type="button"
-                className="srs-cfg-ghost-btn"
-                onClick={() => setDraft(null)}
-                disabled={saveMut.isPending}
-              >
-                Discard
-              </button>
-            )}
-            {isDirty && <span className="srs-cfg-dirty">Unsaved changes</span>}
-            {!isDirty && savedNotice && <span className="srs-cfg-saved">{savedNotice}</span>}
-            {saveMut.isError && (
-              <span className="srs-cfg-err">{String(saveMut.error)}</span>
-            )}
-          </div>
+          {!isDirty && savedNotice && (
+            <div className="srs-cfg-status srs-cfg-status--ok">{savedNotice}</div>
+          )}
+          {saveMut.isError && (
+            <div className="srs-cfg-status srs-cfg-status--err">{String(saveMut.error)}</div>
+          )}
+
+          <SettingsDraftBar
+            dirty={isDirty}
+            saving={saveMut.isPending}
+            onApply={() => saveMut.mutate(current)}
+            onDiscard={() => setDraft(null)}
+          />
         </div>
       )}
 
