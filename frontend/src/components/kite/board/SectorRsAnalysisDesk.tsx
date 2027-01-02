@@ -342,12 +342,12 @@ function ProximityRunwayGauge({ candidate }: { candidate: SectorRsCandidate }) {
         />
       </div>
       <div className="srs-an-runway-labels">
-        <span className="srs-neg">SL ₹{fmt(candidate.stop_loss)}</span>
-        <span>In ₹{fmt(candidate.entry)}</span>
+        <span className="srs-neg">SL {fmt(candidate.stop_loss)}</span>
+        <span>In {fmt(candidate.entry)}</span>
         <span className="srs-an-ltp-pill">
-          LTP ₹{fmt(candidate.ltp)} ({candidate.chase_risk_ratio >= 0 ? '+' : ''}{fmt(candidate.chase_risk_ratio)}R)
+          LTP {fmt(candidate.ltp)} ({candidate.chase_risk_ratio >= 0 ? '+' : ''}{fmt(candidate.chase_risk_ratio)}R)
         </span>
-        <span className="srs-pos">T1 ₹{fmt(candidate.target_1)}</span>
+        <span className="srs-pos">T1 {fmt(candidate.target_1)}</span>
       </div>
     </div>
   );
