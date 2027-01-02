@@ -1775,3 +1775,95 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
   text-overflow: ellipsis;
   text-align: right;
 }
+
+/* ─── Pixel-Aligned 40px Single Horizontal Line Across All 3 Docks + 120fps Dragging ─── */
+
+/* Disable width transitions during active pointer drag so left/right resizing is instant 120fps butter! */
+body.arc-is-resizing .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock),
+body.arc-is-resizing .srd-dock,
+body.arc-is-resizing .srd-inner-sidebar {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (min-width: 1024px) {
+  /* Make ALL 3 dock headers sit on the EXACT same 40px horizontal line */
+  .arc-left-nav-header,
+  .arc-mid-topbar,
+  .srd-header {
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    flex: 0 0 40px !important;
+    margin: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    box-sizing: border-box !important;
+    border-bottom: 1px solid var(--arc-dock-border) !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  .arc-left-nav-header {
+    padding-left: 12px !important;
+    padding-right: 8px !important;
+    justify-content: space-between !important;
+  }
+
+  /* Flush top so .arc-left-nav-header top & bottom borders align pixel-for-pixel with middle & right */
+  .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
+    padding: 0 !important;
+  }
+
+  .arc-left-nav-scroll {
+    padding: 8px 10px !important;
+  }
+
+  .arc-left-nav-footer {
+    padding: 8px 10px 10px !important;
+  }
+
+  /* Unified header label typography across Left & Middle docks */
+  .arc-left-nav-label {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: -0.01em !important;
+    text-transform: none !important;
+    line-height: 1 !important;
+    color: var(--arc-dock-ink) !important;
+  }
+
+  .arc-mid-breadcrumb {
+    font-size: 12.5px !important;
+    line-height: 1 !important;
+    align-items: center !important;
+  }
+
+  .arc-mid-breadcrumb strong {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+  }
+
+  /* Unified 28x28 header icon buttons across all 3 docks */
+  html:root body .stellar-app[data-edition="studio"] :is(
+    button.arc-dock-toggle-btn,
+    button.arc-mid-icon-btn,
+    .srd-header button.srd-icon-btn
+  ) {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+  }
+
+  /* Always-discoverable subtle 6px hit-zone on Left & Right splitters */
+  .arc-dock-splitter {
+    flex: 0 0 6px !important;
+    width: 6px !important;
+    margin-left: -3px !important;
+    margin-right: -3px !important;
+    z-index: 20 !important;
+  }
+}

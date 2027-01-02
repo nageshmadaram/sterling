@@ -658,6 +658,7 @@ export function StudioRightDock({
       </div>
 
       {/* Sub-heading strip inside Right Dock (Antigravity-style heading + ⋮ + Toggle inner sidebar) */}
+      {activeTab !== 'new-tab' && (
       <div className="srd-subheader" onDoubleClick={onToggleMaximize} title="Double-click to maximize or restore">
         <span className="srd-subheader-title" title={activeHeading}>{activeHeading}</span>
         <div className="srd-subheader-actions">
@@ -746,6 +747,7 @@ export function StudioRightDock({
           </button>
         </div>
       </div>
+      )}
 
       {/* Main split container: Content | Resizable Inner Sidebar */}
       <div className="srd-split-body">
