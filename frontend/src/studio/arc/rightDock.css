@@ -173,23 +173,25 @@ html:root body .stellar-app[data-edition="studio"] button.arc-dock-restore-chip 
   }
 
   .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
-    height: 52px !important;
+    flex: 0 0 42px !important;
+    height: 42px !important;
     padding: 0 14px !important;
     gap: 14px !important;
     border-bottom: 1px solid var(--arc-dock-border) !important;
     background: var(--arc-dock-left-bg) !important;
   }
 
-  /* Left dock (navigation bar) with bottom-pinned Settings */
+  /* Left dock (navigation bar) — NO !important on width/flex-basis so live dragging works! */
   .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
-    flex: 0 0 212px !important;
-    width: 212px !important;
-    padding: 12px 10px 10px !important;
+    flex-grow: 0;
+    flex-shrink: 0;
+    width: 212px;
+    padding: 0 !important;
     background: var(--arc-dock-left-bg) !important;
-    border-right: 1px solid var(--arc-dock-border) !important;
-    top: 52px !important;
-    height: calc(100dvh - 52px);
-    position: sticky;
+    border-right: 0 !important;
+    top: 0 !important;
+    height: 100%;
+    position: relative;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden;
@@ -1587,8 +1589,8 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
   }
 
   .stellar-app[data-edition="studio"][data-workspace="kite"] > header {
-    flex: 0 0 52px !important;
-    height: 52px !important;
+    flex: 0 0 42px !important;
+    height: 42px !important;
   }
 
   .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout {
@@ -1598,9 +1600,10 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
     overflow: hidden !important;
   }
 
-  /* Left dock: free resizing (NO fixed width or max-width cap!) */
+  /* Left dock: free resizing (NO !important on width or flex-basis!) */
   .stellar-app[data-edition="studio"][data-workspace="kite"] > .layout > aside:not(.srd-dock) {
-    flex: 0 0 auto !important;
+    flex-grow: 0;
+    flex-shrink: 0;
     width: 212px;
     max-width: none !important;
     min-width: 0;
@@ -1609,7 +1612,7 @@ html:root body .stellar-app[data-edition="studio"] .srd-dock button.srd-launcher
     position: relative !important;
     top: 0 !important;
     border-right: 0 !important;
-    padding: 0 10px 10px !important;
+    padding: 0 !important;
   }
 
   /* Left navigation bar inner header containing Ctrl+B toggle */
