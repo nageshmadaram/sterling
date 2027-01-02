@@ -99,11 +99,25 @@ def attach(conn, owner, account, items):
 def pending(owner, account, now):
     from app.services import db
     with db.connection() as conn:
-        if not exists(conn):
-            return []
-        return [dict(r) for r in conn.execute("""SELECT * FROM pcr_signal_exits
-            WHERE owner=? AND account=? AND hit IS NULL AND start_ms<? AND end_ms>?
-            ORDER BY end_ms,id""",(owner,account,now,now))]
+        rows = []
+        if exists(conn):
+            rows = [dict(r) for r in conn.execute("""SELECT * FROM pcr_signal_exits
+                WHERE owner=? AND account=? AND hit IS NULL AND start_ms<? AND end_ms>?
+                ORDER BY end_ms,id""",(owner,account,now,now))]
+        # A historical database may predate level tracking. Never invent its levels.
+        fields = {r[1] for r in conn.execute("PRAGMA table_info(pcr_board_signals)")}
+        if {"hit","hit_ms","stop_reference","target_reference"} <= fields:
+            day = datetime.fromtimestamp(now/1000,store.IST).date()
+            end = int(datetime.combine(day,time(15,30),store.IST).timestamp()*1000)
+            if now < end:
+                rows.extend(dict(r) for r in conn.execute("""SELECT id,owner,account,
+                    exchange AS venue,symbol,signal_ms AS start_ms,? AS end_ms,
+                    stop_reference AS stop,target_reference AS target,'Intraday' AS mode,
+                    1 AS board_row FROM pcr_board_signals
+                    WHERE owner=? AND account=? AND day=? AND signal_ms<? AND hit IS NULL
+                    AND stop_reference>0 AND target_reference>entry_reference AND stop_reference<entry_reference
+                    ORDER BY signal_ms,id""",(end,owner,account,day.isoformat(),now)))
+        return rows
 
 
 def detect(row, quotes, now):
@@ -125,15 +139,19 @@ def detect(row, quotes, now):
         return hit,max(times),row["owner"],row["account"],row["id"]
 
 
-def commit(hits, guard):
+def commit(hits, guard, board_hits=()):
     with store.connection() as conn:
         guard(conn)
-        conn.executemany("""UPDATE pcr_signal_exits SET hit=?,hit_ms=?
-             WHERE owner=? AND account=? AND id=? AND hit IS NULL""",hits)
+        if hits:
+            conn.executemany("""UPDATE pcr_signal_exits SET hit=?,hit_ms=?
+                 WHERE owner=? AND account=? AND id=? AND hit IS NULL""",hits)
+        if board_hits:
+            conn.executemany("""UPDATE pcr_board_signals SET hit=?,hit_ms=?
+                 WHERE owner=? AND account=? AND id=? AND hit IS NULL""",board_hits)
         guard(conn)
 
 
-async def observe(reader, owner, account, venues, guard):
+async def observe(reader, owner, account, venues, guard, basket=None):
     from app.services import pcr_mode_rotation as modes
     if (reader.scope.owner,reader.scope.account) != (owner,account):
         raise store.ResearchError("Exit sampling scope mismatch")
@@ -141,6 +159,12 @@ async def observe(reader, owner, account, venues, guard):
     enabled = set(modes.enrollment(owner,account)) | {"Intraday"}
     rows = [r for r in await asyncio.to_thread(pending,owner,account,now())
             if r["venue"] in venues and r["mode"] in enabled]
+    # Later rounds already sample the frozen strikes. Follow the original
+    # contract separately when the next sweep rotates it out of that set.
+    if basket:
+        covered = {key for item in basket.get("items",()) if "selected" in item and "failure" not in item
+                   for key in modes.board.contracts(item)}
+        rows = [r for r in rows if not r.get("board_row") or r["venue"]+":"+r["symbol"] not in covered]
     if not rows:
         return
     keys = list(dict.fromkeys(r["venue"]+":"+s for r in rows for s in r["symbol"].split(" + ")))
@@ -150,9 +174,13 @@ async def observe(reader, owner, account, venues, guard):
             await asyncio.sleep(1.05)
         quotes.update((await reader.quote(tuple(keys[i:i+100]))).require_scope(reader.scope))
     instant = now()
-    hits = [hit for r in rows if (hit:=detect(r,quotes,instant))]
-    if hits:
-        await asyncio.to_thread(commit,hits,guard)
+    hits, board_hits = [], []
+    for row in rows:
+        hit = detect(row,quotes,instant)
+        if hit:
+            (board_hits if row.get("board_row") else hits).append(hit)
+    if hits or board_hits:
+        await asyncio.to_thread(commit,hits,guard,board_hits)
     # The following board acquisition starts another quote batch on this account.
     await asyncio.sleep(1.05)
-    return len(hits)
+    return len(hits)+len(board_hits)

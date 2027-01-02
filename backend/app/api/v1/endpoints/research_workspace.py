@@ -1791,7 +1791,8 @@ async def _board_sample(body, user, session_check, disconnected):
             if getattr(session_check,"observe",None) and "board_history" in grant:
                 from app.services import pcr_hits
                 try:
-                    changed = await pcr_hits.observe(reader,owner,account,venues,session_check.write_guard)
+                    changed = await pcr_hits.observe(reader,owner,account,venues,session_check.write_guard,
+                                                     s.frames[0] if s.frames else None)
                     if changed:
                         session_check.exits_changed()
                 except Exception as exc:
