@@ -20,7 +20,7 @@ vi.mock('../../../../store/useViewStore', () => ({
   useIsSimulation: () => false,
 }));
 
-import { SectorRsBoard, type SectorRsSignalsFeedPayload } from '../SectorRsBoard';
+import { SectorRsBoard, type SectorRsSignalsFeedPayload, type SectorRsSnapshot } from '../SectorRsBoard';
 import { useOrderWindowStore } from '../../../../store/useOrderWindowStore';
 
 const FEED: SectorRsSignalsFeedPayload = {
@@ -386,5 +386,175 @@ describe('SectorRsBoard', () => {
     // Open calendar popover
     fireEvent.click(screen.getByRole('button', { name: 'Open calendar' }));
     expect(screen.getByRole('dialog', { name: 'Filter by date or range' })).toBeTruthy();
+  });
+
+  it('defaults to Signals and toggles to Analysis Desk with candle SVG, tornado RS, and proximity runway', async () => {
+    const SNAPSHOT: SectorRsSnapshot = {
+      strategy: 'sector_rs',
+      strategy_name: 'Sector RS',
+      session_date: '2027-01-02',
+      evaluated_at: '2027-01-02T10:15:00+05:30',
+      market_open: true,
+      mapping_source: 'account_sector_map',
+      classification_issue: null,
+      universe_fingerprint: 'fp-1',
+      catalog_count: 31417,
+      selected_count: 420,
+      unmapped_sectors: [],
+      unavailable_indices: [],
+      anchor: {
+        regime: 'BULLISH',
+        symbol: 'NSE:NIFTY 50',
+        open: 25150,
+        high: 25218.15,
+        low: 25138.8,
+        close: 25218.15,
+        prev_close: 25195.5,
+        chg_pct: 0.09,
+        clv: 0.8,
+        body_ratio: 0.77,
+        or_high: 25218.15,
+        or_low: 25138.8,
+        confirmed_at: '2027-01-02T09:15:00+05:30',
+        reason: 'Later 30m close broke above Opening Range High 25218.15 (+0.09%).',
+      },
+      sectors: [
+        { index_key: 'NSE:NIFTY AUTO', label: 'Auto', rs_score: 0.64, chg_prev_pct: 0.73, rank: 1, picked: true, overlap_warning: false, constituent_count: 14, available: true },
+        { index_key: 'NSE:NIFTY FIN SERVICE', label: 'Finance', rs_score: 0.09, chg_prev_pct: 0.18, rank: 2, picked: true, overlap_warning: false, constituent_count: 20, available: true },
+        { index_key: 'NSE:NIFTY BANK', label: 'BankNifty', rs_score: 0.02, chg_prev_pct: 0.11, rank: 3, picked: false, overlap_warning: true, constituent_count: 12, available: true },
+        { index_key: 'NSE:NIFTY IT', label: 'IT', rs_score: -0.55, chg_prev_pct: -0.46, rank: 6, picked: false, overlap_warning: false, constituent_count: 10, available: true },
+      ],
+      candidates: [
+        {
+          key: 'NSE:M&M',
+          tradingsymbol: 'M&M',
+          exchange: 'NSE',
+          sector_key: 'NSE:NIFTY AUTO',
+          sector_label: 'Auto',
+          direction: 'LONG',
+          chg_prev_pct: 1.9,
+          chg_open_pct: 1.4,
+          rs_vs_nifty: 1.81,
+          rs_vs_sector: 0.55,
+          setup_type: 'OR_BREAKOUT',
+          levels: { pdh: 3095, pdl: 2955, pdc: 2970, orh_30: 3020, orl_30: 2992, r1_30: 3095, s1_30: 2955, swing_high_15: 3025, swing_low_15: 2996, ema20_15: 3012, atr_15: 10 },
+          entry: 3022,
+          stop_loss: 2994,
+          target_1: 3092,
+          target_2: 3130,
+          ltp: 3024,
+          signed_dist_pct: 0.07,
+          chase_risk_ratio: 0.07,
+          chase_band: 8.4,
+          nominal_rr: 2.5,
+          effective_rr: 2.27,
+          state: 'OPTIMAL_ENTRY',
+          consolidated_rank: 1,
+          selected_pick: true,
+          overlap_blocked: false,
+          reason: 'Optimal trigger zone: +0.07% past entry.',
+          signal_at: '2027-01-02T10:00:00+05:30',
+        },
+      ],
+      winner: null,
+      read_only: true,
+      live_execution: false,
+      auto_execution: false,
+      order_eligible: true,
+      disclaimer: 'Read-only Sector RS signals.',
+    };
+
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/snapshot')) return Promise.resolve(SNAPSHOT);
+      return Promise.resolve(FEED);
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SectorRsBoard />
+      </QueryClientProvider>,
+    );
+
+    // Lands on Signals mode first without requesting /snapshot
+    expect(await screen.findByText('Today')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Signals' }).getAttribute('aria-pressed')).toBe('true');
+    expect(mockGet.mock.calls.some(([u]) => String(u).includes('/snapshot'))).toBe(false);
+
+    // Toggle to Analysis mode
+    fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
+    expect(screen.getByRole('button', { name: 'Analysis' }).getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText(/STAGE 01 · NIFTY 50/)).toBeTruthy();
+    expect(await screen.findByText('31,417 NSE')).toBeTruthy();
+    expect(screen.getByText(/STAGE 02 · SECTOR RS RANKING/)).toBeTruthy();
+    expect(screen.getByText('ORH 25,218.15')).toBeTruthy();
+    expect(screen.getByText('ORL 25,138.80')).toBeTruthy();
+    expect(screen.getByText('PICK #1 · OPTIMAL')).toBeTruthy();
+    expect(screen.getByText(/STAGE 03 · CONSOLIDATION & PROXIMITY GATE/)).toBeTruthy();
+
+    // Toggle back to Signals mode
+    fireEvent.click(screen.getByRole('button', { name: 'Signals' }));
+    expect(await screen.findByText('Today')).toBeTruthy();
+  });
+
+  it('shows 4-stage pipeline gate checklist cleanly when no candidates exist and sectors are unmapped', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/snapshot')) {
+        return Promise.resolve({
+          strategy: 'sector_rs',
+          strategy_name: 'Sector RS',
+          session_date: '2027-01-02',
+          evaluated_at: '2027-01-02T10:15:00+05:30',
+          market_open: true,
+          mapping_source: 'unmapped',
+          classification_issue: 'CLASSIFICATION_NOT_IMPORTED',
+          universe_fingerprint: 'fp-1',
+          catalog_count: 31417,
+          selected_count: 0,
+          unmapped_sectors: ['NSE:NIFTY AUTO', 'NSE:NIFTY FIN SERVICE'],
+          unavailable_indices: [],
+          anchor: {
+            regime: 'BULLISH',
+            symbol: 'NSE:NIFTY 50',
+            open: 25150,
+            high: 25218.15,
+            low: 25138.8,
+            close: 25218.15,
+            prev_close: 25195.5,
+            chg_pct: 0.09,
+            clv: 0.8,
+            body_ratio: 0.77,
+            or_high: 25218.15,
+            or_low: 25138.8,
+            confirmed_at: '2027-01-02T09:15:00+05:30',
+            reason: 'Later 30m close broke above Opening Range High 25218.15 (+0.09%).',
+          },
+          sectors: [
+            { index_key: 'NSE:NIFTY AUTO', label: 'Auto', rs_score: 0.64, chg_prev_pct: 0.73, rank: 1, picked: true, overlap_warning: false, constituent_count: 0, available: true },
+            { index_key: 'NSE:NIFTY FIN SERVICE', label: 'Finance', rs_score: 0.09, chg_prev_pct: 0.18, rank: 2, picked: true, overlap_warning: false, constituent_count: 0, available: true },
+          ],
+          candidates: [],
+          winner: null,
+          read_only: true,
+          live_execution: false,
+          auto_execution: false,
+          order_eligible: true,
+          disclaimer: 'Read-only Sector RS signals.',
+        });
+      }
+      return Promise.resolve(FEED);
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SectorRsBoard />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
+    expect(await screen.findByText('Broker-Catalog Constituents')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Map Stocks' })).toBeTruthy();
+    expect(screen.getByText('Assign Stocks →')).toBeTruthy();
   });
 });
